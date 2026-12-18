@@ -197,6 +197,16 @@ the whole run stood idle in the waits below.
   device suites on two emulators at once, not by dropping cases. T10 committed
   (`0c8499e`) and pushed. 338 active minutes
 
+- 22:18, the stranger's-eyes pass started (one Opus agent, in a folder outside the
+  repository, with the signed release APK on emulator `phone4` and ten generated sample
+  pictures; it is given what §1 promises as text and nothing of the build)
+- 22:30, T00's third follow-up landed (`ab14afc`): the gate's device work runs on two
+  emulators at once. The executor's gate run: PASS in 7 min 07 s with the same counts
+  (487 JVM, 58 device cases, the two-phase run, 1 external check), no over-budget line
+- 22:32, the planted-fault pass started (one Opus agent that wrote none of the code or
+  the checks, on a copy of the committed tree outside the repository, emulators `phone`
+  and `phone2`): one fault for each of twelve output paths. 356 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
