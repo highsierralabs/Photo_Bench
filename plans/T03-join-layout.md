@@ -1,7 +1,7 @@
 ---
 id: T03-join-layout
 title: Join layout and empty-space detection
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done         # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T00]
 owns:
   - plans/T03-join-layout.md
@@ -39,7 +39,7 @@ What T07's user will see because of it: the layouts that suit the number of pict
 
 - **Grid notation is rows x columns**, as the brief's "a row of 2 to 4 (1x2, 1x3, 1x4)": `2x3` is two rows of three, `3x2` three rows of two. A row of `n` is `1xn`, a column `nx1`. Cells are in reading order (row by row, left to right) and the doc's cell list is that order.
 - **Which layouts are offered for `n` pictures** (JN-1, the orchestrator's decision): a row `1xn` or a column `nx1` needs exactly `n` (2 to 4); a grid `r x c` from {2x2, 2x3, 3x2, 3x3} fits `n` when `(r - 1) * c < n <= r * c`, so no row is wholly empty. Nine is the maximum. That gives: 2: `1x2, 2x1`; 3: `1x3, 3x1, 2x2`; 4: `2x2, 1x4, 4x1, 2x3`; 5: `2x3, 3x2`; 6: `2x3, 3x2`; 7, 8, 9: `3x3`. The first in each list is the default. 0, 1 and more than 9: none.
-- **A short last row** (5 in a `2x3`, 7 in a `3x3`): in fill and fit modes the cells stay in their grid positions in reading order and each empty slot (at the end of the last row) is background colour; the layout lists the empty slots so T07 can draw its "+" there. In tight mode there is no empty cell: the short last row, like every row, is scaled to the full width.
+- **A short last row** (5 in a `2x3`, 7 in a `3x3`): in fill and fit modes the cells stay in their grid positions in reading order and each empty slot (at the end of the last row) is background colour; the layout lists the empty slots so T07 can draw its "+" there. In tight mode there is no empty cell, and (D-17 as amended by the orchestrator, 2026-12-17) the pictures are spread over the grid's rows as evenly as possible, in order, the earlier rows taking the extra ones, never more than `cols` to a row: 7 in `3x3` is 3, 2, 2; 8 is 3, 3, 2; 5 in `2x3` is 3, 2; 5 in `3x2` is 2, 2, 1; 4 in `2x3` is 2, 2; 3 in `2x2` is 2, 1. Every row is then scaled to a common height and to the full width.
 - **Rows and columns are tight layouts of one row or one column**: a `1xn` scales every picture to a common height and an `nx1` to a common width, uncropped (JN-3), whatever the grid mode says. Fill, fit and tight apply to the four grids.
 - **Natural size** (§5): a row takes the tallest trimmed picture's height, a column the widest one's width; a tight grid takes the narrowest content width at which no picture is shown below its own resolution; fill and fit grids take the cell size at which no picture is shown below its own resolution (below). Then the cap applies.
 - **Gap and border** (JN-4) are output pixels of the joined picture. The border, when on, has the gap's width. When the cap applies, picture content shrinks and gap and border stay as set.
@@ -65,14 +65,18 @@ Provides, in `com.highsierralabs.photobench.core.join`, for T07 and T10 (T04 onl
 fun layoutsFor(n: Int): List<JoinGrid>                 // §2.1's table; first = default; empty for n < 2 or n > 9
 fun isOffered(grid: JoinGrid, n: Int): Boolean
 /** The layout. A count the grid does not fit is laid out in ceil(n / cols) rows (never throws); T07 should not pass one.
- *  n = 0: a canvas of max(1, 2*border) square with no cells. cap = Long.MAX_VALUE gives the natural layout (T07's "canvas"). */
-fun layout(doc: JoinDoc, cap: Long = Limits.PIXEL_CAP, maxSide: Int = Limits.MAX_SIDE): JoinLayout
+ *  n = 0: a canvas of max(1, 2*border) square with no cells. cap = Long.MAX_VALUE gives the natural layout (T07's "canvas"):
+ *  maxSide then defaults to no limit as well (only the internal HARD_SIDE, 2^30 px a side). */
+fun layout(doc: JoinDoc, cap: Long = Limits.PIXEL_CAP,
+           maxSide: Int = if (cap == Long.MAX_VALUE) Int.MAX_VALUE else Limits.MAX_SIDE): JoinLayout
 fun cellAt(layout: JoinLayout, x: Int, y: Int): Int    // index of the cell whose slot contains the canvas point, or -1
 
 enum class Edge { LEFT, TOP, RIGHT, BOTTOM }
 data class CellEdge(val cell: Int, val edge: Edge)
-/** A seam segment on the canvas, in the middle of the gap (or on the shared line when the gap is 0). a is the left or upper side. */
-data class Seam(val a: CellEdge, val b: CellEdge, val x0: Int, val y0: Int, val x1: Int, val y1: Int)
+/** A seam segment on the canvas, in the middle of the gap (or on the shared line when the gap is 0). a is the left or upper side.
+ *  aId, bId: the two cells' JoinCell.id (added at execution, defaulted so a six-argument construction still compiles). */
+data class Seam(val a: CellEdge, val b: CellEdge, val x0: Int, val y0: Int, val x1: Int, val y1: Int,
+                val aId: String = "", val bId: String = "") { val vertical: Boolean }
 
 fun seams(doc: JoinDoc, layout: JoinLayout): List<Seam>
 fun facingEdges(doc: JoinDoc, layout: JoinLayout, cell: Int): Set<Edge>   // edges of that cell that face a seam
@@ -105,7 +109,7 @@ fun detectBands(grid: PixelGrid, region: IntRect, edges: Set<Edge>,
 /** The coarse band on a reduced copy (factor f = reduced / original on that axis) shown as original pixels, for the preview. */
 fun bandToOriginal(coarseBand: Int, factor: Double): Int
 /** The strip of the original to decode to refine one edge (original pixels): from the region's edge inward,
- *  depth min(side, ceil((coarseBand + 1) / f) + 1), the region's full length along the edge. */
+ *  depth min(side, ceil((coarseBand + 2) / f) + 1), the region's full length along the edge. */
 fun refineWindow(region: IntRect, edge: Edge, coarseBand: Int, factor: Double): IntRect
 /** The same strip with its depth doubled, capped at the region. */
 fun widenWindow(region: IntRect, edge: Edge, window: IntRect): IntRect
@@ -114,7 +118,14 @@ fun widenWindow(region: IntRect, edge: Edge, window: IntRect): IntRect
  *  window already spans the region, the axis is blank and the band is 0. */
 fun refineBand(strip: PixelGrid, edge: Edge,
                tolerance: Int = Limits.EMPTY_TOLERANCE, fraction: Double = Limits.EMPTY_FRACTION): Refined
+/** detectBands' blank-axis rule for refined bands (added at execution): true when the two bands on one axis of a region
+ *  `side` px long would leave less than max(1, 1% of side); then neither is trimmed. 0 for an edge not examined. */
+fun isBlankAxis(side: Int, nearBand: Int, farBand: Int): Boolean
 ```
+
+Row membership (which cells share a row, and so which seams exist and where `cellAt` finds a cell) follows the mode: fill and fit in grid order, `cols` to a row, empty slots at the end of the last row; tight (and rows and columns) spread evenly as §2.1 says, with `emptySlots` always empty. T07 should read rows from the layout (`seams`, `cellAt`, the `dst` rectangles), never compute them as `index / cols`.
+
+T07's refine loop, as `RefinementTest` runs it: `w = refineWindow(region, edge, coarse, f)`; `r = refineBand(strip(w), edge)`; while `r.reachedEnd` and `w` is shorter than the region, `w = widenWindow(region, edge, w)` and refine again; the band is 0 if `r.reachedEnd`, else `r.band`, and then 0 for both edges of an axis if `isBlankAxis(side, near, far)`.
 
 T07's "limit reached and left" (its M1: rebase the start when a trim hits 0 or its limit, so a reversal answers at once) is done by T07 with these functions: when `trimForDrag` returns a clamped trim, T07 makes that doc its new start and resets its delta. `trimForDrag` itself is absolute (from the start and the total delta), so without a rebase the edge waits until the finger returns past the limit.
 
@@ -151,17 +162,36 @@ Pure and seeded; re-runs give identical results. Only the module's build folder 
 
 ## 8. Progress
 
-- [ ] M1 The tight engine: rows, columns and tight grids, crack-free
-- [ ] M2 Fill and fit grids, short rows, the offered list
-- [ ] M3 Trims, gap, border, the cap, extreme shapes
-- [ ] M4 The seam model and the drags, user cases first
-- [ ] M5 Empty-space detection and its refinement
+All runs are `node scripts/check-task.mjs T03` (one isolated Gradle run of `:core:join:test`, every test class of §6 in it).
 
-Failed repairs: none
+- [x] 2026-12-17 M1 The tight engine: rows, columns and tight grids, crack-free. `JoinLayouts.kt` (`TightEngine`, `partition`). `RowColumnLayoutTest` 7/7 (1x2 of 4000x3000 + 3000x4000: canvas 8333x4000, widths 5333 and 3000; 3x1 of 100x50, 50x100, 70x70: width 100, heights 50, 200, 100; gap 3 with border by hand), `TightGridTest` 5/5, `LayoutCoverageTest` 4/4, `LayoutRenderTest` 6/6. First run: `core/join: JVM 22/22 passed`. Planted fault (per-part rounding, last edge not forced, in `partition`): 5 tests failed (`LayoutCoverageTest` x3, `LayoutPropertyTest`, `PartialGridTest#tightHasNoEmptySlot`), then restored byte for byte from a copy.
+- [x] 2026-12-17 M2 Fill and fit grids, short rows, the offered list. `GridEngine`. `OfferedLayoutsTest` 3/3 (the §2.1 table for 0 to 12 and the rule behind it), `FillGridTest` 4/4, `FitGridTest` 2/2, `PartialGridTest` 3/3.
+- [x] 2026-12-17 M3 Trims, gap, border, the cap, extreme shapes. `TrimLayoutTest` 5/5, `GapBorderTest` 4/4, `CapTest` 7/7 (`CAP 3x3 of 8160x6120: canvas 9237x6927 (63984699 px), scale 0.37729`; panoramas 80000x500 capped by side to 65500 wide), `ExtremeShapesTest` 4/4, `LayoutPropertyTest` 1/1 (`PROPERTY 5000 docs: 4753 capped, 118 with the gap reduced, 9 natural past HARD_SIDE`). Two first-run failures, each fixed once: a column of 1x10000, 10000x1, 1x10000 at cap 10,000 passed the cap even at 1-px width (fixed by the squeeze, Decision log); the property test expected the natural layout never capped, but 9 docs pass 2^30 px a side (test corrected: capped exactly when the natural passes HARD_SIDE).
+- [x] 2026-12-17 M4 The seam model and the drags. `Seams.kt`. `SeamModelTest` 7/7, `SeamDragTest` 9/9, `FillDragTest` 3/3. One first-run failure in the test: the rebase case used a 3-canvas-px reversal on a cell trimmed to its 1-px remainder, which the clamped doc's own layout shows 34x large, so 3 px rounded to 0 source px; the test now reverses by 3 source px at that layout's scale (behaviour unchanged; see Surprises).
+- [x] 2026-12-17 M5 Empty-space detection and its refinement. `EmptySpace.kt`. `EmptySpaceTest` 12/12, `RefinementTest` 2/2 (`REFINE 2000 cases in 5231 ms: 77 widened (0 plain or noisy), 498 with a hairline`; exact equality with full-resolution detection in all 2,000), `DetectionSpeedTest` 1/1 (`median 3.22 ms`, tripwire 30). First run: 2,000/2,000 exact but 53 plain or noisy cases widened: every one had a margin of over half the side (most `side - 1`), where the reduced copy is blank by the blank-axis rule and coarse = 0; the no-widening claim is now stated for margins under half the side. Also found: `refineBand` alone does not apply the blank-axis rule, so `isBlankAxis` was added (Decision log).
+- [x] 2026-12-17 Acceptance: final `check-task T03`: `core/join: JVM 89/89 passed`, `CHECK PASS T03`, 23 s (tests about 21 s of it: coverage 8.5 s, refinement 5.4 s, render 3.8 s). `grep -rn "java\.awt\|javax\." core/join/src/main`: nothing. The gate's core API lint (`scripts/lib/lint-core.mjs`, NewApi at minSdk 29, run from `.tmp/T03/lint.mjs` into `.tmp/T03/lint-core/`): `BUILD SUCCESSFUL`, 0 NewApi errors over all four core modules.
+- [x] 2026-12-17 Looked at (Read tool) the six images `LayoutRenderTest` wrote to `.tmp/T03/b/core/join/layouts/` (each cell a colour with a checker of 40 source px, background grey):
+  - `row-1x3.png` (2399x516, gap 8, border): three pictures at one height, uncropped (the checkers are squares in all three, larger in the upscaled ones), even grey border and gaps, no crack, no overlap.
+  - `fill-2x3-of-5.png` (912x606, gap 6): five equal slots in reading order, each filled edge to edge, the 500x200 cell (offset x -1) showing its left part; the sixth slot bottom right is background with the "+" drawn there; grey gaps only between slots.
+  - `tight-3x3-of-7.png` (1843x4300, gap 5): rows of three, three and one, each row's right edge on the canvas edge, rows not aligned in columns; the single 250x450 picture of the short last row spans the full width and is 3300 px tall, most of the canvas (see Surprises).
+  - `fit-2x2-gap12-border.png` (1036x1036): four square slots, each picture letterboxed and centred, touching its slot on one axis, grey bars, a 12-px border and gaps.
+  - `capped-3x3.png` (721x550, natural 1240x940 at cap 400,000, gap 10 with border): nine equal cells, checkers visibly smaller (scale 0.567), gaps and border still 10 px.
+  - `row-1x3-trimmed.png` (1058x300, gap 4): the first picture 150 px narrower (right trim), the others moved left, the canvas closed up, no gap wider than 4.
+
+- [x] 2026-12-17 Change after the orchestrator's review: tight rows spread evenly (Decision log). `rowsOf` changed; `TightGridTest#aThreeByThreeOfSeven` re-pinned (row ends at cells 2, 4, 6, starts at 0, 3, 5); new `TightGridTest#picturesAreSpreadEvenlyOverTheRows` (7, 8, 9 in 3x3; 5, 6 in 2x3; 5, 6 in 3x2; 4 in 2x3; 3, 4 in 2x2: counts, the layout's rows equal to them, each row from 0 to the canvas width, no empty slot, coverage; fill and fit 7 in 3x3 still 3, 3, 1 with 2 empty slots); new render `tight-3x3-of-8.png`. `check-task T03`: `core/join: JVM 91/91 passed`, `CHECK PASS T03`. Renders opened:
+  - `tight-3x3-of-7.png` (now 1843x2503, was 1843x4300): rows of 3, 2, 2, each from the left edge to the right edge, grey 5-px gaps, no crack or overlap; row heights about 360, 1180 and 820 px: the row of two squarish pictures (200x500 and 300x300) is the tallest.
+  - `tight-3x3-of-8.png` (1843x2164): rows of 3, 3, 2, each spanning the full width; the last row (250x450 and 400x400) about 1130 of 2164 px, the two upper rows about 400 and 575.
+
+Failed repairs: none (each behaviour above was fixed at the first change).
 
 ## 9. Surprises and discoveries
 
-None yet.
+- **A short last row in tight mode dominated the join** under D-17 as first worded: in `tight-3x3-of-7` the seventh picture, alone in its row and scaled to the full width, was 3300 of 4300 px tall. The orchestrator amended the rule (Decision log, spread rows); after it the canvas is 1843x2503 with rows of 3, 2, 2. A row of two is still taller than a row of three at the same width (in the new 7 render the middle row is about half the height), which is what tight mode means.
+- **A heavily trimmed sliver makes the natural size explode.** A 400x1 remainder in a tight row at the row's 400-px height is 160,000 px wide; nine random docs of 5,000 passed 2^30 px a side naturally. The cap handles it, but T07's natural canvas (`cap = Long.MAX_VALUE`) can be enormous and very unequal: T07 should not assume the natural canvas is a sensible screen space, and should keep drawing from the layout's rectangles (doubles in `ViewportState`).
+- **After a trim hits its limit, the 1-px remainder is shown very large in the clamped doc's own layout** (34 canvas px per source px in `SeamDragTest`'s tight case), so a rebased reversal moves nothing until the finger has gone half that scale. If T07 rebases with the clamped doc's layout, the reversal "answers at once" only past that distance; rebasing on the doc but keeping the gesture's start layout is the alternative that answers at once in source px.
+- **`refineBand` cannot apply the blank-axis rule** (it sees one strip): a refined band could leave less than 1% of the side. Added `isBlankAxis` for T07.
+- **A margin over half the picture makes the reduced copy blank** (coarse band 0 by the blank-axis rule), so T07's coarse pass shows nothing there and the refine loop, if run, has to widen. At 99% blank this is the rule doing its job.
+- `refineWindow`'s first depth `ceil((b + 1) / f) + 1` (the plan's) is too shallow at the far edges when the reduced copy drops a remainder (decoder sample sizes floor): changed to `ceil((b + 2) / f) + 1`; with it no plain or noisy margin under half the side needed widening in 2,000 cases.
 
 ## 10. Decision log
 
@@ -178,6 +208,19 @@ None yet.
 - 2026-12-17: A blank axis (no non-empty line, or bands that would meet) is not trimmed and is flagged. Reason: removing a whole picture is never what "trim empty space" means.
 - 2026-12-17 (plan aligned with T00's contracts): a cell is `JoinCell(id, source: SourceRef.File, trim, fill)` and its size is `source.size` (the first draft had a `StoredFileRef` and a separate size); `Pixels` carries `sourceSize: IntSize`; T07's pixel access is `Imaging.loadPixels` and `loadRegionPixels`. The layout travels to the editor and the export inside `SourceRef.Join(doc, layout)`, computed by T10 with `layout(doc)`.
 - 2026-12-17: Starting values the executor may move with an entry here: tolerance 12 and 99% (from §5), the reference colour as the per-channel median of the outermost line, the 1% minimum kept on a blank axis, `JOIN_MAX_GAP` 1,000 px, the 1-px minimum remaining after a trim, the speed tripwire of 30 ms.
+- 2026-12-17 (execution): `layout`'s `maxSide` defaults to `Int.MAX_VALUE` when `cap == Long.MAX_VALUE`, else `Limits.MAX_SIDE`. Reason: §4 promises that `cap = Long.MAX_VALUE` gives the natural layout, and T07 calls it that way; with `MAX_SIDE` kept, an 80000x500 row would come back side-capped. Every layout is still held to an internal `HARD_SIDE` of 2^30 px a side so coordinates stay inside `Int` (a natural layout past it is reported capped).
+- 2026-12-17 (execution): a trim that leaves less than 1 px is clamped left and top first: `left = min(left, w - 1)`, then `right = min(right, w - 1 - left)` (likewise top, bottom). A source of size 0 is laid out as 1 px. Reason: one deterministic rule; the doc is never changed.
+- 2026-12-17 (execution): `partition` (cumulative rounding, last edge forced) gives a part of 0 one pixel from the largest part of the same row, not only a neighbour. Reason: same effect, simpler; contiguity comes from recomputing positions from the parts.
+- 2026-12-17 (execution): if even 1-px pictures with gap 0 pass the cap (a 1-px-wide picture 10,000 tall in a column, cap 10,000), the second axis is squeezed to fit (tight: the content height; fill and fit: the cell width) and those pictures are distorted; `scale` includes the squeeze. Reason: §4 promises totality and a canvas within the cap; there is no undistorted layout. Reached only with extreme slivers or caps far below the real one.
+- 2026-12-17 (execution): the gap is reduced only after 1-px content fails with it: the largest gap (bisection) at which 1-px content fits, the border following the gap; reached in 118 of 5,000 random docs (caps down to 10,000).
+- 2026-12-17 (execution): `scale` is the content scale: tight, the smallest ratio of a row's capped to natural real height; fill and fit, `min(Cw'/Cw, Ch'/Ch)`. `trimForDrag` and `fillForDrag` use each cell's own `dst / src` on the axis, not `scale`, so rounding and gaps never skew a drag.
+- 2026-12-17 (execution): fit centres by `floor((slot - dst) / 2)`; fill offsets and `fillForDrag` act only in fill grids (rows, columns, fit and tight have no slack: `fillForDrag` returns the doc).
+- 2026-12-17 (execution): `Seam` carries the two cells' ids as trailing `aId`, `bId` (defaulted) and a `vertical` property, rather than adding an id to `CellEdge`. Reason: §4 says every result naming a cell carries its id; putting it in `CellEdge` would change its equality, which T07 may build by hand (`CellEdge(i, Edge.RIGHT)`).
+- 2026-12-17 (execution): added `isBlankAxis(side, nearBand, farBand)`, the blank-axis rule of `detectBands`, for refined bands; `detectBands` uses it too.
+- 2026-12-17 (execution): `refineWindow` depth `min(side, ceil((b + 2) / f) + 1)` instead of `ceil((b + 1) / f) + 1`: a reduced copy whose sample drops a remainder at the far edge is misaligned by up to one reduced pixel there (Surprises). Cost: at most one reduced pixel of extra lines (16 at f = 1/16).
+- 2026-12-17 (execution): the edge colour is the lower median per channel, from a 256-bucket histogram (no sort, no allocation per line); a line is empty when at most `floor((1 - fraction) * length + 1e-9)` pixels are off (exactly 1% off is still empty).
+- 2026-12-17 (after review, the orchestrator's decision; `architecture.md` D-17 to be amended by the orchestrator): in tight mode the n pictures are spread over ceil(n / cols) rows as evenly as possible, in order, the first `n mod rows` rows taking one more, never more than `cols` to a row; replaces "the short last row is scaled to the full width". Reason: under the old rule a lone last picture filled three quarters of the join (`tight-3x3-of-7.png`, 1843x4300). Fill and fit are unchanged. Implemented in `rowsOf`, which the tight engine, `seams`, `facingEdges` and the tests all read; `layoutsFor` unchanged.
+- 2026-12-17 (execution): tests that count coverage per pixel cap their canvases (400,000 px in `LayoutCoverageTest`, 1,000,000 in `PartialGridTest`), and `RefinementTest` uses procedural pictures, so the suite stays near 20 s; `LayoutPropertyTest` checks overlap pairwise instead of per pixel.
 
 ## 11. Contract change requests
 
@@ -191,4 +234,8 @@ Filed at planning; all five were folded into T00's plan (2026-12-17), with T07's
 
 ## 12. Outcomes and retrospective
 
-Not started.
+Done 2026-12-17. `core/join` provides every function of §4 (three files: `JoinLayouts.kt`, `Seams.kt`, `EmptySpace.kt`), pure Kotlin on the standard library and `kotlin.math`; 89 JVM tests in 19 classes pass in about 21 s; the core API lint at minSdk 29 finds nothing. Differences from §4 as first written, all additive or a default: `layout`'s `maxSide` default follows `cap`; `Seam` gained `aId`, `bId`, `vertical`; `isBlankAxis` is new; `refineWindow`'s depth is one reduced pixel deeper. No contract change was needed.
+
+What went well: one engine for rows, columns and tight grids; cumulative rounding with the last edge forced gave crack-free layouts at the first run, and a planted per-part rounding fault was caught by five tests. What the random and degenerate cases taught: slivers (1 px across after a trim) make natural sizes and drag scales extreme, which the squeeze rule and the Surprises cover.
+
+Not verified: anything on a device (this task has no device case; T07 and T04 own the screen and the export checks); how the layouts look with real photos and on the join screen (T07, the orchestrator's inspection), including whether the full-width last row of a tight grid reads well; detection against a real decoder's reduced copy (`Imaging.loadPixels`): `RefinementTest` models it as box averaging with the remainder dropped, and a decoder that filters differently may need more widening (the loop still gives the exact result, at more strip decodes); detection speed on the phone (the tripwire is this PC: median 3.2 ms for four edges of 1080x2400).
