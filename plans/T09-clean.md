@@ -728,3 +728,11 @@ a device (no HEIC fixture carries EXIF; JVM only); what ExifInterface gives for 
 (it would list zeros, not "hidden": D-37 is core/meta's, for JPEG, PNG and WebP); the saver's cut checked against a copy
 of its rule, not DisplayNames itself (imaging is not on this module's JVM classpath). No contract change, no library, no
 agreed row, nothing written outside `feature/clean/src/**` and this plan.
+
+**M7 follow-up (2026-12-18, 10:22 to 10:24): done.** A HEIC whose GPS values Android zeroed now lists core/meta's one
+hidden-location field (`MetaLister.GPS_HIDDEN_KEY`, `GPS_HIDDEN`, LOCATION) instead of zeros. The tell is core/meta's:
+at least one rational 0/0, and every other GPS value zero bytes as ExifInterface spells them (`0`, `0,0,0,0`,
+`00:00:00`, empty). A real 0/1 is still a coordinate, and the report still says location. Red first:
+`aGpsBlockAndroidZeroedIsOneHiddenLocationField` expected the hidden field but got `(GPSLatitude, 0/0, 0/0, 0/0), ...`.
+Then `check-task T09 --device --on phone4`: JVM 67/67, device 4/4, CHECK PASS. Not verified: ExifInterface's spelling of
+a zeroed HEIC GPS block on a device (inferred from its bytecode and the JPEG layout; no HEIC fixture carries EXIF).

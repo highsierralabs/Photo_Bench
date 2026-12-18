@@ -1,6 +1,7 @@
 package com.highsierralabs.photobench.feature.clean
 
 import androidx.exifinterface.media.ExifInterface
+import com.highsierralabs.photobench.core.meta.MetaLister
 import com.highsierralabs.photobench.core.model.BlockKind
 import com.highsierralabs.photobench.core.model.MetaBlock
 import com.highsierralabs.photobench.core.model.MetaField
@@ -148,7 +149,10 @@ internal object HeicListing {
     fun listing(a: ExifAttributes, complete: Boolean = true): MetaListing {
         val fields = ArrayList<MetaField>()
         fun clean(tag: String): String? = a.attribute(tag)?.trim()?.trimEnd('\u0000')?.trim()?.takeIf { it.isNotEmpty() }
+        val hidden = gpsZeroed(TAGS.filter { it.group == MetaGroup.LOCATION }.flatMap { listOfNotNull(it.name, it.ref) }.mapNotNull { clean(it) })
+        if (hidden) fields += MetaField(MetaGroup.LOCATION, MetaLister.GPS_HIDDEN_KEY, "Location", MetaLister.GPS_HIDDEN)
         for (t in TAGS) {
+            if (hidden && t.group == MetaGroup.LOCATION) continue
             val ref = t.ref?.let { clean(it) }
             val raw = clean(t.name)
             if (raw == null) {
@@ -171,6 +175,17 @@ internal object HeicListing {
         }
         return MetaListing(PictureFormat.HEIF, ordered, blocks, complete)
     }
+
+    private val ZERO_RATIONALS = Regex("""0/0(\s*,\s*0/0)*""")
+    private val ZERO_BYTES = Regex("""[0\s,:\u0000]*""")
+
+    /**
+     * True when the GPS values ExifInterface gave ([values], blanks already dropped) are what Android serves for a GPS IFD it
+     * zeroed (D-37; core/meta's rule for JPEG, PNG and WebP): at least one rational 0/0 (a writer's real 0 is 0/1), and every
+     * other value zero bytes as ExifInterface spells them ("0", "0,0,0,0", "00:00:00").
+     */
+    private fun gpsZeroed(values: List<String>): Boolean =
+        values.any { ZERO_RATIONALS.matches(it) } && values.all { ZERO_RATIONALS.matches(it) || ZERO_BYTES.matches(it) }
 
     private fun cut(s: String): String = if (s.length > MAX_VALUE) s.take(MAX_VALUE) + "…" else s
 

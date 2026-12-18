@@ -202,6 +202,39 @@ class HeicListingTest {
         assertEquals("getAttribute is called in one place, the guarded accessor", mapOf("HeicListing.kt" to 1), calls)
     }
 
+    /**
+     * D-37 for HEIC: Android zeroes every GPS value for an app without ACCESS_MEDIA_LOCATION. Through ExifInterface that
+     * reads as rationals 0/0, empty refs, zero bytes and a stamp of 00:00:00: listed as core/meta's one hidden field, not as
+     * zeros. A real 0/1 coordinate is still a coordinate.
+     */
+    @Test
+    fun aGpsBlockAndroidZeroedIsOneHiddenLocationField() {
+        val lister = com.highsierralabs.photobench.core.meta.MetaLister
+        val zeroed = mapOf(
+            "GPSLatitude" to "0/0,0/0,0/0", "GPSLatitudeRef" to "\u0000", "GPSLongitude" to "0/0,0/0,0/0", "GPSLongitudeRef" to "",
+            "GPSAltitude" to "0/0", "GPSAltitudeRef" to "0", "GPSTimeStamp" to "00:00:00", "GPSDateStamp" to "\u0000\u0000\u0000",
+            "GPSVersionID" to "0,0,0,0", "GPSImgDirection" to "0/0", "GPSImgDirectionRef" to "\u0000",
+            "Make" to "TestCam",
+        )
+        val l = HeicListing.listing(Fake(tags = zeroed))
+        val loc = l.fields.filter { it.group == MetaGroup.LOCATION }
+        assertEquals(listOf(lister.GPS_HIDDEN_KEY to lister.GPS_HIDDEN), loc.map { it.key to it.value })
+        assertEquals("TestCam", l.value("Make"))
+        assertEquals("the summary still says location", setOf(com.highsierralabs.photobench.core.model.MetaKind.LOCATION, com.highsierralabs.photobench.core.model.MetaKind.CAMERA),
+            HeicReport.kinds(object : TagSource { override val tags = zeroed; override val hasThumbnail = false }))
+        // Only the latitude zeroed is enough too.
+        assertEquals(lister.GPS_HIDDEN, HeicListing.listing(Fake(tags = mapOf("GPSLatitude" to "0/0,0/0,0/0"))).value(lister.GPS_HIDDEN_KEY))
+        // A real 0° (0/1) is a coordinate, and one non-zero value means the block was not zeroed.
+        val real = HeicListing.listing(Fake(tags = mapOf("GPSLatitude" to "0/1,0/1,0/1", "GPSLatitudeRef" to "N", "GPSAltitudeRef" to "0")))
+        assertEquals("0°", real.value("GPSLatitude"))
+        assertEquals(null, real.value(lister.GPS_HIDDEN_KEY))
+        val mixed = HeicListing.listing(Fake(tags = mapOf("GPSLatitude" to "0/0,0/0,0/0", "GPSDateStamp" to "2002:03:04")))
+        assertEquals(null, mixed.value(lister.GPS_HIDDEN_KEY))
+        assertEquals("2002:03:04", mixed.value("GPSDateStamp"))
+        // Zero bytes with no rational at all (no 0/0 tell) are listed as they are.
+        assertEquals(null, HeicListing.listing(Fake(tags = mapOf("GPSAltitudeRef" to "0"))).value(lister.GPS_HIDDEN_KEY))
+    }
+
     /** getAttribute("GPSTimeStamp") logs the array when it is not three rationals: it is then never asked for. */
     @Test
     fun aTimeStampThatIsNotThreeRationalsIsNeverAskedFor() {
