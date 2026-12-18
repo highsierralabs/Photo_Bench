@@ -151,6 +151,28 @@ the whole run stood idle in the waits below.
 - 20:59, T10 (integration) started, one Opus executor, on emulator `phone4`. 263 active
   minutes
 
+- 21:04, T13's follow-up landed and was committed (`0088f74`) after the orchestrator's
+  own run of its check (47 JVM, 3 device) and the executor's runs of its three callers'
+  device suites (editor 8, markup 4, join 7, all passing): a drag ends at the lift
+  position; a system cancel is told from a release by its missing platform event
+- 21:05 and 21:13, **the phone suite on the operator's Pixel 9 Pro XL** (Android 17, 120
+  Hz), with the nine real test photos (pushed to the phone, removed afterwards, the test
+  packages uninstalled; "photos removed from the phone: yes" both times). Debug builds.
+  - OUT-4, all nine photos, unedited and edited exports: clean by both readers, no gain
+    map. OUT-5, all nine: lossless clean copies pass, with the byte counts the PC run gave.
+  - PF-1: no failure. A 6144x8160 photo: open 22 to 49 ms, preview 212 to 341 ms, JPEG at
+    92 unedited 0.9 to 1.1 s with a 383 MB peak, edited 1.5 to 1.8 s with 333 MB, a 2 MB
+    target search 3.2 to 4.0 s, PNG 14.3 s and 30.1 MB. A 3x3 join of the nine: 2.5 s,
+    428 MB peak.
+  - PF-3: the first run could not draw (the phone's screen was off); in the second the
+    screen was on and the benches ran on a 6144x8160 photo: crop handle drag median 8 ms,
+    95th percentile 10, max 25 (inside the target); straighten median 9, 95th percentile
+    17, max 42 (over the target's median of 8.3 and its 95th percentile of 16.7 by a
+    hair); freehand median 11, 95th percentile 14, max 30 (over the median). So the suite
+    as a whole reads FAIL on the PF-3 target as restated for 120 Hz. These are debug,
+    unminified builds inside the modules' debug hosts. What is done about it is in the
+    decision log (D-29) and on the polish list. 283 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
