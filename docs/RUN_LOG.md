@@ -216,6 +216,12 @@ the whole run stood idle in the waits below.
   imaging; save, clean and app). The planted-fault pass is still running on its copy.
   396 active minutes
 
+- 23:30, the join and imaging fixes landed and were committed after the orchestrator's own
+  runs (join 34 JVM and 7 device; imaging 41 JVM)
+- 23:33, the planted-fault pass reported: 8 of 12 faults caught, 4 passed every check
+  (table under "Planted faults"). The four gaps went to their owners as one crude case
+  each (three to T04, one to T10). 417 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
@@ -256,6 +262,34 @@ testing.
 | Round | When | What was reviewed | Reviewer | Model as reported | Findings | Confirmed | Fixed in |
 |---|---|---|---|---|---|---|---|
 | Testing, not a round: the stranger's-eyes pass | 2026-12-17 22:18 to 23:04 | The signed release APK (built from `0c8499e` by the gate) on an emulator, with ten generated pictures; the tester was given what §1 promises as text and worked in a folder outside the repository | A Claude subagent (Opus) driving the emulator through adb | n/a | 9 things it called broken, 14 confusions, 8 looks, by its own count. It saw no source or design; it did see test package names in the emulator's share sheet (left by earlier test runs) | Reproduced by the orchestrator on the release build: 2 of the 9 dismissed (the straighten grid does show during a real drag; an unlocked resize is shown after Apply). 28 items went to their owners as fixes before review (the list is in the review folder), the look-and-layout items to the polish list | The "fixes before review" commits of T04 to T10 |
+
+## Planted faults
+
+The orchestrator's pass before the review round: one fault for each of twelve output
+paths, planted by an agent (Opus) that wrote none of the code or the checks, in a copy of
+commit `52a5835` outside the repository; the unchanged copy passed everything first (438
+JVM tests, 48 device cases, the external check). 2026-12-17, 22:32 to 23:33. The table is
+kept here, in the run's own record, because the checks belong to five plans.
+
+| # | Commitment and path | Fault | What happened | Leaves unshown |
+|---|---|---|---|---|
+| 1 | ED-7, ED-2: the exported crop | Export painted in the turned frame | Caught by 8 device cases in imaging, editor, markup and app | |
+| 2 | ED-7, ED-5: marks in the file | Mark matrix composed in the wrong order | Caught by 4 markup device cases and the app's | A fault that moved marks only in the export would be quieter; the screen-against-file cases would still read it |
+| 3 | ED-1: sharpness of a large reduction | One halving fewer | **Every case passed** (at exactly 8x the last step averages exactly) | Closed by reductions that are not a power of two (T04, "Planted-fault gaps") |
+| 4 | OUT-3: never over the target | Fit tested in whole KiB | Caught by 3 JVM cases; the device cases passed | The device cases' targets are not within a KiB of the limit |
+| 5 | OUT-1: saved into `Pictures/Photo Bench/` | The folder constant changed | **Every case passed** (each compared with the constant under test) | Closed by comparing with the literal text (T04) |
+| 6 | OUT-4: every file stripped | Stripper keeps the comment segment | Caught by 5 JVM cases in core/meta; device cases passed | No device case sends a commented JPEG through the real stripper; accepted |
+| 7 | OUT-5: the clean copy | A sideways picture cleaned as an export (orientation lost) | Caught by the clean flow's device case | It reads the strip's own summary, not the copy's EXIF |
+| 8 | JN-3: a join cell in its rectangle | Cells mapped to the whole slot, not the letterbox | **Every case passed** (one-colour cards) | Closed by a card with distinct corners in a letterboxed cell (T04) |
+| 9 | JN-6, JN-7: trim from the right edge | Left and right swapped | Caught by 2 JVM and 2 device cases | |
+| 10 | IN-4: a sideways picture opens upright | Orientation 6 given 8's matrix | Caught by 2 JVM cases and the open device case | |
+| 11 | PL-4: undo history after a kill | Only the last undo step kept | **Every case passed** (one undo step in each) | Closed by a JVM round trip of a longer history and two edits in `checks/restore.mjs` (T10) |
+| 12 | OUT-6, IN-3: the share's grant | ClipData repeats the first URI | Caught by one device case of the contract code; the clean flow's case passed | The clean flow's case counts ClipData items only |
+
+Earlier, T10's executor planted a pass-through stripper in the app's wiring and every case
+passed (nothing upstream writes metadata on these devices): closed by a JVM case that
+names the binding. Each executor also saw every one of its device cases fail once on a
+fault of its own (their plans' Progress sections list them).
 
 ## Decisions made for the operator
 
