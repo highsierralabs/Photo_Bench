@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -202,7 +202,9 @@ private val SIDE_PANEL_WIDTH = 360.dp
 @Composable
 private fun SaveSheet(app: AppViewModel, doc: com.highsierralabs.photobench.core.model.EditDoc) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    // One height for every state of the panel (T11): turning on the size limit, the search's progress or an offer would
+    // otherwise grow the sheet upwards and move the switch from under the finger. The body scrolls; the footer is pinned.
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
     ModalBottomSheet(
         onDismissRequest = { app.closeSave() },
         sheetState = state,
@@ -210,7 +212,7 @@ private fun SaveSheet(app: AppViewModel, doc: com.highsierralabs.photobench.core
     ) {
         Box(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }, contentAlignment = Alignment.TopCenter) {
             // T08: the panel's footer is pinned only under a bounded height.
-            SavePanel(doc, onSaved = { app.onSaved(doc) }, onClose = { app.closeSave() }, modifier = Modifier.heightIn(max = maxHeight))
+            SavePanel(doc, onSaved = { app.onSaved(doc) }, onClose = { app.closeSave() }, modifier = Modifier.height(maxHeight))
         }
     }
 }
