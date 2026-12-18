@@ -312,6 +312,9 @@ the whole run stood idle in the waits below.
   three agreed (one round, its confirmation, the reserve's confirmation), no blocker
   open.** The product does not change from `c85e001` on; what the rounds found and did
   not block is listed for the build page's known limits. 610 active minutes
+- 02:47, T12's second part started (one Opus executor: the signed APK from the committed
+  tree, the screenshots and the moving picture from it, the README and the build page),
+  with the release checks beside it: the Android 10 smoke pass first
 
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
