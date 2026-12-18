@@ -140,6 +140,17 @@ the whole run stood idle in the waits below.
   A T13 follow-up is running: a drag must end at the lift position, and the system-cancel
   test must not swallow a real tap. 252 active minutes
 
+- 20:57, the gate over the tree after wave 2: **FAIL**, on one member only: the device
+  suite's `ui/common` 1 of 2, run while T13's follow-up was in the middle of editing that
+  module and its test. Everything else passed: 465 JVM tests, 65 script tests, the builds,
+  the API lint, the manifest check, and the device suites of testing (7 and the two-phase
+  run), testing-ui (1), imaging (8), editor (8), markup (4), join (7), save (6), clean (2).
+  7 min 17 s. Not pushed on this result. The gate runs again when T13's follow-up and T10
+  have landed; until then T13's follow-up is checked by the per-module checks of T13 and
+  its three callers
+- 20:59, T10 (integration) started, one Opus executor, on emulator `phone4`. 263 active
+  minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
