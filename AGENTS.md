@@ -300,6 +300,33 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
   `photoDir` path and the class skipped: set `MSYS_NO_PATHCONV=1` and read the output for
   the lines you expect, not only the verdict `[O: T09]`.
 
+### What integration learned `[O: T10]` (2026-12-17)
+
+- `am start --grant-read-uri-permission` grants only the intent's data and ClipData, and
+  `am` cannot pass ClipData or a list of URIs: a URI that is only in `EXTRA_STREAM` gets
+  no grant. A single share from the shell works when the URI is also given as `-d`.
+- A share started with NEW_TASK lands in the app's own task, and a task whose root is a
+  SEND is not brought back by the launcher intent: `checks/restore.mjs` opens the app from
+  the launcher first and then shares into it. A share while a flow is open stacks a new
+  activity instance (standard launch mode); Back returns to the earlier flow intact.
+- The debug build has one extra way in, the string-array extra `pb.debug.intake` (files a
+  check writes into the app's `files/intake/` with `run-as`); it lives in
+  `app/src/debug`, and `app/src/release` has a no-op twin, so the release has no such path.
+- In the app's own instrumentation `FixtureUris` builds the wrong authority (the provider
+  is declared under the test APK's package): open `PhonePhotos`' or a cache copy as a
+  `file://` URI instead. `MediaStoreFixtures` rows belong to the app there and need no grant.
+- `painterResource` cannot draw adaptive-icon mipmaps.
+- The system resolver shows the application's icon for an activity alias, not the alias's
+  own icon: both share targets show the same glyph and differ by their labels.
+- A pass-through stripper planted in the app's wiring passed every case: nothing upstream
+  of the stripper writes metadata on these devices (`Bitmap.compress` writes only JFIF and
+  ICC, imaging drops gain maps). That the app binds `FileStripper` rests on a JVM case
+  that names the binding (added before the review) and on reading the code.
+- The phone suite builds and runs the app's `@PhoneSuite` case too and leaves the debug
+  app installed on the phone; the orchestrator removes it after a run.
+- The release APK is 3.0 MB; R8 needed no rules. The whole gate takes 12 min 51 s on one
+  emulator with every module's device cases (T00's third follow-up splits them over two).
+
 ### Pictures and metadata, from the operator's nine test photos `[O]`
 
 (Structure only: marker names and counts. No EXIF value is recorded anywhere.)
