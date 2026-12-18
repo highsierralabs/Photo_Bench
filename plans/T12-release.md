@@ -1,7 +1,7 @@
 ---
 id: T12-release
 title: Release
-status: in-progress  # draft | ready | in-progress | blocked | done | abandoned
+status: done  # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T11]
 owns:
   - plans/T12-release.md
@@ -109,7 +109,27 @@ The task runs in two parts (orchestrator, 2026-12-18): the first, while the revi
 what does not depend on the final product (the three tools, the notices, the pictures to edit); the second, after
 the repairs and the confirmation, does the APK copy, the screenshots, the moving picture and the two documents.
 
-- [ ] M1 The release APK and its check. **First part done (2026-12-18); left for the second run below.**
+- [x] M1 The release APK and its check. **Second part done (2026-12-18, 02:47 to 02:58).**
+  - `git status --porcelain`: empty. HEAD was `9282400` when the build started (02:47:34); the orchestrator
+    committed `6dee139` (docs/RUN_LOG.md only, 3 lines) five seconds later. A second `:app:assembleRelease` in
+    `.tmp/T12/b` at HEAD `6dee139`, status still empty: every task up to date, 6 s, the same bytes. **The APK is
+    built from `6dee13999945175e84bfbb676d984289a594f3eb`** (its product inputs equal `9282400`'s).
+  - `docs/release/photo-bench-1.0.0.apk`: **3,040,047 bytes, SHA-256
+    `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b`** (same size as the first part's scratch
+    build). First build 115 s (cold daemon).
+  - `node tools/release-check.mjs docs/release/photo-bench-1.0.0.apk --on phone4 --task T12`: `PASS signed (signer
+    certificate SHA-256 f474626d0fcb12b0079d0c9e685c5408d29953e38b13c97c7f5183efc1cd596b)`, `PASS version
+    (com.highsierralabs.photobench 1.0.0, versionCode 1)`, `PASS manifest (no android.permission.*; minSdk 29,
+    targetSdk 36; backup off; 2 share targets)`, `PASS install (installed twice on phone4; am start -W Status: ok;
+    running)`; exit 0. phone4 had the first part's release build ("has the release signer: installing over it").
+    The debug-APK and unsigned-build runs were not repeated: the product changed since the first part (the
+    reserve repairs), but check 1 judges only the signer, which the key decides, not the code; those runs proved
+    the check, and the check has not changed.
+  - Byte scan (`.tmp/T12/scan.mjs`: the `pre-push` hook's patterns, plus the machine and account names as
+    UTF-16LE, over the APK's bytes and over each of its 130 entries inflated): `CLEAN 131 buffers`. Its positive
+    controls (a home path in a binary, the account name in UTF-16, a home path inside a deflated zip entry) each
+    gave a HIT with file and offset only.
+  - `node tools/notices.mjs --check`: "is current, 110 modules (Apache-2.0 110)", exit 0.
   - `tools/release-check.mjs` written as §4. Developed on a scratch signed APK built by `:app:assembleRelease` in
     the isolated root `.tmp/T12/b` (`.tmp/T12/build.mjs`, 70 s; copied to `.tmp/T12/scratch-release.apk`, 3,040,047
     bytes; from the working tree of that moment, not a commit: **not the release**). Runs, on phone4:
@@ -151,16 +171,61 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   2.0) matches; its sentence names "AndroidX, Jetpack Compose, Kotlin and kotlinx.coroutines" and not
   kotlinx.serialization, JSpecify, JetBrains annotations or listenablefuture (reported, not a licence difference).
   Re-run `--check` in the second run: a repair that adds a dependency changes the list.
-- [ ] M3 Screenshots. First bullet done (2026-12-18): six public-domain photographs and one generated picture in
+- [x] M3 Screenshots. First part (2026-12-18): six public-domain photographs and one generated picture in
   `.tmp/T12/pictures/` (ignored), each opened and looked at, with `SOURCES.md` beside them (file, source address,
   author or institution, the licence template and its wording, what it shows). All from Wikimedia Commons, each
   file's own page: five `{{PD-USGov-NPS}}` (two of Lake McDonald, Glacier NP, one landscape with a level horizon and
   one portrait; three of Arches NP taken minutes apart for a join) and one `{{PD-Highsmith}}` (a courthouse in
   Columbus, Ohio, for marks); scaled to 4000 px on the long side, JPEG. The generated
   `generated-screenshot-margins.png` (1080x2400, ffmpeg `drawbox`) is a screen-like layout inside white margins for
-  the trim still. Left: everything after the first bullet.
-- [ ] M4 The moving picture
-- [ ] M5 The README and the build page. `tools/docs-check.mjs` is written (first part): on the repository today it
+  the trim still.
+  **Second part (2026-12-18):** the release APK above on `phone4` (put there by `release-check`) and on the tablet
+  emulator (`node scripts/emu.mjs up tablet`, ready in 68 s; `release-check --on tablet`: the same four PASS lines,
+  "installed twice on tablet"). Pictures pushed to `/data/local/tmp/photobench-t12/`, copied into
+  `/sdcard/Pictures/Samples/` and indexed with the `MEDIA_SCANNER_SCAN_FILE` broadcast (each a new MediaStore row);
+  single pictures opened by a share intent (`SEND` with `-d`), the join's four through the Photo Picker. A copy of
+  `horizon-lake.jpg` got a fabricated EXIF block (Make, Model, DateTime, GPS 48.53 N 113.99 W) from
+  `.tmp/T12/add-exif.mjs`; the app reported "Carries: location, camera model and settings, dates and times." Demo
+  mode (clock 12:00, full battery, wifi, no notifications) on both; `.tmp/T12/pb.mjs` drove everything through
+  `device.mjs`. Every still opened as PNG and again as JPEG (two stacked sheets of the JPEGs); stills and sizes:
+  - `straighten-tablet.jpg` (1280x800, 124,255 bytes), **the lead**: tablet landscape, Crop & turn, the straighten
+    ruler mid-drag at -2.6 deg (taken during a 7 s swipe), the fine grid over the crop box, the largest upright
+    rectangle inside the tilted picture, the tools in the side panel. No dialog, no notification.
+  - `join-tablet.jpg` (1280x800, 189,806 bytes): "Join 4 pictures", 2x2 Fill, three Arches photos and Lake McDonald,
+    gap 1.2% (55 px) in white, seam handles on every seam, the layout, Fill/Fit/Tight, gap, border and background
+    controls beside it.
+  - `crop-phone.jpg` (540x1200, 59,654 bytes), **the controls still**: phone, Crop & turn with two corners dragged in,
+    eight handles, presets in two rows, the ruler with -0.1/+0.1, rotate, flip, Level (disabled at 0) and Reset.
+  - `markup-phone.jpg` (540x1200, 90,682 bytes): the courthouse with a red arrow (size 12) to the entrance and
+    "Main entrance" in white, Box backing, size 36, moved twice to sit inside the picture; Text tool, nothing selected.
+  - `save-size-phone.jpg` (540x1200, 60,520 bytes): the save sheet over that picture, JPEG, "Limit file size" on,
+    1 MB chosen, "It will be 992 KB (992,288 bytes) at quality 80, 4,000 x 2,294." (not saved).
+  - `remove-metadata-phone.jpg` (540x1200, 51,308 bytes): Remove metadata after cleaning the located copy, details
+    open: "Carries: location, camera model and settings, dates and times." / "Saved as lake-with-location_clean.jpg,
+    2.87 MB (242 bytes smaller). All of it was removed." (242 bytes = the fabricated segment), Share 1 copy and Done.
+  - `home-dark-phone.jpg` (540x1200, 50,422 bytes): the home screen in dark mode, the three actions at the bottom.
+  - Each JPEG from `ffmpeg -vf scale=<w>:-1:flags=lanczos -q:v 3`; ffmpeg's COM segment then removed by
+    `.tmp/T12/picmeta.mjs --fix` (nothing else changed; each still decodes at its size). The trim-empty-space still
+    was not taken (time; the join still shows the join screen), so `generated-screenshot-margins.png` went unused.
+- [x] M4 The moving picture (2026-12-18). `.tmp/T12/movie.mjs` ran the story on `phone4` while `device.mjs shell --
+  screenrecord --time-limit 30 --bit-rate 8000000` recorded: share the lake photo, Crop & turn, two corners in, the
+  ruler a little (-1.2 deg), Markup, an arrow, Text "Lake McDonald", Done, Save, Limit file size, 1 MB ("It will be
+  961 KB (960,852 bytes) at quality 87"), Save. The first take was dropped (the text ran off the picture's right edge;
+  waits on UI dumps made it end before the save). The second take's MP4: 21.7 s, 3,948,268 bytes; its last frame is
+  "Writing to Pictures/Photo Bench" although the save finished (see Surprises). GIF: the MP4 from 1.55 s (before
+  that, the launcher's own home screen during the app's opening animation) at 10 fps, 360 px, 128 colours, then 2.5 s
+  of a screenshot taken right after of the same session's finished sheet ("Saved to Pictures/Photo Bench as
+  horizon-lake_edited.jpg, 961 KB, 3,043 x 1,952"), said under the GIF in the README. Read back: **22.7 s,
+  1,392,236 bytes**, 360x800, 227 frames. Looked at: a sheet of six frames (splash, the crop box, the arrow drawn,
+  the size limit off, "It will be 961 KB...", the saved sheet) and earlier sheets of every second of the take.
+- [x] M5 The README and the build page (2026-12-18). Both written by the templates; the README has no stack,
+  command, plan or agent above "Under the hood"; no keys table (no key handling in any `src/main`); the gesture table
+  read from the code (an Explore agent's file-and-line list of every pointer handler, checked against the screens
+  seen here). Both "Build cost" sections hold exactly "Filled in at the closeout."; the last release smoke runs line
+  under "Devices" holds the same words. The checklist link is `docs/RUN_LOG.md#closeout` in both. `node
+  tools/docs-check.mjs`: "25 relative links in 2 documents, 8 pictures in docs/screenshots/; all resolve", exit 0
+  (with the repository as root, so the "ignored by git" check ran too).
+  First part's note on docs-check: `tools/docs-check.mjs` is written (first part): on the repository today it
   says "MISSING: README.md does not exist yet", "MISSING: docs/BUILD.md does not exist yet", exit 2. Proved on
   scratch trees from `.tmp/T12/make-docs-fixtures.mjs` with `--root`: a good tree, "10 relative links in 2
   documents, 2 pictures in docs/screenshots/; all resolve", exit 0 (links inside fenced and inline code ignored,
@@ -169,7 +234,23 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   link, a missing file, a `-2` repeat that does not exist, an anchor on a picture, an unreferenced picture) plus the
   consequence of the first (the real file unreferenced): 8 FAIL lines, exit 1; a tree with only README.md: exit 2.
   Not yet exercised: the "ignored by git" check, which runs only with the repository as root.
-- [ ] M6 Acceptance and hand-off
+- [x] M6 Acceptance and hand-off (2026-12-18), on the final tree: `node scripts/plans-check.mjs --unowned`: OK, 14
+  plans, exit 0. `node tools/release-check.mjs --selftest`: 11 of 11, exit 0. `node tools/release-check.mjs
+  docs/release/photo-bench-1.0.0.apk --on phone4 --task T12`: the four PASS lines of M1 again, exit 0. `node
+  tools/notices.mjs --check`: current, 110 modules (Apache-2.0 110), exit 0. `node tools/docs-check.mjs`: all 25
+  links and 8 pictures resolve, exit 0. Byte scan (`.tmp/T12/scan.mjs`, the hook's patterns plus UTF-16 names) over
+  README.md, docs/BUILD.md, this plan, THIRD_PARTY_NOTICES.md, the three tools, the eight pictures and the APK with
+  its 130 entries inflated: `CLEAN 146 buffers (16 files)`. The pictures' own metadata (`.tmp/T12/picmeta.mjs`):
+  every JPEG "(no APP or COM)" after the COM was dropped; the GIF 227 frames, one `NETSCAPE2.0` block and 227
+  graphic-control blocks, no comment extension. `git status --porcelain`: only this plan modified; README.md,
+  docs/BUILD.md, docs/release/ and docs/screenshots/ new.
+  Cleanup: demo mode exited and `sysui_demo_allowed` 0 on both (phone4 was 0 before; the tablet had no value);
+  the tablet's rotation back to auto (as found), phone4 left in portrait with rotation locked (as found) and night mode
+  off (as found); the six pictures pushed to each emulator deleted from `Pictures/Samples/` (rows and files, by id and
+  name: the older samples there are other tasks' and were left), this task's two saved files on phone4
+  (`lake-with-location_clean.jpg`, `horizon-lake_edited.jpg`, and the first take's one) deleted, the
+  `/data/local/tmp/photobench-t12*` scratch removed; the tablet emulator stopped (`emu.mjs down tablet`, 3 s);
+  leases released. phone4 keeps the release build of `docs/release/photo-bench-1.0.0.apk` installed.
 
 Failed repairs: none
 
@@ -187,6 +268,23 @@ Failed repairs: none
   domain) in the search string filters well.
 - 2026-12-18. ffmpeg's re-encode drops a photo's Exif and XMP and adds a COM segment with its encoder name; the
   pictures to edit therefore carry no metadata. None of the originals has GPS.
+- 2026-12-18. The orchestrator committed `6dee139` (the run log only) five seconds after the release build started
+  at `9282400`; an up-to-date rebuild at `6dee139` gave the same bytes, so the APK is named as built from `6dee139`.
+  Read HEAD again after the build, not only before it.
+- 2026-12-18. On the tablet emulator a "System UI isn't responding" dialog appeared over the first screenshot (as
+  `AGENTS.md` §3 records for four running emulators); Wait dismissed it and it did not come back. The tablet's
+  natural orientation is landscape: `user_rotation 1` turns it to portrait.
+- 2026-12-18. `screenrecord` on the emulator recorded the opening animation over the launcher's home screen for its
+  first 1.5 s, and stopped delivering frames about 1 s after Save was pressed, though it ran to its limit: the last
+  frame is "Writing to Pictures/Photo Bench" while the save had finished (the sheet showed "Saved ..." afterwards).
+  The cause is not known; the GIF shows the finished state as an appended screenshot of the same session, and says so.
+- 2026-12-18. A `uiautomator dump` takes 2 to 4 s on the phone emulator: in a recorded story, tap known coordinates
+  instead of finding the node each time.
+- 2026-12-18. `content delete` on `content://media/external/images/media` with an id list removes the rows and their
+  files; `Pictures/Samples/` on phone4 and the tablet also holds earlier tasks' samples, so a cleanup must go by id,
+  not by folder.
+- 2026-12-18. The MEDIA_SCANNER_SCAN_FILE broadcast still indexes a file copied into `/sdcard/Pictures/` on API 36:
+  each copy appeared as a MediaStore row at once.
 
 ## 10. Decision log
 
@@ -216,6 +314,21 @@ All numbers are starting values the executor may move with an entry here.
   it on another tree. A missing document is exit 2.
 - 2026-12-18. `notices` uses the app's own licence text (`app/src/main/res/raw/apache_license_2_0.txt`), read only,
   so the notices and the help screen show one text; the two BOMs on the classpath are listed (they ship no code).
+- 2026-12-18. Single pictures were opened for the stills by a share intent, the join's four through the Photo
+  Picker (the picker is not photographed). Why: a share is a real way in (IN-3) and needs no picker navigation per
+  still; the join needed several pictures, which `am` cannot pass as a share.
+- 2026-12-18. README layout: the lead (tablet, straighten) and the join (tablet) full width, then the four phone
+  stills in one row of a four-column table, then the crop still as the controls still. Why: tablet landscape and
+  phone portrait stills side by side in one table make uneven cells.
+- 2026-12-18. The Remove metadata still uses a copy of a public-domain photo with a fabricated EXIF block (camera,
+  date, GPS near the lake), said in the build page. Why: none of the originals carries location, and the report is
+  only worth showing when there is something to remove.
+- 2026-12-18. The GIF ends with 2.5 s of a screenshot of the finished save, taken right after the recording in the
+  same session, because the recording stopped delivering frames before it (Surprises); the caption says so.
+- 2026-12-18. The screenshots' COM segment (ffmpeg's encoder name) is removed so the pictures carry no comment at
+  all (M6's rule), by a segment walker that drops only COM.
+- 2026-12-18. No trim-empty-space still: the release brief's list is covered by seven stills and the GIF, and the
+  time went to the GIF's second take.
 
 ## 11. Contract change requests
 
@@ -226,4 +339,30 @@ Both settled by T00's plan (2026-12-17). None open.
 
 ## 12. Outcomes and retrospective
 
-Not started.
+Done, 2026-12-18. What ships: `docs/release/photo-bench-1.0.0.apk` (3,040,047 bytes, SHA-256
+`dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b`, built from
+`6dee13999945175e84bfbb676d984289a594f3eb`, signer certificate SHA-256 `f474626d...cd596b`), proved by
+`tools/release-check.mjs` (signature, version, manifest, install on phone4 and the tablet emulator);
+`THIRD_PARTY_NOTICES.md` from the build (110 modules, all Apache-2.0); `README.md` and `docs/BUILD.md` by the
+skill's templates, with seven stills and a 22.7 s GIF of the release build in `docs/screenshots/`; three tools in
+`tools/` with their self-tests.
+
+**For the closeout:** tag `6dee139` (the commit the APK was built from); commit README.md, docs/BUILD.md,
+docs/release/, docs/screenshots/ and this plan; fill in both "Build cost" sections and the "last release smoke
+runs" line under "Devices" in docs/BUILD.md; write the checklist in the run log's `## Closeout` (both documents
+link there); **back up the keystore folder** (`.keystores/photo-bench` in the user's home): without it no update
+installs over 1.0.0.
+
+Not verified by this task: that the README reads as a showcase to someone new (the operator's judgement); the APK
+installed by opening the file on a real phone (the operator's checklist); the debug-APK and unsigned-build failures
+of check 1 on this final build (run in the first part on a scratch build; the check has not changed); that the
+build is byte-reproducible from a clean checkout (only an up-to-date rebuild in the same folder gave the same
+bytes); the trim-empty-space screen in a still; why `screenrecord` stopped delivering frames. What the README and
+the build page say about how the app looks rests on the stills looked at here, at one phone size, one tablet size,
+light (and the home screen dark); everything they say about privacy, metadata and limits is taken from the gate's
+cases, the phone suite and the run log, not re-run here. The gesture table was read from the code by an Explore
+agent and matched against what the screens showed; the pinch, long-press reorder and Swap rows were not tried here.
+
+Retrospective: the first take of the GIF lost time to UI dumps inside the recording and to a text placed by its
+centre; known coordinates and a shorter label fixed both. Reading HEAD after the build caught a commit made during
+it.
