@@ -216,6 +216,24 @@ Acceptance (M6): JVM `MetaWordingTest`, `CleanFileNameTest` extended (notice cas
 `check-task T09 --device --on phone4` passes with `CleanFlowTest` brought up to date; before and after screenshots
 opened (bare-name notice, named notice, summary vs viewer, (i) on a plain JPEG, viewer landscape).
 
+**M7. Version 1.1 review repairs** (review round 1, `.tmp/RUN/v11-repair-common.md`; findings 1, 2, the clean-name part of
+3, and the D-37 wording item from T02). Started 2026-12-18 10:12 by the clock.
+- [1] No ExifInterface helper that logs values is called: not `getLatLong` (it logs both coordinates and refs with `Log.w`
+  when a conversion fails, past any `runCatching`), and `getAttribute("GPSTimeStamp")` only when its raw value is three
+  rationals (24 bytes; otherwise 1.4.2 logs the array). Latitude, longitude and altitude are converted here from the
+  rational strings and their refs. The HEIC report (1.0's path) reads through the same guarded accessor.
+- [2] The HEIC listing lists every GPS tag ExifInterface 1.4.2 exposes, each with its unit or reference folded in (speed
+  km/h, mph, knots; directions true or magnetic north; destination distance km, miles, nautical miles; destination
+  coordinates as the capture ones); a ref with no value is listed by itself. The report's LOCATION set gets the same tags.
+- [3] A clean name's base is cut, before `_clean` is added, so that base + `_clean` + a run's numbering stays within
+  imaging's `DisplayNames.MAX_BASE_BYTES` (200 UTF-8 bytes) and `MAX_BASE` (120 characters): `_clean` is never cut.
+- [D-37] Waiting for T02's report: `MetaDetail` must still say "location" for a redacted GPS IFD and not "an empty XMP
+  packet" for a blanked one.
+
+Acceptance (M7): JVM `HeicListingTest` (conversion, every GPS tag and ref, a source scan for logging helpers),
+`HeicReportMappingTest`, `CleanFileNameTest` (a long CJK base keeps `_clean` through `DisplayNames.base`'s rule), each seen
+to fail on the code as it was; `check-task T09 --device --on phone4` passes.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T09` exits 0.
@@ -467,7 +485,40 @@ Version 1.1 fixes and polish, M6 (2026-12-18, phone4; started 09:25 by the clock
   screen; headings and rules as before), `after-viewer-portrait.png` (portrait unchanged, label over value).
 - Failed repairs: none (all items are polish).
 
+Version 1.1 review repairs, M7 (2026-12-18, phone4; started 10:12 by the clock):
+- [x] Red first, on the code as it was (`:feature:clean:testDebugUnitTest`, the three classes): 26 tests, 8 failed:
+  `coordinatesAreConvertedFromTheRationalStrings` (expected `-37.775°`, was null), `anUnreadableCoordinateIsShownAsWrittenNotDropped`
+  (expected `37, 46, 30 (X)`, was null), `noExifInterfaceHelperThatLogsValuesIsCalled` (HeicListing.kt calls `latLong`),
+  `everyGpsTagAloneIsListedAsLocation` (`GPSVersionID alone lists as empty`), `destinationOnlyIsLocationWithUnits`,
+  `speedAndDirectionsCarryTheirReference` (expected `50 km/h`, was `50`), `everyGpsTagIsReadAndIsLocation`
+  (`GPSLatitudeRef is read`), `aLongMultibyteNameKeepsCleanThroughTheSaversCut` (the saver's cut took `_clean` off 70 CJK
+  characters).
+- [x] [1] ExifInterface 1.4.2 read with `javap -c` (the classes.jar in the Gradle cache): the public helpers that log a
+  value are `getLatLong` (Log.w with both coordinates and refs), `getAttribute("GPSTimeStamp")` (Log.w with the array
+  when it is not three rationals) and `setAttribute`; `getAltitude`, `getAttributeBytes`, `hasThumbnail`,
+  `getThumbnailRange` log nothing; `getThumbnailBytes` logs only an exception (Log.d). `HeicListing.guarded` is the one
+  getAttribute call; the GPS time stamp is asked for only when its raw value is 24 bytes, else listed as
+  "(in the file, not in a readable form)". Coordinates and altitude converted from the strings (`HeicListing.coordinate`).
+  `HeicReport.read` (1.0's path) goes through the same accessor.
+- [x] [2] Every GPS tag 1.4.2 exposes (32, GPSInfoIFDPointer aside) listed, refs folded in (km/h, mph, knots; true or
+  magnetic north; km, miles, nautical miles; signed coordinates); a ref with no value listed alone. The report's LOCATION
+  set gets the 14 tags it lacked.
+- [x] [3] `CleanFileName` cuts the base to `MAX_BASE_BYTES` = 200 - 6 - 7 = 187 UTF-8 bytes before `_clean`, so
+  base + `_clean` + ` (9999)` fits imaging's 200-byte and 120-character cut.
+- [x] [D-37] (T02's change in the tree) `MetaDetail.xmpHidden` from `MetaLister.isHiddenXmp`; XMP words "extra description
+  data (XMP), some or all hidden by Android", never "an empty XMP packet" for it; the viewer's empty note is not shown for
+  it. A redacted GPS IFD (`GPS_HIDDEN_KEY` field, report kind LOCATION) says "location". `EmptyXmpTest` expected the old
+  "(empty)" for a blanked packet and failed once T02's change was in; it now pins the hidden reading. The D-37 cases were
+  written with the change (the flag they test did not exist before), so they were not seen red.
+- [x] Green: `:feature:clean:testDebugUnitTest` 66 tests, 0 failures.
+- Failed repairs: none.
+
 ## 9. Surprises and discoveries
+
+- 2026-12-18 (M7). ExifInterface 1.4.2's `getAttribute("GPSTimeStamp")` logs the stamp's values when it is not three
+  rationals, besides `getLatLong`'s warning: any HEIC read here goes through `HeicListing.guarded`. Its constructor's own
+  parse logs only structure (tag names, formats, offsets), and its value dump runs only when `log.tag.ExifInterface` is
+  DEBUG (read from the bytecode; not run).
 
 - 2026-12-18 (M6). core/meta reports the gain map after the primary EOI as both HDR_GAIN_MAP and OTHER_EMBEDDED (T02
   decision log, 2026-12-17), so an Ultra HDR card says "Ultra HDR gain map, other embedded images" when the gain map is
@@ -582,6 +633,11 @@ Numbers are starting values the executor may move with an entry here.
   numbers the same way). A name already in Pictures/Photo Bench is still numbered by the saver.
 - 2026-12-18 (M6, landscape viewer). On a list 560 dp wide or more a field's label sits beside its value (36/64); XMP's
   monospace text stays under its label, as it can run to many lines.
+- 2026-12-18 (M7, finding 1). Coordinates converted here rather than by ExifInterface: an unreadable value or ref is
+  shown as written ("37, 46, 30 (X)"), never dropped. A GPS time stamp that is not three rationals is listed as present
+  and unreadable instead of being read, since reading it would log it.
+- 2026-12-18 (M7, finding 3). Room kept for a run's numbering up to ` (9999)`; imaging's own numbering of a name taken in
+  the folder comes after its cut, as before (DisplayNames' own 200-byte margin).
 
 ## 11. Contract change requests
 
@@ -659,3 +715,16 @@ beside value on a wide list and says in words when an XMP packet holds nothing. 
 (the "(empty)" XMP is explained only as far as the lister: see Progress); the new XMP note on a device (no device
 fixture holds an empty packet; JVM-tested); the summary on a real Pixel photo (the orchestrator's phone suite); tablet
 width for the two-column viewer; TalkBack reading of the two-column row. No contract change, no library, no agreed row.
+
+**Version 1.1 review repairs, M7 (2026-12-18, 10:12 to 10:21 by the clock): done.** Findings 1, 2 and the clean-name
+part of 3 repaired, and the D-37 wording done on T02's change. No ExifInterface helper that logs a value is called from
+this module (a JVM source scan holds it: no coordinate, setter or GPS date-time helper, one getAttribute call, guarded);
+coordinates and altitude are converted here; every GPS tag is listed with its unit or reference and counted as location
+by the report; a clean name keeps `_clean` through imaging's 200-byte cut. Evidence: the eight new cases failed on the
+old code (Progress), then `check-task T09 --device --on phone4`: JVM 66/66, device 4/4, CHECK PASS (56 s); the device
+log check read 1061 lines with none of 25 planted strings, and the HEIC reader over the viewer fixtures found all 20
+planted EXIF fields through the guarded path. Not verified: a HEIC with real GPS, a malformed time stamp or a bad ref on
+a device (no HEIC fixture carries EXIF; JVM only); what ExifInterface gives for a HEIC whose GPS values Android zeroed
+(it would list zeros, not "hidden": D-37 is core/meta's, for JPEG, PNG and WebP); the saver's cut checked against a copy
+of its rule, not DisplayNames itself (imaging is not on this module's JVM classpath). No contract change, no library, no
+agreed row, nothing written outside `feature/clean/src/**` and this plan.

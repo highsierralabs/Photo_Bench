@@ -99,4 +99,29 @@ class CleanFileNameTest {
         assertEquals("x".repeat(100) + "_clean.jpg", r)
         assertTrue(r.length <= 100 + "_clean.jpg".length)
     }
+
+    /**
+     * imaging's DisplayNames.base (T04, not on this module's JVM classpath; its rule is copied here): the wish without its
+     * extension is cut to 120 characters, then to 200 UTF-8 bytes, from the end. Review round 1, finding 3: a 70-character
+     * CJK base (210 bytes) lost its whole `_clean` there.
+     */
+    private fun storedBase(wish: String): String {
+        var s = wish.substringBeforeLast('.')
+        if (s.length > 120) s = s.substring(0, 120)
+        while (s.toByteArray(Charsets.UTF_8).size > 200) s = s.substring(0, s.length - 1)
+        return s
+    }
+
+    @Test
+    fun aLongMultibyteNameKeepsCleanThroughTheSaversCut() {
+        for (name in listOf("日".repeat(70) + ".jpg", "日".repeat(100) + ".jpg", "é".repeat(150) + ".jpg", "x".repeat(300) + ".jpg")) {
+            val wish = n(name)
+            assertTrue(wish, wish.endsWith("_clean.jpg"))
+            assertEquals("the saver cuts nothing: $wish", wish.substringBeforeLast('.'), storedBase(wish))
+            // A run's numbering (" (n)", up to four digits) still fits.
+            val numbered = CleanFileName.firstFree(wish, listOf(wish) + (1..1200).map { wish.replace("_clean.", "_clean ($it).") })
+            assertTrue(numbered, numbered.contains("_clean (1201)."))
+            assertEquals("the saver cuts nothing: $numbered", numbered.substringBeforeLast('.'), storedBase(numbered))
+        }
+    }
 }

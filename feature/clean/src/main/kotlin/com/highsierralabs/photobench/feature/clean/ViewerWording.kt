@@ -36,6 +36,8 @@ internal object ViewerWording {
      * text at all (core/meta's "(empty)"). Null for a packet with content.
      */
     fun xmpNote(value: String): String? = when {
+        // Blanked by Android (D-37): the value says so itself, and the content is unknown, not empty.
+        com.highsierralabs.photobench.core.meta.MetaLister.isHiddenXmp(value) -> null
         value.isBlank() || value.trim() == "(empty)" -> XMP_NO_TEXT
         MetaDetail.isEmptyXmp(value) -> XMP_NO_PROPERTIES
         else -> null

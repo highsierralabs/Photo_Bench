@@ -41,4 +41,20 @@ class HeicReportMappingTest {
         assertEquals(setOf(MetaKind.SOFTWARE, MetaKind.AUTHOR, MetaKind.COMMENTS, MetaKind.XMP, MetaKind.ORIENTATION, MetaKind.OTHER), r.kinds)
         assertEquals(6, r.orientation)
     }
+
+    /** Review round 1, finding 2's sibling: every GPS tag ExifInterface 1.4.2 exposes is read and counts as location. */
+    @Test
+    fun everyGpsTagIsReadAndIsLocation() {
+        val gps = listOf(
+            "GPSLatitudeRef", "GPSLatitude", "GPSLongitudeRef", "GPSLongitude", "GPSAltitudeRef", "GPSAltitude", "GPSTimeStamp",
+            "GPSSatellites", "GPSStatus", "GPSMeasureMode", "GPSDOP", "GPSSpeedRef", "GPSSpeed", "GPSTrackRef", "GPSTrack",
+            "GPSImgDirectionRef", "GPSImgDirection", "GPSMapDatum", "GPSDestLatitudeRef", "GPSDestLatitude", "GPSDestLongitudeRef",
+            "GPSDestLongitude", "GPSDestBearingRef", "GPSDestBearing", "GPSDestDistanceRef", "GPSDestDistance", "GPSProcessingMethod",
+            "GPSAreaInformation", "GPSDateStamp", "GPSDifferential", "GPSHPositioningError",
+        )
+        for (tag in gps) {
+            assertTrue("$tag is read", tag in HeicReport.READ)
+            assertEquals(tag, setOf(MetaKind.LOCATION), HeicReport.report(src(mapOf(tag to "A"))).kinds)
+        }
+    }
 }

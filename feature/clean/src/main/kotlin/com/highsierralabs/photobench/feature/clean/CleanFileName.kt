@@ -46,7 +46,26 @@ internal object CleanFileName {
         val safe = buildString {
             for (ch in rawBase) append(if (ch.isLetterOrDigit() || ch == ' ' || ch in "-_.()") ch else '_')
         }.trim().take(MAX_BASE).trim()
-        return safe to (if (hasPictureExt) ext else "")
+        return fitBytes(safe) to (if (hasPictureExt) ext else "")
+    }
+
+    /**
+     * The saver (imaging's DisplayNames.base) cuts a stored base, `_clean` and a run's ` (n)` included, to 120 characters and
+     * 200 UTF-8 bytes from the end. The base is cut first so that base + `_clean` + ` (9999)` fits and `_clean` is never cut
+     * (review round 1, finding 3). [MAX_BASE] + 13 characters is under 120.
+     */
+    private const val SAVER_MAX_BASE_BYTES = 200
+    private const val NUMBER_ROOM = " (9999)"
+    const val MAX_BASE_BYTES: Int = SAVER_MAX_BASE_BYTES - Limits.CLEAN_SUFFIX.length - NUMBER_ROOM.length
+
+    private fun fitBytes(s: String): String {
+        var out = s
+        while (out.toByteArray(Charsets.UTF_8).size > MAX_BASE_BYTES) {
+            var cut = out.length - 1
+            if (cut > 0 && Character.isHighSurrogate(out[cut - 1])) cut--
+            out = out.substring(0, cut)
+        }
+        return out.trim()
     }
 
     /** True when the name tells nothing: null, nothing usable, or a base of digits only (the Photo Picker's `277.jpg`). */

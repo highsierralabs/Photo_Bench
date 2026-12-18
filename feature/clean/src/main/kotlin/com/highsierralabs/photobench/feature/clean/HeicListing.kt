@@ -14,14 +14,8 @@ import java.math.RoundingMode
 
 /** What ExifInterface read from one file, as the HEIC listing needs it (an interface, so the mapping is tested on the JVM). */
 internal interface ExifAttributes {
-    /** ExifInterface.getAttribute(tag), or null. */
+    /** ExifInterface.getAttribute(tag) through [HeicListing.guarded], or null. */
     fun attribute(tag: String): String?
-
-    /** Signed decimal degrees (latitude, longitude), or null. */
-    val latLong: DoubleArray?
-
-    /** Signed metres (below sea level negative), or null when the file has no altitude. */
-    val altitude: Double?
 
     /** The IFD1 thumbnail's length in bytes, or null when there is none. */
     val thumbnailBytes: Long?
@@ -34,25 +28,42 @@ internal interface ExifAttributes {
  * The metadata viewer's listing for HEIC/HEIF (OUT-8): core/meta does not walk HEIF, so the fields come from AndroidX
  * ExifInterface, as far as it reads them, grouped by the rule of MetaListing.kt's KDoc. The tag names are an explicit list,
  * not reflection over ExifInterface's TAG_ fields (the release build's shrinker may remove those). Logs nothing.
+ *
+ * No ExifInterface helper that logs values is called (review round 1, finding 1; ExifInterface 1.4.2's bytecode): its
+ * coordinate helper logs both coordinates and refs with Log.w when a conversion fails, past any runCatching, and
+ * getAttribute logs the GPS time stamp's array when it is not three rationals. Coordinates and altitude are converted here
+ * from the rational strings; every getAttribute call is the one in [guarded].
  */
 internal object HeicListing {
-    private enum class Kind { TEXT, NUMBER, SECONDS, MM, F_NUMBER, EV, METRES, ENUM, DEGREES }
+    private enum class Kind { TEXT, NUMBER, SECONDS, MM, F_NUMBER, EV, METRES, ENUM, DEGREES, COORDINATE, ALTITUDE, SPEED, DISTANCE }
 
-    private class Tag(val name: String, val group: MetaGroup, val label: String, val kind: Kind = Kind.TEXT)
+    /** [ref]: the tag that gives the value's sign, unit or reference, folded into it (listed by itself only without a value). */
+    private class Tag(val name: String, val group: MetaGroup, val label: String, val kind: Kind = Kind.TEXT, val ref: String? = null)
 
     private val TAGS: List<Tag> = listOf(
-        // LOCATION (latitude, longitude and altitude come from latLong and altitude, the Ref tags folded in)
+        // LOCATION: every GPS tag ExifInterface 1.4.2 exposes (finding 2), the Ref tags folded into their values.
+        Tag("GPSLatitude", MetaGroup.LOCATION, "Latitude", Kind.COORDINATE, "GPSLatitudeRef"),
+        Tag("GPSLongitude", MetaGroup.LOCATION, "Longitude", Kind.COORDINATE, "GPSLongitudeRef"),
+        Tag("GPSAltitude", MetaGroup.LOCATION, "Altitude", Kind.ALTITUDE, "GPSAltitudeRef"),
         Tag("GPSTimeStamp", MetaGroup.LOCATION, "GPS time (UTC)"),
         Tag("GPSDateStamp", MetaGroup.LOCATION, "GPS date"),
         Tag("GPSProcessingMethod", MetaGroup.LOCATION, "Positioning method"),
-        Tag("GPSSpeed", MetaGroup.LOCATION, "Speed", Kind.NUMBER),
-        Tag("GPSTrack", MetaGroup.LOCATION, "Direction of travel", Kind.DEGREES),
-        Tag("GPSImgDirection", MetaGroup.LOCATION, "Direction the camera faced", Kind.DEGREES),
-        Tag("GPSDestBearing", MetaGroup.LOCATION, "Bearing to the subject", Kind.DEGREES),
+        Tag("GPSSpeed", MetaGroup.LOCATION, "Speed", Kind.SPEED, "GPSSpeedRef"),
+        Tag("GPSTrack", MetaGroup.LOCATION, "Direction of travel", Kind.DEGREES, "GPSTrackRef"),
+        Tag("GPSImgDirection", MetaGroup.LOCATION, "Direction the camera faced", Kind.DEGREES, "GPSImgDirectionRef"),
+        Tag("GPSDestLatitude", MetaGroup.LOCATION, "Subject latitude", Kind.COORDINATE, "GPSDestLatitudeRef"),
+        Tag("GPSDestLongitude", MetaGroup.LOCATION, "Subject longitude", Kind.COORDINATE, "GPSDestLongitudeRef"),
+        Tag("GPSDestBearing", MetaGroup.LOCATION, "Bearing to the subject", Kind.DEGREES, "GPSDestBearingRef"),
+        Tag("GPSDestDistance", MetaGroup.LOCATION, "Distance to the subject", Kind.DISTANCE, "GPSDestDistanceRef"),
         Tag("GPSHPositioningError", MetaGroup.LOCATION, "Position error", Kind.METRES),
+        Tag("GPSDOP", MetaGroup.LOCATION, "Precision (DOP)", Kind.NUMBER),
+        Tag("GPSStatus", MetaGroup.LOCATION, "GPS status", Kind.ENUM),
+        Tag("GPSMeasureMode", MetaGroup.LOCATION, "Measurement mode", Kind.ENUM),
+        Tag("GPSDifferential", MetaGroup.LOCATION, "Differential correction", Kind.ENUM),
         Tag("GPSMapDatum", MetaGroup.LOCATION, "Map datum"),
         Tag("GPSAreaInformation", MetaGroup.LOCATION, "Area"),
         Tag("GPSSatellites", MetaGroup.LOCATION, "Satellites"),
+        Tag("GPSVersionID", MetaGroup.LOCATION, "GPS version"),
         // CAMERA
         Tag("Make", MetaGroup.CAMERA, "Camera maker"),
         Tag("Model", MetaGroup.CAMERA, "Camera model"),
@@ -136,18 +147,20 @@ internal object HeicListing {
     /** The listing of what [a] holds, grouped and formatted; [complete] as the read said. */
     fun listing(a: ExifAttributes, complete: Boolean = true): MetaListing {
         val fields = ArrayList<MetaField>()
-        a.latLong?.takeIf { it.size == 2 && it.all { d -> d.isFinite() } }?.let { (lat, lon) ->
-            fields += MetaField(MetaGroup.LOCATION, "GPSLatitude", "Latitude", "${decimal(lat, 7)}°")
-            fields += MetaField(MetaGroup.LOCATION, "GPSLongitude", "Longitude", "${decimal(lon, 7)}°")
-        }
-        a.altitude?.takeIf { it.isFinite() }?.let { fields += MetaField(MetaGroup.LOCATION, "GPSAltitude", "Altitude", "${decimal(it, 3)} m") }
+        fun clean(tag: String): String? = a.attribute(tag)?.trim()?.trimEnd('\u0000')?.trim()?.takeIf { it.isNotEmpty() }
         for (t in TAGS) {
-            val raw = a.attribute(t.name)?.trim()?.trimEnd('\u0000')?.takeIf { it.isNotEmpty() } ?: continue
+            val ref = t.ref?.let { clean(it) }
+            val raw = clean(t.name)
+            if (raw == null) {
+                // A ref with no value is still something the file holds.
+                if (t.ref != null && ref != null) fields += MetaField(t.group, t.ref, "${t.label} reference", cut(ref))
+                continue
+            }
             // ExifInterface fills a few values in by itself (addDefaultValuesForCompatibility: Orientation 0, LightSource 0,
             // ImageWidth and ImageLength 0) and takes Orientation from the HEIF container (1 when nothing turns it): such a
             // value says nothing about the file, so it is shown only when it does.
             if (t.name in COMPAT_DEFAULTS && raw in COMPAT_DEFAULTS.getValue(t.name)) continue
-            val value = if (t.group == MetaGroup.XMP) raw else format(t.name, t.kind, raw).let { if (it.length > MAX_VALUE) it.take(MAX_VALUE) + "…" else it }
+            val value = if (t.group == MetaGroup.XMP) raw else cut(format(t.name, t.kind, raw, ref))
             fields += MetaField(t.group, t.name, t.label, value)
         }
         // MetaGroup order, the list's order inside a group.
@@ -159,8 +172,10 @@ internal object HeicListing {
         return MetaListing(PictureFormat.HEIF, ordered, blocks, complete)
     }
 
-    /** A value as a person reads it. */
-    private fun format(tag: String, kind: Kind, raw: String): String = when (kind) {
+    private fun cut(s: String): String = if (s.length > MAX_VALUE) s.take(MAX_VALUE) + "…" else s
+
+    /** A value as a person reads it; [ref] is its Ref tag's value, when it has one. */
+    private fun format(tag: String, kind: Kind, raw: String, ref: String? = null): String = when (kind) {
         Kind.TEXT -> raw
         Kind.NUMBER -> numbers(raw)
         Kind.SECONDS -> "${numbers(raw)} s"
@@ -168,8 +183,64 @@ internal object HeicListing {
         Kind.F_NUMBER -> "f/${numbers(raw)}"
         Kind.EV -> "${numbers(raw)} EV"
         Kind.METRES -> "${numbers(raw)} m"
-        Kind.DEGREES -> "${numbers(raw)}°"
+        Kind.DEGREES -> "${numbers(raw)}°" + when (ref?.uppercase()) {
+            null -> ""
+            "T" -> " (true north)"
+            "M" -> " (magnetic north)"
+            else -> " ($ref)"
+        }
         Kind.ENUM -> enumName(tag, raw)?.let { "$it ($raw)" } ?: raw
+        Kind.COORDINATE -> coordinate(raw, ref)?.let { "${decimal(it, 7)}°" } ?: (numbers(raw) + (ref?.let { " ($it)" } ?: ""))
+        Kind.ALTITUDE -> {
+            val m = single(raw)
+            when {
+                m == null -> "${numbers(raw)} m" + (ref?.let { " ($it)" } ?: "")
+                ref == null || ref == "0" -> "${decimal(m, 3)} m"
+                ref == "1" -> "${decimal(-m, 3)} m"
+                else -> "${decimal(m, 3)} m ($ref)"
+            }
+        }
+        Kind.SPEED -> numbers(raw) + when (ref?.uppercase()) {
+            null -> ""
+            "K" -> " km/h"
+            "M" -> " mph"
+            "N" -> " knots"
+            else -> " ($ref)"
+        }
+        Kind.DISTANCE -> numbers(raw) + when (ref?.uppercase()) {
+            null -> ""
+            "K" -> " km"
+            "M" -> " miles"
+            "N" -> " nautical miles"
+            else -> " ($ref)"
+        }
+    }
+
+    /** One rational or decimal as a Double, or null. */
+    private fun single(raw: String): Double? {
+        val p = raw.trim()
+        RATIONAL.matchEntire(p)?.let { m ->
+            val den = m.groupValues[2].toDoubleOrNull() ?: return null
+            val num = m.groupValues[1].toDoubleOrNull() ?: return null
+            return if (den == 0.0) null else (num / den).takeIf { it.isFinite() }
+        }
+        return p.toDoubleOrNull()?.takeIf { it.isFinite() }
+    }
+
+    /**
+     * Signed decimal degrees from EXIF's "d/1,m/1,s/100" and its ref (N or E positive, S or W negative), or null when either
+     * is not in that form: the value is then shown as written. Converted here, never by ExifInterface (finding 1).
+     */
+    fun coordinate(raw: String, ref: String?): Double? {
+        val sign = when (ref?.trim()?.uppercase()) {
+            "N", "E" -> 1.0
+            "S", "W" -> -1.0
+            else -> return null
+        }
+        val parts = raw.split(',')
+        if (parts.size != 3) return null
+        val (d, m, s) = parts.map { single(it) ?: return null }
+        return (sign * (d + m / 60.0 + s / 3600.0)).takeIf { it.isFinite() }
     }
 
     /** "435/100" to "4.35"; "12/1,30/1,0/1" to "12, 30, 0"; anything else as given. */
@@ -194,8 +265,11 @@ internal object HeicListing {
 
     /** The few enums a person may want by name (EXIF 2.32's values); null when unknown. */
     private fun enumName(tag: String, raw: String): String? {
+        if (tag == "GPSStatus") return when (raw.uppercase()) { "A" -> "measuring"; "V" -> "interrupted"; else -> null }
         val n = raw.toIntOrNull() ?: return null
         return when (tag) {
+            "GPSMeasureMode" -> when (n) { 2 -> "2D"; 3 -> "3D"; else -> null }
+            "GPSDifferential" -> when (n) { 0 -> "no correction"; 1 -> "corrected"; else -> null }
             "Orientation" -> when (n) {
                 1 -> "upright"; 2 -> "mirrored"; 3 -> "upside down"; 4 -> "upside down, mirrored"
                 5 -> "turned, mirrored"; 6 -> "turned right"; 7 -> "turned, mirrored"; 8 -> "turned left"; else -> null
@@ -232,13 +306,31 @@ internal object HeicListing {
         return listing(attributes(exif))
     }
 
+    /** Shown for a GPS time stamp that is there but not three rationals (its value is not read: see [guarded]). */
+    const val UNREADABLE: String = "(in the file, not in a readable form)"
+
+    private const val GPS_TIME_STAMP = "GPSTimeStamp"
+
+    /**
+     * getAttribute(tag) as [get] gives it, never letting ExifInterface 1.4.2 log a value: it logs the GPS time stamp's whole
+     * array when the stamp is not three rationals, so that tag is asked for only when its raw value ([rawBytes]) is 24
+     * bytes, and is [UNREADABLE] otherwise. Any throw is null.
+     */
+    fun guarded(tag: String, get: (String) -> String?, rawBytes: (String) -> ByteArray?): String? {
+        if (tag == GPS_TIME_STAMP) {
+            val bytes = runCatching { rawBytes(tag) }.getOrNull() ?: return null
+            if (bytes.size != 24) return UNREADABLE
+            return runCatching { get(tag) }.getOrNull() ?: UNREADABLE
+        }
+        return runCatching { get(tag) }.getOrNull()
+    }
+
+    /** ExifInterface's attribute through [guarded]: the one getAttribute call of this module. */
+    fun guardedAttribute(exif: ExifInterface, tag: String): String? = guarded(tag, { exif.getAttribute(it) }, { exif.getAttributeBytes(it) })
+
     /** The ExifAttributes of an ExifInterface (each getter guarded: ExifInterface may throw on odd data). */
     fun attributes(exif: ExifInterface): ExifAttributes = object : ExifAttributes {
-        override fun attribute(tag: String): String? = runCatching { exif.getAttribute(tag) }.getOrNull()
-        override val latLong: DoubleArray? = runCatching { exif.latLong }.getOrNull()
-        override val altitude: Double? =
-            if (runCatching { exif.getAttribute(ExifInterface.TAG_GPS_ALTITUDE) }.getOrNull() == null) null
-            else runCatching { exif.getAltitude(Double.NaN) }.getOrNull()?.takeIf { it.isFinite() }
+        override fun attribute(tag: String): String? = guardedAttribute(exif, tag)
         override val thumbnailBytes: Long? = if (runCatching { exif.hasThumbnail() }.getOrDefault(false)) {
             runCatching { exif.thumbnailRange?.get(1) }.getOrNull() ?: runCatching { exif.thumbnailBytes?.size?.toLong() }.getOrNull()
         } else {

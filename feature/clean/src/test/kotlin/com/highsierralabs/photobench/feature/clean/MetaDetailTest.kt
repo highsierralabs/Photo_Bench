@@ -62,6 +62,36 @@ class MetaDetailTest {
         assertFalse(MetaDetail.of(listing(complete = false)).xmpEmpty)
     }
 
+    // architecture.md D-37 (T02 M9): what core/meta's lister emits for bytes Android redacted.
+    @Test
+    fun aGpsIfdAndroidHidStillSaysLocation() {
+        val l = listing(f(MetaGroup.LOCATION, com.highsierralabs.photobench.core.meta.MetaLister.GPS_HIDDEN_KEY, com.highsierralabs.photobench.core.meta.MetaLister.GPS_HIDDEN))
+        val d = MetaDetail.of(l)
+        assertFalse(d.nothing)
+        assertEquals("Carries: location.", MetaWording.carriesLines(report(setOf(com.highsierralabs.photobench.core.model.MetaKind.LOCATION)), d).first())
+    }
+
+    @Test
+    fun anXmpPacketAndroidBlankedIsNotEmptyAndSaysSo() {
+        val lister = com.highsierralabs.photobench.core.meta.MetaLister
+        val xmp = com.highsierralabs.photobench.core.model.MetaKind.XMP
+        for (value in listOf(lister.XMP_HIDDEN, lister.XMP_PART_HIDDEN + "<rdf:RDF>${lister.XMP_HIDDEN_MARK}</rdf:RDF>", lister.XMP_PART_HIDDEN + "<rdf:RDF/>")) {
+            val d = MetaDetail.of(listing(f(MetaGroup.XMP, "XMP", value)))
+            assertFalse(value, d.xmpEmpty)
+            assertTrue(value, d.xmpHidden)
+            val words = MetaWording.words(xmp, detail = d)
+            assertFalse(words, words.contains("empty"))
+            assertTrue(words, words.contains("hidden by Android"))
+        }
+        // A plain packet is not hidden; an empty one is still "empty".
+        assertFalse(MetaDetail.of(listing(f(MetaGroup.XMP, "XMP", "<rdf:RDF><a/></rdf:RDF>"))).xmpHidden)
+        assertEquals("an empty XMP packet", MetaWording.words(xmp, detail = MetaDetail.of(listing(f(MetaGroup.XMP, "XMP", "(empty)")))))
+    }
+
+    private fun report(kinds: Set<com.highsierralabs.photobench.core.model.MetaKind>) = com.highsierralabs.photobench.core.model.MetaReport(
+        PictureFormat.JPEG, kinds, 1, false, 100L, true, null,
+    )
+
     @Test
     fun nothingOnlyWhenReadToTheEnd() {
         assertTrue(MetaDetail.of(listing()).nothing)

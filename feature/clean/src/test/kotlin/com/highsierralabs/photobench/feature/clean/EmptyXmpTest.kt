@@ -39,10 +39,19 @@ class EmptyXmpTest {
         assertEquals(ViewerWording.XMP_NO_PROPERTIES, ViewerWording.xmpNote(v))
     }
 
+    /**
+     * Since T02 M9 (architecture.md D-37) a packet Android blanked to zeros is reported as hidden, not empty (this case
+     * expected "(empty)" before): the summary says so and never "an empty XMP packet", and the viewer adds no "empty" note.
+     */
     @Test
-    fun aBlankedPacketReadsAsEmpty() {
+    fun aBlankedPacketReadsAsHiddenNotEmpty() {
         val v = xmpValue(jpegWithXmp(ByteArray(packet.length)))
-        assertEquals("(empty)", v)
-        assertEquals(ViewerWording.XMP_NO_TEXT, ViewerWording.xmpNote(v))
+        assertEquals(MetaLister.XMP_HIDDEN, v)
+        assertEquals(null, ViewerWording.xmpNote(v))
+        val d = MetaDetail.of(MetaLister.list({ jpegWithXmp(ByteArray(packet.length)).inputStream() }, PictureFormat.JPEG))
+        assertEquals(false, d.xmpEmpty)
+        assertEquals(true, d.xmpHidden)
+        val words = MetaWording.words(com.highsierralabs.photobench.core.model.MetaKind.XMP, detail = d)
+        assertEquals("extra description data (XMP), some or all hidden by Android", words)
     }
 }

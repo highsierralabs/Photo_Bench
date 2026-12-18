@@ -1,5 +1,6 @@
 package com.highsierralabs.photobench.feature.clean
 
+import com.highsierralabs.photobench.core.meta.MetaLister
 import com.highsierralabs.photobench.core.model.BlockKind
 import com.highsierralabs.photobench.core.model.MetaGroup
 import com.highsierralabs.photobench.core.model.MetaListing
@@ -19,6 +20,11 @@ internal data class MetaDetail(
     val makerNotes: Boolean = false,
     /** Every XMP packet in the file holds no property (`<rdf:RDF/>` and its wrappers only). */
     val xmpEmpty: Boolean = false,
+    /**
+     * An XMP packet arrived blanked by Android, all of it or in part (D-37; core/meta's MetaLister.isHiddenXmp): its content
+     * is unknown, so it is never "empty".
+     */
+    val xmpHidden: Boolean = false,
     /** The viewer would show nothing: no field, no block, and the file was read to its end. */
     val nothing: Boolean = false,
 ) {
@@ -40,7 +46,8 @@ internal data class MetaDetail(
                 settings = f.any { it.group == MetaGroup.CAPTURE },
                 serials = keys.any { it in SERIAL_KEYS },
                 makerNotes = listing.blocks.any { it.kind == BlockKind.MAKER_NOTES },
-                xmpEmpty = xmp.isNotEmpty() && xmp.all { isEmptyXmp(it.value) },
+                xmpEmpty = xmp.isNotEmpty() && xmp.all { !MetaLister.isHiddenXmp(it.value) && isEmptyXmp(it.value) },
+                xmpHidden = xmp.any { MetaLister.isHiddenXmp(it.value) },
                 nothing = listing.isEmpty && listing.complete,
             )
         }

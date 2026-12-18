@@ -22,6 +22,9 @@ internal object HeicReport {
         "GPSLatitude", "GPSLongitude", "GPSAltitude", "GPSDestLatitude", "GPSDestLongitude", "GPSAreaInformation",
         "GPSProcessingMethod", "GPSTimeStamp", "GPSDateStamp", "GPSSpeed", "GPSTrack", "GPSImgDirection", "GPSDestBearing",
         "GPSDestDistance", "GPSSatellites", "GPSMapDatum", "GPSHPositioningError",
+        // Review round 1, finding 2's sibling: the rest of the GPS tags ExifInterface 1.4.2 exposes (GPSVersionID stays structural).
+        "GPSLatitudeRef", "GPSLongitudeRef", "GPSAltitudeRef", "GPSStatus", "GPSMeasureMode", "GPSDOP", "GPSSpeedRef", "GPSTrackRef",
+        "GPSImgDirectionRef", "GPSDestLatitudeRef", "GPSDestLongitudeRef", "GPSDestBearingRef", "GPSDestDistanceRef", "GPSDifferential",
     )
     private val CAMERA = setOf(
         "Make", "Model", "LensMake", "LensModel", "LensSerialNumber", "LensSpecification", "BodySerialNumber", "MakerNote",
@@ -82,13 +85,14 @@ internal object HeicReport {
      * Every tag the mapping reads. An explicit list, not reflection over ExifInterface's TAG_ fields: the release build's
      * shrinker may remove those fields.
      */
-    private val READ: List<String> = (LOCATION + CAMERA + DATES + SOFTWARE + AUTHOR + COMMENTS + XMP + ORIENTATION + OTHER_READ).toList()
+    internal val READ: List<String> = (LOCATION + CAMERA + DATES + SOFTWARE + AUTHOR + COMMENTS + XMP + ORIENTATION + OTHER_READ).toList()
 
     /** What ExifInterface reads from a stream on the stored copy. */
     fun read(input: InputStream): TagSource {
         val exif = ExifInterface(input)
         val tags = LinkedHashMap<String, String>()
-        for (tag in READ) exif.getAttribute(tag)?.let { tags[tag] = it }
+        // Through the guarded accessor: no ExifInterface call that logs a value (review round 1, finding 1).
+        for (tag in READ) HeicListing.guardedAttribute(exif, tag)?.let { tags[tag] = it }
         val thumb = runCatching { exif.hasThumbnail() }.getOrDefault(false)
         return object : TagSource {
             override val tags: Map<String, String> = tags

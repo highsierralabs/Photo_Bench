@@ -34,7 +34,11 @@ internal object MetaWording {
         MetaKind.SOFTWARE -> "software used"
         MetaKind.AUTHOR -> "author or copyright"
         MetaKind.COMMENTS -> "comments or description"
-        MetaKind.XMP -> if (detail?.xmpEmpty == true) "an empty XMP packet" else "extra description data (XMP)"
+        MetaKind.XMP -> when {
+            detail?.xmpHidden == true -> "extra description data (XMP), some or all hidden by Android"
+            detail?.xmpEmpty == true -> "an empty XMP packet"
+            else -> "extra description data (XMP)"
+        }
         MetaKind.IPTC -> "press and caption data (IPTC)"
         MetaKind.CONTENT_CREDENTIALS -> "content credentials (a record of how it was made and edited)"
         MetaKind.HDR_GAIN_MAP -> "Ultra HDR gain map"

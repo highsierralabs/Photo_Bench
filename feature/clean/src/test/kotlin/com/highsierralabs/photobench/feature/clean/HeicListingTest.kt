@@ -15,8 +15,6 @@ import java.io.IOException
 class HeicListingTest {
     private class Fake(
         val tags: Map<String, String> = emptyMap(),
-        override val latLong: DoubleArray? = null,
-        override val altitude: Double? = null,
         override val thumbnailBytes: Long? = null,
         override val makerNoteBytes: Long? = null,
     ) : ExifAttributes {
@@ -31,9 +29,8 @@ class HeicListingTest {
             "Flash" to "16", "BodySerialNumber" to "SERIAL-42", "Artist" to "Someone", "Software" to "Edit 2.0",
             "ColorSpace" to "1", "ExifVersion" to "0232", "UserComment" to "A comment", "Xmp" to "<x:xmpmeta>a/b 1/2</x:xmpmeta>",
             "GPSLatitudeRef" to "N", "Orientation" to "6",
+            "GPSLatitude" to "12/1,30/1,0/1", "GPSLongitude" to "140/1,15/1,0/1", "GPSLongitudeRef" to "W", "GPSAltitude" to "12345/10",
         ),
-        latLong = doubleArrayOf(12.5, -140.25),
-        altitude = 1234.5,
         thumbnailBytes = 5123,
         makerNoteBytes = 64,
     )
@@ -96,6 +93,127 @@ class HeicListingTest {
         assertEquals("0/0", HeicListing.numbers("0/0"))
         assertEquals("abc", HeicListing.numbers("abc"))
         assertEquals("72", HeicListing.numbers("72.0"))
+    }
+
+    // Review round 1, finding 1: coordinates are converted here from ExifInterface's rational strings, never by its
+    // coordinate helper (which logs both coordinates and refs when a conversion fails).
+    @Test
+    fun coordinatesAreConvertedFromTheRationalStrings() {
+        val l = HeicListing.listing(
+            Fake(
+                tags = mapOf(
+                    "GPSLatitude" to "37/1,46/1,3000/100", "GPSLatitudeRef" to "S",
+                    "GPSLongitude" to "122/1,25/1,0/1", "GPSLongitudeRef" to "W",
+                    "GPSAltitude" to "1234/10", "GPSAltitudeRef" to "1",
+                ),
+            ),
+        )
+        assertEquals("-37.775°", l.value("GPSLatitude"))
+        assertEquals("-122.4166667°", l.value("GPSLongitude"))
+        assertEquals("-123.4 m", l.value("GPSAltitude"))
+        val n = HeicListing.listing(Fake(tags = mapOf("GPSLatitude" to "12/1,30/1,0/1", "GPSLatitudeRef" to "N", "GPSAltitude" to "5/2", "GPSAltitudeRef" to "0")))
+        assertEquals("12.5°", n.value("GPSLatitude"))
+        assertEquals("2.5 m", n.value("GPSAltitude"))
+        assertTrue("no ref tag is listed on its own when its value is there", n.fields.none { it.key.endsWith("Ref") })
+    }
+
+    @Test
+    fun anUnreadableCoordinateIsShownAsWrittenNotDropped() {
+        val l = HeicListing.listing(Fake(tags = mapOf("GPSLatitude" to "37/1,46/1,30/1", "GPSLatitudeRef" to "X", "GPSLongitude" to "1/0,2/1,3/1", "GPSLongitudeRef" to "E")))
+        assertEquals("37, 46, 30 (X)", l.value("GPSLatitude"))
+        assertEquals("1/0, 2, 3 (E)", l.value("GPSLongitude"))
+    }
+
+    // Finding 2: every GPS tag ExifInterface 1.4.2 exposes is listed, with its unit or reference.
+    private val allGps = listOf(
+        "GPSVersionID", "GPSLatitudeRef", "GPSLatitude", "GPSLongitudeRef", "GPSLongitude", "GPSAltitudeRef", "GPSAltitude",
+        "GPSTimeStamp", "GPSSatellites", "GPSStatus", "GPSMeasureMode", "GPSDOP", "GPSSpeedRef", "GPSSpeed", "GPSTrackRef",
+        "GPSTrack", "GPSImgDirectionRef", "GPSImgDirection", "GPSMapDatum", "GPSDestLatitudeRef", "GPSDestLatitude",
+        "GPSDestLongitudeRef", "GPSDestLongitude", "GPSDestBearingRef", "GPSDestBearing", "GPSDestDistanceRef",
+        "GPSDestDistance", "GPSProcessingMethod", "GPSAreaInformation", "GPSDateStamp", "GPSDifferential", "GPSHPositioningError",
+    )
+
+    @Test
+    fun everyGpsTagAloneIsListedAsLocation() {
+        for (tag in allGps) {
+            val l = HeicListing.listing(Fake(tags = mapOf(tag to "1")))
+            assertFalse("$tag alone lists as empty", l.isEmpty)
+            assertEquals(tag, listOf(tag), l.fields.map { it.key })
+            assertEquals(tag, MetaGroup.LOCATION, l.group(tag))
+        }
+    }
+
+    @Test
+    fun destinationOnlyIsLocationWithUnits() {
+        val l = HeicListing.listing(
+            Fake(
+                tags = mapOf(
+                    "GPSDestLatitude" to "10/1,30/1,0/1", "GPSDestLatitudeRef" to "N", "GPSDestLongitude" to "20/1,15/1,0/1",
+                    "GPSDestLongitudeRef" to "W", "GPSDestDistance" to "25/2", "GPSDestDistanceRef" to "K",
+                ),
+            ),
+        )
+        assertFalse(l.isEmpty)
+        assertEquals("10.5°", l.value("GPSDestLatitude"))
+        assertEquals("-20.25°", l.value("GPSDestLongitude"))
+        assertEquals("12.5 km", l.value("GPSDestDistance"))
+        assertTrue(l.fields.all { it.group == MetaGroup.LOCATION })
+        assertFalse(MetaDetail.of(l).nothing)
+    }
+
+    @Test
+    fun speedAndDirectionsCarryTheirReference() {
+        val l = HeicListing.listing(
+            Fake(
+                tags = mapOf(
+                    "GPSSpeed" to "50/1", "GPSSpeedRef" to "K", "GPSTrack" to "90/1", "GPSTrackRef" to "M",
+                    "GPSImgDirection" to "181/2", "GPSImgDirectionRef" to "T", "GPSDestBearing" to "45/1", "GPSDestBearingRef" to "M",
+                    "GPSDestDistance" to "3/1", "GPSDestDistanceRef" to "N",
+                ),
+            ),
+        )
+        assertEquals("50 km/h", l.value("GPSSpeed"))
+        assertEquals("90° (magnetic north)", l.value("GPSTrack"))
+        assertEquals("90.5° (true north)", l.value("GPSImgDirection"))
+        assertEquals("45° (magnetic north)", l.value("GPSDestBearing"))
+        assertEquals("3 nautical miles", l.value("GPSDestDistance"))
+        assertEquals("12 mph", HeicListing.listing(Fake(tags = mapOf("GPSSpeed" to "12/1", "GPSSpeedRef" to "M"))).value("GPSSpeed"))
+        assertEquals("7 knots", HeicListing.listing(Fake(tags = mapOf("GPSSpeed" to "7/1", "GPSSpeedRef" to "N"))).value("GPSSpeed"))
+        assertEquals("an unknown reference is shown as written", "7 (Q)", HeicListing.listing(Fake(tags = mapOf("GPSSpeed" to "7/1", "GPSSpeedRef" to "Q"))).value("GPSSpeed"))
+        assertTrue(l.fields.none { it.key.endsWith("Ref") })
+    }
+
+    /**
+     * Finding 1, the whole class: no ExifInterface helper that logs values is called from this module's code. In
+     * ExifInterface 1.4.2 (read from its bytecode) these are the coordinate helpers, setAttribute and the GPS date-time
+     * helper; getAttribute logs the GPS time stamp's array when it is not three rationals, so every getAttribute call goes
+     * through the one guarded accessor in HeicListing.kt.
+     */
+    @Test
+    fun noExifInterfaceHelperThatLogsValuesIsCalled() {
+        val root = java.io.File("src/main/kotlin")
+        assertTrue("run from the module folder", root.isDirectory)
+        val code = root.walkTopDown().filter { it.extension == "kt" }.associate { f ->
+            f.name to f.readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("/*") || t.startsWith("//") }.joinToString("\n")
+        }
+        val banned = Regex("""\b(latLong|getLatLong|setLatLong|setGpsInfo|gpsDateTime|getGpsDateTime|setAttribute|saveAttributes)\b""")
+        for ((name, text) in code) assertEquals("$name calls a helper that logs values", null, banned.find(text)?.value)
+        val calls = code.mapValues { (_, text) -> Regex("""\.getAttribute\(""").findAll(text).count() }.filterValues { it > 0 }
+        assertEquals("getAttribute is called in one place, the guarded accessor", mapOf("HeicListing.kt" to 1), calls)
+    }
+
+    /** getAttribute("GPSTimeStamp") logs the array when it is not three rationals: it is then never asked for. */
+    @Test
+    fun aTimeStampThatIsNotThreeRationalsIsNeverAskedFor() {
+        val refuse: (String) -> String? = { throw AssertionError("getAttribute($it) called on a stamp it would log") }
+        assertEquals(HeicListing.UNREADABLE, HeicListing.guarded("GPSTimeStamp", refuse) { ByteArray(16) })
+        assertEquals(HeicListing.UNREADABLE, HeicListing.guarded("GPSTimeStamp", refuse) { ByteArray(32) })
+        assertEquals(null, HeicListing.guarded("GPSTimeStamp", refuse) { null })
+        assertEquals("05:06:07", HeicListing.guarded("GPSTimeStamp", { "05:06:07" }) { ByteArray(24) })
+        // 24 bytes that are not rationals: ExifInterface logs only the format number and gives null; still listed.
+        assertEquals(HeicListing.UNREADABLE, HeicListing.guarded("GPSTimeStamp", { null }) { ByteArray(24) })
+        assertEquals("other tags are read as they are", "x", HeicListing.guarded("Make", { "x" }) { throw AssertionError() })
+        assertEquals(null, HeicListing.guarded("Make", { throw IllegalStateException() }) { null })
     }
 
     @Test
