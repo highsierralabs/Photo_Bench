@@ -2,6 +2,9 @@ package com.highsierralabs.photobench.imaging
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.Canvas
 import android.graphics.ColorSpace
 import android.graphics.Matrix
@@ -12,6 +15,7 @@ import com.highsierralabs.photobench.contracts.copyInto
 import com.highsierralabs.photobench.core.model.Affine
 import com.highsierralabs.photobench.core.model.IntSize
 import com.highsierralabs.photobench.core.model.PictureFormat
+import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.SourceRef
 import java.io.File
 import java.io.IOException
@@ -45,15 +49,21 @@ internal object Bitmaps {
     }
 
     /**
-     * One halving to floor(w/2) x floor(h/2) that maps the whole of src onto the whole of dst (scale dst/src on each axis:
-     * exactly 0.5 and each pixel the mean of a 2x2 block for an even side; a hair under 0.5 for an odd one, so the last
-     * row or column is not dropped, review R4). src px per dst px is src.width / dst.width; src is recycled unless told not to.
+     * One exact halving to ceil(w/2) x ceil(h/2): each dst pixel is the mean of its 2x2 src block, sampled bilinearly at
+     * scale exactly 0.5 (the sample point is the corner the four pixels share); where a block reaches past an odd side, the
+     * shader's CLAMP repeats the edge pixel. So 2 src px per dst px on both axes, always: the dst covers 2 * ceil(w/2) src
+     * px, of which the picture is the first w (review R4, reserve repair; [BitmapPicture] clips the sliver). src is
+     * recycled unless told not to.
      */
     fun halve(src: Bitmap, recycleSource: Boolean = true): Bitmap {
-        val dst = create(maxOf(1, src.width / 2), maxOf(1, src.height / 2), src.hasAlpha(), rgbSpace(src))
+        val dw = (src.width + 1) / 2
+        val dh = (src.height + 1) / 2
+        val dst = create(dw, dh, src.hasAlpha(), rgbSpace(src))
         val c = Canvas(dst)
-        val m = Matrix().apply { setScale(dst.width.toFloat() / src.width, dst.height.toFloat() / src.height) }
-        c.drawBitmap(src, m, Paint(Paint.FILTER_BITMAP_FLAG))
+        val shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        shader.setLocalMatrix(Matrix().apply { setScale(0.5f, 0.5f) })
+        val p = Paint(Paint.FILTER_BITMAP_FLAG).apply { this.shader = shader }
+        c.drawRect(0f, 0f, dw.toFloat(), dh.toFloat(), p)
         c.setBitmap(null) // detach before the next large allocation (AGENTS.md §3)
         if (recycleSource) src.recycle()
         return dst
@@ -79,12 +89,11 @@ internal object Bitmaps {
             repeat(plan.halvings) {
                 check()
                 if (b.width >= 2 && b.height >= 2) {
-                    val w0 = b.width
-                    val h0 = b.height
                     b = halve(b)
-                    // The real ratio, so bitmapToUpright maps the bitmap's full extent to the picture's (review R4).
-                    fx *= w0.toDouble() / b.width
-                    fy *= h0.toDouble() / b.height
+                    // Exactly 2 per halving: an odd side's last bitmap px reaches one px past the picture, holding the
+                    // repeated edge; BitmapPicture.draw clips it (review R4, reserve repair).
+                    fx *= 2.0
+                    fy *= 2.0
                 }
             }
         } catch (e: Throwable) {
@@ -121,6 +130,20 @@ internal class BitmapPicture(
 ) : Preview {
     @Volatile private var bmp: Bitmap? = bitmap
 
+    /**
+     * The picture's own rectangle in upright source px, when the bitmap reaches past it (an odd side halved, a JPEG side
+     * not a multiple of its sample): draw clips to it so the repeated-edge sliver never shows. Null when the bitmap maps
+     * exactly onto the picture. Built once, so draw still allocates nothing.
+     */
+    private val pictureClip: Path? = run {
+        val e = bitmapToUpright.mapRect(RectD(0.0, 0.0, bitmap.width.toDouble(), bitmap.height.toDouble()))
+        val w = sourceSize.width.toDouble()
+        val h = sourceSize.height.toDouble()
+        val eps = 1e-6
+        if (e.left >= -eps && e.top >= -eps && e.right <= w + eps && e.bottom <= h + eps) null
+        else Path().apply { addRect(0f, 0f, w.toFloat(), h.toFloat(), Path.Direction.CW) }
+    }
+
     val bitmap: Bitmap? get() = bmp
 
     val hasAlpha: Boolean get() = bmp?.hasAlpha() ?: false
@@ -134,8 +157,17 @@ internal class BitmapPicture(
         val m2 = Bitmaps.scratch2.get()!!
         bitmapToUpright.copyInto(m)
         sourceToCanvas.copyInto(m2)
-        m.postConcat(m2)
+        val clip = pictureClip
+        if (clip == null) {
+            m.postConcat(m2)
+            canvas.drawBitmap(b, m, Bitmaps.drawPaint)
+            return
+        }
+        val saved = canvas.save()
+        canvas.concat(m2)
+        canvas.clipPath(clip)
         canvas.drawBitmap(b, m, Bitmaps.drawPaint)
+        canvas.restoreToCount(saved)
     }
 
     override fun release() {

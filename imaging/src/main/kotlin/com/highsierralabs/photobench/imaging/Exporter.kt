@@ -215,14 +215,17 @@ internal class Exporter(private val imaging: AndroidImaging, private val strippe
         val w = max(1, (o.width * k).roundToInt())
         val h = max(1, (o.height * k).roundToInt())
         var cur = o
+        var f = 1.0 // o px per cur px: exactly 2 per halving (an odd side's last cur px reaches past o, see Bitmaps.halve)
         try {
             while (cur.width / 2 >= w && cur.height / 2 >= h) {
                 job?.ensureActive()
                 cur = Bitmaps.halve(cur, recycleSource = cur !== o)
+                f *= 2.0
             }
             val dst = Bitmaps.create(w, h, o.hasAlpha(), Bitmaps.rgbSpace(o))
             val c = Canvas(dst)
-            val m = Matrix().apply { setScale(w.toFloat() / cur.width, h.toFloat() / cur.height) }
+            // o onto dst exactly (o.width -> w); the sliver past o lands past dst's edge, outside the bitmap.
+            val m = Matrix().apply { setScale((f * w / o.width).toFloat(), (f * h / o.height).toFloat()) }
             c.drawBitmap(cur, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
             c.setBitmap(null)
             return dst

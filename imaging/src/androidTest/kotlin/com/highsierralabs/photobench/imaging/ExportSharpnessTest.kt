@@ -79,6 +79,29 @@ class ExportSharpnessTest {
             }
             assertTrue("not even grey: $failures", failures.isEmpty())
 
+            // Reserve repair after the confirmation round (2026-12-18): an odd-sided 1 px checkerboard (1023 x 1023 PNG)
+            // reduced to 256 px wide (1023 -> 511/512 -> 255/256 in the chain) reads even grey too. A halving that scales
+            // by dst/src instead of exactly 0.5 drifts its sample points from between two pixels onto one (moire).
+            val oddBoard = TestPictures.checkerboard(1023)
+            val oddBoardBytes = Fixtures.encode(oddBoard, FixtureFormat.PNG)
+            oddBoard.recycle()
+            val oddBoardRef = T04.openBytes(parts, session, "board-odd.png", oddBoardBytes, "image/png") as OpenResult.Opened
+            run {
+                val s = 256.0 / 1023
+                val doc = EditDoc.unedited(oddBoardRef.ref).copy(scaleX = s, scaleY = s)
+                val e = T04.encoded(parts.imaging.export(doc, ExportRequest.Quality(OutputFormat.PNG)))
+                val b = SavedFiles.decode(e.file.file)
+                e.file.delete()
+                assertEquals(doc.outputPixelSize(), IntSize(b.width, b.height))
+                val st = PixelProbe.greyStats(b)
+                b.recycle()
+                TestReport.line("ED1 board-odd.png 1023x1023 reduced to 256: mean %.1f spread %.1f".format(st.mean, st.sd))
+                assertTrue(
+                    "odd board not even grey: mean %.1f spread %.1f".format(st.mean, st.sd),
+                    abs(st.mean - 127.5) <= 12 && st.sd < MAX_SPREAD,
+                )
+            }
+
             // R4 (review round 1, 2026-12-18): an odd-sided picture halved keeps its last row and column. A solid red
             // opaque 1023 x 1023 PNG saved 256 px wide (scale 256/1023, as the resize tool's ByWidth gives) goes
             // 1023 -> 511 -> 255 in the chain; a halving that drops the odd pixel left the saved file's right column and
@@ -110,6 +133,26 @@ class ExportSharpnessTest {
                 TestReport.line("ED7 odd.png 1023x1023 at $label: ${oddDoc.outputPixelSize()}, edge pixels not red: $wrong, first $first")
                 assertEquals("edge pixels not red in the $label export of a 1023 px PNG (first $first)", 0, wrong)
             }
+
+            // Reserve repair: the 1023 px picture's preview at 256 is 256 px standing for 1024 source px; drawn at source
+            // scale on a wider white canvas, column 1023 (past the picture) must stay white: the repeated-edge sliver is
+            // clipped. At scale 0.5 the edge (511.5) is read, not asserted: 50% red there means the clip is anti-aliased.
+            val pv = parts.imaging.loadPreview(odd.ref, 256)
+            val canvasBmp = android.graphics.Bitmap.createBitmap(1100, 1100, android.graphics.Bitmap.Config.ARGB_8888)
+            canvasBmp.eraseColor(android.graphics.Color.WHITE)
+            pv.draw(android.graphics.Canvas(canvasBmp), com.highsierralabs.photobench.core.model.Affine.scale(1.0))
+            val inside = PixelProbe.colourAt(canvasBmp, 1022, 500)
+            val past = PixelProbe.colourAt(canvasBmp, 1023, 500)
+            val pastRow = PixelProbe.colourAt(canvasBmp, 500, 1023)
+            canvasBmp.eraseColor(android.graphics.Color.WHITE)
+            pv.draw(android.graphics.Canvas(canvasBmp), com.highsierralabs.photobench.core.model.Affine.scale(0.5))
+            val halfEdge = PixelProbe.colourAt(canvasBmp, 511, 200)
+            pv.release()
+            canvasBmp.recycle()
+            TestReport.line("ED7 odd.png preview at 1:1: x1022 %08x, x1023 %08x, y1023 %08x; at 0.5 the edge px x511 %08x".format(inside, past, pastRow, halfEdge))
+            assertTrue("preview inside the picture at x=1022: %08x".format(inside), PixelProbe.matches(inside, TestPictures.RED, 6))
+            assertEquals("preview past the picture at x=1023: %08x".format(past), -1, past)
+            assertEquals("preview past the picture at y=1023: %08x".format(pastRow), -1, pastRow)
         } finally {
             parts.sessions.delete(session)
         }
