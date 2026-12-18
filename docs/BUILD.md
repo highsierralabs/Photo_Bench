@@ -106,9 +106,15 @@ installs over itself and starts. It printed four PASS lines on the file above.
   nine photos unedited and edited; all nine cleaned losslessly with identical image data;
   50 MP photos opened, previewed and saved with no failure (a 6144x8160 photo saved in 1.5
   to 1.8 s edited, peak 333 to 383 MB; a 3x3 join of all nine in 2.5 s, peak 428 MB); and
-  the speed of dragging on non-debuggable builds, inside the target (median frame 7 to 8 ms,
-  95th percentile 10 to 11 ms, for a crop handle, the straighten ruler and freehand drawing,
-  on a 6144x8160 photo). The emulators say nothing about speed: they draw in software.
+  the speed of dragging on non-debuggable builds, against a target of a median frame within
+  one display frame (8.3 ms at 120 Hz), the 95th percentile within two and no frame over
+  50 ms. On the released tree, on a 6144x8160 photo, in two runs: freehand drawing inside
+  (median 8 ms both times); a crop handle 9 ms in one run and 6 ms in the other; **the
+  straighten ruler 10 ms in both, over the target** (95th percentile 11 to 12 ms, no frame
+  over 36 ms in any case). On a 12 MP picture all three are inside (6 to 7 ms). The same
+  straighten case read 8 ms the evening before on an earlier tree; whether the last tasks
+  cost it 2 ms or the reading sits on the edge of a one-millisecond bucket was not
+  established. The emulators say nothing about speed: they draw in software.
 
 **Deliberate faults.** Each executor saw each of its own device cases fail once on a fault
 planted in what the case checks, then undid it (the plans' Progress sections list them).
@@ -223,6 +229,10 @@ items were repaired.
 
 **Everywhere**
 
+- Straightening a 50 MP photo runs a little slower than the build's own target: a median
+  of 10 ms a frame on the Pixel 9 Pro XL against 8.3 ms (one frame at 120 Hz). That is
+  about 100 frames a second, with no frame over 36 ms; whether it feels right under a
+  finger has not been tried ("What was checked", above).
 - The picture looks soft when zoomed far in: the screen shows a reduced copy, while the
   saved file is made from the original.
 - Both share targets show the same icon in Android's share sheet; their labels tell them
