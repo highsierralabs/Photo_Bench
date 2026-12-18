@@ -22,7 +22,7 @@ reads:
   - plans/T08-save.md
   - plans/T09-clean.md
   - .tmp/proto/app/src/androidTest/kotlin/com/highsierralabs/photobench/proto/BenchTest.kt
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # T04: Imaging: decode, paint, export, save
@@ -215,6 +215,13 @@ After restoring: no `PLANTED` marker in `imaging/src/main`; the final run below 
   - Final: `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 41/41 passed", "imaging: device 8/8 passed", "CHECK PASS T04" (34 s).
   - **Known and accepted:** on a device the real stripper (T02's `FileStripper`) runs only in the clean flow's and the app's cases; no device case puts a JPEG with a comment segment (COM) through it. Five JVM cases in `core/meta` catch a stripper that keeps one.
 
+- [x] **Repairs after review round 1 (2026-12-18)**, from `.tmp/design/review-repairs.md`, items R4 and R11. Each test was written first and seen to fail on the code as it stood. No new device case: both extend existing ones.
+  - **R4 (ED-7), an odd-sided PNG or WebP halved lost its last row or column.** Tests: `ExportSharpnessTest` (a solid red opaque 1023 x 1023 PNG exported as PNG 256 px wide, every pixel of the saved file's last column and last row exactly red) and `JoinSourceTest` step 4 (the same PNG as a fit cell 1023 -> 255 px at (10, 10) on white: its dst's last column and row red within 6). Failing lines on the old code: "odd cell's right column at (264, 10): ffffbdbd, expected ffff0000" (25% red over the white background) and, with the old halving planted back, "edge pixels not red in the 256 px export of a 1023 px PNG (first (255, 0) = ffc00000) expected:<0> but was:<512>". Repair (`Bitmaps.kt`): `halve` keeps floor(w/2) x floor(h/2) and draws at scale dst/src per axis (exactly 0.5 for an even side), and `decodeReduced` multiplies the factors by the real ratio (`fx *= w0 / b.width`), so `bitmapToUpright` maps the whole bitmap onto the whole picture. The decoder's sampled factors for JPEG and HEIF are as before. `Exporter.scaled` (the size search's reductions) uses the same `halve` and already drew its last step by the real ratio. Passing lines: "ED7 odd.png 1023x1023 at 256/1023: 256x256, edge pixels not red: 0", "JN odd-sided cell reduced by 4: right column and bottom row painted".
+  - **R4's 25% example is not fully a halving fault** (Surprises): the case also exports at scale 0.25 and reports it, unasserted: "ED7 odd.png 1023x1023 at 25%: 256x256, edge pixels not red: 512, first (255, 0) = c0ff0000" after the repair (before it, "00000000", nothing painted).
+  - **R11 (PF-1's budget), the join preview decoded cells outside the heavy lane.** Test: `JoinSourceTest` step 5: a join of one 4096 x 4096 PNG cell (16.8 MP, over `LANE_FREE_PX`); the test holds `HeavyLane`, asks `loadPreview(join, 512)`, waits 4 s, and asserts the preview has not finished, then lets go and awaits it. Failing line: "the join preview decoded a 16.8 MP PNG cell while the heavy lane was held" ("finished=true"). Repair (`Sources.kt`): `JoinPictureSource.prepare` for a preview composes inside `HeavyLane.run` when `JoinPicture.needsLane(toPreview)`, i.e. `Bitmaps.needsLane` for some cell at the very scale `draw` decodes it at (the cell-to-join map and its scale are now one private function used by both). A join export never reaches that code (it returns the lazy picture inside the export's own hold), so the lane is not taken twice. Passing line: "PF1 join preview of a 16.8 MP PNG cell while the heavy lane is held: finished=false".
+  - Final: `node scripts/check-task.mjs T04 --device --on phone`: "imaging: JVM 41/41 passed", "imaging: device 8/8 passed", "CHECK PASS T04" (46 s). `LargeExportTest`'s figures unchanged: (a) peak 331.7 MB, at encode 141.1 MB, 1.7 s; (c) 427.8 MB; (d) Java heap 5.8 MB. (b2)'s offer moved from 1545x2060 to 1509x2013 and (b3)'s fit from 2130x2840 to 1947x2596: the size search's reductions now halve differently, so its byte measurements differ; both still fit their targets.
+  - Failed repairs for these items: none.
+
 Failed repairs: none. (The (c) bound failure was a check whose starting value did not count the encoder's own buffer; it was re-set once with evidence, §10, not repaired twice.)
 
 ## 9. Surprises and discoveries
@@ -225,6 +232,7 @@ Failed repairs: none. (The (c) bound failure was a check whose starting value di
 - **Pending MediaStore rows are invisible to a plain query on API 30 and up**: `MediaStoreFixtures.rowsWithPrefix` and `deleteWithPrefix` (testing, T00's) do not see a row left pending by a failed save, so a "no row left behind" check through them passes even when the row is left. `MediaSaverTest` counts and deletes with `QUERY_ARG_MATCH_PENDING = MATCH_INCLUDE` (and `setIncludePending` below API 30). T08's OUT-1 case should do the same. `[O]`
 - **The large fixture is not representative for PNG or size**: its 37 MP PNG is 1.6 MB in 2.5 s; the phone's real photos give 30 to 67 MB in 13 to 17 s (§2.2). The phone suite measures the real thing. `[O]`
 - **check-task skips the device run when a JVM test fails**, so a planted fault that a JVM test also catches is run with `device.mjs instrument` directly. `[O]`
+- **A percentage resize leaves a fraction of the last output pixel unpainted, by the model's arithmetic** (2026-12-18, review R4). `Resize.compute(ByPercent(25))` (`core/geometry`) gives scale 0.25 and size round(1023 x 0.25) = 256, while `EditDoc.sourceToOutput()` (`core/model`) maps the picture by 0.25, onto 255.75 px: the saved file's last column and row are 75% painted (an opaque red PNG: alpha 0xc0 there), whatever the reduction chain does. A width or height request is exact (scale = side / base). Not this module's to change (the painter follows the frozen `sourceToOutput`); reported to the orchestrator. `[O]`
 
 ## 10. Decision log
 
@@ -260,6 +268,10 @@ Made while executing (2026-12-17):
 - **HEIC fixture made at test time** by `HeicMaker` (640x480), not committed as an asset: route 1 worked, so no binary enters the tree.
 - **Planted faults run together** (seven at once, then the HEIC one alone): each case failed with a message naming its own fault (Progress), which is what the brief asks; it saved six device runs.
 - 2026-12-17 (fixes before review, F-1). **A capped join's uncapped size comes from `layout.natural`**, carried through the document's geometry and scale per axis, not from the capped size divided by `layout.scale`. Why: the cap does not scale a join's gap and border (T03 §2.1), so dividing by the content scale gives a size nobody laid out, and the save sheet disagreed with the join screen. For an edited join (a straighten, a crop) the per-axis ratio is an approximation of what the join would give uncapped, which is all the notice needs; an unedited join is exact. The arithmetic is a pure `OutputPlans` object so a JVM test covers it.
+
+- 2026-12-18 (review R4). **A halving keeps floor(w/2) x floor(h/2)** and scales by dst/src. Why: floor keeps every bitmap of the chain the size it was (memory and the planned sizes unchanged) and keeps the step a reduction, never an enlargement; ceil would make an odd side's step map under 2 source px per pixel. An even side is still an exact 2x2 mean.
+- 2026-12-18 (review R4). **The 25% case of the brief is reported, not asserted;** the asserted export is 256 px wide (scale 256/1023). Why: at 25% the uncovered quarter pixel comes from the model's rounding (Surprises), outside this module and its frozen contracts; asserting it would fail on a correct chain. The 256/1023 export fails on the old halving and passes on the new one, which is the defect the item names.
+- 2026-12-18 (review R11). **The join preview takes the lane only when a cell needs it** (`Bitmaps.needsLane` at that cell's scale), not always. Why: a join of small cells need not wait behind a 15 s PNG export; it is the same rule `FilePictureSource` follows.
 
 ## 11. Contract change requests
 

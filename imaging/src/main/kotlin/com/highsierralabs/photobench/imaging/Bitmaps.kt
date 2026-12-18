@@ -44,11 +44,15 @@ internal object Bitmaps {
         return IntSize(maxOf(0, o.outWidth), maxOf(0, o.outHeight))
     }
 
-    /** One exact halving (floor(w/2) x floor(h/2), each pixel the mean of a 2x2 block); src is recycled unless told not to. */
+    /**
+     * One halving to floor(w/2) x floor(h/2) that maps the whole of src onto the whole of dst (scale dst/src on each axis:
+     * exactly 0.5 and each pixel the mean of a 2x2 block for an even side; a hair under 0.5 for an odd one, so the last
+     * row or column is not dropped, review R4). src px per dst px is src.width / dst.width; src is recycled unless told not to.
+     */
     fun halve(src: Bitmap, recycleSource: Boolean = true): Bitmap {
         val dst = create(maxOf(1, src.width / 2), maxOf(1, src.height / 2), src.hasAlpha(), rgbSpace(src))
         val c = Canvas(dst)
-        val m = Matrix().apply { setScale(0.5f, 0.5f) }
+        val m = Matrix().apply { setScale(dst.width.toFloat() / src.width, dst.height.toFloat() / src.height) }
         c.drawBitmap(src, m, Paint(Paint.FILTER_BITMAP_FLAG))
         c.setBitmap(null) // detach before the next large allocation (AGENTS.md §3)
         if (recycleSource) src.recycle()
@@ -75,9 +79,12 @@ internal object Bitmaps {
             repeat(plan.halvings) {
                 check()
                 if (b.width >= 2 && b.height >= 2) {
+                    val w0 = b.width
+                    val h0 = b.height
                     b = halve(b)
-                    fx *= 2.0
-                    fy *= 2.0
+                    // The real ratio, so bitmapToUpright maps the bitmap's full extent to the picture's (review R4).
+                    fx *= w0.toDouble() / b.width
+                    fy *= h0.toDouble() / b.height
                 }
             }
         } catch (e: Throwable) {

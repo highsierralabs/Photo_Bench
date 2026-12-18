@@ -22,6 +22,11 @@ import com.highsierralabs.photobench.testing.PixelProbe
 import com.highsierralabs.photobench.testing.SavedFiles
 import com.highsierralabs.photobench.testing.TestPictures
 import com.highsierralabs.photobench.testing.TestReport
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -170,6 +175,42 @@ class JoinSourceTest {
                 at(b, 205, 150, white, "gap")
                 b.recycle()
                 TestReport.line("JN fill windows: the ruled card's bands where src puts them")
+            }
+
+            // 4. R4 (review round 1, 2026-12-18): an odd-sided PNG cell reduced by 4 (1023 px into 255) fills its dst to
+            // the last column and row: no background hairline at its right or bottom edge.
+            run {
+                val odd = open(parts, session, "odd.png", TestPictures.colourCard(1023, 1023, TestPictures.RED).also { it.setHasAlpha(false) })
+                val d = IntRect(10, 10, 265, 265)
+                val doc = JoinDoc(listOf(JoinCell("o", odd)), JoinGrid(1, 1), GridMode.FIT, gap = 10, background = white, border = true)
+                val layout = JoinLayout(IntSize(275, 275), IntSize(275, 275), 1.0, false, listOf(CellPlacement(0, "o", d, d, RectD.of(odd.size))), emptyList())
+                val b = export(parts, doc, layout)
+                for (i in d.top until d.bottom) at(b, d.right - 1, i, TestPictures.RED, "odd cell's right column")
+                for (i in d.left until d.right) at(b, i, d.bottom - 1, TestPictures.RED, "odd cell's bottom row")
+                at(b, d.right, 100, white, "border right of the odd cell")
+                b.recycle()
+                TestReport.line("JN odd-sided cell reduced by 4: right column and bottom row painted")
+            }
+
+            // 5. R11 (review round 1, 2026-12-18): a join preview whose cell needs a full decode above the lane-free size
+            // (a 4096 x 4096 PNG, 16.8 MP) waits for the heavy lane while something else holds it.
+            run {
+                val big = open(parts, session, "big.png", TestPictures.colourCard(4096, 4096, TestPictures.BLUE).also { it.setHasAlpha(false) })
+                val d = IntRect(0, 0, 4096, 4096)
+                val doc = JoinDoc(listOf(JoinCell("b", big)), JoinGrid(1, 1), GridMode.FILL, gap = 0, background = white)
+                val join = SourceRef.Join(doc, JoinLayout(IntSize(4096, 4096), IntSize(4096, 4096), 1.0, false, listOf(CellPlacement(0, "b", d, d, RectD.of(big.size))), emptyList()))
+                val held = CompletableDeferred<Unit>()
+                val letGo = CompletableDeferred<Unit>()
+                val holder = launch(Dispatchers.Default) { HeavyLane.run { held.complete(Unit); letGo.await() } }
+                held.await()
+                val pv = async(Dispatchers.Default) { parts.imaging.loadPreview(join, 512) }
+                delay(4000)
+                val finishedWhileHeld = pv.isCompleted
+                letGo.complete(Unit)
+                holder.join()
+                pv.await().release()
+                TestReport.line("PF1 join preview of a 16.8 MP PNG cell while the heavy lane is held: finished=$finishedWhileHeld")
+                assertFalse("the join preview decoded a 16.8 MP PNG cell while the heavy lane was held", finishedWhileHeld)
             }
         } finally {
             parts.sessions.delete(session)

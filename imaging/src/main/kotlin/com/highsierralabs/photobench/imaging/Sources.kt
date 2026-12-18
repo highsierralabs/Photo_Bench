@@ -72,19 +72,25 @@ internal class JoinPictureSource(private val ref: SourceRef.Join, private val re
         val k = minOf(1.0, scale)
         val pw = max(1, (canvasSize.width * k).roundToInt())
         val ph = max(1, (canvasSize.height * k).roundToInt())
-        return withContext(Dispatchers.Default) {
-            val b = Bitmaps.create(pw, ph, lazy.hasAlpha, lazy.colorSpace)
-            try {
-                val c = Canvas(b)
-                lazy.draw(c, Affine.scale(pw.toDouble() / canvasSize.width, ph.toDouble() / canvasSize.height))
-                c.setBitmap(null)
-            } catch (e: Throwable) {
-                b.recycle()
-                throw e
+        val toPreview = Affine.scale(pw.toDouble() / canvasSize.width, ph.toDouble() / canvasSize.height)
+        val compose = suspend {
+            withContext(Dispatchers.Default) {
+                val b = Bitmaps.create(pw, ph, lazy.hasAlpha, lazy.colorSpace)
+                try {
+                    val c = Canvas(b)
+                    lazy.draw(c, toPreview)
+                    c.setBitmap(null)
+                } catch (e: Throwable) {
+                    b.recycle()
+                    throw e
+                }
+                b.setHasMipMap(true)
+                FilePicture(BitmapPicture(canvasSize, b, Affine.scale(canvasSize.width.toDouble() / pw, canvasSize.height.toDouble() / ph)))
             }
-            b.setHasMipMap(true)
-            FilePicture(BitmapPicture(canvasSize, b, Affine.scale(canvasSize.width.toDouble() / pw, canvasSize.height.toDouble() / ph)))
         }
+        // A cell whose decode is full-size takes the heavy lane, as FilePictureSource does (review R11). A join export never
+        // comes here (it returns lazy above, inside the export's own hold of the lane).
+        return if (lazy.needsLane(toPreview)) HeavyLane.run { compose() } else compose()
     }
 
     /** The cells' common colour space (bounds decodes only), else sRGB (architecture.md §5). */
@@ -126,9 +132,8 @@ internal class JoinPicture(
             if (released) return
             val cell = ref.doc.cells.getOrNull(p.index) ?: continue
             if (p.dst.isEmpty || p.src.isEmpty) continue
-            val cellToJoin = Affine.rectToRect(p.src, p.dst.toRectD())
-            val scale = ReductionPlan.axisScale(cellToJoin then sourceToCanvas)
-            val pic = Bitmaps.decodeReduced(resolve(cell.source), cell.source, scale, false, check)
+            val cellToJoin = cellToJoin(p)
+            val pic = Bitmaps.decodeReduced(resolve(cell.source), cell.source, cellScale(cellToJoin, sourceToCanvas), false, check)
             try {
                 canvas.save()
                 sourceToCanvas.copyInto(m)
@@ -145,4 +150,16 @@ internal class JoinPicture(
     override fun release() {
         released = true
     }
+
+    /** Whether any cell's decode under sourceToCanvas would be full-size (Bitmaps.needsLane at the scale draw uses). */
+    fun needsLane(sourceToCanvas: Affine): Boolean = ref.layout.cells.any { p ->
+        val cell = ref.doc.cells.getOrNull(p.index)
+        if (cell == null || p.dst.isEmpty || p.src.isEmpty) return@any false
+        val s = cell.source
+        Bitmaps.needsLane(s.format, OrientationMatrix.storedSize(s.orientation, s.size), cellScale(cellToJoin(p), sourceToCanvas))
+    }
+
+    private fun cellToJoin(p: com.highsierralabs.photobench.core.model.CellPlacement): Affine = Affine.rectToRect(p.src, p.dst.toRectD())
+
+    private fun cellScale(cellToJoin: Affine, sourceToCanvas: Affine): Double = ReductionPlan.axisScale(cellToJoin then sourceToCanvas)
 }
