@@ -380,7 +380,7 @@ Times read from the clock, 2026-12-18.
 - 07:15, T00's milestone M9 committed (`a90e88f`) after the orchestrator's own `check-task T00` (CHECK PASS, 82 script tests). 07:18, wave 2 started: T02, T04, T05, T06, T07, T08, T09 (Opus 5.5) and T13 (Sonnet 5.5) in parallel, on four phone emulators.
 - 07:22 to 07:43, wave 2 checked and committed one task at a time, each after the orchestrator's own `check-task` (JVM; the executors' device runs stand as theirs) and a look at its screenshots: T13 `ae93a83`, T05 `087df7b`, T04 `e678999`, T07 `b419bcd`, T02 `7c7b73d`, T08 `8fb55c1`, T06 `bd4ab79`, T09 `00028f2`. 07:44, T10 (Opus 5.5) started on integration. 07:44, the reviewer probed again: `codex exec -m gpt-6.3-astra` answered `ok`, header `model: gpt-6.3-astra`.
 - Polish list so far (from the screenshots and the executors' notes): a 3x3 join now shows 36 handles and is crowded, most of all in landscape (T07); the File name field offers word suggestions (T08); the viewer shows EXIF dates as written, `2002:03:04 05:06:07` (T02); in phone landscape the circle's Outline/Filled row is below the fold of the side panel, as the text backing row already was (T06); the Reset-all icon's arrowhead reads heavy at 24 dp (T13).
-- About 08:38, T10 reported done: no change to `app/src/main` was needed. It added three device cases (`V11Test.kt`: circles through the app into a PNG, a renamed and numbered save, the viewer from the "Remove metadata" alias with 0 of 25 planted strings in logcat), `checks/restore-v11.mjs` (Reset, then Undo, after a process death, in the join and the editor), and five planted faults, each failing its case. Its whole `check-task T10 --device` passed (device 16/16, 654 s). One earlier run failed `LayoutTest` once ("turned: Back did not close the save panel"); it did not happen again in three runs, and the cause is unknown. The release APK is 1.1.0, versionCode 2, with no `android.permission`. 08:40, the orchestrator's own `check-task T10` passed (JVM 22/22), and `plans-check --unowned` is OK. Committed as `97d73e7`. After the compaction at about 08:40 this session runs on Opus 5.5 (it ran on Fable 5.2 before); the orchestrator still hands out every task.
+- About 08:38, T10 reported done: no change to `app/src/main` was needed. It added three device cases (`V11Test.kt`: circles through the app into a PNG, a renamed and numbered save, the viewer from the "Remove metadata" alias with 0 of 25 planted strings in logcat), `checks/restore-v11.mjs` (Reset, then Undo, after a process death, in the join and the editor), and five planted faults, each failing its case. Its whole `check-task T10 --device` passed (device 16/16, 654 s). One earlier run failed `LayoutTest` once ("turned: Back did not close the save panel"); it did not happen again in three runs, and the cause is unknown. The release APK is 1.1.0, versionCode 2, with no `android.permission`. 08:40, the orchestrator's own `check-task T10` passed (JVM 22/22), and `plans-check --unowned` is OK. Committed as `97d73e7`. The transcripts show every main-session response of the v1.1 window on `claude-opus-5-5` (the 1.0.0 run was orchestrated on `claude-fable-5-2`); an earlier line of this log that said otherwise came from the orchestrator's memory and is corrected here.
 - T10 added to the polish list: the circle label is cramped in landscape (T06); in landscape with the keyboard up, Save is half hidden until the panel is scrolled (T08); the portrait save sheet has a large empty band (T08); the (i) also shows on pictures with no metadata (T09); PNG "Author" is grouped under Comments (T02). The emulator's app holds 375 leftover session folders from device cases (`finishAll` does not end flows): test residue, not a product defect.
 - 08:41 to 08:53, the gate over `7332e71`: GATE PASS in 12 min 14 s (over its 10-minute budget, QUALIFY). JVM 647/647; the device suite on phone and phone2 (app 16/16, testing 8/8 plus one two-phase, ui/common 2/2, testing-ui 1/1, imaging 9/9, editor 9/9, markup 6/6, join 10/10, save 8/8, clean 4/4); `restore` and `restore-v11` passed; the release manifest has no `android.permission`.
 - 08:45, the stranger's pass (Opus 5.5) started on the 1.1.0 release build, installed on phone4 over the debug build (this build's own package, uninstalled first; old test saves in its `Pictures/Photo Bench/` cleared). Brief and files in the review folder's `stranger-2/`, generated sample pictures only. 08:54, an early Android 10 smoke run started (the release check is run again on the final tree).
@@ -559,6 +559,8 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
+| I-09 | 2026-12-18, about 10:58 | T12, stopping the tablet, ran `device.mjs release T12`, which released its phone4 lease as well; T09 then took phone4 for a few minutes, and the first 2 s of T12's screen recording showed another task's debug host | Those frames were cut from the GIF; a few minutes of waiting | Closed; the behaviour is now in `AGENTS.md` |
+| I-08 | 2026-12-18, about 09:35 | T02 made a backup with a wrong relative path, which landed in `core/.tmp/` (inside the module, untracked) for about a minute | None: moved to `.tmp/T02/bak`, the stray folder deleted, `git status` clean there | Closed |
 | I-07 | 2026-12-18, about 07:20 | T13's executor re-ran its own untracked icon generator, which still held old paths for three icons, and overwrote `pb_ic_flip_horizontal.xml`, `pb_ic_flip_vertical.xml` and `pb_ic_replace.xml` (redrawn by hand in T11) | A few minutes | It restored them from the committed text; the orchestrator checked all three equal to HEAD (`git diff --quiet`), and the tree had no uncommitted change to them before, so nothing was lost |
 | I-06 | 2026-12-17 and 18 | Two commits put a plan file under a `RUN:` subject with run files (`2a13987` and `b6e4df5`, the status line of `plans/T11-polish.md` and `plans/T12-release.md`), against the rule that a plan's paths are committed under its id. Found by the orchestrator reading its own log | Nothing but the record: the history is pushed and is not rewritten | Left as it is. The plans' later commits carry their ids |
 | I-05 | 2026-12-18 03:11 | The tablet smoke pass failed at its first step: the release build, installed on the tablet emulator for the screenshots, has another signer than the debug app the pass installs | One run (about a minute) | The release build was removed from that emulator and the pass run again: 12 cases passed. `AGENTS.md` already said a debug build does not install over a release build |
@@ -680,3 +682,96 @@ minutes.
    Studio's device manager; Google's `android` CLI files in the `.android` folder (I-01);
    the review files outside the repository, in the go-claude-go reviews folder under
    `photo-bench`.
+
+### Version 1.1.0 (DC-01)
+
+**Version 1.1 ended complete, with limits recorded and none open that blocks it.** All five
+additions are built, each verified on emulators by the checks in `architecture.md` §11.3.
+The review the agreement gives 1.1 has run: one round, its confirmation and the reserve.
+The reserve's blocker (D-37 on HEIC) is confirmed fixed. Nothing of 1.1 has run on the
+operator's phone or tablet: the phone was not attached at any time during 1.1.
+
+| | |
+|---|---|
+| How it ended | Complete. One design change, DC-01 (the operator's request itself), applied and tagged `photo-bench-design-2`; no further change to what is agreed. No blocker open |
+| Closeout written | 2026-12-18 11:13, from the clock. The tag and the push come after this commit |
+| Active time | 259 minutes from 06:54. The operator answered within the first three minutes while work went on, so nothing comes out. No ceiling |
+| Review | 3 requests of the 3 agreed for 1.1 (round 1, its confirmation, the reserve's confirmation), all by Codex CLI on `gpt-6.3-astra` as its header reported. Round 1: 10 findings (6 COMMITMENT, 4 LESSER), all repaired in one batch. Confirmation: 5 fixed, 5 partly, 4 regressions, 2 outside the repairs (both predating 1.1); one blocker (D-37 on HEIC), repaired once more and confirmed fixed; the rest written down as limits, as are the reserve's three new HEIC XMP regressions (crafted files only). Before the review: a stranger's pass (9 broken, 13 confusions, 6 looks; all to their owners) and the picker investigation (D-37) |
+| Release tag | `photo-bench-v1.1.0` |
+| Gate | `node scripts/gate.mjs`: PASS over the product's final commit `0c33325` (gate run 4, 10:52 to 11:02): 725 JVM tests, 82 script tests, builds, API lint, release manifest, 79 device cases and the two-phase run on two emulators, both restore checks; 10 min 44 s, over its 10-minute budget (QUALIFY). It runs again over the closeout commit before the tag, and the closing report gives that result |
+| Release checks | `node tools/release-check.mjs docs/release/photo-bench-1.1.0.apk --on phone4`: four PASS lines (the 1.0.0 certificate, 1.1.0 and versionCode 2, no `android.permission`, installs and starts), and again installed over 1.0.0 as an update (first install time kept). 1.0.0's own check still passes. `device-suite.mjs --avd tablet --smoke`: PASS, 14 cases. `--avd api29 --smoke`: PASS, 14 cases, one skipped (per-app night mode needs API 31). Both ran over `0c33325`, 11:03 to 11:10. The phone suite did not run: no phone attached |
+| The APK | `docs/release/photo-bench-1.1.0.apk`, 3,180,431 bytes, SHA-256 `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8`, built by gate run 4 from `0c33325`, signed with the 1.0.0 key. The 1.0.0 file stays beside it |
+| Usage at finish | Session meter 612.28 USD at 11:11 (431.50 at the 1.0.0 closeout; not read at 06:54), so 180.78 USD since then, main session and subagents; weekly meter 6% (reset since the 1.0.0 closeout) |
+| Build cost | 4 h 17 min active to the cost section; 2,477 API responses; 1,884,513 output tokens; 30 subagents (25 Opus 5.5, 4 Sonnet 5.5, 1 Haiku 5.5 started by an executor). Tables in `docs/BUILD.md`, "Build cost" |
+| Installed | Nothing new on the machine for 1.1 |
+
+**Design drift** (`git diff photo-bench-design-2 -- architecture.md`, 2 lines added):
+D-36 ("Reset crop" sets earlier text upright, an exception to D-25 for the reset only) and
+D-37 (the viewer shows what Android gives the app and says when it hid the location or the
+XMP; no permission added). No requirement or row of §7 changed after design 2. Starting
+values that moved: the join's handle rules (shown from 24 dp edges, only when a drag can
+move them; a trim floor of 10% or 24 dp), the circle's radius cap, the save name's byte
+limit (200 UTF-8 bytes, the saver's own).
+
+**Verified, and how** (emulators; [O] unless said).
+
+- ED-8: circles placed, resized, restyled, saved; the PNG's ring, fill and centre pixels
+  read back through the app (`V11Test`); circles in the session file across process death
+  (`checks/restore-v11.mjs`); the stranger's pulled files matched the screen.
+- ED-9: Reset and Undo after Reset in the editor and the join, after a process death
+  (`restore-v11`); after rotation (the stranger).
+- JN-8: end handles on rows and columns, the trim floor in the file, handles on small
+  pictures (JVM and device cases; the stranger's column case confirmed fixed by a still).
+- OUT-7: a typed name stored as typed, a taken one numbered ` (1)` and said so, on Android
+  16 and Android 10 (smoke); names the saver would rewrite refused (a device case against
+  the saver's own rule).
+- OUT-8: the viewer from the "Remove metadata" share target, every planted value shown,
+  none of 25 planted strings in logcat; hostile files bounded (JVM: cycles, a 64 MiB
+  deflate bomb, 10,000 compressed chunks, 8,000 mutations); what Android hides said so
+  (JVM on bytes that reproduce MediaProvider's, checked against bytes pulled from the
+  emulator).
+- The release APK: signature, version, no permission, installs over 1.0.0 as an update.
+
+**Not verified, and why.**
+
+- Anything of 1.1 on the operator's phone or tablet (not attached).
+- A real finger, and two-finger gestures with the new handles (scripted single pointer).
+- A HEIC carrying EXIF or XMP on a device (nothing here writes metadata into a HEIC).
+- Whether ACCESS_MEDIA_LOCATION would lift the picker's redaction (D-37; not tried).
+- TalkBack reading the new labels (the semantics tree was read instead).
+
+**Unfinished or uncertain.**
+
+- The limits the 1.1 review left (12 items in `docs/BUILD.md`, "Found by the 1.1 review
+  and left as limits"), of which the one most likely to matter is that a crafted HEIC with
+  a huge XMP packet can run the Remove metadata screen out of memory. Each is a small task
+  with its own test.
+- Matters of taste left for the operator: the straighten dial's direction; "Limit file
+  size" off on each open; the portrait save sheet's empty band; the portrait markup panel.
+- Polish notes not acted on: on a fresh editor the disabled Redo icon can look darker than
+  the disabled Undo; the emulator keyboard still shows suggestions on its symbols page.
+
+**Waiting on the operator (1.1).**
+
+1. **Back up the keystore folder** (`.keystores/photo-bench` in your home folder). 1.1.0 is
+   signed with the same key as 1.0.0; without it no later update installs over these.
+2. **Install it:** open `docs/release/photo-bench-1.1.0.apk` on the phone and the tablet.
+   It installs over 1.0.0 as an update (seen on an emulator), keeping the app's data.
+3. **Try by hand** (nothing of 1.1 has met a real device):
+   - a circle: tap, drag out, resize by its handle, Outline and Filled, then save and look
+     at the file; a circle after a crop that leaves only an arc;
+   - Reset after many edits, then Undo; Reset on the join screen;
+   - a join of three screenshots in a row and in a column: the end handles at both ends,
+     dragged in a little and as far as they go;
+   - Save with a typed name, then the same name again (it should say a number was added),
+     and a name ending in a dot (refused);
+   - Remove metadata on one of your own photos with location, then its (i): the location
+     should read "In the file, but Android hid it from this app"; the cleaned copy still
+     has none;
+   - the 1.0 list above still stands (50 MP straighten first).
+4. **Decisions made for you** (above, under that heading; the 1.1 ones are dated
+   2026-12-18 and name D-36 and D-37). If you want the real coordinates in the viewer,
+   that needs ACCESS_MEDIA_LOCATION, a runtime permission against PL-3: yours to decide.
+5. **Housekeeping:** the review files for 1.1 are in the go-claude-go reviews folder under
+   `photo-bench` (`review-4` to `review-6`, `stranger-2`, triage files); the emulators'
+   leftover session folders from device runs (test residue).

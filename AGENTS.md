@@ -135,9 +135,9 @@ Surprises in its plan and says so in its report; the orchestrator carries it her
 Version 1.0.0 was released on 2026-12-18 and the autonomous run that built it has ended:
 from here on, commit and push only when the operator asks, and read "the orchestrator"
 below as whoever the operator has put in charge of a change. **Version 1.1** (DC-01,
-`architecture.md` §11) is being built the same way, by the operator's request of
-2026-12-18: the orchestrator commits at each finished unit and pushes at the 1.1.0
-release, and that request ends there. What follows is how the
+`architecture.md` §11) was built the same way, at the operator's request of 2026-12-18,
+and released as 1.1.0 the same day; that request ended with that release, and from there
+on commits and pushes are again made only when the operator asks. What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The
@@ -349,6 +349,35 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
   this build's own package first.
 - On the Photo Picker the bar with Done covers the third row of tiles once something is
   selected: drag the sheet up to pick nine.
+
+### What version 1.1 learned `[O]` (2026-12-18)
+
+- **Android redacts what it serves the app.** Without ACCESS_MEDIA_LOCATION, MediaProvider
+  zeroes every GPS value byte in the bytes the app reads, through the Photo Picker and a
+  share of a MediaStore URI alike, length unchanged. It blanks a whole XMP packet with NULs
+  when its parser fails (an undeclared `rdf:` prefix did it), else only `exif:GPS*` elements
+  (not attributes). The shell's `content read` and the file itself are not redacted: a
+  check that reads bytes from the shell does not see what the app sees. Seen by pulling
+  the session copy with `run-as` (`.tmp/PICK/`). D-37 says how the viewer handles it.
+- **ExifInterface 1.4.2 logs values.** `getLatLong()` logs raw coordinates and refs with
+  `Log.w` on a conversion failure; `getAttribute("GPSTimeStamp")` logs an array that is not
+  three rationals; the constructor logs every attribute when `log.tag.ExifInterface` is
+  DEBUG at class load. `getAttributeBytes` returns stored bytes and logs nothing. Its
+  `Rational` turns a zero denominator into 0/1, so a zeroed rational reads `0/1` as a
+  string: decide "zeroed" on the stored bytes. Read from the AAR's bytecode with `javap`
+  `[O: T09, review]`.
+- `device.mjs release <id>` releases every lease that task holds, on every role `[O: T12]`.
+- The emulator's Photo Picker draws a counter and a Done bar even for a single pick
+  (`PickVisualMedia`); a second tap moves the check `[O: T10]`.
+- Compose's `KeyboardOptions` cannot set the no-suggestions flag; an
+  `InterceptPlatformTextInput` wrapper adds `TYPE_TEXT_FLAG_NO_SUGGESTIONS`. The emulator's
+  keyboard showed suggestions on its symbols page all the same `[O: T08]`.
+- MediaStore on API 36 numbers a clashing DISPLAY_NAME itself as `name (1).ext`, case
+  insensitive; on API 29 the saver's own numbering was seen to do the same in the smoke
+  pass `[O: T04, smoke]`.
+- The app holds hundreds of leftover session folders on an emulator after many device
+  runs: the cases' `finishAll` does not end flows. Test residue, not a product defect
+  `[O: T10]`.
 
 ### Pictures and metadata, from the operator's nine test photos `[O]`
 
