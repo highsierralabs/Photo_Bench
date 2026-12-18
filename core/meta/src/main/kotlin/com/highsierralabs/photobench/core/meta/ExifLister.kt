@@ -155,7 +155,32 @@ internal class ExifLister(private val b: ByteArray, private val off: Int, privat
         }
     }
 
+    /**
+     * (M9) Whether the GPS IFD is what MediaProvider serves an app without ACCESS_MEDIA_LOCATION: the entries kept, every
+     * value byte zero. The tell is a rational with a zero denominator (0/0): a writer's real 0° is 0/1. So: at least one
+     * RATIONAL or SRATIONAL entry with a value, and no non-zero byte in any entry's value. At most [REDACTION_SCAN] bytes are
+     * looked at; past that it is not called redacted.
+     */
+    private fun redacted(es: List<Entry>): Boolean {
+        if (es.none { (it.type == RATIONAL || it.type == SRATIONAL) && it.count >= 1 }) return false
+        var budget = REDACTION_SCAN
+        for (e in es) {
+            if (e.size > budget) return false
+            budget -= e.size
+            var p = e.at
+            while (p < e.at + e.size) {
+                if (u8(p) != 0) return false
+                p++
+            }
+        }
+        return true
+    }
+
     private fun gps(es: List<Entry>) {
+        if (redacted(es)) {
+            sink.field(MetaGroup.LOCATION, MetaLister.GPS_HIDDEN_KEY, "Location", MetaLister.GPS_HIDDEN)
+            return
+        }
         val byTag = HashMap<Int, Entry>()
         for (e in es) byTag.putIfAbsent(e.tag, e)
         for (e in es) when (e.tag) {
@@ -402,6 +427,9 @@ internal class ExifLister(private val b: ByteArray, private val off: Int, privat
 
     private companion object {
         const val MAX_VALUES = 64
+
+        /** (M9) The most GPS value bytes [redacted] reads. */
+        const val REDACTION_SCAN = 1L shl 16
 
         const val BYTE = 1
         const val ASCII = 2

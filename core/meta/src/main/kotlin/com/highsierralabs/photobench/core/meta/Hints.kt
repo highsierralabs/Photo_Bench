@@ -36,6 +36,7 @@ internal object Hints {
      * A packet whose markup ends inside a tag counts as content (it cannot be told empty).
      */
     fun xmpHasContent(b: ByteArray, off: Int, len: Int): Boolean {
+        if (xmpBlanking(b, off, len) != XmpBlanking.NONE) return true // (M9) blanked by Android: content unknown, not empty
         val end = off + len
         var i = off
         fun at(k: Int): Int = if (k < end) b[k].toInt() and 0xFF else -1
@@ -102,6 +103,40 @@ internal object Hints {
             }
         }
         return false
+    }
+
+    /** (M9) What zero bytes in an XMP packet say. */
+    enum class XmpBlanking {
+        /** No NUL, or NULs only after the last other byte (padding). */
+        NONE,
+
+        /** NULs and XML whitespace only, at least one NUL: the whole packet was blanked (MediaProvider could not parse it). */
+        ALL,
+
+        /** A NUL before the last other byte: text was blanked there (XML forbids U+0000, so no writer put it there). */
+        PART,
+    }
+
+    /** (M9) Whether, and how much of, the XMP packet at b[off, off+len) Android blanked with NULs. One pass, no decoding. */
+    fun xmpBlanking(b: ByteArray, off: Int, len: Int): XmpBlanking {
+        if (len <= 0) return XmpBlanking.NONE
+        var last = off + len - 1
+        while (last >= off && b[last].toInt() == 0) last--
+        val trailing = last < off + len - 1
+        var inner = false // a NUL before the last non-NUL byte
+        var other = false // a byte that is neither NUL nor XML whitespace
+        for (i in off..last) {
+            when (b[i].toInt()) {
+                0 -> inner = true
+                0x20, 0x09, 0x0A, 0x0D -> Unit
+                else -> other = true
+            }
+        }
+        return when {
+            !other -> if (inner || trailing) XmpBlanking.ALL else XmpBlanking.NONE
+            inner -> XmpBlanking.PART
+            else -> XmpBlanking.NONE
+        }
     }
 
     fun contains(b: ByteArray, off: Int, len: Int, needle: ByteArray): Boolean {

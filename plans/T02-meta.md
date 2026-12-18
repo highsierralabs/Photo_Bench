@@ -148,6 +148,15 @@ Proof (`ListerTests.kt`): `ViewerListingTest` - for `ViewerFixtures.jpeg` (Image
 - **P3, what T09's summary needs.** `MetaReport.kinds` (core/model, frozen) has one CAMERA kind and one XMP kind. Additive, in core/meta's own API: `enum class KindDetail { CAMERA_MODEL, CAMERA_SETTINGS, CAMERA_SERIAL, MAKER_NOTES, XMP_CONTENT }`, `data class DetailedReport(report: MetaReport, details: Set<KindDetail>)`, and `Meta.detailedReport(source)`, the same walk as `Meta.report` (which now returns its `report` part, unchanged). CAMERA in kinds always comes with at least one camera detail; XMP in kinds without `XMP_CONTENT` means every XMP packet found holds no property (an empty `<rdf:RDF/>`, a bare `rdf:Description`); a packet that cannot be read or scanned counts as content. Never a value.
 Proof: `ListerPolishTest` (new, in `ListerTests.kt`): the date forms and their fallbacks; PNG keywords in their groups; `DetailedReportTest` (new): make-and-model only gives CAMERA_MODEL alone, settings give CAMERA_SETTINGS, the stranger's empty packet (rebuilt in the test) gives XMP without XMP_CONTENT, the viewer fixture's packet gives XMP_CONTENT, and for every earlier fixture `report` equals `detailedReport().report` and CAMERA implies a camera detail. `ViewerListingTest`'s pinned `DateTime` value moves to the new form. Each new case seen to fail on the code as it was.
 
+**M9. Version 1.1: redacted bytes (2026-12-18; an investigator's findings on the API 36 emulator, `.tmp/PICK/`).** The app has no ACCESS_MEDIA_LOCATION, so MediaProvider zeroes bytes in what it serves (Photo Picker and a shared MediaStore URI alike; the length is unchanged). Three repairs (R), JVM only:
+- **R1, a redacted GPS IFD.** Every GPS value byte arrives zeroed (version, refs, rationals 0/0); the viewer showed "GPS version 0.0.0.0", "Latitude 0/0, 0/0, 0/0", which is false. The EXIF lister recognises a redacted GPS IFD and lists one field in LOCATION in place of all its fields: key `GPSInfoIFDPointer` (the GPS IFD's own tag as ExifInterface spells it, so within `MetaField`'s key rule), label "Location", value `MetaLister.GPS_HIDDEN` = "In the file, but Android hid it from this app". The test for "redacted" (Decision log): the GPS IFD has at least one entry of type RATIONAL or SRATIONAL with a count of at least 1, and every byte of every entry's value is zero (so every rational is 0/0). A real 0° latitude is 0/1: a non-zero denominator, not redacted.
+- **R2, a blanked XMP packet.** MediaProvider writes NULs over a whole packet it cannot parse, and over `exif:GPS*` elements otherwise. XML forbids U+0000, so a NUL before the packet's last non-NUL byte was not written by the writer; NULs after it are padding. A packet of NULs only: value `MetaLister.XMP_HIDDEN`. A packet with NUL runs inside its text: value `MetaLister.XMP_PART_HIDDEN` + the text with each run shown as `[hidden by Android]`. Key `XMP` (or `XMP:extended`) unchanged. `MetaLister.isHiddenXmp(value)` tells T09 either case.
+- **R3, the detailed report.** `Hints.xmpHasContent` returns true for a blanked packet (all of it or in part): unknown content, `XMP_CONTENT` set, not "empty".
+- **R4 (Codex review round 1, item 7), an unfinished inflate.** `Png.inflate` returned what it had when the stream needed more input or hit the 1 MiB cap, and the listing took any result as a good read: a zTXt without its Adler-32 trailer listed complete. It now returns `Inflated(bytes, finished)`, `finished` only at the stream's end with its checksum right; the listing shows what inflated and is incomplete otherwise; the report counts such an XMP packet as unread content. The deflate-bomb case asserts `complete == false`.
+- **R5 (item 8), inflate work.** The field cap was checked after each chunk was inflated (10,000 zTXt chunks of 1 MiB: about 9.8 GiB of work). A text chunk met once the cap is reached is not read; and one budget per walk, `Png.INFLATE_BUDGET` = 16 MiB of bytes in plus bytes out across the file (the listing and the report each have one), past which nothing is inflated: the listing is incomplete, an XMP packet unread.
+- **R6 (item 9), extended XMP.** Pieces were appended in the order met, GUID, full length and offsets ignored. They are now placed by offset under the first GUID met, in a buffer of at most `EXT_CAP` bytes; a piece of another GUID or full length, or past the full length, is not listed; a gap or a short packet makes the listing incomplete, and the text shown stops at the first gap.
+Proof: `RedactedBytesTest` (new, `RedactedTests.kt`): `ViewerFixtures.jpeg` with its GPS value bytes zeroed the way MediaProvider does (a test helper walks the TIFF and zeroes each GPS entry's value, inline or at its offset; the helper checked against the investigator's pulled pair, scratch only) lists one LOCATION field `GPSInfoIFDPointer` and no zero coordinate, and the report still has LOCATION; a GPS IFD with 0/1 values lists coordinates `0°`; a partly zeroed IFD (rationals 0/0 but version intact) is not called redacted; the whole-packet and element-blanked XMP (whole `exif:GPS*` elements zeroed, as observed) are listed as hidden with the remaining text shown and the marks, and the detailed report has `XMP_CONTENT`; trailing NUL padding stays as it was; nothing planted in any toString. `ListerReviewTest` (new, `ReviewTests.kt`): a zTXt without its checksum or cut in half is incomplete; a bomb cut at the cap is incomplete; 10,000 compressed chunks list in under 2 s and incomplete, and the report over 10,000 compressed XMP chunks takes under 2 s with `XMP_CONTENT`; extended pieces in reverse order read as in order; a gap, a short packet, another GUID's piece and a piece past the length are incomplete. Each seen to fail on the code as it is now.
+
 ## 6. Validation and acceptance
 
 Commands (each Gradle call preceded, in the same shell call, by `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
@@ -257,6 +266,47 @@ Failed repairs (M7): none.
 
 Failed repairs (M8): none.
 
+### Version 1.1: redacted bytes, M9 (2026-12-18)
+
+- Started 10:03 PST (`date`).
+- [x] M9 written into §5 before code; `status: in-progress`.
+- [x] Tests first (`RedactedTests.kt`: `Redact`, the zeroing helper; `RedactedBytesTest`, 7 cases), run on the code as it
+  was: `JVM FAIL ...RedactedBytesTest#aRedactedGpsIfdIsOneHiddenLocationField` ("one LOCATION field expected:
+  [GPSInfoIFDPointer] but was: [GPSVersionID, GPSLatitude, GPSLongitude, GPSAltitude]"), `#aRedactedGpsIfdInEitherByteOrder`
+  (the same, be=false), `#aWhollyBlankedPacketIsHiddenNotEmpty` ("undeclared prefix: value says hidden": it was "(empty)"),
+  `#blankedElementsAreMarkedAndTheRestShown` ("starts by saying part is hidden"); "core/meta: JVM 71/75 passed", "CHECK FAIL
+  T02". The three guards (`aRealZeroLocationIsStillCoordinates`, `aPartlyZeroedGpsIfdIsNotCalledRedacted`,
+  `trailingNulPaddingIsNotBlanking`) passed before and after: they hold the line, they do not show the change.
+- [x] `Redact` checked against the investigator's files (a scratch test, `ScratchPickTest`, deleted after; the files are
+  generated test pictures in `.tmp/PICK/`, read in place, nothing copied): `Redact.gps(pick_test)` equals the Photo Picker's
+  and the share's served bytes byte for byte; `Redact.gps(pick_bound)` the share's; `Redact.xmpAll(pick_empty)` the picker's;
+  `Redact.gps(Redact.xmpGpsElements(pick_elem))` the share's. After the fix the same scratch test listed the served files:
+  one `GPSInfoIFDPointer` field in LOCATION for each, coordinates for the originals, `XMP_HIDDEN` and `XMP_PART_HIDDEN` for
+  the blanked packets, the attribute-form packet not called hidden, `XMP_CONTENT` for both blanked ones. 76/76 with it.
+- [x] Repair: `ExifLister.redacted` and the one field (`gps`); `Hints.xmpBlanking`, `xmpHasContent` true for a blanked packet;
+  `Text.xmp(max, marked)`, `Text.xmpShown` (main and extended XMP); public `MetaLister.GPS_HIDDEN_KEY`, `GPS_HIDDEN`,
+  `XMP_HIDDEN`, `XMP_PART_HIDDEN`, `XMP_HIDDEN_MARK`, `isHiddenXmp`. One test fault on the first run after the fix: the mark
+  count included the mark word inside the prefix; the count now reads the text after the prefix.
+- [x] Acceptance (10:10): `node scripts/check-task.mjs T02` -> "core/meta: JVM 74/74 passed", "CHECK PASS T02" (8 s). API lint
+  (`runLintCore('T02')`): `{"code":0,"errors":[]}`. Search of `core/meta/src/main` for `java.awt`, `javax.`, `java.nio.file`,
+  `println`, `Log.`, `java.text`: no match.
+- [x] Review round 1, items 7 to 9, added to M9 by the orchestrator (10:11). Tests first (`ReviewTests.kt`,
+  `ListerReviewTest`, 5 cases; `ListerRobustnessTest#aDeflateBombIsCut` now asserts `complete == false`), on the code as it
+  was: `JVM FAIL ...ListerReviewTest#anUnfinishedInflateIsIncomplete` ("no checksum: incomplete"),
+  `#aDeflateBombCutAtTheCapIsIncomplete` ("cut at 1 MiB: incomplete"), `#manyCompressedChunksCostLittle` ("listing 10,000
+  compressed chunks took 27182 ms"), `#aGapOrAShortPacketIsIncomplete` ("a missing middle piece: incomplete"),
+  `#extendedPiecesAreJoinedByOffset` ("reversed: read in offset order"), `ListerRobustnessTest#aDeflateBombIsCut` ("cut at
+  the cap: incomplete"); "core/meta: JVM 73/79 passed", "CHECK FAIL T02".
+- [x] Repair: `Png.inflate(d, off, len, budget): Inflated?` (`finished`, the budget charged in plus out), `Png.InflateBudget`,
+  `INFLATE_BUDGET`, `Png.xmpInflated` for the report; `Found.inflateBudget`; `ListingSink`: the field cap checked before a
+  text chunk is read, its own budget, the extended XMP buffer by GUID and offset (`extGuid`, `extFull`, `extBuf`,
+  `extPieces`, `extCovered`, `EXT_CAP`, `MAX_EXT_PIECES`). `manyCompressedChunksCostLittle` now 0.47 s with building its
+  10 MB file.
+- [x] Acceptance (10:16): `node scripts/check-task.mjs T02` -> "core/meta: JVM 79/79 passed", "CHECK PASS T02" (16 s). API lint:
+  `{"code":0,"errors":[]}`. `node scripts/plans-check.mjs`: OK. The same search of `core/meta/src/main`: no match.
+
+Failed repairs (M9): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17: **A defect in T00's test fixtures (not fixed here, reported).** `FabricatedMeta.expectedKindsFor(WEBP)` removes `HDR_GAIN_MAP` (`core/model/src/testFixtures/.../FabricatedMeta.kt` line 63), but for a `gainMapMetadata = true` meta `WebpFixtures.container` writes `Payloads.xmpPacket(meta)` (`WebpFixtures.kt` line 28), and that packet carries the `hdrgm:` namespace and `hdrgm:Version` (`Bytes.kt` line 144), which this plan's XMP hints report as `HDR_GAIN_MAP`. So `Meta.report` of `WebpFixtures.container(..., FabricatedMeta.FULL)` says `expectedKindsFor(WEBP) + HDR_GAIN_MAP`. A device case in T04 or T09 that compares a WebP report with `expectedKindsFor(WEBP)` for FULL will see one kind more. Suggested fix (T00's): subtract `HDR_GAIN_MAP` for WebP only when the XMP packet is not written or `gainMapMetadata` is false. This task's table adds the kind and says why (`Samples.webpFixtures`).
@@ -274,6 +324,13 @@ Failed repairs (M8): none.
   `ListingSink.field` writes for an empty value, so the bytes the app read on the device probably held no text there: a
   Photo Picker copy may differ from the file pushed (MediaProvider can redact bytes). Not checked; a device case (T09's or
   T10's) would tell. Either way `xmpHasContent` treats NULs as space, so a zeroed packet is also XMP without content.
+  **Settled by M9:** the investigator's pulled copies show MediaProvider blanked that packet whole (58 NULs).
+
+- 2026-12-18 (M9, observed in the investigator's pulled files): MediaProvider zeroes a whole `exif:GPS*` element, its
+  start tag, content and end tag, not only its content (93 bytes for the two adjacent elements, one run). Attributes
+  (`exif:GPSLatitude="..."`) are left as they were. In the GPS IFD the entries keep tag, type, count and offset; only the
+  value bytes go (17 bytes in the investigator's file, the version, both refs and every numerator and denominator). A
+  packet with an undeclared `rdf:` prefix is blanked whole. Camera, dates, capture settings and software arrive intact.
 
 ## 10. Decision log
 
@@ -359,6 +416,29 @@ Failed repairs (M8): none.
   byte-wise and bounded, not an XML parser; a packet cut inside a tag counts as content. Details are only reported with
   their kind (`Found.detailSet`).
 
+- 2026-12-18 (M9): **When a GPS IFD is "redacted".** At least one RATIONAL or SRATIONAL entry with a count of at least 1,
+  and no non-zero byte in any entry's value (at most 64 KiB looked at). The 0/0 denominators are the tell: a writer's real
+  0° N 0° E is 0/1, so it stays coordinates even with the version and refs zero; 0/0 rationals beside a real version are
+  not MediaProvider's pattern and are listed as before. A file whose writer really did write every GPS byte zero cannot be
+  told apart by its bytes and would be called hidden: such a GPS IFD carries no location anyway.
+- 2026-12-18 (M9): **The words.** One LOCATION field, key `GPSInfoIFDPointer` (the pointer tag's ExifInterface name, so the
+  key rule of `MetaField` is kept without a CCR), label "Location", value "In the file, but Android hid it from this app"
+  ("from this app" rather than "from apps": an app holding ACCESS_MEDIA_LOCATION is shown it). XMP keeps its key; value
+  "Hidden by Android: the packet is in the file, but Android replaced all of it with zero bytes before this app could read
+  it", or "Partly hidden by Android: each [hidden by Android] below was replaced with zero bytes before this app could read
+  it." and a blank line before the text that is left, each NUL run shown as `[hidden by Android]`. All public constants on
+  `MetaLister`, with `isHiddenXmp(value)`, so T09 tests for them rather than for wording.
+- 2026-12-18 (M9): **When an XMP packet is "blanked".** XML forbids U+0000, so a NUL before the packet's last other byte
+  was not written by its writer: PART. NULs and XML whitespace only, with at least one NUL: ALL. NULs after the last other
+  byte are padding (NONE), as before. A blanked packet, all or part, is `XMP_CONTENT`: its content is unknown, not empty.
+- 2026-12-18 (M9, review items 7 to 9): An unfinished inflate shows what inflated (cut as any value) and marks the listing
+  incomplete, rather than dropping it: the viewer still shows what can be read, and says it is not all. The budget, 16 MiB
+  of bytes in plus bytes out per walk, is 16 chunks at the 1 MiB cap: far above the text a real PNG carries, and a few
+  tens of milliseconds of work at most. The extended XMP's GUID is the first one met, not the one the main packet names in
+  `xmpNote:HasExtendedXMP` (that would mean reading the main packet's markup for it); a second GUID marks the listing
+  incomplete, so nothing is hidden silently. Only the listing assembles pieces; the report counts any extended XMP as
+  content, as before.
+
 ## 11. Contract change requests
 
 - **CCR-2.5** [open, KDoc only, T00's] **(`core/model`, `MetaListing.kt`, the `MetaGroup` KDoc):** M8 puts PNG text
@@ -412,3 +492,17 @@ summary; `Meta.report` unchanged in what it returns. 11 new JVM cases (67 in all
 was (P1, P2) or on a broken copy (P3), then passed. Not verified: the look on a device (no emulator in this brief; T09's
 viewer and summary are where it shows); why the device viewer showed the stranger's packet as "(empty)" while the JVM shows
 its markup (Surprises, M8; inferred, not tested); T09's use of `detailedReport` (theirs).
+
+### Version 1.1: redacted bytes, M9: outcomes (2026-12-18, 10:03 to 10:18 PST)
+
+Done, six repairs. R1: a GPS IFD whose values Android zeroed lists one LOCATION field, `GPSInfoIFDPointer` "In the file,
+but Android hid it from this app", and the report keeps LOCATION; a real 0/1 location stays coordinates. R2: a blanked XMP
+packet reads "Hidden by Android: ..." whole, or "Partly hidden by Android: ..." with what is left and each zeroed run
+marked `[hidden by Android]`; trailing NUL padding is padding. R3: a blanked packet is `XMP_CONTENT`. R4 to R6 (review
+round 1, items 7 to 9): an unfinished inflate is incomplete; inflate work stops at the field cap and at a 16 MiB budget per
+walk; extended XMP is placed by GUID and offset, a gap or short packet incomplete. 12 new JVM cases (79 in all); every
+repair's test failed on the code as it was, then passed; the zeroing helper reproduces the investigator's served bytes
+exactly. For T09: `MetaLister.GPS_HIDDEN_KEY` / `GPS_HIDDEN`, `MetaLister.isHiddenXmp(value)`. Not verified: on a device
+(no emulator in this brief); a redacted HEIC (T09's ExifInterface path); PNG and WebP files from MediaProvider (the same
+lister code, not observed); whether MediaProvider ever leaves a private GPS tag unzeroed (then the IFD is listed as
+before, zeros and all).

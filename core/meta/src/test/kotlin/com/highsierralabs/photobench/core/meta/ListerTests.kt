@@ -348,6 +348,7 @@ class ListerRobustnessTest {
         val l = L.list(png, PictureFormat.PNG)
         assertTrue("fast", System.nanoTime() - started < 2_000_000_000L)
         L.assertBounded(l)
+        assertFalse("cut at the cap: incomplete (M9, review item 7)", l.complete)
         assertTrue("the zeros are no text (an empty value)", L.value(l, "PNG:zTXt:Comment").length <= Text.CUT + Text.MARK.length)
     }
 

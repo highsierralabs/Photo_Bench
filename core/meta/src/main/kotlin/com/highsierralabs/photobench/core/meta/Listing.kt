@@ -6,7 +6,6 @@ import com.highsierralabs.photobench.core.model.MetaField
 import com.highsierralabs.photobench.core.model.MetaGroup
 import com.highsierralabs.photobench.core.model.MetaListing
 import com.highsierralabs.photobench.core.model.PictureFormat
-import java.io.ByteArrayOutputStream
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.nio.ByteBuffer
@@ -52,17 +51,33 @@ internal object Text {
         return clean(String(b, off, maxOf(0, n), charset), max, n < len)
     }
 
-    /** An XMP packet as text: the xpacket wrappers and the padding removed, cut at [XMP_CUT]. */
-    fun xmp(b: ByteArray, off: Int, len: Int): String {
-        val n = bound(b, off, len, XMP_CUT * 4L + 4)
-        val raw = try {
+    /** An XMP packet as text: the xpacket wrappers and the padding removed, cut at [max]. With [marked], NUL runs before the last other character become [MetaLister.XMP_HIDDEN_MARK]. */
+    fun xmp(b: ByteArray, off: Int, len: Int, max: Int = XMP_CUT, marked: Boolean = false): String {
+        val n = bound(b, off, len, max * 4L + 4)
+        var raw = try {
             Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPLACE).onUnmappableCharacter(CodingErrorAction.REPLACE)
                 .decode(ByteBuffer.wrap(b, off, n)).toString()
         } catch (e: CharacterCodingException) {
             String(b, off, n, Charsets.ISO_8859_1)
         }
-        return clean(XPACKET.replace(raw.trimStart('﻿'), ""), XMP_CUT, n < len)
+        if (marked) raw = NUL_RUN.replace(raw.trimEnd('\u0000'), MetaLister.XMP_HIDDEN_MARK)
+        return clean(XPACKET.replace(raw.trimStart('﻿'), ""), max, n < len)
     }
+
+    private val NUL_RUN = Regex("\u0000+")
+
+    /**
+     * (M9) An XMP packet as the viewer shows it: [MetaLister.XMP_HIDDEN] when Android blanked all of it,
+     * [MetaLister.XMP_PART_HIDDEN] and the marked text when it blanked a part, otherwise [xmp]. [alreadyCut]: the bytes are
+     * the start of a longer packet (an extended XMP joined up to its cap).
+     */
+    fun xmpShown(b: ByteArray, off: Int, len: Int, alreadyCut: Boolean = false): String = when (Hints.xmpBlanking(b, off, len)) {
+        Hints.XmpBlanking.ALL -> MetaLister.XMP_HIDDEN
+        Hints.XmpBlanking.PART -> MetaLister.XMP_PART_HIDDEN + withCut(xmp(b, off, len, XMP_CUT - MetaLister.XMP_PART_HIDDEN.length, marked = true), alreadyCut)
+        Hints.XmpBlanking.NONE -> withCut(xmp(b, off, len), alreadyCut)
+    }
+
+    private fun withCut(t: String, alreadyCut: Boolean) = if (alreadyCut && !t.endsWith(MARK)) t + MARK else t
 
     /** At most [max] bytes from off, backed off to a UTF-8 character boundary when cut. */
     private fun bound(b: ByteArray, off: Int, len: Int, max: Long): Int {
@@ -212,8 +227,15 @@ internal class ListingSink {
     private var trailingBytes = 0L
     private var jumbfBytes = 0L
     private var jumbfC2pa = false
-    private var extendedXmp: ByteArrayOutputStream? = null
-    private var extendedXmpCut = false
+
+    /** (M9, review item 9) The extended XMP of the first GUID met: its declared length, its bytes up to [EXT_CAP], the pieces placed. */
+    private var extGuid: String? = null
+    private var extFull = -1L
+    private var extBuf: ByteArray? = null
+    private val extPieces = ArrayList<IntArray>()
+
+    /** (M9, review item 8) The listing's inflate work across the file. */
+    private val inflateBudget = Png.InflateBudget()
 
     val full: Boolean get() = fields.size >= MAX_FIELDS
 
@@ -257,7 +279,7 @@ internal class ListingSink {
     fun xmp(key: String, b: ByteArray, off: Int, len: Int) = guarded {
         if (len <= 0) return@guarded
         if (Hints.contains(b, off, len, "hdrgm:") || Hints.contains(b, off, len, "GainMap")) gainSignal = true
-        field(MetaGroup.XMP, key, if (key == "XMP") "XMP packet" else "Extended XMP", Text.xmp(b, off, len))
+        field(MetaGroup.XMP, key, if (key == "XMP") "XMP packet" else "Extended XMP", Text.xmpShown(b, off, len))
     }
 
     /** IPTC-IIM datasets at b[off, off+len): one field per dataset, "IPTC:r:d", in file order. */
@@ -377,18 +399,58 @@ internal class ListingSink {
 
     private fun unknownApp(m: Int, total: Long) = block(BlockKind.UNKNOWN, "APP${m - 0xE0} segment", total)
 
-    /** One extended XMP segment (GUID, full length, offset, then a piece of the packet): pieces are joined, bounded. */
+    /**
+     * One extended XMP segment: a 32-character GUID, the packet's full length and this piece's offset (both big-endian),
+     * then the piece (M9, review item 9). Pieces of the first GUID met are placed at their offsets in a buffer of at most
+     * [EXT_CAP] bytes, whatever their order; a piece of another GUID, another full length, or one past the full length is
+     * not listed and marks the listing incomplete. [finish] shows the bytes from 0 to the first gap.
+     */
     private fun extendedXmp(p: ByteArray, off: Int, len: Int) {
         if (len < 40) {
             damaged = true
             return
         }
         if (Hints.contains(p, off, len, "hdrgm:") || Hints.contains(p, off, len, "GainMap")) gainSignal = true
-        val o = extendedXmp ?: ByteArrayOutputStream().also { extendedXmp = it }
-        val room = Text.XMP_CUT * 4 + 4 - o.size()
-        val k = minOf(room, len - 40)
-        if (k > 0) o.write(p, off + 40, k)
-        if (k < len - 40) extendedXmpCut = true
+        fun be32(k: Int): Long = ((p[k].toLong() and 0xFF) shl 24) or ((p[k + 1].toLong() and 0xFF) shl 16) or
+            ((p[k + 2].toLong() and 0xFF) shl 8) or (p[k + 3].toLong() and 0xFF)
+        val guid = String(p, off, 32, Charsets.ISO_8859_1)
+        val full = be32(off + 32)
+        val at = be32(off + 36)
+        val n = len - 40
+        if (extGuid == null) {
+            extGuid = guid
+            extFull = full
+            extBuf = ByteArray(minOf(full, EXT_CAP.toLong()).toInt())
+        } else if (guid != extGuid || full != extFull) {
+            damaged = true
+            return
+        }
+        if (at + n > full) {
+            damaged = true
+            return
+        }
+        val buf = extBuf ?: return
+        if (at >= buf.size) return // past what is shown: the cut covers it
+        if (extPieces.size >= MAX_EXT_PIECES) {
+            damaged = true
+            return
+        }
+        val s = at.toInt()
+        val e = minOf(at + n, buf.size.toLong()).toInt()
+        if (e > s) {
+            System.arraycopy(p, off + 40, buf, s, e - s)
+            extPieces += intArrayOf(s, e)
+        }
+    }
+
+    /** The extended XMP's bytes covered from offset 0 without a gap. */
+    private fun extCovered(): Int {
+        var covered = 0
+        for (pc in extPieces.sortedBy { it[0] }) {
+            if (pc[0] > covered) break
+            if (pc[1] > covered) covered = pc[1]
+        }
+        return covered
     }
 
     /** A COM segment's payload p[0, n). */
@@ -405,6 +467,10 @@ internal class ListingSink {
     fun pngText(type: String, d: ByteArray, n: Int, total: Long) = guarded { pngTextBody(type, d, n, total) }
 
     private fun pngTextBody(type: String, d: ByteArray, n: Int, total: Long) {
+        if (full) { // (M9, review item 8) the field cap reached: nothing more is read, let alone inflated
+            damaged = true
+            return
+        }
         var k = 0
         while (k < n && k < 80 && d[k].toInt() != 0) k++
         if (k == 0 || k >= n || k > 79) {
@@ -426,12 +492,13 @@ internal class ListingSink {
                     damaged = true
                     return
                 }
-                val z = Png.inflate(d, i + 1, n - i - 1)
+                val z = Png.inflate(d, i + 1, n - i - 1, inflateBudget)
                 if (z == null) {
                     damaged = true
                     return
                 }
-                utf8 = false; src = z; off = 0; len = z.size
+                if (!z.finished) damaged = true // (M9, review item 7) cut, or short of its end: what inflated is shown
+                utf8 = false; src = z.bytes; off = 0; len = z.bytes.size
             }
             else -> {
                 if (i + 2 > n) {
@@ -450,12 +517,13 @@ internal class ListingSink {
                 }
                 utf8 = true
                 if (compressed) {
-                    val z = Png.inflate(d, i, n - i)
+                    val z = Png.inflate(d, i, n - i, inflateBudget)
                     if (z == null) {
                         damaged = true
                         return
                     }
-                    src = z; off = 0; len = z.size
+                    if (!z.finished) damaged = true
+                    src = z.bytes; off = 0; len = z.bytes.size
                 } else {
                     off = i; len = n - i
                 }
@@ -563,14 +631,16 @@ internal class ListingSink {
 
     /** The listing: what the walk listed, the blocks only known at the end, complete only when nothing was missed. */
     fun finish(format: PictureFormat, walkComplete: Boolean): MetaListing {
-        val ext = extendedXmp
-        if (ext != null && ext.size() > 0) {
-            val b = ext.toByteArray()
-            if (fields.size < MAX_FIELDS) {
-                val t = Text.xmp(b, 0, b.size)
-                fields += MetaField(MetaGroup.XMP, "XMP:extended", "Extended XMP", if (extendedXmpCut && !t.endsWith(Text.MARK)) t + Text.MARK else t)
-            } else {
-                damaged = true
+        val ext = extBuf
+        if (ext != null) {
+            val covered = extCovered()
+            if (covered < ext.size) damaged = true // a gap, or short of the declared length
+            if (covered > 0) {
+                if (fields.size < MAX_FIELDS) {
+                    fields += MetaField(MetaGroup.XMP, "XMP:extended", "Extended XMP", Text.xmpShown(ext, 0, covered, covered < extFull))
+                } else {
+                    damaged = true
+                }
             }
         }
         if (jumbfBytes > 0) {
@@ -590,6 +660,12 @@ internal class ListingSink {
     companion object {
         const val MAX_FIELDS = 2000
         const val MAX_BLOCKS = 200
+
+        /** (M9) The most extended XMP bytes kept: as many as [Text.XMP_CUT] characters can take. */
+        const val EXT_CAP = Text.XMP_CUT * 4 + 4
+
+        /** (M9) The most extended XMP pieces placed. */
+        const val MAX_EXT_PIECES = 4096
     }
 }
 

@@ -128,7 +128,7 @@ internal object Png {
                 val kw = keyword(d, n)
                 val k = textKind(kw)
                 if (k == MetaKind.XMP && kw.length + 2 <= n) {
-                    inflate(d, kw.length + 2, n - kw.length - 2)?.let { Hints.xmp(it, 0, it.size, found) } ?: found.xmpUnread()
+                    xmpInflated(d, kw.length + 2, n - kw.length - 2, found)
                 } else {
                     found.textKind(k)
                 }
@@ -150,7 +150,7 @@ internal object Png {
                 while (i < n && d[i].toInt() != 0) i++
                 i++
                 if (i > n) { found.xmpUnread(); return }
-                if (compressed) inflate(d, i, n - i)?.let { Hints.xmp(it, 0, it.size, found) } ?: found.xmpUnread()
+                if (compressed) xmpInflated(d, i, n - i, found)
                 else Hints.xmp(d, i, n - i, found)
             }
         }
@@ -191,24 +191,51 @@ internal object Png {
         else -> MetaGroup.COMMENTS
     }
 
-    /** Inflates at most [READ_CAP] bytes; null when the data is not a valid zlib stream. */
-    internal fun inflate(d: ByteArray, off: Int, len: Int): ByteArray? {
+    /**
+     * (M9, review item 8) The inflate work one walk may do, in bytes in plus bytes out, across every chunk of the file: a
+     * listing and a report each have their own. Past it nothing more is inflated: the listing is incomplete, an XMP packet
+     * unread.
+     */
+    const val INFLATE_BUDGET: Long = 16L shl 20
+
+    class InflateBudget(var left: Long = INFLATE_BUDGET)
+
+    /** What [inflate] read: [finished] only when the zlib stream ended, its Adler-32 checksum read and right. */
+    class Inflated(val bytes: ByteArray, val finished: Boolean)
+
+    /**
+     * Inflates at most [READ_CAP] bytes, and no more than [budget] has left, charging it. Null when the data is not a valid
+     * zlib stream or the budget is spent. A stream that needs more input than it has, or is cut at the cap, comes back with
+     * `finished = false` (M9, review item 7).
+     */
+    internal fun inflate(d: ByteArray, off: Int, len: Int, budget: InflateBudget): Inflated? {
+        if (budget.left <= 0) return null
+        val cap = minOf(READ_CAP.toLong(), budget.left).toInt()
         val inf = Inflater()
+        var n = 0
         return try {
             inf.setInput(d, off, len)
-            var out = ByteArray(minOf(READ_CAP, maxOf(1024, len * 4)))
-            var n = 0
-            while (!inf.finished() && n < READ_CAP) {
-                if (n == out.size) out = out.copyOf(minOf(READ_CAP, out.size * 2))
+            var out = ByteArray(minOf(cap, maxOf(1024, minOf(len, cap) * 4)).coerceAtLeast(1))
+            while (!inf.finished() && n < cap) {
+                if (n == out.size) out = out.copyOf(minOf(cap, out.size * 2))
                 val k = inf.inflate(out, n, out.size - n)
                 if (k == 0 && (inf.needsInput() || inf.needsDictionary())) break
                 n += k
             }
-            out.copyOf(n)
+            Inflated(out.copyOf(n), inf.finished())
         } catch (e: java.util.zip.DataFormatException) {
             null
         } finally {
+            budget.left -= len.toLong() + n
             inf.end()
         }
+    }
+
+    /** The report's scan of a compressed XMP packet: hints from what inflated; unread (content) when not all of it did. */
+    private fun xmpInflated(d: ByteArray, off: Int, len: Int, found: Found) {
+        val z = inflate(d, off, len, found.inflateBudget)
+        if (z == null) return found.xmpUnread()
+        Hints.xmp(z.bytes, 0, z.bytes.size, found)
+        if (!z.finished) found.xmpUnread()
     }
 }

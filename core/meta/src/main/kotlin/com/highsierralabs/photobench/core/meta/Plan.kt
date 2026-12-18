@@ -63,6 +63,9 @@ internal class Found(val format: PictureFormat, val sink: ListingSink? = null) {
     /** (M8) The finer facts behind CAMERA and XMP; see [detailSet]. */
     val details = HashSet<KindDetail>()
 
+    /** (M9) The report's inflate work across the file (PNG compressed XMP). */
+    val inflateBudget = Png.InflateBudget()
+
     /** An XMP packet that was not read or scanned: XMP, and counted as content (it cannot be told empty). */
     fun xmpUnread() {
         kinds += MetaKind.XMP
