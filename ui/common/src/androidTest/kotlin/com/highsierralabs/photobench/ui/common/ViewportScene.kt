@@ -36,6 +36,9 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.highsierralabs.photobench.contracts.toComposeMatrix
@@ -125,7 +128,20 @@ fun ViewportScene(immediate: Boolean, startZoom: Float = 1f) {
             },
         ) {
             Canvas(
-                Modifier.fillMaxSize().toolPointerInput(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    // Watches every release before the tool sees it (Initial pass, consumes nothing): whether a platform
+                    // MotionEvent is behind it, for the system-cancel test (plan §9).
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            for (c in e.changes) if (c.changedToUpIgnoreConsumed()) {
+                                event("release platform=%s consumed=%s sameTime=%s".format(
+                                    java.util.Locale.ROOT, e.motionEvent != null, c.isConsumed, c.uptimeMillis == c.previousUptimeMillis,
+                                ))
+                            }
+                        }
+                    }
+                }.toolPointerInput(
                     key = Unit,
                     claim = { p ->
                         val c = state.screenToContent(p)

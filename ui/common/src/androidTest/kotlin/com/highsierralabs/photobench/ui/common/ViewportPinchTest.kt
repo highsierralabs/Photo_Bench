@@ -86,12 +86,17 @@ class ViewportPinchTest {
             val k = (dotA!! - centre).length / (dot0 - centre).length
             assertTrue("the dot moved away from the centre by $k, not about $za", abs(k - za) <= 0.1 * za)
 
-            // (b) A one-finger drag from the claim square moves the marker, not the picture.
+            // (b) A one-finger drag from the claim square moves the marker, not the picture, and ends where the finger
+            // lifted: its moves stop 20 px short and the release comes at +200 (the drag must deliver the release position).
             val mk0 = marker()
             val from = toScreen(mk0)
             val whiteBefore = shot { PixelProbe.centroidOf(it, ViewportSceneProbe.MARKER_COLOUR, 4, region) }!!
-            InputInjector.drag(listOf(from, from + Vec2(0.0, 200.0)), 500, 60)
+            TwoFingers.dragLiftingAt(from, from + Vec2(0.0, 180.0), from + Vec2(0.0, 200.0), 500)
             settle()
+            val mkB = marker()
+            val expectedDy = 200.0 / matrix().sy
+            TestReport.line("T13 lift drag marker dy=%.2f expected=%.2f (content px)".format(java.util.Locale.ROOT, mkB.y - mk0.y, expectedDy))
+            assertEquals("the drag did not end at the release position", expectedDy, mkB.y - mk0.y, 0.5)
             val (whiteAfter, dotB) = shot { b ->
                 PixelProbe.centroidOf(b, ViewportSceneProbe.MARKER_COLOUR, 4, region) to PixelProbe.centroidOf(b, dotTop, 8, region)
             }

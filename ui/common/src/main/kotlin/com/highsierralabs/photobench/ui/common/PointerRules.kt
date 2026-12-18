@@ -124,6 +124,9 @@ class ViewportGestureRules(private val touchSlopPx: Float) {
  *   at the down and every move is a Drag.
  * - A release before slop is a Tap at the release position, claimed or not; a claimed tap gets no End (with
  *   startImmediately, whose Start was already sent, it gets Cancel then Tap).
+ * - A release of a started drag ends it where the finger lifted: a last Drag at the release position (with the release's
+ *   historical points) when it differs from the last position delivered, then End. Android resamples moves to the frame
+ *   time, so the last move can overshoot a fast lift by a few px; the release itself carries the real position.
  * - A second pointer before release: Cancel (when claimed) and [consuming] turns false; nothing more until every finger
  *   is up.
  *
@@ -145,6 +148,8 @@ class ToolPointerRules(private val touchSlopPx: Float, private val startImmediat
     private var primary = -1L
     private var start = Vec2.ZERO
     private var pastSlop = false
+    /** The last position delivered for the drag (Start's with startImmediately, then each Drag's). */
+    private var last = Vec2.ZERO
 
     /** True while the primary pointer is claimed and no second pointer has come: the adapter consumes its changes. */
     val consuming: Boolean get() = mode == Mode.CLAIMED_PENDING || mode == Mode.DRAGGING
@@ -157,6 +162,7 @@ class ToolPointerRules(private val touchSlopPx: Float, private val startImmediat
         if (mode == Mode.IDLE) {
             primary = id
             start = at
+            last = at
             pastSlop = false
             return when {
                 claimed && startImmediately -> { mode = Mode.DRAGGING; listOf(Event.Start(at)) }
@@ -178,12 +184,14 @@ class ToolPointerRules(private val touchSlopPx: Float, private val startImmediat
             Mode.CLAIMED_PENDING -> if (beyond) {
                 mode = Mode.DRAGGING
                 pastSlop = true
+                last = at
                 listOf(Event.Start(start), Event.Drag(at, historical))
             } else {
                 emptyList()
             }
             Mode.DRAGGING -> {
                 if (beyond) pastSlop = true
+                last = at
                 listOf(Event.Drag(at, historical))
             }
             Mode.UNCLAIMED_PENDING -> { if (beyond) mode = Mode.WAIT_ALL_UP; emptyList() }
@@ -191,14 +199,19 @@ class ToolPointerRules(private val touchSlopPx: Float, private val startImmediat
         }
     }
 
-    fun up(id: Long, at: Vec2): List<Event> {
+    /** [historical]: the release's own historical positions (passed on with the last Drag, if one is sent). */
+    fun up(id: Long, at: Vec2, historical: List<Vec2> = emptyList()): List<Event> {
         if (!down.remove(id)) return emptyList()
         val out: List<Event> = if (id != primary) {
             emptyList()
         } else {
             when (mode) {
                 Mode.CLAIMED_PENDING, Mode.UNCLAIMED_PENDING -> listOf(Event.Tap(at))
-                Mode.DRAGGING -> if (!pastSlop) listOf(Event.Cancel, Event.Tap(at)) else listOf(Event.End)
+                Mode.DRAGGING -> when {
+                    !pastSlop -> listOf(Event.Cancel, Event.Tap(at))
+                    at != last -> { last = at; listOf(Event.Drag(at, historical), Event.End) }
+                    else -> listOf(Event.End)
+                }
                 else -> emptyList()
             }
         }

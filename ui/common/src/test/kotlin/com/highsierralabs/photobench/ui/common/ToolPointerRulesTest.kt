@@ -110,6 +110,49 @@ class ToolPointerRulesTest {
         assertTrue(free.systemCancel().isEmpty())
     }
 
+    @Test fun releaseEndsTheDragWhereTheFingerLifted() {
+        // A fast lift: the last (resampled) move overshoots, the release carries the real position.
+        val r = ToolPointerRules(slop, false)
+        r.down(1, v(100, 100), true)
+        r.move(1, v(130, 100), emptyList())
+        assertEquals(listOf(Event.Drag(v(203, 101), emptyList())), r.move(1, v(203, 101), emptyList()))
+        val h = listOf(v(201, 100))
+        val out = r.up(1, v(200, 100), h)
+        assertEquals(listOf(Event.Drag(v(200, 100), h), Event.End), out)
+        val delivered = (listOf(Event.Drag(v(203, 101), emptyList())) + out).filterIsInstance<Event.Drag>().last().at
+        assertEquals("the last position delivered is the release's", v(200, 100), delivered)
+        assertTrue(r.isIdle)
+        // A release at the last position delivered sends no extra move.
+        val same = ToolPointerRules(slop, false)
+        same.down(1, v(100, 100), true)
+        same.move(1, v(150, 100), emptyList())
+        assertEquals(listOf(Event.End), same.up(1, v(150, 100)))
+        // The same with startImmediately (freehand).
+        val f = ToolPointerRules(slop, true)
+        f.down(1, v(100, 100), true)
+        f.move(1, v(160, 100), emptyList())
+        assertEquals(listOf(Event.Drag(v(158, 100), emptyList()), Event.End), f.up(1, v(158, 100)))
+        // An unclaimed gesture past slop still delivers nothing at its release.
+        val free = ToolPointerRules(slop, false)
+        free.down(1, v(100, 100), false)
+        free.move(1, v(200, 100), emptyList())
+        assertTrue(free.up(1, v(205, 100)).isEmpty())
+    }
+
+    @Test fun cancelDeliversNoFinalMove() {
+        // A second finger: Cancel, and the first finger's later release at a new place sends nothing.
+        val r = ToolPointerRules(slop, false)
+        r.down(1, v(100, 100), true)
+        r.move(1, v(150, 100), emptyList())
+        assertEquals(listOf(Event.Cancel), r.down(2, v(300, 300), false))
+        assertTrue((r.up(2, v(300, 300)) + r.up(1, v(180, 100))).isEmpty())
+        // The system taking the pointer: Cancel only.
+        val s = ToolPointerRules(slop, false)
+        s.down(1, v(100, 100), true)
+        s.move(1, v(150, 100), emptyList())
+        assertEquals(listOf(Event.Cancel), s.systemCancel())
+    }
+
     @Test fun noRestartUntilAllUp() {
         val r = ToolPointerRules(slop, false)
         r.down(1, v(100, 100), true)

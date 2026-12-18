@@ -54,4 +54,26 @@ internal object TwoFingers {
         inject(ev(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), aEnd, bEnd))
         inject(ev(MotionEvent.ACTION_UP, aEnd))
     }
+
+    /**
+     * One finger down at a, moving at a steady pace to last in ms, then lifting one frame later at lift (a release reported
+     * away from the last move, as when the moves were resampled short of or past the lift).
+     */
+    fun dragLiftingAt(a: Vec2, last: Vec2, lift: Vec2, ms: Long, rateHz: Int = 60) {
+        val down = SystemClock.uptimeMillis()
+        val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER })
+        fun ev(action: Int, p: Vec2) = MotionEvent.obtain(
+            down, SystemClock.uptimeMillis(), action, 1, props,
+            arrayOf(MotionEvent.PointerCoords().apply { x = p.x.toFloat(); y = p.y.toFloat(); pressure = 1f; size = 1f }),
+            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+        )
+        inject(ev(MotionEvent.ACTION_DOWN, a))
+        val steps = max(1, (ms * rateHz / 1000).toInt())
+        for (i in 1..steps) {
+            SystemClock.sleep(max(0, down + ms * i / steps - SystemClock.uptimeMillis()))
+            inject(ev(MotionEvent.ACTION_MOVE, lerp(a, last, i.toDouble() / steps)))
+        }
+        SystemClock.sleep((1000 / rateHz).toLong())
+        inject(ev(MotionEvent.ACTION_UP, lift))
+    }
 }
