@@ -206,6 +206,50 @@ Proof: the signed release's verification line; the unsigned run's line; the rele
 **M8. The smoke subset on the other emulators.** Goal: PL-1 on the tablet, PL-5 on Android 10. Work: the `@Smoke` cases of §6; the orchestrator brings up the tablet and the Android 10 AVDs (`emu.mjs` is theirs) and runs `node scripts/device-suite.mjs --avd tablet --smoke` and `--avd api29 --smoke`, or tells this task to. `architecture.md` §10 asks for the Android 10 pass when this task lands, not at the release.
 Proof: both suites pass, with their `QUALIFY` lines (on Android 10, `ThemeTest` skips: per-app night mode needs API 31); screenshots of home, editor and join on the tablet in both orientations and on Android 10, opened and described.
 
+**M9. Version 1.1 (DC-01, `architecture.md` §11.2 item 3).** Written 2026-12-18 before any code. Device role `phone`
+(`phone2` free as a second). Every other 1.1 part has landed (T00 M9, T02 M7, T04 M10, T05 M7, T06 v1.1, T07 M6, T08 M5,
+T09 M5, T13 M7).
+- **Compile and fit.** `check-task T10` first; fix in `app/` whatever no longer compiles or fits. Read beforehand: the app
+  has no `when` over `Mark`; `SavePanel(doc, onSaved, onClose, modifier)` and `CleanViewModel.factory(services, inputs)`
+  (default `lister = MetaLister`) keep the app's calls; the guard (`Guard.editorDirty`/`joinDirty`) compares with the
+  history's first document, which is what Reset returns to, so a Reset to the start leaves nothing to ask about; restore
+  hands each feature the whole persisted `History`, so `History.first` survives a process death.
+- **Device cases** (app `androidTest`, new file `V11Test.kt`; generated pictures and `testing`'s fabricated metadata only):
+  - `CircleThroughTheAppTest.outlineAndFilledCircleSavedAsShown` (ED-8, 3 of 3 with T06's two `MarkupCircleTest` cases):
+    a grey card shared in; markup, Circle; an outline circle in one colour placed by a tap, Filled, a filled circle in
+    another colour placed by a drag; the document holds the two circles (filled false and true); saved as PNG through the
+    sheet; in the file, at each circle's centre and on its ring (mapped through `affine then sourceToOutput`): the outline's
+    colour on its ring and the grey at its centre, the filled one's colour at its centre and half way out. Planted fault:
+    the app's wiring hands imaging a painter that skips circles.
+  - `RenamedSaveTest.renamedSaveIsStoredAndATakenNameNumbered` (OUT-7, 3 of 3 with T08's two): a card shared in; the
+    editor's save sheet (the app's `ModalBottomSheet`); a typed name in `pb.save.name`; Save: the row's `DISPLAY_NAME` is the
+    name plus `.jpg` and the result line names it; Done, Save again with the same name: the stored name is
+    `<name> (1).jpg`, the result names it and `pb.save.result.taken` is shown. Planted fault: the app's Services hand the
+    sheet a saver that stores under a fixed name.
+  - `ViewerThroughTheAppTest.sharedToRemoveMetadataShowsPlantedValuesAndLogsNone` (OUT-8, 3 of 3 with T09's two):
+    `Fixtures.viewer(JPEG|PNG|WEBP)` shared to the alias in one `SEND_MULTIPLE`; on the clean screen each (i) opens the
+    viewer; the listing the real `MetaLister` gives for the same bytes misses nothing planted, and each planted field's value
+    from it is on the screen (UI Automator, the list scrolled to its end); Back closes; then this process's `logcat` holds
+    none of `ViewerPlanted.STRINGS`. Planted fault: the app builds the clean screen with no lister (no (i)).
+- **External check** `checks/restore-v11.mjs` (new; ED-9 3 of 3 with T05's `ResetTest` and T07's join case, and PL-4's
+  process-death check carried to the 1.1 document): one flow from outside, the debug intake: three cards shared, the join's
+  column layout (one commit), Home, kill, relaunch: the join, Reset gives the starting picture and is then disabled, Undo
+  the column layout; Next; in the editor an outline circle and a filled circle by taps, the tool closed; Home, kill,
+  relaunch: the editor with both circles (probe and the session file's two `circle` entries, filled false and true), Reset
+  gives the picture as the editor opened it and is then disabled, Undo the circles. A separate script, not a third pass of
+  `restore.mjs`, so each stays under the runner's 5 minutes (restore.mjs took 229 s). Planted fault: the restore hands the
+  features a history of the present only (Reset disabled after the relaunch).
+- **The save sheet with the keyboard up, in the app** (T08's open point): on the phone AVD through the app's own sheet
+  (portrait, `ModalBottomSheet`, 60% of the screen height) and side panel (landscape): the field, its message and Save
+  reachable with the keyboard up; Done brings the panel back. A fault in `app/` is fixed here; one in `feature/save` is a
+  defect for T08.
+- **Release:** `./gradlew :app:assembleRelease`; versionName 1.1.0, versionCode 2, no `android.permission` entry
+  (`aapt2 dump badging`, `checkReleaseManifest`).
+- **A user's look** at the five additions through the app on the phone AVD, portrait and landscape; anything wrong or
+  awkward goes to the report (polish list); only `app/` is fixed here.
+- Acceptance: `check-task T10` and `check-task T10 --device --on phone` pass; each new case and the new check seen to fail
+  once on its planted fault, then pass; the release facts above; screenshots opened and described.
+
 **Defects found elsewhere.** A case that fails because of another module's code is not worked round here: no copy of its code, no cast, no local patch. The executor records it under Surprises as "Defect in Tnn: <one line>", with the failing case, what it expected and saw, the file and line in that module, and the smallest way to see it (a debug host scene or a single test); tells the orchestrator in its next report; and carries on with the milestones the defect does not block. The orchestrator reopens that plan (`in-progress`) and has its executor fix it; this task reruns the case afterwards. If the defect blocks every remaining milestone, this plan goes `blocked` with the reason in Progress.
 
 ## 6. Validation and acceptance
@@ -457,6 +501,67 @@ planted-fault pass):
     `app/src/test/kotlin/com/highsierralabs/photobench/RemoveMetadataSessionTest.kt` (new), this plan.
   - Failed repairs: none.
 
+### Version 1.1 (DC-01), M9 (2026-12-18, roles phone and phone2)
+
+- [x] M9 written into §5 before code. Compile: the first `check-task T10` (before any change) was already green,
+  `app: JVM 22/22 passed`, `CHECK PASS T10` (24 s): nothing in `app/src/main` needed a change for the additions (no `when`
+  over `Mark`; the save panel's and the clean screen's signatures kept the app's calls; `CleanViewModel.factory`'s default
+  binds `MetaLister`).
+- [x] Files: `app/src/androidTest/.../V11Test.kt` (new: `CircleThroughTheAppTest`, `RenamedSaveTest` (`@Smoke`),
+  `ViewerThroughTheAppTest`), `checks/restore-v11.mjs` (new), `checks/lib/png.mjs` (`probeMaxDiff`), `ThemeAndLayoutTest.kt` (LayoutTest's
+  save-panel message names what was running, Surprises), this plan. Nothing in `app/src/main` changed. Scratch: `.tmp/T10/v11/` (`look.mjs`, `plant.mjs`, `mcheck.mjs`, screenshots in `look/`).
+- [x] Device cases, each by itself (`check-task T10 --device --on phone --class ...`), report lines:
+  - `T10 ED-8: saved 1200x800; outline radius 80.0 px at (360, 399), filled radius 107.9 px at (864, 399): both drawn as placed`
+  - `T10 OUT-7: typed "pbtest_v11 renamed 152228", stored "pbtest_v11 renamed 152228.jpg", the result names it: true` and
+    `the same name again, stored "pbtest_v11 renamed 152228 (1).jpg", the result names it: true, taken line shown: true`
+  - `T10 OUT-8 JPEG: 28 planted values of 29 fields in 10 groups shown, 3 blocks` (PNG 27 of 28 in 9, WEBP 23 of 24 in 8);
+    `T10 OUT-8 log: 60 lines of the app's process read, planted strings found: 0 of 25`
+- [x] `checks/restore-v11.mjs --on phone2`: exit 0; join: column layout, kill (pid 9141 -> none -> 9423), picture 0.0 off,
+  Reset 0.0 from the start and then disabled, Undo 0.0 from the column layout; editor: two circles (session file: 2 outline
+  and 1 filled entries over the history), kill (9423 -> none -> 10005), picture 0.0 off, Reset 0.0 from the picture as the
+  editor opened it and then disabled, Undo 0.0 from the circles; Back through the guard to the home. First run failed on a
+  check fault: the picture's box was measured before the markup tool opened, whose controls shrink the viewport, so the
+  second tap fell off the picture; the box is now measured with the tool open (and the circles' colours chosen for
+  contrast).
+- [x] Planted faults (`.tmp/T10/v11/plant.mjs`: exact anchors, backups with SHA-256, restored `true` each time; `grep
+  PLANTED app/src`: none left):
+
+  | Case | Fault (in `app/src/main`) | Seen |
+  |---|---|---|
+  | CircleThroughTheAppTest | `AppWiring` hands imaging a painter that drops `Mark.Circle` | "the outline's colour on its ring at 0 degrees (0 px)" |
+  | RenamedSaveTest | `servicesFor` wraps the saver to store under `pbtest_planted.<ext>` | "expected:<pbtest_[v11 renamed 766158].jpg> but was:<pbtest_[planted].jpg>" |
+  | ViewerThroughTheAppTest | `CleanViewModel.factory(services, inputs, lister = null)` | "no (i) on the clean screen in 30 s: the viewer cannot be opened (is a lister bound?)" |
+  | restore-v11 (editor) | restore hands the editor `History.of(present)` | "editor: after the relaunch Reset is disabled (the picture as first opened was lost)" |
+  | restore-v11 (join) | restore hands the join `History.of(present)` | "join: after the relaunch Reset is disabled (the join as first laid out was lost)" |
+
+  StripperBindingTest (JVM) stayed green under the painter fault: it names the stripper, not the painter.
+- [x] The save sheet with the keyboard up, through the app (debug build, phone, `.tmp/T10/v11/look/`, all opened):
+  portrait `p-sheet` (60% sheet, field "File name" with `.jpg` beside it above Save); `p-kbd` (field tapped: the sheet rises
+  to the full height above the keyboard, field and Save visible); `p-kbd-refused` (typed `x:y`: red field, "A file name
+  cannot hold a colon (:).", Save greyed, all above the keyboard); `p-done2` (the keyboard's check key: keyboard down, the
+  sheet back at 60% with the message and the greyed Save). Landscape `l-side` (side panel, footer with the field and Save);
+  `l-kbd` (keyboard up: the panel 63..394 px above it, field and message shown, Save half under the panel's edge);
+  `l-kbd-scrolled` (a swipe in the panel: Save whole, greyed, keyboard still up); `l-kbd-fixed` (the colon deleted: Save
+  enabled); `l-done` (check key: whole panel back, Save enabled). Everything reachable; nothing to fix in `app/`, no defect
+  for T08. (A hardware Enter instead of the check key left the sheet's drag handle focused with its "Drag handle"
+  tooltip, `p-done`: a key-event artifact, not a touch path.)
+- [x] Release: `./gradlew :app:assembleRelease` (1 min 14 s): `app/build/outputs/apk/release/app-release.apk`, 3,142,103
+  bytes. `aapt2 dump badging`: `versionCode='2' versionName='1.1.0'`, targetSdk 36; the only permission
+  `com.highsierralabs.photobench.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (no `android.permission`);
+  `checkReleaseManifest`: `ok: true`, no failures, no QUALIFY, min 29, target 36, two share targets. `apksigner verify
+  --print-certs`: CN=Photo Bench, SHA-256 f474626d...cd596b (the 1.0 key).
+- [x] `node scripts/check-task.mjs T10 --device --on phone` (second whole run; the first is in Surprises):
+  `app: JVM 22/22 passed`, `app: device 16/16 passed`, `checks/: 2 passed, 0 failed, 0 skipped` (restore-v11 146 s,
+  restore 230 s), `CHECK PASS T10` in 654 s. After that run `restore-v11.mjs` reads this flow's own session folder (the
+  one the share created) instead of the newest one; rerun alone on phone2: exit 0, the same lines, "the session file
+  holds 1 outline and 1 filled circle" before the kill and after the relaunch (marks are stored once per history).
+- [x] A user's look (phone, debug build, `.tmp/T10/v11/look/`): editor top bar Back, Undo, Redo, Reset, Save, whole in
+  both orientations; Reset after two circles (`p-reset`): the picture as opened, Reset greyed, Undo live; markup with
+  Circle (`p-markup`, `l-after-tap`, `l-circle-selected`); join (`p-join`): end handles at both ends of the row, an end
+  drag trimmed the first picture's left edge and the row closed up (`p-join-endtrim`), Reset gave the row back
+  (`p-join-reset`); the clean screen (`l-clean`) with an (i) per card, the viewer (`p-viewer`, `l-viewer`). For the polish
+  list (none in `app/`), in Outcomes.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. **The shell cannot hand the app a readable picture for a multiple share.** `am start --grant-read-uri-permission`
@@ -490,7 +595,40 @@ planted-fault pass):
 - 2026-12-17 (fixes before review). In the editor the first Back closes an open tool; only the next one reaches the
   guard. A check that backs out of the editor must press Back until the guard or the home appears `[O]`.
 
+- 2026-12-18 (M9). Pictures given through the debug intake (`file://` URIs) have no display name: the clean screen calls
+  them "Picture 1", "Picture 2", and the save sheet's default name is the date stamp (`Photo_20261218_075402_edited`).
+  Real shares and picks carry names; only screenshots taken through the intake show this `[O]`.
+- 2026-12-18 (M9). A tap inside a large outline circle with nothing selected places a new circle there (T06's rule: the
+  inside of a ring is not a hit); to select a ring, tap the ring `[O]`.
+- 2026-12-18 (M9). **An unexplained LayoutTest failure, once.** The first whole `check-task T10 --device --on phone`
+  run failed `LayoutTest` at "turned: Back did not close the save panel" (15/16, both checks passed). Not reproduced in
+  three later runs: LayoutTest alone, LayoutTest straight after LargePassTest (whose target-size save is the last
+  setting the panel remembers), and the whole run again (16/16). Cause unknown; candidates are a running estimate (T08:
+  Back stops it first) or a raised keyboard at the moment of Back. The case's message now says, before Back, whether an
+  estimate or a save was running and whether the keyboard was up, so a repeat names its cause. The assertion is
+  unchanged.
+- 2026-12-18 (M9). The phone AVD's app holds 375 session folders: the app's device cases end with `E2E.finishAll()`,
+  which finishes activities without ending their flows, so their sessions stay until the app's 7-day clean-up. Harmless
+  (the app's own no-backup folder, generated pictures only) but untidy; a later change could delete the sessions a case
+  made in `E2E.cleanUp` `[O]`. The session file stores marks once per history (`markLists` with `base`/`add`), so a
+  history of two documents holds each circle once `[O]`.
+- 2026-12-18 (M9). `input keyevent 66` (a hardware Enter) on the name field clears the focus in non-touch mode and the
+  sheet's drag handle takes it, showing a "Drag handle" tooltip; the keyboard's own check key does not `[O]`.
+
 ## 10. Decision log
+
+- 2026-12-18 (M9). **ED-9's case is the external check** `checks/restore-v11.mjs`: Reset then Undo through the app in the
+  join and in the editor, both after a process death, in one flow. It counts as ED-9's third case (with T05's and T07's)
+  and carries PL-4's process-death check to the 1.1 document (circles, the history's first value). A separate script,
+  because `restore.mjs` already takes about 229 s of the runner's 5 minutes.
+- 2026-12-18 (M9). `ViewerThroughTheAppTest` reads the screen through an empty compose rule: the viewer's rows merge label
+  and value into one semantics node, which UI Automator does not split. Under that rule the app's compositions advance in
+  the rule's waits, so the case drives the clean screen with the rule's actions only.
+- 2026-12-18 (M9). `RenamedSaveTest` is `@Smoke`: §11.3 asks for OUT-7 on the Android 10 AVD too (MediaStore numbering
+  differs by API; T04's saver numbers taken names). The ED-8 and OUT-8 cases are not (WebP lossless fixtures decode from
+  API 30 only).
+- 2026-12-18 (M9). The planted faults are in `app/src/main` (the app's wiring, services, clean-screen binding and restore),
+  never in another plan's paths.
 
 All numbers are starting values the executor may move with an entry here.
 
@@ -561,6 +699,30 @@ app's own instrumentation is the app's package, while the provider is declared i
 - **Noted for T02 and T00, not a request** [settled: the contract is `MetadataStripper.strip(input: File, output: File, policy)` (T00 §4.2.8), T02 implements it as `FileStripper` (T02 §4), and there is no `MetadataInspector` (T00 D-T00-25)]: T00 §4.2.6 defines `MetadataStripper.strip(ByteArray, policy)` and `MetadataInspector.inspect(ByteArray)`; T02 §4 publishes `Meta.strip(ByteSource, OutputStream, mode)` and `Meta.report`. This task adapts whichever exists; T04's request C-1 asks for the streaming form in the contract.
 
 ## 12. Outcomes and retrospective
+
+### Version 1.1 (M9, 2026-12-18)
+
+Built: three end-to-end device cases (`V11Test.kt`: ED-8 circle saved as shown, OUT-7 renamed and numbered save
+(`@Smoke`), OUT-8 viewer from a share to "Remove metadata" with a log check) and the external check
+`checks/restore-v11.mjs` (ED-9 Reset and Undo in the join and the editor after a process death, with circles in the
+restored document). Nothing in `app/src/main` needed changing. Each new case and both halves of the check failed once on
+a planted fault in `app/src/main` and passed after it was removed. The release APK is 1.1.0 / versionCode 2, 3,142,103
+bytes, signed with the 1.0 key, no `android.permission` entry.
+
+For the polish list (seen through the app on the phone AVD; none is in `app/`):
+- Markup in phone landscape (T06): the Circle's Outline/Filled row is below the side panel's fold; it takes a scroll to
+  reach (`l-after-tap`, `l-markup-scrolled`). The "Circle" label touches its segment's right edge in the 360 dp panel.
+- Save panel in phone landscape with the keyboard up (T08): about 126 dp are left above the keyboard; Save is half under
+  the panel's edge until the panel is scrolled (it works, as T08 designed; a user may not think to scroll).
+- Save sheet in portrait (T08/T11): the 60% sheet leaves a large empty band between the size line and the footer when
+  the size limit is off.
+- Clean screen (T09): the (i) is shown on a picture whose report says "Carries no metadata"; its viewer says only "No
+  metadata found."
+- Viewer (T02): a PNG `tEXt` "Author" is listed under "Comments and descriptions", not with the owner fields.
+
+Not verified: Android 10 and the tablet for the new cases (the smoke runs are the orchestrator's); dark theme with the
+new controls; the real phone; a real keyboard typing into the field inside a device case (the cases set the text through
+accessibility; the keyboard was used by hand for the screenshots).
 
 Built: the app module (application, activity and alias, hand-written navigation with per-route stores, home, help, the
 guard, the save sheet, messages, the one session writer, restore after rotation and process death, manifest with no

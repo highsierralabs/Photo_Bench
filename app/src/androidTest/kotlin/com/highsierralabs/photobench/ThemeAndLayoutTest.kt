@@ -155,9 +155,14 @@ class LayoutTest {
         } else {
             assertTrue("$where: a narrow window got the side panel", !side)
         }
+        val running = E2E.has(com.highsierralabs.photobench.feature.save.SaveTags.STOP, 300) || E2E.has(com.highsierralabs.photobench.feature.save.SaveTags.PROGRESS, 300)
+        val keyboard = E2E.device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")
         E2E.device.pressBack()
         E2E.settle(1200)
-        assertTrue("$where: Back did not close the save panel", !E2E.has(com.highsierralabs.photobench.feature.save.SaveTags.PANEL, 500))
+        assertTrue(
+            "$where: Back did not close the save panel (before Back: an estimate or save running $running, keyboard up $keyboard)",
+            !E2E.has(com.highsierralabs.photobench.feature.save.SaveTags.PANEL, 500),
+        )
     }
 
     @Smoke

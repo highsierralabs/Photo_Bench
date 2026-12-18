@@ -108,6 +108,17 @@ export function probe(img, [l, t, r, b], n = 6) {
   return cells;
 }
 
+/** The largest of the cells' mean absolute differences per channel (0 to 255): a small change in one place shows here. */
+export function probeMaxDiff(a, b) {
+  let m = 0;
+  for (let i = 0; i < a.length; i++) {
+    let s = 0;
+    for (let c = 0; c < 3; c++) s += Math.abs(a[i][c] - b[i][c]);
+    m = Math.max(m, s / 3);
+  }
+  return m;
+}
+
 /** The mean absolute difference per channel between two probes (0 to 255). */
 export function probeDiff(a, b) {
   let s = 0;
