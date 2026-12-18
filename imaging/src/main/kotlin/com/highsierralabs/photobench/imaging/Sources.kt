@@ -1,0 +1,148 @@
+package com.highsierralabs.photobench.imaging
+
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorSpace
+import android.graphics.Paint
+import com.highsierralabs.photobench.contracts.PictureSource
+import com.highsierralabs.photobench.contracts.PreparedPicture
+import com.highsierralabs.photobench.contracts.Purpose
+import com.highsierralabs.photobench.contracts.copyInto
+import com.highsierralabs.photobench.core.model.Affine
+import com.highsierralabs.photobench.core.model.Argb
+import com.highsierralabs.photobench.core.model.IntSize
+import com.highsierralabs.photobench.core.model.SourceRef
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.coroutines.coroutineContext
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** A prepared picture the export can ask about before it allocates its output. */
+internal interface ExportablePicture : PreparedPicture {
+    val hasAlpha: Boolean
+    val colorSpace: ColorSpace
+}
+
+/** A single stored file (M1 to M3): prepare decodes it by the reduction chain for the scale. */
+internal class FilePictureSource(private val ref: SourceRef.File, private val file: File) : PictureSource {
+    override val size: IntSize get() = ref.size
+
+    override suspend fun prepare(scale: Double, purpose: Purpose): PreparedPicture {
+        val job = coroutineContext[Job]
+        val stored = OrientationMatrix.storedSize(ref.orientation, ref.size)
+        val decode = suspend {
+            withContext(Dispatchers.Default) {
+                Bitmaps.decodeReduced(file, ref, scale, purpose == Purpose.PREVIEW) { job?.ensureActive() }
+            }
+        }
+        val pic = if (Bitmaps.needsLane(ref.format, stored, scale)) HeavyLane.run { decode() } else decode()
+        return FilePicture(pic)
+    }
+}
+
+/** Adds what the export asks to a decoded bitmap picture. */
+internal class FilePicture(private val inner: BitmapPicture) : ExportablePicture, com.highsierralabs.photobench.contracts.Preview {
+    override val sourceSize: IntSize get() = inner.sourceSize
+    override val hasAlpha: Boolean get() = inner.hasAlpha
+    override val colorSpace: ColorSpace get() = inner.colorSpace
+    val bitmapPicture: BitmapPicture get() = inner
+    override fun draw(canvas: Canvas, sourceToCanvas: Affine) = inner.draw(canvas, sourceToCanvas)
+    override fun release() = inner.release()
+}
+
+/**
+ * A join as a picture (M5, D-04) without a flattened file. Its draw fills the join canvas with the background under the
+ * matrix, then draws each [com.highsierralabs.photobench.core.model.CellPlacement] in order: that cell's file decoded at
+ * the scale its dst needs under the matrix, its src rectangle drawn into its dst rectangle clipped to dst, and recycled
+ * before the next cell; so an export holds its output and one cell. Cancellation is checked between cells.
+ */
+internal class JoinPictureSource(private val ref: SourceRef.Join, private val resolve: (SourceRef.File) -> File) : PictureSource {
+    override val size: IntSize get() = ref.size
+
+    override suspend fun prepare(scale: Double, purpose: Purpose): PreparedPicture {
+        val job = coroutineContext[Job]
+        val lazy = withContext(Dispatchers.IO) { JoinPicture(ref, resolve, commonSpace()) { job?.ensureActive() } }
+        if (purpose == Purpose.EXPORT) return lazy
+        // A preview: the cells composed once into one bitmap of the join at this scale.
+        val canvasSize = ref.layout.canvas
+        val k = minOf(1.0, scale)
+        val pw = max(1, (canvasSize.width * k).roundToInt())
+        val ph = max(1, (canvasSize.height * k).roundToInt())
+        return withContext(Dispatchers.Default) {
+            val b = Bitmaps.create(pw, ph, lazy.hasAlpha, lazy.colorSpace)
+            try {
+                val c = Canvas(b)
+                lazy.draw(c, Affine.scale(pw.toDouble() / canvasSize.width, ph.toDouble() / canvasSize.height))
+                c.setBitmap(null)
+            } catch (e: Throwable) {
+                b.recycle()
+                throw e
+            }
+            b.setHasMipMap(true)
+            FilePicture(BitmapPicture(canvasSize, b, Affine.scale(canvasSize.width.toDouble() / pw, canvasSize.height.toDouble() / ph)))
+        }
+    }
+
+    /** The cells' common colour space (bounds decodes only), else sRGB (architecture.md §5). */
+    private fun commonSpace(): ColorSpace {
+        var common: ColorSpace? = null
+        for (p in ref.layout.cells) {
+            val cell = ref.doc.cells.getOrNull(p.index) ?: continue
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(resolve(cell.source).path, o)
+            val cs = o.outColorSpace?.takeIf { it.model == ColorSpace.Model.RGB } ?: Bitmaps.SRGB
+            if (common == null) common = cs else if (common != cs) return Bitmaps.SRGB
+        }
+        return common ?: Bitmaps.SRGB
+    }
+}
+
+internal class JoinPicture(
+    private val ref: SourceRef.Join,
+    private val resolve: (SourceRef.File) -> File,
+    override val colorSpace: ColorSpace,
+    private val check: () -> Unit,
+) : ExportablePicture {
+    override val sourceSize: IntSize get() = ref.size
+    override val hasAlpha: Boolean get() = Argb.alpha(ref.doc.background) < 255
+    @Volatile private var released = false
+    private val background = Paint().apply { color = ref.doc.background; style = Paint.Style.FILL; isAntiAlias = false }
+
+    override fun draw(canvas: Canvas, sourceToCanvas: Affine) {
+        if (released) return
+        val m = Bitmaps.scratch.get()!!
+        val layout = ref.layout
+        canvas.save()
+        sourceToCanvas.copyInto(m)
+        canvas.concat(m)
+        canvas.drawRect(0f, 0f, layout.canvas.width.toFloat(), layout.canvas.height.toFloat(), background)
+        canvas.restore()
+        for (p in layout.cells) {
+            check()
+            if (released) return
+            val cell = ref.doc.cells.getOrNull(p.index) ?: continue
+            if (p.dst.isEmpty || p.src.isEmpty) continue
+            val cellToJoin = Affine.rectToRect(p.src, p.dst.toRectD())
+            val scale = ReductionPlan.axisScale(cellToJoin then sourceToCanvas)
+            val pic = Bitmaps.decodeReduced(resolve(cell.source), cell.source, scale, false, check)
+            try {
+                canvas.save()
+                sourceToCanvas.copyInto(m)
+                canvas.concat(m)
+                canvas.clipRect(p.dst.left.toFloat(), p.dst.top.toFloat(), p.dst.right.toFloat(), p.dst.bottom.toFloat())
+                pic.draw(canvas, cellToJoin)
+                canvas.restore()
+            } finally {
+                pic.release()
+            }
+        }
+    }
+
+    override fun release() {
+        released = true
+    }
+}

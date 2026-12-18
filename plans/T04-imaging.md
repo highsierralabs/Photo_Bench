@@ -1,7 +1,7 @@
 ---
 id: T04-imaging
 title: Imaging: decode, paint, export, save
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done         # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T00]
 owns:
   - plans/T04-imaging.md
@@ -167,21 +167,52 @@ Commands (each Gradle call preceded in the same shell call by `export JAVA_HOME=
 
 ## 8. Progress
 
-- [ ] M1 The 50 MP export path and its memory, first
-- [ ] M2 Open: copy, sniff, size, orientation; previews
-- [ ] M3 Sharp reduction for every format
-- [ ] M4 The painter under every geometry; the export's pixel rules; PNG; cancellation
-- [ ] M5 The join as a picture source
-- [ ] M6 The size search
-- [ ] M7 MediaSaver and the session store
-- [ ] M8 HEIC: one honest attempt, and the statement either way
-- [ ] M9 The phone-only class
+All on the phone AVD (`Medium_Phone_API_36.1`, 2 GB), 2026-12-17. Numbers are from `node scripts/check-task.mjs T04 --device` unless named otherwise.
 
-Failed repairs: none
+- [x] M1 The 50 MP export path and its memory, first (2026-12-17). `ReductionPlan`, `Bitmaps.decodeReduced`, `BitmapPicture`, `Exporter`, `HeavyLane`. `LargeExportTest` on the 8160x6120 fixture with M1's document (output 5267x7024):
+  - (a) `Quality(JPEG, 92)`: `METRIC pf1.a.peakDeltaMB=331.7`, `pf1.a.atEncodeDeltaMB=141.1` (the output alone: the source was gone before the encode), bound 446.5 MB, `pf1.a.ms=1442` (decode 175 ms, draw to 1172 ms, encode to 1418 ms), `pf1.a.afterReleaseDeltaMB=0.006`. Prototype: 346 MB peak, 3.5 s; so the same memory and less than half the time.
+  - (b) `JpegTarget(1_095_190)` (10% over (a)): quality 93, 1,059,605 bytes, 7 encodes (counted by `RecordingStripper`), peak 331.7 MB, 2675 ms. (b2) `JpegTarget(100_000)`: `Unreachable(floorBytes=395371)`, offer 1545x2060 at quality 80, 97,305 bytes, 3020 ms. (b3) `PngTarget(500_000)`: 2130x2840, 495,061 bytes, 2838 ms.
+  - (c) 3x3 join at the cap, 9237x6928: peak 427.8 MB (bound 566.0 after the revision of §10), 1344 ms.
+  - (d) PNG: complete run 2466 ms, 1.6 MB (the flat card), Java heap peak 5.8 MB of a 192 MB limit (D-27 holds); cancelled after the encode's first bytes: ended in 45 ms, export cache empty.
+- [x] M2 Open: copy, sniff, size, orientation; previews (2026-12-17). `AndroidImaging.open`, `OrientationMatrix`, `loadPreview`, `loadPixels`, `loadRegionPixels`. `OrientationMatrixTest` 3/3. `OpenTest.formatsAndOrientationsOpenUpright`: orientations 1 to 8 (JPEG), 6 (PNG eXIf, WebP EXIF), a PNG named `.jpg`: all `Opened` 600x400 with the four corners in place in an unedited PNG export, and in `loadPixels` and `loadRegionPixels`; GIF `Unsupported("image/gif", OTHER, false)`, the AVIF header `Unsupported(OTHER)`, a bare JPEG header `Unreadable`, each leaving the session folder as it was ("IN4 opened 11 files upright; gif, avif and a broken header refused").
+- [x] M3 Sharp reduction for every format (2026-12-17). `ReductionPlanTest` 6/6. `ExportSharpnessTest`: "ED1 board.jpg reduced 8x: mean 128.0 spread 0.0", "board.png ... mean 127.0 spread 0.0", "board.webp ... mean 127.0 spread 0.0".
+- [x] M4 The painter under every geometry; the export's pixel rules; PNG; cancellation (2026-12-17). `ExportGeometryTest`: turn0 to turn3, flip, flip+turn1, straighten+10 (961x640), scale0.37 (444x296): corners, dots and both marks in place. `ExportPixelsTest`: the JPEG of the alpha card is white (within 2) on its transparent half, the PNG keeps alpha 0; "COLOUR JPEG/PNG export of a Display P3 card decodes as Display P3". PNG progress and cancellation: M1 (d), `PngProgressEstimateTest` 2/2. The debug host's three scenes looked at, portrait and landscape (below).
+- [x] M5 The join as a picture source (2026-12-17). `JoinPictureSource`, `JoinPicture`. `JoinSourceTest`: a row of three with a gap, a 2x2 fit grid with border and background, two fill windows on one ruled card: all in place; the join's preview (one composed bitmap) shows the cells at half size. Memory: M1 (c).
+- [x] M6 The size search (2026-12-17). `SizeSearchTest` 8/8 (200 random monotone curves, 300 non-monotone), `ScaleSearchTest` 6/6; on the device M1 (b), (b2), (b3).
+- [x] M7 MediaSaver and the session store (2026-12-17). `DisplayNamesTest` 6/6, `FileSessionStoreTest` 7/7. `MediaSaverTest`: two saves of `pbtest_saved.jpg` gave two published rows with different names ("OUT1 saved as ..."), each the export's bytes (SHA-256), the MediaStore source's hash unchanged; a failing `saveStream` is a `SaveException` and leaves no row, pending rows counted.
+- [x] M8 HEIC: one honest attempt (2026-12-17). Route 1 worked (Surprises): `HeicMaker` (androidTest) makes a 640x480 HEIC of the test card with `c2.android.hevc.encoder` and `MediaMuxer(MUXER_OUTPUT_HEIF)`; `OpenTest.heicOpensPreviewsAndExports`: "IN4 HEIC 640x480 opened, previewed and exported", corners in place in a `Quality(JPEG, 95)` export. Routes 2 and 3 not needed (this PC's ffmpeg 9.0.2 lists no HEIF muxer, only `avif`).
+- [x] M9 The phone-suite class (2026-12-17). `PhonePhotosTest` (`@PhoneSuite`). Dry run with two ffmpeg-generated JPEGs carrying a fabricated EXIF block (`.tmp/T04/add-exif.mjs`: Make, Model, DateTime) and a copy of the 8160x6120 fixture, in `/data/local/tmp/photobench-t04-photos`: both methods pass; "PF1 gen_large.jpg 8160x6120 jpeg92-unedited 723ms peak=381MB", "... jpeg92-edited 1264ms peak=332MB", "... png 1856ms peak=381MB", "PF1 join3x3 of 3 jpeg92 1325ms peak=428MB", twelve "OUT4 ... PASS" lines. The folder was removed afterwards.
+
+**Planted faults** (each case seen to fail once, then the fault undone by copying back `.tmp/T04/orig/`; the planting script is `.tmp/T04/plant.py`). Seven were planted together and the cases run by `node scripts/device.mjs instrument --on phone --task T04 --module imaging --not-annotation ...PhoneSuite` (check-task skips the device run when a JVM test fails, and the `open` and `sharp` faults also failed `OrientationMatrixTest` and `ReductionPlanTest`); every failure named its own fault:
+
+| Case | Fault | Failure seen |
+|---|---|---|
+| `LargeExportTest` | source released after the encode | "(a) native at the encode 331.65 MB over 187.24 MB: the source was not released before encoding" |
+| `OpenTest.formatsAndOrientationsOpenUpright` | 5 to 8 given 1 to 4's maps (no transpose) | "o5.jpg: corner tr is ff000000, expected ff00ff00" |
+| `ExportGeometryTest` | the painter applies the flip after the turns | "flip+turn1: at (768, 1168) ff0000ff, expected ffff0000" |
+| `ExportPixelsTest` | no `eraseColor(WHITE)` | "JPEG at (450, 200) is ff000000, not white" |
+| `ExportSharpnessTest` | PNG and WebP sampled like JPEG (8) | "not even grey: [board.png: mean 0.0 spread 0.0]" |
+| `JoinSourceTest` | whole cell picture into dst, src ignored | "left band, 20 px wide in the left window at (15, 150): ff808080, expected ffff0000" |
+| `MediaSaverTest` | the row left in place on failure | "a row was left behind (pending rows counted) expected:<2> but was:<3>" |
+| `OpenTest.heicOpensPreviewsAndExports` | HEIF treated as OTHER (run alone) | "Unsupported(mimeType=image/heic, detected=OTHER, deviceCannotDecode=false)" |
+| `PhonePhotosTest.exportCarriesNoMetadataOrGainMap` (dry run) | the source's Make, Model, DateTime copied onto the export by `ExifInterface.saveAttributes` | "OUT-4: [gen_a.jpg 4000x3000 unedited: walker: EXIF at 2; exif: DateTime present; exif: Make present; exif: Model present, ...]" |
+
+After restoring: no `PLANTED` marker in `imaging/src/main`; the final run below passed.
+
+**What was looked at** (`node scripts/device.mjs host T04 --on phone --extra pb.scene=<s> --extra pb.orientation=<o>`, screenshots `.tmp/T04/<scene>-<orientation>.png`, all six opened): `card`: the card turned a quarter clockwise (the arrow points right) and 7.3 degrees, clipped to the 620x850 output, corner patches cut away by the crop, the four box marks turned with the picture (vertical, tilted), edges clean; `frame`: the whole straightened turned picture, yellow (bottom left of the card) at the top left and red at the top right as a clockwise turn puts them, corners reaching past the frame (unclipped, as promised); `export`: the screen painting and the PNG export side by side, the same in every visible respect, in portrait (two narrow panels) and landscape.
+
+**Final check:** `node scripts/check-task.mjs T04 --device`: "imaging: JVM 38/38 passed", "imaging: device 8/8 passed", "CHECK PASS T04", 45 s in all (gradle included; the large fixture already on the device). `node scripts/check-task.mjs T04 --device --phone-suite-dry-run --arg photoDir=...`: "device 2/2 passed". `node scripts/deps-check.mjs`: "OK: 15 modules follow R1 to R8". Search of `imaging/src/main`: `openOutputStream` only in `MediaStoreSaver` (the inserted row, mode "w"); no `openFileDescriptor`, `largeHeap`, `ByteArrayOutputStream` or `ImageDecoder`.
+
+Failed repairs: none. (The (c) bound failure was a check whose starting value did not count the encoder's own buffer; it was re-set once with evidence, §10, not repaired twice.)
 
 ## 9. Surprises and discoveries
 
-None yet.
+- **The JPEG encoder holds its own copy of the picture.** In the 64 MP join export the native heap stood at 249 MB with the output alone, then peaked at 428 MB during `Bitmap.compress(JPEG)`: 179 MB more, 0.73 of the output's bytes (consistent with one 3-byte-per-pixel buffer `[I]`). In the 37 MP single export the draw peak (source plus output) is higher than this, so it did not show there. At the 64 MP cap on the phone an export peaks near output x 1.75 (about 450 MB) plus one cell. `[O]`
+- **An unedited 50 MP export holds two full-size bitmaps** (source and output, 190 MB each): 381 MB peak on the emulator. Within §5's rule (one source, one output); noted for T08's expectations. `[O]`
+- **HEIC can be made on the emulator** with platform APIs only: `MediaCodecList.findEncoderForFormat` returns null for `video/hevc` with `COLOR_FormatYUV420Flexible`, but `c2.android.hevc.encoder` is in `codecInfos` and encodes one frame that `MediaMuxer(MUXER_OUTPUT_HEIF)` writes with the track typed `image/vnd.android.heic`; BitmapFactory decodes it. Recipe: `imaging/src/androidTest/.../HeicMaker.kt`. `testing` could adopt it for T09's HEIC clean case (orchestrator's call). Rotation stored inside a HEIC (`irot`) is still not verified. `[O]`
+- **Pending MediaStore rows are invisible to a plain query on API 30 and up**: `MediaStoreFixtures.rowsWithPrefix` and `deleteWithPrefix` (testing, T00's) do not see a row left pending by a failed save, so a "no row left behind" check through them passes even when the row is left. `MediaSaverTest` counts and deletes with `QUERY_ARG_MATCH_PENDING = MATCH_INCLUDE` (and `setIncludePending` below API 30). T08's OUT-1 case should do the same. `[O]`
+- **The large fixture is not representative for PNG or size**: its 37 MP PNG is 1.6 MB in 2.5 s; the phone's real photos give 30 to 67 MB in 13 to 17 s (§2.2). The phone suite measures the real thing. `[O]`
+- **check-task skips the device run when a JVM test fails**, so a planted fault that a JVM test also catches is run with `device.mjs instrument` directly. `[O]`
 
 ## 10. Decision log
 
@@ -203,6 +234,20 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-17. HEIC: at most 45 minutes on making one, three routes in order; the fallback statement is in M8.
 - 2026-12-17. Gate time for this module's device cases: under 120 s.
 
+Made while executing (2026-12-17):
+
+- **Memory bound re-set** for `LargeExportTest` and `PhonePhotosTest`: 1.25 x max(source decode + output, 1.75 x output) + 32 MB, not 1.25 x (source + output) + 32 MB. Why: the JPEG encoder's own buffer, 0.73 x the output bytes at 64 MP (Surprises); the old figure failed (c) at 427.8 MB against 396.7 MB on unchanged code, a fault in the check. §5's rule (one full-size source and one output) is unchanged and is what the new encode-time check below enforces.
+- **An encode-time check added to `LargeExportTest`**: native above the baseline when the encode starts under 1.1 x output bytes + 32 MB. Why: the planted fault (source released after the encode) keeps source plus output during the encode, 332 MB, which the peak bound (447 MB) does not catch; the encode-time check does (331.7 MB against 187.2 MB).
+- **(b)'s target is 10% over (a)'s bytes**, not 2,000,000. Why: the flat card is about 1 MB at quality 92, so a 2 MB target would end at an early probe and test little; 10% over makes the search separate 93 (fits) from 94 (does not). (b2), an unreachable target with its offer, and (b3), a `PngTarget`, were added inside the same case (no new case): the size-search paths on a real 37 MP output.
+- **Heavy lane only for a decode at sample 1 of more than 16 MP** (`Bitmaps.needsLane`, `LANE_FREE_PX`), and for an export and a region over 16 MP. Why: a small PNG preview need not wait behind a 15 s PNG export; the rule is about full-size bitmaps.
+- **PNG output carries alpha only when it can show**: the source has alpha or the output rectangle reaches outside the picture (`AndroidImaging.leavesBlank`); a JPEG output is opaque, filled white first. Why: an RGBA PNG of an opaque 50 MP photo is a third more data to encode.
+- **A join's colour space from bounds decodes** (`BitmapFactory.Options.outColorSpace`): the common one, else sRGB, known before the output is allocated. A join has alpha only when its background does.
+- **Region decode** by `BitmapRegionDecoder` (`newInstance(path)` from API 31, the deprecated form below), drawn upright unfiltered.
+- **Names**: copies are `src-NN.<jpg|png|webp|heic>` in the session folder; session ids `s-<yyyyMMdd-HHmmss UTC>-<4 hex>`; a saved name with nothing left after sanitising is `picture`; an unknown MIME type gets `.img`. A known picture extension at the end of a wish is replaced by the MIME type's.
+- **`PngTarget` with nothing fitting**: `Unreachable(floorBytes = the smallest PNG measured, else the band estimate, null)`.
+- **HEIC fixture made at test time** by `HeicMaker` (640x480), not committed as an asset: route 1 worked, so no binary enters the tree.
+- **Planted faults run together** (seven at once, then the HEIC one alone): each case failed with a message naming its own fault (Progress), which is what the brief asks; it saved six device runs.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan folded all five (2026-12-17). Each request's fate is at its start. None open.
@@ -215,4 +260,16 @@ Filed at planning; T00's plan folded all five (2026-12-17). Each request's fate 
 
 ## 12. Outcomes and retrospective
 
-Not started.
+Done 2026-12-17. Every acceptance item of §6 ran, with the evidence in Progress: `check-task T04` (JVM 38/38, under 1 s of test time), `check-task T04 --device` (8/8, 45 s with the build), each class runnable alone with `--class`, `deps-check` OK, the source search clean, the phone-suite dry run 2/2, every device case seen to fail on its planted fault.
+
+As built, beside §4 (additive; nothing promised was dropped): `ImagingFactory.sessionRoot(context)` and `ImagingFactory.exportCache(context)` name the two folders; `FileSessionStore(root, exportCache, log, now)` is public, so a JVM test elsewhere can use it; `AndroidImaging`, `MediaStoreSaver`, `Exporter` and `HeavyLane` are internal (reach them through `ImagingParts`). `BoxMarkPainter` and `HeicMaker` live in this module's androidTest.
+
+Not verified, and why:
+- **On the operator's phone**: nothing; `PhonePhotosTest` is the orchestrator's to run (`device-suite.mjs --phone`). The phone's export time against §5's 1.5 s, its PNG time and the real photos' gain maps are read from that run.
+- **PF-1 at the cap with real photos**: the emulator's join used the flat card; the 64 MP JPEG encode's own buffer (Surprises) was measured only on the emulator.
+- **HEIC**: made by the emulator's own HEVC encoder and decoded by its own decoder; a real camera HEIC, rotation stored inside a HEIC (`irot`), and a device that cannot decode HEIF (`deviceCannotDecode = true`) were not exercised. For T12's known limits: "HEIC and HEIF pictures are opened by the platform's decoder; this build tested one made on the emulator. Rotation stored inside a HEIC is not verified."
+- **A non-JPEG over 100 MP** is sampled by the decoder (point sampling, may alias at large reductions): a named limit, not tested on a real file of that size. For T12.
+- **Android 10 and the tablet**: the two `@Smoke` cases are for `device-suite.mjs --avd api29|tablet --smoke`, the orchestrator's; not run here.
+- **Human checks of §6** (sharpness at 100%, P3 colours by eye): not done; the host's screenshots show the painting and the export agree at screen size only.
+
+Retrospective: building the measurement into the real export first paid off: the first full run showed the encoder's buffer, which the prototype could not have shown (its 37 MP case peaks in the draw). Planting the faults together was quick and every message was specific; one fault (source kept through the encode) was invisible to the planned peak bound, which is why the encode-time check exists.

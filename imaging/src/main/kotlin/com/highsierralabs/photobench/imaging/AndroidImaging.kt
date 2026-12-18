@@ -1,0 +1,299 @@
+package com.highsierralabs.photobench.imaging
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import androidx.exifinterface.media.ExifInterface
+import com.highsierralabs.photobench.contracts.ExportProgress
+import com.highsierralabs.photobench.contracts.ExportRequest
+import com.highsierralabs.photobench.contracts.ExportResult
+import com.highsierralabs.photobench.contracts.Imaging
+import com.highsierralabs.photobench.contracts.MarkPainter
+import com.highsierralabs.photobench.contracts.OpenResult
+import com.highsierralabs.photobench.contracts.OutputPlan
+import com.highsierralabs.photobench.contracts.PictureSource
+import com.highsierralabs.photobench.contracts.PreparedPicture
+import com.highsierralabs.photobench.contracts.Preview
+import com.highsierralabs.photobench.contracts.Purpose
+import com.highsierralabs.photobench.contracts.SessionId
+import com.highsierralabs.photobench.contracts.SessionStore
+import com.highsierralabs.photobench.contracts.ToolFrame
+import com.highsierralabs.photobench.contracts.copyInto
+import com.highsierralabs.photobench.core.model.Affine
+import com.highsierralabs.photobench.core.model.EditDoc
+import com.highsierralabs.photobench.core.model.IntRect
+import com.highsierralabs.photobench.core.model.IntSize
+import com.highsierralabs.photobench.core.model.Limits
+import com.highsierralabs.photobench.core.model.MetadataStripper
+import com.highsierralabs.photobench.core.model.PictureFormat
+import com.highsierralabs.photobench.core.model.Pixels
+import com.highsierralabs.photobench.core.model.RectD
+import com.highsierralabs.photobench.core.model.SourceRef
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import kotlin.coroutines.coroutineContext
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * T04's [Imaging] (T00 §4.4.3). One per process from [ImagingFactory]; the heavy lane is process-wide. BitmapFactory is the
+ * one decoder, so EXIF orientation is applied once, here, from SourceRef.File.orientation.
+ */
+internal class AndroidImaging(
+    private val context: Context,
+    private val markPainter: MarkPainter,
+    stripper: MetadataStripper,
+    private val sessions: SessionStore,
+    exportDir: File,
+) : Imaging {
+    private val exporter = Exporter(this, stripper, exportDir)
+
+    // ------------------------------------------------------------------ open
+
+    override suspend fun open(uri: Uri, session: SessionId): OpenResult = withContext(Dispatchers.IO) { openNow(uri, session) }
+
+    private suspend fun openNow(uri: Uri, session: SessionId): OpenResult {
+        val cr = context.contentResolver
+        val senderMime = runCatching { cr.getType(uri) }.getOrNull()
+        val displayName = runCatching {
+            cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
+            }
+        }.getOrNull()
+        val input: InputStream = try {
+            cr.openInputStream(uri)
+        } catch (e: Exception) {
+            null
+        } ?: return OpenResult.Unreadable("the picture could not be opened; the app that sent it may have withdrawn access")
+        var copy: File? = null
+        try {
+            input.use { s ->
+                val head = ByteArray(32)
+                var n = 0
+                while (n < head.size) {
+                    val r = s.read(head, n, head.size - n)
+                    if (r < 0) break
+                    n += r
+                }
+                val format = PictureFormat.sniff(head.copyOf(n))
+                if (format == PictureFormat.OTHER) return OpenResult.Unsupported(senderMime, PictureFormat.OTHER, false)
+                val f = newSourceFile(sessions.folder(session), extensionOf(format))
+                copy = f
+                FileOutputStream(f).use { out ->
+                    out.write(head, 0, n)
+                    val buf = ByteArray(COPY_BUFFER)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val r = s.read(buf)
+                        if (r < 0) break
+                        out.write(buf, 0, r)
+                    }
+                }
+                val stored = Bitmaps.storedBounds(f)
+                if (stored.isEmpty) {
+                    f.delete()
+                    copy = null
+                    return if (format == PictureFormat.HEIF) OpenResult.Unsupported(senderMime, PictureFormat.HEIF, true)
+                    else OpenResult.Unreadable("the picture's data could not be decoded")
+                }
+                val orientation = OrientationMatrix.normalize(
+                    runCatching { ExifInterface(f.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }.getOrNull(),
+                )
+                val key = session.value + "/" + f.name
+                val ref = SourceRef.File(key, format, OrientationMatrix.uprightSize(orientation, stored), orientation, displayName, format.mimeType)
+                copy = null // kept
+                return OpenResult.Opened(ref, f.length())
+            }
+        } catch (e: IOException) {
+            return OpenResult.Unreadable("the picture could not be read")
+        } catch (e: SecurityException) {
+            return OpenResult.Unreadable("the picture could not be read; access was refused")
+        } finally {
+            copy?.delete()
+        }
+    }
+
+    private fun extensionOf(f: PictureFormat) = when (f) {
+        PictureFormat.JPEG -> "jpg"
+        PictureFormat.PNG -> "png"
+        PictureFormat.WEBP -> "webp"
+        PictureFormat.HEIF -> "heic"
+        PictureFormat.OTHER -> "bin"
+    }
+
+    private fun newSourceFile(dir: File, ext: String): File {
+        dir.mkdirs()
+        var i = (dir.list()?.count { it.startsWith("src-") } ?: 0) + 1
+        while (true) {
+            val f = File(dir, "src-%02d.%s".format(i, ext))
+            if (f.createNewFile()) return f
+            i++
+        }
+    }
+
+    // ------------------------------------------------------------------ files and sources
+
+    /** The stored copy of ref under the session root. */
+    fun fileOf(ref: SourceRef.File): File {
+        require(ref.key.split('/').none { it == ".." || it.isEmpty() }) { "a source key is a relative path" }
+        return File(sessions.root, ref.key)
+    }
+
+    override fun openInput(ref: SourceRef.File): InputStream = FileInputStream(fileOf(ref))
+
+    override suspend fun source(ref: SourceRef): PictureSource = sourceOf(ref)
+
+    fun sourceOf(ref: SourceRef): PictureSource = when (ref) {
+        is SourceRef.File -> FilePictureSource(ref, fileOf(ref))
+        is SourceRef.Join -> JoinPictureSource(ref, ::fileOf)
+    }
+
+    override suspend fun loadPreview(source: SourceRef, maxLongSide: Int): Preview {
+        val long = source.size.longSide
+        val scale = if (long <= 0) 1.0 else min(1.0, max(1, maxLongSide).toDouble() / long)
+        return sourceOf(source).prepare(scale, Purpose.PREVIEW) as Preview
+    }
+
+    // ------------------------------------------------------------------ the painter (D-01)
+
+    override fun paint(canvas: Canvas, doc: EditDoc, preview: Preview, frame: ToolFrame, frameToCanvas: Affine) =
+        paintDoc(canvas, doc, preview, frame, frameToCanvas)
+
+    /** The one painter, for the screen (a preview) and the export (a full-resolution prepared picture). */
+    fun paintDoc(canvas: Canvas, doc: EditDoc, picture: PreparedPicture, frame: ToolFrame, frameToCanvas: Affine) {
+        val sourceToFrame = if (frame == ToolFrame.OUTPUT) doc.sourceToOutput() else doc.geometry.sourceToTurned(doc.sourceSize)
+        val sourceToCanvas = sourceToFrame then frameToCanvas
+        val saved = canvas.save()
+        if (frame == ToolFrame.OUTPUT) {
+            val m = Bitmaps.scratch.get()!!
+            val out = doc.outputPixelSize()
+            frameToCanvas.copyInto(m)
+            canvas.concat(m)
+            canvas.clipRect(0f, 0f, out.width.toFloat(), out.height.toFloat())
+            val inv = frameToCanvas.inverse()
+            if (inv != null) {
+                inv.copyInto(m)
+                canvas.concat(m)
+            }
+        }
+        picture.draw(canvas, sourceToCanvas)
+        markPainter.draw(canvas, doc.marks, sourceToCanvas)
+        canvas.restoreToCount(saved)
+    }
+
+    override fun plan(doc: EditDoc): OutputPlan {
+        val base = doc.outputPixelSize()
+        val size = Limits.capToPixels(base)
+        val src = doc.source
+        if (src is SourceRef.Join && src.layout.capped && src.layout.scale > 0.0) {
+            val k = src.layout.scale
+            return OutputPlan(size, IntSize(max(1, (base.width / k).roundToInt()), max(1, (base.height / k).roundToInt())), true)
+        }
+        return OutputPlan(size, base, size != base)
+    }
+
+    override suspend fun export(doc: EditDoc, request: ExportRequest, onProgress: (ExportProgress) -> Unit): ExportResult =
+        exporter.export(doc, request, onProgress)
+
+    // ------------------------------------------------------------------ pixel grids (T07)
+
+    override suspend fun loadPixels(ref: SourceRef.File, maxLongSide: Int): Pixels = withContext(Dispatchers.Default) {
+        val up = ref.size
+        val scale = min(1.0, max(1, maxLongSide).toDouble() / up.longSide)
+        val w = max(1, (up.width * scale).roundToInt())
+        val h = max(1, (up.height * scale).roundToInt())
+        val pic = sourceOf(ref).prepare(scale, Purpose.EXPORT)
+        val out = Bitmaps.create(w, h, true, Bitmaps.SRGB)
+        try {
+            val c = Canvas(out)
+            pic.draw(c, Affine.scale(w.toDouble() / up.width, h.toDouble() / up.height))
+            c.setBitmap(null)
+            pic.release()
+            val px = IntArray(w * h)
+            out.getPixels(px, 0, w, 0, 0, w, h)
+            Pixels(w, h, px, up)
+        } finally {
+            pic.release()
+            out.recycle()
+        }
+    }
+
+    override suspend fun loadRegionPixels(ref: SourceRef.File, uprightRect: IntRect): Pixels {
+        val up = ref.size
+        val r = IntRect(
+            uprightRect.left.coerceIn(0, up.width), uprightRect.top.coerceIn(0, up.height),
+            uprightRect.right.coerceIn(0, up.width), uprightRect.bottom.coerceIn(0, up.height),
+        )
+        require(!r.isEmpty) { "the region is empty inside the picture" }
+        val work = suspend { withContext(Dispatchers.Default) { regionNow(ref, r) } }
+        return if (r.width.toLong() * r.height > Bitmaps.LANE_FREE_PX) HeavyLane.run { work() } else work()
+    }
+
+    private fun regionNow(ref: SourceRef.File, r: IntRect): Pixels {
+        val stored = OrientationMatrix.storedSize(ref.orientation, ref.size)
+        val toStored = OrientationMatrix.uprightToStored(ref.orientation, stored)
+        val sr = toStored.mapRect(r.toRectD())
+        val rect = Rect(sr.left.roundToInt(), sr.top.roundToInt(), sr.right.roundToInt(), sr.bottom.roundToInt())
+        val path = fileOf(ref).path
+        val decoder = if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(path)
+        else @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(path, false)
+        val region = try {
+            decoder.decodeRegion(rect, android.graphics.BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })
+                ?: throw IOException("the region could not be decoded")
+        } finally {
+            decoder.recycle()
+        }
+        Bitmaps.dropGainmap(region)
+        val out = Bitmaps.create(r.width, r.height, true, Bitmaps.SRGB)
+        try {
+            val map = Affine.translate(rect.left.toDouble(), rect.top.toDouble()) then
+                OrientationMatrix.storedToUpright(ref.orientation, stored) then
+                Affine.translate(-r.left.toDouble(), -r.top.toDouble())
+            val c = Canvas(out)
+            c.drawBitmap(region, map.toAndroid(), Paint())
+            c.setBitmap(null)
+            region.recycle()
+            val px = IntArray(r.width * r.height)
+            out.getPixels(px, 0, r.width, 0, 0, r.width, r.height)
+            return Pixels(r.width, r.height, px, ref.size)
+        } finally {
+            region.recycle()
+            out.recycle()
+        }
+    }
+
+    private fun Affine.toAndroid(): android.graphics.Matrix = android.graphics.Matrix().also { copyInto(it) }
+
+    /** Whether the output rectangle reaches outside the picture (blank corners): the PNG then needs alpha. */
+    fun leavesBlank(doc: EditDoc): Boolean {
+        val inv = doc.sourceToOutput().inverse() ?: return true
+        val out = RectD.of(doc.outputPixelSize())
+        val w = doc.sourceSize.width + 0.5
+        val h = doc.sourceSize.height + 0.5
+        val xs = doubleArrayOf(out.left, out.right, out.right, out.left)
+        val ys = doubleArrayOf(out.top, out.top, out.bottom, out.bottom)
+        for (i in 0 until 4) {
+            val x = inv.mapX(xs[i], ys[i])
+            val y = inv.mapY(xs[i], ys[i])
+            if (x < -0.5 || y < -0.5 || x > w || y > h) return true
+        }
+        return false
+    }
+
+    companion object {
+        const val COPY_BUFFER: Int = 1 shl 16
+    }
+}
