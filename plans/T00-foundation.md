@@ -1,7 +1,7 @@
 ---
 id: T00-foundation
 title: Foundation: the build, the contracts, the tooling
-status: in-progress  # draft | ready | in-progress | blocked | done | abandoned
+status: done         # draft | ready | in-progress | blocked | done | abandoned
 depends_on: []
 owns:
   - plans/T00-foundation.md
@@ -1104,8 +1104,16 @@ Human checks: the host scenes look as described; the tablet and Android 10 emula
   - `node scripts/check-task.mjs T00 --device` on the phone AVD: `CHECK PASS T00` in 16 s: `testing: device 5/5 passed, two-phase 1 class(es)` (ContractsSmokeTest, FixturesDeviceTest x2, HostSmokeTest, LargeFixtureTest; TwoPhaseSmokeTest PASS), `QUALIFY no device tests in :contracts (no src/androidTest)`. Report lines: `FIXTURES uhdr=29 full=31 png=29 webp=23 findings`, `LARGE 8160x6120 bytes=857534 firstBuilt=true secondMs=17` (first run; `firstBuilt=false` after).
   - Planted faults (`.tmp/T00/plant-device.mjs`, each restored): CleanCheck ignoring GPS tags and the walker skipping APP13 -> dirtyFiles fails (`no finding with "exif: GPSLatitude present"`); orientation 6 stored upright -> `stored size of 6 expected:<400x600> but was:<600x400>`; a random part in the shared name -> `the second call rebuilt the picture` (the two stray shared files it left were removed, folder listed: only `large-v1-8160x6120.jpg`); no read grant -> ContractsSmokeTest fails. HostSmokeTest: M2. TwoPhaseSmokeTest with the `am kill` step skipped (by hand): phase2 still passed (pid 7387 -> 7424), so this case does not see the kill: S-12.
   - Scenes, phone AVD, opened: `dirty-files` portrait (`.tmp/T00/host-dirty-files-portrait.png`): "plain JPEG (42073 bytes): clean", then for the Ultra HDR-like JPEG 29 findings (walker: EXIF, EXIF thumbnail, XMP, extended XMP, APP11, MPF, ISO 21496-1, 1584 bytes after the EOI; exif: BodySerialNumber ... GPSLatitude ... Xmp, thumbnail), the same for the full JPEG with APP13 and COM, scrolling on; the Recreate button covers the end of the title. `orientations` portrait: the eight stored cards in a 2 x 4 grid, each with red and green where the table in FixturesDeviceTest says (6: red bottom left, green top left; 8: red top right, green bottom right), 5 to 8 stored tall. `card` landscape (2400x1080): the card fills the height, centred, black bars left and right, Recreate top right. `orientations` landscape: taken, not opened.
-- [ ] M7 The release build, the API lint, the gate, the walking skeleton
-- [ ] M8 The release checks and the handoff
+- [x] M7 The release build, the API lint, the gate, the walking skeleton (2026-12-17)
+  - `app/build.gradle.kts`: release minified and shrunk with R8, `proguard-rules.pro` only if it exists, `dependenciesInfo` off, signing from `-Ppb.keystoreProperties`, the home folder's `.keystores/photo-bench/keystore.properties`, or the four `PHOTO_BENCH_*` variables; none found here: Gradle logs `Photo Bench: release unsigned (no keystore found)` and AGP writes `app-release-unsigned.apk`. `lint { checkOnly += "NewApi"; checkDependencies = true; abortOnError = true }`.
+  - **Lint, first repair failed:** with `arrayListOf(1).removeFirst()` planted in `core/model` main (in a copy of the build, `.tmp/T00/lintcopy.mjs`, never in the shared tree), `:app:lintRelease` passed ("No issues found"): NewApi does not run on the Kotlin JVM core modules even through `checkDependencies` (S-15). The same line in `contracts` failed it (`Call requires API level 35 (current min is 29): java.util.ArrayList#removeFirst [NewApi]`). Second approach, `scripts/lib/lint-core.mjs` (D-T00-39): a generated Gradle build under `.tmp/<id>/lint-core/` with one Android library whose sources are the real core folders: the planted copy fails (`LintPlant.kt:3: Error: Call requires API level 35 ... [NewApi]`, exit 1, 36 s), the real tree passes (exit 0, 19 s). Failed repairs to this behaviour: 1 (the plan's app-level lint), then the working one.
+  - `scripts/lib/manifest-check.mjs` on the release APK: ok, permissions only `com.highsierralabs.photobench.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, min 29, target 36, the backup and share-target items as QUALIFY lines (no SEND filter yet). `manifest-check.test.mjs` (with and without share targets, a stray INTERNET, an unknown permission, backup on, wrong sdk levels, labels through the resource table): pass.
+  - **Walking skeleton, the gate with the phone AVD running** (`node scripts/gate.mjs`, 18:56): `GATE PASS` in 2m05s: plans-check 1 s; deps-check and 45/45 script tests 1 s; JVM 53/53 9 s; builds 54 s; lint (app 23 s, core 24 s) 46 s; manifest 0 s; device suite 14 s (`testing 5/5 +1 two-phase`); QUALIFY lines for every module without JVM tests or device tests, the unsigned release and the three manifest items. Lint is under 90 s, so it is a gate member.
+  - The second gate run with the emulator stopped (the gate starting and stopping it) was **not run**: the orchestrator asked for the phone AVD to stay up for wave 1. `emu.mjs up` from the gate is the same code M2 proved.
+- [x] M8 The release checks and the handoff (2026-12-17)
+  - `node scripts/device-suite.mjs --avd tablet --smoke` (whole tree): the tablet booted (34 s), then the build failed in `core/meta` (T02's half-written `Plan.kt`: `Unresolved reference 'TiffInfo'`), `SMOKE FAIL`, tablet stopped: a whole-tree build is not possible while wave 1 writes (S-17). Added `--module <dir>` (D-T00-40). `--avd tablet --smoke --module testing`: `QUALIFY no smoke tests`, `SMOKE PASS on tablet (0 cases)`, exit 0, tablet stopped in 5 s. `--avd api29 --smoke --module testing`: ready in 23 s, `SMOKE PASS on api29 (0 cases)`, stopped in 4 s.
+  - `--phone`: **not run**, because the Pixel 9 Pro XL is attached and the run would act on it (the orchestrator's to start). Proved by `pf3-judge.test.mjs` with a fake device: absent phone -> `SKIPPED phone suite: no Pixel 9 Pro XL attached`, exit 3, no command sent; with a photo folder: leftovers removed first, photos pushed and logged "name WxH" from the header only, `photoDir` passed, a PF3 line judged (median 9.0 at 120 Hz -> FAIL), the folder removed and checked gone, the test package uninstalled, never a pull or a screenshot. PF3 judge: 60 and 120 Hz, p95 just over two frames, max over 50, settle at 250, a missing field.
+  - Handoff: §6's last block is below, under 12.
 
 Failed repairs: none
 
@@ -1127,6 +1135,9 @@ All `[O]`, 2026-12-17.
 - **S-12** TwoPhaseSmokeTest cannot see whether `am kill` acted: every instrumentation run ends its process, so phase2 always gets a new pid. It proves the order and the separate processes only.
 - **S-13** The host's Recreate button sits over the top end corner of the content (it covered the end of a scene title).
 - **S-14** `assembleDebugAndroidTest` makes an APK for a module with no androidTest sources (M1 a).
+- **S-15** Lint's NewApi does not run on the Kotlin JVM core modules, not even through the app's `checkDependencies` with `com.android.lint` applied to them: a planted API 35 call passed `:app:lintRelease`. The pure modules are linted by `scripts/lib/lint-core.mjs` instead (D-T00-39).
+- **S-16** `./gradlew --status` at 18:59 listed one isolated daemon "STOPPED (after running out of JVM Metaspace)" (`-XX:MaxMetaspaceSize=1g`, D-T00-04). Gradle retired it itself; no build was seen failing from it. If a build ever fails with a Metaspace error, raise the figure in `scripts/lib/gradle.mjs`. The M1 isolated daemons (17:58) were gone by then.
+- **S-17** While wave 1 writes, a build of every module can fail on a sibling's half-written code (`core/meta` at 18:58); the per-task check builds only the task's modules (and what they depend on), and `device-suite --smoke` takes `--module`. A `check-task T05` at 19:00 failed once in its Gradle step and passed on the next two runs (the failing lines were not kept; most likely a dependency being written at that moment).
 
 ## 10. Decision log
 
@@ -1172,6 +1183,8 @@ During execution, 2026-12-17:
 - **D-T00-35** Fixture details: `FabricatedMeta.FULL` sets every flag (extended XMP, content credentials and gain-map metadata included); `ULTRA_HDR_LIKE` is EXIF (camera, dates, GPS, software, thumbnail) plus XMP, extended XMP, C2PA and gain-map data; the EXIF sub-IFD is written only with dates or camera, so an orientation-only EXIF holds orientation alone; WebP has no carrier for IPTC, comments or gain-map data (`expectedKindsFor(WEBP)`). Planted markers are in `Planted`.
 - **D-T00-36** `PictureFormat.sniff`: in the AVIF rule "no HEIF brand" means none of heic, heix, hevc, hevx, heim, heis; the generic mif1/msf1 do not count against AVIF (the plan's own test case, mif1 major with avif compatible, is OTHER).
 - **D-T00-37** The large fixtures are the card at size (S-11), quality 92.
+- **D-T00-39** The pure modules' API lint is `scripts/lib/lint-core.mjs` (a generated Android-library build under `.tmp/<id>/lint-core/` over the real `core/*/src/main/kotlin`), run by the gate after `:app:lintRelease`. A lint-only module in `settings.gradle.kts` was tried in a copy and works too, but after M6 T00 changes only `scripts/**`, `app/build.gradle.kts` and its plan.
+- **D-T00-40** `device-suite.mjs --avd <role> --smoke` takes `--module <dir>` (repeatable) to build and run only those modules (S-17).
 - **D-T00-38** `device.mjs host`, `instrument` and `two-phase` build the module's test APK in the task's isolated run first (`--no-build` skips it); `host`, `instrument` and `two-phase` without `--module` use the plan's only Android module.
 
 ## 11. Contract change requests
@@ -1284,4 +1297,49 @@ T00 writes the contracts and files none. This section records where every reques
 
 ## 12. Outcomes and retrospective
 
-Not started.
+Done 2026-12-17, in about 2 h 45 min of work. All of §6's commands exit 0 (below); two items were not run: the gate with the emulator stopped (the orchestrator kept the phone AVD up for wave 1) and `device-suite --phone` (the real phone is attached; the run is the orchestrator's, A8).
+
+### Handoff (§6): each command once, exit code and last lines
+
+| Command | Exit | Last lines |
+|---|---|---|
+| `./gradlew :app:assembleDebug` | 0 | `BUILD SUCCESSFUL in 15s` (plain build: writes the modules' own `build/`) |
+| `./gradlew buildEnvironment` | 0 | `com.android.tools.build:gradle:9.1.1`, `kotlin-gradle-plugin:2.2.10 -> 2.3.21` |
+| `node scripts/plans-check.mjs --unowned` | 0 | 14 plans, `OK` |
+| `node scripts/gate.mjs` | 0 | `total 2m05s`, `GATE PASS` (phone AVD running) |
+| `node scripts/check-task.mjs T05` / `--device` | 0 / 0 | `QUALIFY no JVM tests in :feature:editor`, `QUALIFY no device tests in :feature:editor (no src/androidTest)`, `CHECK PASS T05` (one earlier run failed in Gradle, S-17) |
+| `node scripts/check-task.mjs T00` / `--device` | 0 / 0 | `core/model: JVM 53/53`, `testing: device 5/5 passed, two-phase 1 class(es)`, `CHECK PASS T00` |
+| `node scripts/deps-check.mjs` / `--selftest` | 0 / 0 | `OK: 15 modules follow R1 to R8` / `SELFTEST OK: all eight rules caught their plant` |
+| `node --test "scripts/test/*.test.mjs"` | 0 | 45 tests (with pf3-judge: 54 by the end): devices, instrument, modules, deps-check, gate-report, manifest-check, pf3-judge |
+| `node scripts/emu.mjs up phone` / `status phone` | 0 / 0 | `phone: already running; nothing recorded` / `phone running Android 16 (started by emu.mjs)`; `down phone` not run (kept up for wave 1); `down` proved on tablet and api29 |
+| `node scripts/device.mjs list` | 0 | `real-phone Pixel 9 Pro XL Android (not read) device`, `phone Medium_Phone_API_36.1 (emulator) Android 16 device` |
+| `device.mjs shot` / `host T00 --module testing` / `input` / `two-phase` | 0 each | see M2, M3, M6 |
+| `node scripts/device-suite.mjs --avd tablet --smoke` | 1 | whole tree: T02's in-progress `core/meta` did not compile (S-17); with `--module testing`: `QUALIFY no smoke tests`, `SMOKE PASS on tablet (0 cases)`, exit 0 |
+| `node scripts/device-suite.mjs --avd api29 --smoke --module testing` | 0 | `SMOKE PASS on api29 (0 cases)` |
+| `node scripts/device-suite.mjs --phone` | not run | unit-tested only (M8) |
+| `./gradlew :core:geometry:test --tests "*.CropSolverTest"` | 0 | `:core:geometry:test NO-SOURCE`, `BUILD SUCCESSFUL in 3s`: with no test sources Gradle does not complain about the filter |
+| `./gradlew :core:model:test --tests "*.GeometryTest"` | 0 | one class ran (`TEST-...GeometryTest.xml` only), `BUILD SUCCESSFUL in 3s` |
+
+- Isolation verdict: isolated runs (M1 d: pair wall 25.8 s against 27.5 s for the longer alone, no lock waits, peak 3.1 GB for two). No lock fallback.
+- Host path: the module's androidTest-declared, exported `DebugHostActivity`, started with `am start -W -S -n <testpkg>/<namespace>.DebugHostActivity --es ...`; worked first time.
+- M1 Gradle facts: an empty module builds without a manifest or `src/`; `assembleDebugAndroidTest` makes an APK even with no androidTest sources; testFixtures through `api(testFixtures(...))` work; no duplicate classes or `.kotlin_module` in the app.
+- Lint: `:app:lintRelease` 23 s plus `lint-core` 19 to 36 s; a gate member. The app-level lint alone does not cover the core modules (S-15).
+- Gate time: 2m05s on this tree with the emulator running.
+
+### Where the files differ from §4
+
+- §4.1 `contracts`: core-ktx, activity-compose, coroutines-android and Compose ui all `api`, plus `api(platform(bom))`; no compose-runtime alias (D-T00-30, D-T00-31). `ui/common`: foundation, material3, adaptive, activity-compose `api`. `testing`: exifinterface, foundation, material3 `implementation`.
+- §4.2: init validation on Mark, Trim, FillOffset, JoinGrid, JoinDoc (gap range, unique ids), EditDoc (scales), SourceRef.File (orientation); `History.toString`.
+- §4.2.8 `PictureFormat.sniff`: the AVIF rule's "HEIF brand" means the HEVC brands only (D-T00-36).
+- §4.3: added `Planted`, `FabricatedMeta.expectedKindsFor(format)`, `ContainerWalker.imageDataHash(bytes)`; `hasIcc` also counts PNG sRGB; presets per D-T00-35; findings strings name kinds and offsets.
+- §4.4.5 `SessionId` requires `[a-z0-9-]+`; `EncodedFile.toString`.
+- §4.6: `TestPictures` colour constants and `letterboxed(vertical = true)` = bars above and below; `TestReport.KEY`/`STATUS_CODE` (lines travel as instrumentation status `pb.report`); `HostActivity.RECREATE_TAG`/`LOG_TAG`, `HostExtras` in `...testing.host`; `Fixtures.LARGE_VERSION`, `SHARED_DIR`, `lastLargeWasBuilt`, large fixtures are the card (S-11), WebP lossless needs API 30; `DeviceShell.copyHead`, `writeFile` through the external files folder (D-T00-33); `PhonePhotos.sizeOf(context, name)`; `PhonePhoto` has a private extra constructor parameter with a default; `CleanCheck` findings start `walker:` or `exif:` and ignore defaulted "0" values (D-T00-34); `FixtureProvider` is the provider; `FixtureUris` authority is `<context.packageName>.pbtest` (the app's own instrumentation is not covered); `ShareReceiverActivity.Received`, `received`, `reset()`.
+- §4.8: two-phase without `--no-restart` by default (D-T00-28); `list` sends nothing to the real phone (D-T00-29); `input` refused on real-phone; `host`/`instrument`/`two-phase` build first, `--no-build` skips (D-T00-38); `device-suite --smoke --module` (D-T00-40); the core lint is `scripts/lib/lint-core.mjs` (D-T00-39); `node --test` needs the file glob (S-3).
+
+### Not verified
+
+- `device-suite --phone` on the phone; the gate run that starts and stops the emulator itself; any `@Smoke` or `@PhoneSuite` case (none exist yet); `FixtureUris`, `MediaStoreFixtures`, `SavedFiles.copyToCache`, `NativeHeapProbe`, `FrameStats`, `InputInjector`, `PhonePhotos`, the fakes and `ShareReceiverActivity` have no device case of their own in T00 (they compile; their first users are T04 to T10); whether `--no-restart` can work at all on API 36 (S-2, T10's); a signed release (no keystore yet).
+
+### Retrospective
+
+The plan's riskiest assumption, isolated parallel builds, held at once. What cost time was the platform's small surprises (S-1, S-2, S-5, S-6, S-15), each found by running the real thing on the real emulator rather than by reading.

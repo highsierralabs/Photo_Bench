@@ -120,7 +120,7 @@ export function checkTree(root = ROOT) {
     const text = readFileSync(full, 'utf8');
     const deps = readDeps(text);
     const plugins = readPlugins(text);
-    const self = dir ? gradlePath(dir) : ':';
+    const self = dir ? gradlePath(dir, root) : ":";
     const isCore = dir.startsWith('core/');
     const isFeature = dir.startsWith('feature/');
 
