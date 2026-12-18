@@ -105,6 +105,26 @@ object BackStack {
     fun flowRoutes(routes: List<Route>): List<Route> = routes.filter { it != Route.HOME && it != Route.ABOUT }
 }
 
+/** One line of the message bar (pb.message). An error (a refusal, a failed restore) stays until dismissed; information times out. */
+data class AppMessage(val text: String, val error: Boolean) {
+    companion object {
+        fun info(text: String) = AppMessage(text, error = false)
+        fun error(text: String) = AppMessage(text, error = true)
+    }
+}
+
+/** When the message bar's lines go by themselves (pre-review fix A-5: the bar covered the bottom controls). Pure. */
+object AppMessages {
+    /** About 4 s for information. */
+    const val INFO_TIMEOUT_MS: Long = 4_000
+
+    /** How long until the information lines go, or null when there are none (errors never time out). */
+    fun timeoutMs(messages: List<AppMessage>): Long? = if (messages.any { !it.error }) INFO_TIMEOUT_MS else null
+
+    /** What is left once the information lines have timed out: the errors. */
+    fun afterTimeout(messages: List<AppMessage>): List<AppMessage> = messages.filter { it.error }
+}
+
 /** The guard's conditions (T10 §5 M3). Pure. */
 object Guard {
     /** All the history's documents, oldest first. */

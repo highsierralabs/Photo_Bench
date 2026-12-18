@@ -1,10 +1,13 @@
 // checks/restore.mjs (T10, PL-4's second case; plans/T10-integration.md §0): restore after process death, driven from
 // outside as a user's device would do it. Two passes, each: the debug app opened from the launcher, generated pictures given
 // to it through its debug-only way in (files/intake/ and the pb.debug.intake extra: the shell cannot grant a URI inside
-// EXTRA_STREAM), two edits through the UI and one undo, Home, `am kill` (the pid is seen to change), a relaunch from the
+// EXTRA_STREAM), three edits through the UI and one undo, Home, `am kill` (the pid is seen to change), a relaunch from the
 // launcher intent, then: the same screen, undo and redo both available, the picture's probe within a margin of the one
-// before the kill; then redo works. (a) the editor: a quarter turn and the 1:1 preset; (b) a join of three: a seam trim and
-// a layout change.
+// before the kill; two more undos reach the starting picture (the whole history came back, A-7), two redos return to the
+// picture before the kill, and a third redo takes the step that was undone. (a) the editor: a quarter turn, the 1:1
+// preset, another quarter turn; (b) a join of three: a seam trim, the column layout, the row layout. (c) A-4: a share from
+// outside while the app is not running (a task whose root is the SEND), one edit, Home, the kill, a launcher tap: the
+// editor comes back (not a fresh home over it), and Back (through the guard) leads to the app's home.
 // Run as: node checks/restore.mjs --on <role> --task <id> --build-root <dir>   (exit 0 pass, 1 fail, 3 skipped)
 import { mkdirSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
@@ -82,7 +85,7 @@ function viewport(xml, id) {
   return [l + 8, t + 8, r - 8, b - 8];
 }
 
-async function pass(dev, name, { cards, screenRoot, undoId, redoId, viewportId, edit }) {
+async function pass(dev, name, { cards, screenRoot, undoId, redoId, viewportId, prepare, edit }) {
   shell(dev, ['am', 'force-stop', PKG]);
   launchApp(dev);
   if (!(await waitFor(dev, 'pb.home.root', 30_000)).node) fail(`${name}: the home did not appear`);
@@ -91,6 +94,9 @@ async function pass(dev, name, { cards, screenRoot, undoId, redoId, viewportId, 
   let w = await waitFor(dev, screenRoot, 30_000);
   if (!w.node) fail(`${name}: ${screenRoot} did not appear after the share`);
   await sleep(1500);
+  if (prepare) await prepare();
+  w = await waitFor(dev, viewportId);
+  const pStart = probe(grab(dev, `${name}-start`), viewport(w.xml, viewportId));
   await edit(w.xml);
   await tap(dev, undoId);
   await sleep(1200);
@@ -114,6 +120,27 @@ async function pass(dev, name, { cards, screenRoot, undoId, redoId, viewportId, 
   say(`${name}: picture probe difference ${d.toFixed(2)} of 255 (margin ${MARGIN})`);
   if (d > MARGIN) fail(`${name}: the picture after the relaunch differs from the one before (${d.toFixed(2)} > ${MARGIN})`);
 
+  // The whole history (A-7): two more undos reach the starting picture, two redos come back to the one before the kill.
+  await tap(dev, undoId);
+  await sleep(1200);
+  w = await waitFor(dev, undoId);
+  if (!byId(w.xml, undoId)?.enabled) fail(`${name}: after the relaunch only one step could be undone (the history before it was lost)`);
+  await tap(dev, undoId);
+  await sleep(1500);
+  w = await waitFor(dev, undoId);
+  const ds = probeDiff(pStart, probe(grab(dev, `${name}-undone`), viewport(w.xml, viewportId)));
+  say(`${name}: two undos after the relaunch: undo now ${byId(w.xml, undoId)?.enabled ? 'available' : 'used up'}, difference from the starting picture ${ds.toFixed(2)}`);
+  if (byId(w.xml, undoId)?.enabled) fail(`${name}: two undos did not reach the start of the history`);
+  if (ds > MARGIN) fail(`${name}: two undos after the relaunch did not give the starting picture back (${ds.toFixed(2)} > ${MARGIN})`);
+  await tap(dev, redoId);
+  await sleep(1200);
+  await tap(dev, redoId);
+  await sleep(1500);
+  w = await waitFor(dev, redoId);
+  const dq = probeDiff(p1, probe(grab(dev, `${name}-reredone`), viewport(w.xml, viewportId)));
+  say(`${name}: two redos: difference from the picture before the kill ${dq.toFixed(2)}`);
+  if (dq > MARGIN) fail(`${name}: two redos did not come back to the picture before the kill (${dq.toFixed(2)} > ${MARGIN})`);
+
   await tap(dev, redoId);
   await sleep(1500);
   w = await waitFor(dev, redoId);
@@ -135,6 +162,39 @@ async function pass(dev, name, { cards, screenRoot, undoId, redoId, viewportId, 
   }
 }
 
+/** (c) A-4: where a launcher tap lands after a share from outside and a process kill, and where Back goes from there. */
+async function launcherAfterShare(dev) {
+  shell(dev, ['am', 'force-stop', PKG]);
+  launchApp(dev); // the process must run for run-as to write the intake file; then it is stopped again
+  if (!(await waitFor(dev, 'pb.home.root', 30_000)).node) fail('share: the home did not appear');
+  intake(dev, [['r_share.png', card(600, 400, GREEN)]]);
+  shell(dev, ['am', 'force-stop', PKG]);
+  share(dev, ['r_share.png']); // am start adds NEW_TASK: a new task whose root is the SEND
+  if (!(await waitFor(dev, 'pb.editor.root', 30_000)).node) fail('share: the editor did not open');
+  await sleep(1200);
+  await tap(dev, 'pb.editor.tool.geometry');
+  await tap(dev, 'pb.geometry.rotateRight');
+  await killAndRelaunch(dev);
+  const early = await waitFor(dev, 'pb.home.root', 2500);
+  if (early.node) fail('share: the launcher tap showed the home, not the shared picture\'s editor (A-4)');
+  if (!(await waitFor(dev, 'pb.editor.root', 30_000)).node) fail('share: after the launcher tap the editor is not shown');
+  say('share: after the launcher tap the editor came back');
+  await sleep(1500);
+  // The first Back closes the open tool (the editor's own), the next asks the guard; Discard ends the flow.
+  let home = false;
+  for (let i = 0; i < 3 && !home; i++) {
+    shell(dev, ['input', 'keyevent', '4']);
+    await sleep(1200);
+    const g = await waitFor(dev, 'pb.guard.discard', 2500);
+    if (g.node) await tap(dev, 'pb.guard.discard');
+    home = !!(await waitFor(dev, 'pb.home.root', 3000)).node;
+  }
+  if (!home) fail('share: Back from the editor did not lead to the home');
+  say('share: Back (the tool closed, then the guard) led to the home');
+  shell(dev, ['input', 'keyevent', '4']);
+  await sleep(800);
+}
+
 const RED = [220, 40, 40], BLUE = [40, 80, 220], GREEN = [40, 170, 70];
 const { dev, release } = await claimRole(args.on, args.task);
 let code = 0;
@@ -148,11 +208,15 @@ try {
     undoId: 'pb.editor.undo',
     redoId: 'pb.editor.redo',
     viewportId: 'pb.editor.viewport',
-    edit: async () => {
+    prepare: async () => {
       await tap(dev, 'pb.editor.tool.geometry');
+      await sleep(800);
+    },
+    edit: async () => {
       await tap(dev, 'pb.geometry.rotateRight');
       await tap(dev, 'pb.geometry.preset.1x1');
-      say('editor: a quarter turn and the 1:1 preset, then one undo');
+      await tap(dev, 'pb.geometry.rotateRight');
+      say('editor: a quarter turn, the 1:1 preset and another quarter turn, then one undo');
     },
   });
 
@@ -179,12 +243,15 @@ try {
       shell(dev, ['input', 'swipe', String(hx), String(y), String(Math.round(hx - (right - left) * 0.08)), String(y), '700']);
       await sleep(1200);
       await tap(dev, 'join.layout.3x1');
-      say('join: a seam trim and the column layout, then one undo');
+      await sleep(1000);
+      await tap(dev, 'join.layout.1x3');
+      say('join: a seam trim, the column layout and the row layout, then one undo');
       const x2 = (await waitFor(dev, 'join.undo')).xml;
       if (!byId(x2, 'join.undo')?.enabled) fail('join: the edits made no commit');
     },
   });
   say('both passes restored the screen, the history and the picture');
+  await launcherAfterShare(dev);
 } catch (e) {
   console.log(`restore: FAIL ${e.message}`);
   code = 1;

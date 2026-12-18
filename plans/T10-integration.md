@@ -360,6 +360,70 @@ Planted faults, each seen to fail once and then removed (`.tmp/T10/fault.py`, `.
 
 Failed repairs: none (two first-run faults fixed once each: the busy guard, the guard's index).
 
+Fixes before review (2026-12-17, `.tmp/design/pre-review-fixes.md` A-1 to A-6, and A-7 from the orchestrator's
+planted-fault pass):
+- [x] A-1, the stripper binding: `AppWiring` (new) is what `PhotoBenchApp.parts` calls; it hands `ImagingFactory.create`
+  T06's painter and `AppWiring.stripper`, which is `FileStripper`. Check: `StripperBindingTest.theAppBindsFileStripper`
+  (records what reaches `create` through the same function). Planted a throwing stand-in stripper: it failed; removed.
+- [x] A-2, the licence: a `BackHandler(enabled = showLicence)` after the screen's own, so Back closes the text and stays on
+  the help screen; the text is `Licence.paragraphs` (blank-line paragraphs, unwrapped, indentation dropped) in
+  `bodyMedium`, in the help screen's own scroll. Checks: `LicenceTextTest.paragraphsAreUnwrapped` (same words in the
+  same order, a two-line definition as one paragraph; failed with the raw text planted) and, in `LayoutTest`, help ->
+  Show the licence text -> Back: still ABOUT and the text gone, Back: HOME (failed with the handler disabled: "Back from
+  the licence left the help screen (it is HOME)").
+- [x] A-3, help lines: "The file name is kept. Rename the copy if the name itself gives something away." (Privacy; the
+  same sentence as T09's notice) and a section "Sharing to Photo Bench": "Photo Bench offers two share targets: Photo
+  Bench, to edit or join, and Remove metadata. Android groups them under one Photo Bench tile with a small arrow; Remove
+  metadata is behind the arrow." Check: `HelpTextTest` (strings and their use on the screen; failed with the share line's
+  `Para` removed).
+- [x] A-4, a launcher tap after a share-started session. Investigated with `.tmp/T10/a4.mjs` (restore.mjs's machinery,
+  `launchApp` = monkey's launcher intent, NEW_TASK | RESET_TASK_IF_NEEDED as the launcher sends) on phone3, without the
+  fix: (a) app opened from the launcher, a picture shared into it, an edit, Home, kill: the launcher tap brought the
+  task back with the editor on top (two MainActivity records, one task) - already right; (b) a share from outside with the
+  app stopped (a task whose root is the SEND), an edit, Home, kill: the launcher tap showed **Home**, a new MainActivity
+  record on top of the old one in the same task, and Back from that Home showed the restored editor below (the tester's
+  report). Why: the system reuses the task by affinity, but its root intent (SEND) is not the launcher's, so a new
+  instance is added on top. Fix inside the design (one activity, the alias, hand-written navigation): a MainActivity
+  started with the launcher intent, with no saved state, that is not its task's root finishes at once and sets
+  `PhotoBenchApp.launcherReturn`; the instance below takes it in `onResume` and `AppViewModel.onLauncherReturn()` puts a
+  home route under a share-begun flow and makes its origin HOME (after the restore has rebuilt the stack, when one runs),
+  so Back leads to the app's home. With the fix, (b): the launcher tap showed the editor (one record), and Back (through
+  the guard) the app's home. A home-started flow (the picker) has a MAIN root and is brought back by the system as is.
+  Check: `checks/restore.mjs` pass (c) "share": a share with the app stopped, an edit, kill, launcher tap: the editor, not
+  the home; Back (Discard) leads to the home. With the fix disabled it failed: "share: the launcher tap showed the home,
+  not the shared picture's editor (A-4)".
+- [x] A-5, messages: `AppMessage(text, error)`; refusals, "nothing shared", "no picture chooser" and the failed restore
+  are errors and stay until dismissed; the two join notes are information and go after 4 s (`AppMessages`, a
+  `LaunchedEffect` keyed on the lines). Check: `MessageTimeoutTest` (failed with no timeout planted).
+- [x] A-6, the save panel on a wide window: the editor route decides with `toolPlacement` on its own size, the same rule
+  as the editor's scaffold; BESIDE: `SaveSide`, a 360 dp surface at the end over the editor's side panel, full height
+  (exact height, so T08's footer stays pinned), the picture left in view, a tap on the picture closes it as a tap outside
+  a sheet does, tag `pb.save.side`; UNDER: the modal sheet as before. Check: `LayoutTest` opens the panel in the editor
+  in both orientations: natural: no side panel; turned: the side panel, the panel's left at or right of the picture's
+  right edge and taller than 75% of the window, Back closes it. With the sheet forced it failed: "turned: the save panel
+  is not in the side panel" (panel Rect(570, 190 - 1830, 1021), a centred sheet over the picture).
+- [x] A-7, the undo history through the session file: `HistoryRoundTripTest` (an editor history of five documents and a
+  join history of five, one undone: four past entries and one future each, through `toState`, the codec and
+  `fromState`, compared entry by entry); `checks/restore.mjs` now makes three edits and one undo before the kill and,
+  after the relaunch, undoes twice to the starting picture (probe difference 0.00, undo used up) and redoes twice back
+  to the picture before the kill (0.00), then the third redo. `flowForTest` now goes through `toState`, the codec and
+  `fromState`, as its KDoc says. Planted "keep only the last undo step (and the first redo)" in `toState`: the JVM case
+  failed (the older round trip passed, as the orchestrator found) and restore.mjs failed: "editor: after the relaunch
+  only one step could be undone (the history before it was lost)". Removed.
+- Runs: with the five JVM faults planted `check-task T10`: `JVM 14/20 passed` (the five new cases, and the older editor
+  round trip under the history fault). Restored, `node scripts/check-task.mjs T10 --device --on phone3`: `app: JVM 20/20
+  passed`, `app: device 13/13 passed`, `checks/: 1 passed` ("external check restore: PASS (229 s)", editor and join:
+  probe 0.00 after the relaunch, two undos to the start 0.00, two redos back 0.00; share: the editor after the launcher
+  tap, Back to the home), `CHECK PASS T10` (474 s). One check fault on the way: pass (c) first pressed Back once, which
+  only closed the open geometry tool; it now presses Back until the guard or the home (at most three).
+- Seen on phone3 (`.tmp/T10/look/fix-*.png`, by `.tmp/T10/look.mjs`): the help screen's Privacy ends with the file-name
+  sentence and a new "Sharing to Photo Bench" section reads as written; "Show the licence text" opens the licence as
+  plain paragraphs in the body style ("License" shall mean ... in one paragraph, no mid-sentence breaks); Back from it
+  left the help screen open with the text closed (`fix-licence-back.png`). The save panel in portrait is the bottom
+  sheet over the dimmed editor; in landscape it is the side panel (bounds 1455..2400 of 2400 px, full height), the
+  picture beside it undimmed, Save at the bottom of the panel (`fix-save-landscape.png`); the editor's own Save button is
+  under the panel while it is open. Not looked at: the message bar timing out (A-5, JVM-checked only); dark mode.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. **The shell cannot hand the app a readable picture for a multiple share.** `am start --grant-read-uri-permission`
@@ -384,6 +448,14 @@ Failed repairs: none (two first-run faults fixed once each: the busy guard, the 
   icon from the same glyph and colour instead `[M]`, avoided before it could crash.
 - 2026-12-17. In app instrumentation the test code runs in the app's process and uid, so `MediaStoreFixtures.insert` rows
   are the app's own and readable without any grant; `FixtureUris` (a provider in the test APK) was not needed `[O]`.
+
+- 2026-12-17 (fixes before review). **A launcher tap after a share from outside adds a new instance on top** (A-4): a
+  share started with NEW_TASK while the app is not running makes a task whose root is the SEND; the launcher intent
+  (monkey's, as the launcher sends it: NEW_TASK | RESET_TASK_IF_NEEDED) finds that task by affinity but its root intent
+  does not match, so the system starts a new MainActivity on top of it (Home over the restored editor) `[O]`. The app now
+  finishes such an instance and rebases the flow below onto the home.
+- 2026-12-17 (fixes before review). In the editor the first Back closes an open tool; only the next one reaches the
+  guard. A check that backs out of the editor must press Back until the guard or the home appears `[O]`.
 
 ## 10. Decision log
 
@@ -428,6 +500,16 @@ All numbers are starting values the executor may move with an entry here.
   text equality is the stronger and cheaper statement. ED-7's case straightens by +1.0 degree (ten nudges) rather than
   +5.0 (fifty taps) to keep the case inside its time; the agreement it checks does not depend on the angle.
 
+- 2026-12-17 (fixes before review). Messages: refusals, "nothing shared", "no picture chooser" and the failed restore are
+  errors (they stay); the two join notes are information (about 4 s). A-5 does not list them; this is the reading that
+  keeps every refusal readable on the home it falls back to.
+- 2026-12-17 (fixes before review). A-6: the side save panel is drawn by the app over the editor's side panel (same
+  width, 360 dp, same rule for when) rather than inside it: the editor's scaffold is T05's and has no slot for it. A tap
+  on the picture closes it; the picture cannot be edited while it is open, as under the sheet.
+- 2026-12-17 (fixes before review). A-4: a launcher-started instance that is not its task's root gives way to the task
+  below; a flow begun by a share is shown, after such a return, as begun at the home (a home route under it, origin
+  HOME). Inside the design: one activity, the alias, hand-written navigation; no launch mode or affinity change.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan settled all five (2026-12-17). Each request's fate is at its start. None open; A-3 is moot
@@ -456,7 +538,8 @@ CHECK PASS in 331 s (device cases about 3 min 30 s, the external check 120 s).
 
 Not verified, and why:
 - The stripper binding through an output: no upstream step writes metadata on this device, so a pass-through stripper
-  is invisible to every case (planted, not detected; Progress table). The binding is in `PhotoBenchApp` by reading.
+  is invisible to every device case (planted, not detected; Progress table). Since the fixes before review the binding
+  is named by a JVM case (`StripperBindingTest`, through `AppWiring`, the function `PhotoBenchApp` calls).
 - The share sheet inside other apps (only the system resolver was seen; it shows the app icon for both rows); the
   operator's Google Photos check.
 - Dark-mode screenshots; the home and help screens turned (proved by bounds, not looked at).

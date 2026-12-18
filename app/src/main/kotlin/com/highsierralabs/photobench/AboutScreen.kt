@@ -34,9 +34,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.highsierralabs.photobench.ui.common.BenchIcons
 
 /** The help screen (M5): what the app does, the privacy facts, the limits (Ultra HDR), the licences and the version. */
@@ -49,6 +47,9 @@ fun AboutScreen(onBack: () -> Unit) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
     }
     var showLicence by rememberSaveable { mutableStateOf(false) }
+    // Back from the licence text returns to the help screen, where the user came from (A-2); registered after the
+    // screen's own handler, so it wins while the text is open.
+    BackHandler(enabled = showLicence) { showLicence = false }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().testTag(AppTags.ABOUT_ROOT).semantics { testTagsAsResourceId = true }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -66,22 +67,29 @@ fun AboutScreen(onBack: () -> Unit) {
                         Para(R.string.about_privacy_sees)
                         Para(R.string.about_privacy_copies)
                         Para(R.string.about_privacy_metadata)
+                        Para(R.string.about_privacy_name)
                     }
                     Section(R.string.about_limits_heading) {
                         Para(R.string.about_limits_hdr)
                         Para(R.string.about_limits_heic)
                         Para(R.string.about_limits_orientation)
                     }
+                    Section(R.string.about_share_heading) {
+                        Para(R.string.about_share_targets)
+                    }
                     Section(R.string.about_licences_heading) {
                         Para(R.string.about_licences)
-                        TextButton(onClick = { showLicence = !showLicence }) {
+                        TextButton(onClick = { showLicence = !showLicence }, modifier = Modifier.testTag(AppTags.LICENCE_TOGGLE)) {
                             Text(stringResource(if (showLicence) R.string.about_licence_hide else R.string.about_licence_show))
                         }
                         if (showLicence) {
-                            val text = remember {
-                                context.resources.openRawResource(R.raw.apache_license_2_0).bufferedReader().use { it.readText() }
+                            // The normal text style, one unwrapped paragraph each, in the screen's own scroll (A-2).
+                            val paragraphs = remember {
+                                Licence.paragraphs(context.resources.openRawResource(R.raw.apache_license_2_0).bufferedReader().use { it.readText() })
                             }
-                            Text(text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp)
+                            Column(Modifier.testTag(AppTags.LICENCE)) {
+                                for (p in paragraphs) Text(p, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                            }
                         }
                     }
                     Text(

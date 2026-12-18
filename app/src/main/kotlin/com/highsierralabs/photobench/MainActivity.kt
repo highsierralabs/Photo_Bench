@@ -25,6 +25,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // A-4: the launcher starts a new instance on top of an existing task of this app whose root is a share (the
+        // system reuses the task by affinity but its root intent is not the launcher's). This instance gives way: it
+        // finishes, and the one below comes back with its flow, rebased onto the home (AppViewModel.onLauncherReturn).
+        if (savedInstanceState == null && isLauncherIntent(intent) && !isTaskRoot) {
+            (application as PhotoBenchApp).launcherReturn = true
+            finish()
+            return
+        }
         val restoredEntries = savedStateRegistry.consumeRestoredStateForKey(KEY_ENTRIES)
         savedStateRegistry.registerSavedStateProvider(KEY_ENTRIES) { app.saveEntries() }
         // With saved state the flow is restored and the launch intent is not read again (PL-4).
@@ -37,6 +45,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        val pb = application as PhotoBenchApp
+        if (pb.launcherReturn) {
+            pb.launcherReturn = false
+            app.onLauncherReturn()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         app.onNewLaunch(launchOf(this, intent))
@@ -44,6 +61,10 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val KEY_ENTRIES = "pb.entries"
+
+        /** The launcher's intent: MAIN with the LAUNCHER category. */
+        fun isLauncherIntent(intent: Intent?): Boolean =
+            intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
 
         /** The intent as a Launch: its action, the component it arrived at, EXTRA_STREAM in order, else ClipData. */
         fun launchOf(context: android.content.Context, intent: Intent?): Launch<Uri> {

@@ -2,7 +2,14 @@ package com.highsierralabs.photobench
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -54,6 +61,9 @@ import com.highsierralabs.photobench.feature.join.JoinScreen
 import com.highsierralabs.photobench.feature.join.JoinViewModel
 import com.highsierralabs.photobench.feature.markup.markupTool
 import com.highsierralabs.photobench.feature.save.SavePanel
+import com.highsierralabs.photobench.ui.common.ToolPlacement
+import com.highsierralabs.photobench.ui.common.toolPlacement
+import kotlinx.coroutines.delay
 
 /** The app's test tags (T10 §4). */
 object AppTags {
@@ -67,6 +77,9 @@ object AppTags {
     const val GUARD_DISCARD = "pb.guard.discard"
     const val GUARD_KEEP = "pb.guard.keep"
     const val ABOUT_ROOT = "pb.about.root"
+    const val LICENCE = "pb.about.licence"
+    const val LICENCE_TOGGLE = "pb.about.licenceToggle"
+    const val SAVE_SIDE = "pb.save.side"
     const val SAVE_SHEET = "pb.save.sheet"
     const val BUSY = "pb.busy"
 }
@@ -134,16 +147,56 @@ private fun EditorRoute(app: AppViewModel, entry: RouteEntry) {
     val initial = app.initialFor(entry) as? EditorSnapshot ?: return
     val vm: EditorViewModel = viewModel(key = "editor", factory = EditorViewModel.factory(services, initial))
     LaunchedEffect(vm) { vm.snapshot.collect { app.onEditorSnapshot(entry.id, it) } }
-    EditorScreen(vm, editorTools, onEvent = { e ->
-        when (e) {
-            is EditorEvent.Save -> app.openSave(e.doc)
-            is EditorEvent.RemoveMetadata -> app.onEditorRemoveMetadata(e.source)
-            EditorEvent.Back -> app.back()
-        }
-    })
-    val doc = app.saveDoc
-    if (doc != null) SaveSheet(app, doc)
+    // The editor's scaffold decides under or beside from the same size by the same rule (toolPlacement, PL-1).
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = toolPlacement(maxWidth.value, maxHeight.value) == ToolPlacement.BESIDE
+        EditorScreen(vm, editorTools, onEvent = { e ->
+            when (e) {
+                is EditorEvent.Save -> app.openSave(e.doc)
+                is EditorEvent.RemoveMetadata -> app.onEditorRemoveMetadata(e.source)
+                EditorEvent.Back -> app.back()
+            }
+        })
+        val doc = app.saveDoc
+        // A-6: on a wide window the panel takes the side panel's place beside the picture; on a narrow one it is a sheet.
+        if (doc != null) if (wide) SaveSide(app, doc) else SaveSheet(app, doc)
+    }
 }
+
+/**
+ * The save panel in the side panel's place, at the end, over the editor's own tools, with the picture left in view.
+ * A tap on the picture closes it, as a tap outside a sheet does; nothing under it can be edited while it is open.
+ * Given an exact height, so T08's footer stays pinned (its rule: the panel needs a bounded height).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun SaveSide(app: AppViewModel, doc: com.highsierralabs.photobench.core.model.EditDoc) {
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = stringResource(com.highsierralabs.photobench.ui.common.R.string.pb_close),
+            ) { app.closeSave() },
+        )
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shadowElevation = 6.dp,
+            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().testTag(AppTags.SAVE_SIDE).semantics { testTagsAsResourceId = true },
+        ) {
+            Box(
+                Modifier.fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
+                    .width(SIDE_PANEL_WIDTH),
+            ) {
+                SavePanel(doc, onSaved = { app.onSaved(doc) }, onClose = { app.closeSave() }, modifier = Modifier.fillMaxHeight())
+            }
+        }
+    }
+}
+
+/** BenchScaffold's side panel width (ui/common's default, which the editor uses). */
+private val SIDE_PANEL_WIDTH = 360.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -197,10 +250,19 @@ internal fun Busy(text: String) {
     }
 }
 
-/** Every message line (pb.message): refusals, the join notes, the restore note. They stay until dismissed or a new flow starts. */
+/**
+ * Every message line (pb.message): refusals, the join notes, the restore note. Information lines go by themselves after
+ * about 4 s; errors stay until dismissed or a new flow starts (A-5).
+ */
 @Composable
 private fun Messages(app: AppViewModel, modifier: Modifier) {
-    if (app.messages.isEmpty()) return
+    val current = app.messages.toList()
+    LaunchedEffect(current) {
+        val ms = AppMessages.timeoutMs(current) ?: return@LaunchedEffect
+        delay(ms)
+        app.timeOutInfo()
+    }
+    if (current.isEmpty()) return
     Surface(
         color = MaterialTheme.colorScheme.inverseSurface,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
@@ -210,7 +272,7 @@ private fun Messages(app: AppViewModel, modifier: Modifier) {
     ) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                app.messages.joinToString("\n"),
+                current.joinToString("\n") { it.text },
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f).testTag(AppTags.MESSAGE),
             )

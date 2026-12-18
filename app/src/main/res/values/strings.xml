@@ -43,10 +43,13 @@
     <string name="about_privacy_sees">It sees only the pictures you choose in it or share to it. It asks for no storage or photo permission.</string>
     <string name="about_privacy_copies">While you work on a picture, a copy of it is kept inside the app, so that an interrupted session can be restored. That copy is not in your gallery and is not backed up. It is deleted when you leave the picture, or after 7 days at most.</string>
     <string name="about_privacy_metadata">Every picture it saves has its metadata removed: location, camera, dates, software, author, comments, thumbnails, XMP, IPTC and Content Credentials. The colour profile is kept, so colours look the same.</string>
+    <string name="about_privacy_name">The file name is kept. Rename the copy if the name itself gives something away.</string>
     <string name="about_limits_heading">Limits</string>
     <string name="about_limits_hdr">Ultra HDR is not kept. Edited and cleaned Pixel photos are standard dynamic range: they look the same in most apps, but lose the extra brightness on HDR screens.</string>
     <string name="about_limits_heic">HEIC pictures cannot be cleaned without re-encoding, so Remove metadata offers a high-quality JPEG copy instead.</string>
     <string name="about_limits_orientation">A cleaned copy of a picture stored sideways keeps its orientation, and nothing else, so it opens the right way up.</string>
+    <string name="about_share_heading">Sharing to Photo Bench</string>
+    <string name="about_share_targets">Photo Bench offers two share targets: Photo Bench, to edit or join, and Remove metadata. Android groups them under one Photo Bench tile with a small arrow; Remove metadata is behind the arrow.</string>
     <string name="about_licences_heading">Open-source licences</string>
     <string name="about_licences">Photo Bench is built with AndroidX, Jetpack Compose, Kotlin and kotlinx.coroutines, all published under the Apache License, Version 2.0.</string>
     <string name="about_licence_show">Show the licence text</string>

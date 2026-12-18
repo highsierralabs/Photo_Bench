@@ -55,7 +55,7 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
     /** A line under a progress bar while pictures are copied or a session is read; null when idle. */
     var busy: String? by mutableStateOf(null)
         private set
-    val messages = mutableStateListOf<String>()
+    val messages = mutableStateListOf<AppMessage>()
     var guard: GuardRequest? by mutableStateOf(null)
         private set
 
@@ -123,7 +123,7 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
                 clearFlowState()
                 origin = Origin.HOME
                 setStack(listOf(newItem(Route.HOME)), null)
-                messages += app.getString(R.string.msg_not_restored)
+                messages += AppMessage.error(app.getString(R.string.msg_not_restored))
             } else {
                 session = id
                 origin = savedOrigin
@@ -144,7 +144,35 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
                 setStack(items, restored)
             }
             busy = null
+            if (rebaseWhenRestored) rebaseToHome()
         }
+    }
+
+    /**
+     * A-4: the user came back from the launcher to a flow begun by a share. The flow is shown as one begun at the home: a
+     * home route under it and origin HOME, so Back leads to the home instead of finishing. Applied once the restore (if
+     * one is running) has rebuilt the stack.
+     */
+    fun onLauncherReturn() {
+        if (busy != null && stack.isEmpty()) {
+            rebaseWhenRestored = true
+            return
+        }
+        rebaseToHome()
+    }
+
+    private var rebaseWhenRestored = false
+
+    private fun rebaseToHome() {
+        rebaseWhenRestored = false
+        if (!origin.isShare || stack.isEmpty() || stack.first().route == Route.HOME) return
+        origin = Origin.HOME
+        handle[K_ORIGIN] = Origin.HOME.code
+        val home = newItem(Route.HOME)
+        entries[home.id] = RouteEntry(home.id, Route.HOME, app, null)
+        stack = listOf(home) + stack
+        saveStack()
+        persist()
     }
 
     // ------------------------------------------------------------------ launches
@@ -154,11 +182,11 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
             Launch.Home -> setStack(listOf(newItem(Route.HOME)), null)
             Launch.Empty -> {
                 setStack(listOf(newItem(Route.HOME)), null)
-                messages += app.getString(R.string.msg_nothing_shared)
+                messages += AppMessage.error(app.getString(R.string.msg_nothing_shared))
             }
             is Launch.Edit -> openPictures(listOf(launch.uri), Origin.SHARE_EDIT, join = false)
             is Launch.Join -> {
-                if (launch.note == LaunchNote.JOIN_TRIMMED_TO_NINE) messages += app.getString(R.string.msg_join_max)
+                if (launch.note == LaunchNote.JOIN_TRIMMED_TO_NINE) messages += AppMessage.info(app.getString(R.string.msg_join_max))
                 openPictures(launch.uris, Origin.SHARE_EDIT, join = true)
             }
             is Launch.Clean -> startClean(launch.uris, Origin.SHARE_CLEAN)
@@ -192,7 +220,7 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
     }
 
     fun noPicker() {
-        messages += app.getString(R.string.msg_no_picker)
+        messages += AppMessage.error(app.getString(R.string.msg_no_picker))
     }
 
     fun openAbout() {
@@ -211,7 +239,7 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                messages += app.getString(R.string.msg_unreadable, app.getString(R.string.msg_this_picture))
+                messages += AppMessage.error(app.getString(R.string.msg_unreadable, app.getString(R.string.msg_this_picture)))
                 busy = null
                 if (stack.isEmpty()) setStack(listOf(newItem(Route.HOME)), null)
                 return@launch
@@ -241,21 +269,21 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
                         pushEditor(EditorSnapshot.start(r.ref))
                     }
                     else -> {
-                        messages += refusal(uris[0], r)
+                        messages += AppMessage.error(refusal(uris[0], r))
                         abortFlow()
                     }
                 }
                 return@beginFlow
             }
             val res = JoinStart.fromUris(s.imaging, id, uris)
-            for (r in res.refused) messages += refusal(r.uri, r.result)
+            for (r in res.refused) messages += AppMessage.error(refusal(r.uri, r.result))
             when {
                 res.doc != null -> {
                     setStack(base, null)
                     pushJoin(History.of(res.doc!!))
                 }
                 res.opened.size == 1 -> {
-                    messages += app.getString(R.string.msg_join_needs_two)
+                    messages += AppMessage.info(app.getString(R.string.msg_join_needs_two))
                     setStack(base, null)
                     pushEditor(EditorSnapshot.start(res.opened.single()))
                 }
@@ -407,6 +435,15 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
         messages.clear()
     }
 
+    /** Information lines time out by themselves (A-5); errors stay until dismissed. */
+    fun timeOutInfo() {
+        val left = AppMessages.afterTimeout(messages.toList())
+        if (left.size != messages.size) {
+            messages.clear()
+            messages.addAll(left)
+        }
+    }
+
     private fun perform(action: BackAction) {
         when (action) {
             BackAction.POP -> pop()
@@ -507,12 +544,17 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
         app.writer.write(id, state)
     }
 
-    /** For the app's device cases (read-only): the flow as the session file would hold it now. */
+    /**
+     * For the app's device cases (read-only): the flow as the session file would hold it now, read back. It goes through the
+     * same `SessionMapping.toState`, `SessionCodec` text and `SessionMapping.fromState` as a write and a restore, so a case
+     * that compares it sees what a restore would get (A-7). Null when no flow is open or the state could not be read back.
+     */
     internal val flowForTest: FlowState?
         get() = session?.let {
             val e = editor
             val j = join
-            FlowState(stack.map { it.route }, origin, e, e?.let { h -> Guard.indexOf(h.history, editorSaved) }, j, j?.let { h -> Guard.indexOf(h, joinSaved) }, clean)
+            val f = FlowState(stack.map { it.route }, origin, e, e?.let { h -> Guard.indexOf(h.history, editorSaved) }, j, j?.let { h -> Guard.indexOf(h, joinSaved) }, clean)
+            SessionMapping.fromState(com.highsierralabs.photobench.core.model.SessionCodec.decode(com.highsierralabs.photobench.core.model.SessionCodec.encode(SessionMapping.toState(f))))
         }
     internal val sessionForTest: SessionId? get() = session
 

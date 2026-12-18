@@ -122,12 +122,61 @@ class LayoutTest {
         E2E.settle(1500)
     }
 
+    /** Swipes the screen up until tag is on it. */
+    private fun scrollTo(tag: String): androidx.test.uiautomator.UiObject2 {
+        val d = E2E.device
+        repeat(8) {
+            if (E2E.has(tag, 400)) return E2E.find(tag)
+            d.swipe(d.displayWidth / 2, (d.displayHeight * 0.75).toInt(), d.displayWidth / 2, (d.displayHeight * 0.3).toInt(), 20)
+            E2E.settle(500)
+        }
+        return E2E.find(tag)
+    }
+
+    /** Opens the save panel from the editor, checks where it is, and closes it with Back. */
+    private fun savePanel(where: String) {
+        val m = E2E.ctx.resources.displayMetrics
+        val a = E2E.resumed()!!
+        val w = a.window.decorView.width / m.density
+        val h = a.window.decorView.height / m.density
+        val wide = toolPlacement(w, h) == ToolPlacement.BESIDE
+        val pic = E2E.bounds(BenchTags.PICTURE)
+        E2E.tap(EditorTags.SAVE)
+        E2E.find(com.highsierralabs.photobench.feature.save.SaveTags.PANEL, 10_000)
+        E2E.settle(800)
+        val panel = E2E.bounds(com.highsierralabs.photobench.feature.save.SaveTags.PANEL)
+        val side = E2E.has(AppTags.SAVE_SIDE, 1000)
+        TestReport.line("T10 save panel $where: window ${w.toInt()}x${h.toInt()} dp, wide $wide, side $side, picture $pic, panel $panel")
+        if (wide) {
+            assertTrue("$where: the save panel is not in the side panel", side)
+            assertTrue("$where: the panel $panel is not beside the picture $pic", panel.left >= pic.right - 2)
+            // T08's bounded height: the panel fills the side panel's height, so its buttons sit at the bottom.
+            assertTrue("$where: the panel's height ${panel.height()} is not the window's (${a.window.decorView.height})", panel.height() > a.window.decorView.height * 0.75)
+        } else {
+            assertTrue("$where: a narrow window got the side panel", !side)
+        }
+        E2E.device.pressBack()
+        E2E.settle(1200)
+        assertTrue("$where: Back did not close the save panel", !E2E.has(com.highsierralabs.photobench.feature.save.SaveTags.PANEL, 500))
+    }
+
     @Smoke
     @Test
     fun toolsBesideOnWideUnderOnNarrow() {
         E2E.start(E2E.home())
         E2E.waitForRoute(Route.HOME)
         bothWays("home", null)
+        // A-2: Back from the licence text returns to the help screen, then to the home.
+        E2E.tap(AppTags.HELP)
+        E2E.find(AppTags.ABOUT_ROOT, 5000)
+        scrollTo(AppTags.LICENCE_TOGGLE).click()
+        E2E.settle(800)
+        scrollTo(AppTags.LICENCE)
+        E2E.device.pressBack()
+        E2E.settle(1000)
+        assertTrue("Back from the licence left the help screen (it is ${E2E.top()})", E2E.top() == Route.ABOUT && !E2E.has(AppTags.LICENCE, 500))
+        E2E.device.pressBack()
+        E2E.waitForRoute(Route.HOME)
 
         val a = E2E.card("layout_a", TestPictures.RED)
         val b = E2E.card("layout_b", TestPictures.BLUE)
@@ -138,6 +187,14 @@ class LayoutTest {
         E2E.waitForRoute(Route.EDITOR)
         E2E.tap(EditorTags.tool("geometry"))
         bothWays("editor", EditorTags.VIEWPORT)
+        // A-6: the save panel is a sheet on a narrow window and takes the side panel's place on a wide one.
+        savePanel("natural")
+        E2E.device.setOrientationLeft()
+        E2E.settle(1500)
+        E2E.waitForPicture(EditorTags.VIEWPORT)
+        savePanel("turned")
+        E2E.device.setOrientationNatural()
+        E2E.settle(1500)
 
         E2E.finishAll()
         E2E.start(E2E.share(listOf(a), alias = true))

@@ -5,10 +5,7 @@ import android.util.Log
 import com.highsierralabs.photobench.contracts.PicturePicker
 import com.highsierralabs.photobench.contracts.SessionId
 import com.highsierralabs.photobench.contracts.SessionStore
-import com.highsierralabs.photobench.core.meta.FileStripper
 import com.highsierralabs.photobench.core.model.SessionState
-import com.highsierralabs.photobench.feature.markup.CanvasMarkPainter
-import com.highsierralabs.photobench.imaging.ImagingFactory
 import com.highsierralabs.photobench.imaging.ImagingParts
 import com.highsierralabs.photobench.ui.common.SystemPicturePicker
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +22,13 @@ class PhotoBenchApp : Application() {
     /** Work that must outlive a screen: session writes and the start-up clean-up. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val parts: ImagingParts by lazy { ImagingFactory.create(this, CanvasMarkPainter(), FileStripper) }
+    val parts: ImagingParts by lazy { AppWiring.imagingParts(this) }
+
+    /**
+     * Set by an instance the launcher started on top of an existing task of this app (A-4), which then finishes; the
+     * instance below takes it on resume and shows its flow as one begun at the home.
+     */
+    @Volatile var launcherReturn: Boolean = false
 
     val picker: PicturePicker = SystemPicturePicker()
 
