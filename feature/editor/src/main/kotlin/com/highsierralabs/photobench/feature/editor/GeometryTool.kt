@@ -269,10 +269,14 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
         host.commit(doc.copy(geometry = GeometryOps.snap(GeometryOps.applyPreset(doc.geometry, src, p), src)))
     }
 
+    /**
+     * A quarter turn. The two scale factors apply to the output's axes after the geometry, so they trade places with the
+     * turn (equal factors, the locked case, are unchanged): the turned picture is the same picture turned (R5, ED-3).
+     */
     fun turn(clockwise: Boolean) {
         val doc = host.committed
         preset = preset.turned()
-        host.commit(doc.copy(geometry = GeometryOps.turn(doc.geometry, src, clockwise)))
+        host.commit(doc.copy(geometry = GeometryOps.turn(doc.geometry, src, clockwise), scaleX = doc.scaleY, scaleY = doc.scaleX))
     }
 
     fun flip(horizontal: Boolean) {
@@ -283,7 +287,15 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
     fun resetAll() {
         preset = AspectPreset.FREE
         val doc = host.committed
-        host.commit(doc.copy(geometry = Geometry.identity(src)))
+        // Taking an odd number of quarter turns back is a quarter turn for the two factors too (see [turn]).
+        val odd = doc.geometry.quarterTurns % 2 == 1
+        host.commit(
+            doc.copy(
+                geometry = Geometry.identity(src),
+                scaleX = if (odd) doc.scaleY else doc.scaleX,
+                scaleY = if (odd) doc.scaleX else doc.scaleY,
+            ),
+        )
     }
 
     override fun finishPending() = Unit
