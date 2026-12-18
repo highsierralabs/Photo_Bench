@@ -384,6 +384,19 @@ Times read from the clock, 2026-12-18.
 - T10 added to the polish list: the circle label is cramped in landscape (T06); in landscape with the keyboard up, Save is half hidden until the panel is scrolled (T08); the portrait save sheet has a large empty band (T08); the (i) also shows on pictures with no metadata (T09); PNG "Author" is grouped under Comments (T02). The emulator's app holds 375 leftover session folders from device cases (`finishAll` does not end flows): test residue, not a product defect.
 - 08:41 to 08:53, the gate over `7332e71`: GATE PASS in 12 min 14 s (over its 10-minute budget, QUALIFY). JVM 647/647; the device suite on phone and phone2 (app 16/16, testing 8/8 plus one two-phase, ui/common 2/2, testing-ui 1/1, imaging 9/9, editor 9/9, markup 6/6, join 10/10, save 8/8, clean 4/4); `restore` and `restore-v11` passed; the release manifest has no `android.permission`.
 - 08:45, the stranger's pass (Opus 5.5) started on the 1.1.0 release build, installed on phone4 over the debug build (this build's own package, uninstalled first; old test saves in its `Pictures/Photo Bench/` cleared). Brief and files in the review folder's `stranger-2/`, generated sample pictures only. 08:54, an early Android 10 smoke run started (the release check is run again on the final tree).
+- 08:58, Android 10 smoke (early, on `2f0b7dd`): SMOKE PASS, 14 cases; on API 29 a renamed save numbered a taken name (`pbtest_Holiday (1).jpg`) and stored `a:b?c` as `pbtest_a_b_c.jpg`.
+- About 09:23, the stranger reported (38 min by its own run time; report saved by the orchestrator as `stranger-2/REPORT.md`, its Write tool refused the file). It would keep the app, and it confirmed several things against pulled files: saves match the screen with circles, saved files hold only JFIF and ICC, clean copies leave the image data byte-identical, the size limit is met exactly, odd names are handled, and Reset, Undo and Redo survive rotation. What broke:
+  - In a 3-picture column on a phone no join handle is drawn, but the hidden handles still trim. The orchestrator confirmed this from its zoomed screenshot.
+  - An end handle at its limit leaves a 1-px sliver in the file and floats off the canvas (confirmed from the screenshot).
+  - Adding or removing a picture resets the layout to Row.
+  - The crop panel's Reset mirrors earlier text.
+  - The crop view draws marks unclipped.
+  - A huge circle can be made that is unseen and out of reach.
+  - On the clean screen, a rename note offers no control, the summary claims more than the viewer shows, and the About text says the file name is kept, which is untrue for picker pictures (C-2).
+  - Plus confusions and looks (two "Reset"s, "Level", Resize feedback, a crowded markup panel, the reorder hint, `_clean_2` against ` (1)`).
+  
+  Its two "with location" samples hold no GPS: location removal rests on the JVM and device cases with planted GPS, not on this pass.
+- 09:24, the fix-and-polish wave started, by owner and in parallel (decided by the orchestrator: every item has a clear owner, so no separate T11 milestone). Briefs: `.tmp/RUN/v11-fix-common.md` plus one list each. On Opus 5.5: T07 (the column handles, the end-handle floor, keeping the layout family; phone), T06 (the circle radius cap and hit rules, the compact panel; phone2), T05 (the crop Reset mirroring, clipping in the crop view, names; phone3), T08 (the name field keyboard and landscape; phone4), T09 (the clean wording, numbering, the summary against the viewer; phone4), T02 (dates, PNG keys). On Sonnet 5.5: T13 (the Reset-all icon) and T10 (the About line, a single-picture picker for Edit).
 - The planted-fault pass for v1.1 (§11.3) is T10's: five faults in the app's wiring (a painter that skips circles, a saver with a fixed name, no lister, the editor's and the join's history cut to the present on restore), each failing its case with a specific message, each removed and checked by SHA-256.
 
 ## Design changes
