@@ -1,0 +1,486 @@
+# Photo Bench: architecture
+
+Photo Bench is a personal Android image editor for the operator's own phone and tablet:
+open a picture or several, make a few common edits or join them, save a clean copy with
+no metadata, and send it on. Offline and private: no accounts, no cloud, no network.
+
+Status: design 1, put to the operator for approval, not yet approved.
+
+Evidence tags: `[O]` observed in this build on this machine (the prototype's commands and
+figures are in §2.2); `[W]` from a source listed in `AGENTS.md`; `[I]` inferred, not
+tested; `[M]` from memory. The brief is `docs/BRIEF.md`; "the brief" below means that file.
+
+## 1. Overview
+
+### What the user gets
+
+1. **Pictures come in two ways.** From the system Photo Picker (one or several), or by
+   sharing images to the app from any other app. Sharing offers two targets: "Photo
+   Bench" (edit or join) and "Remove metadata" (clean and send on).
+2. **An editor for one picture.** Resize, crop, rotate and flip, straighten, and mark up
+   with text, arrows, lines and freehand drawing, with undo and redo. What is on screen is
+   what is saved, rendered from the original at full resolution.
+3. **A join screen for several pictures.** Rows, columns and grids of 2 to 9 pictures;
+   reorder, add, remove and replace; trim each picture at the seams by hand, or let the app
+   find and remove blank margins; gap, background and border. The joined picture then goes
+   through the same editor.
+4. **Saving that is safe to share.** Always a new file in `Pictures/Photo Bench/`, never
+   the original. JPEG or PNG, an optional maximum file size, and no metadata in any saved
+   file. A Share button sends it on.
+5. **"Remove metadata" without editing.** Shows in plain words what each picture carries,
+   then writes cleaned copies whose image data is untouched, and offers to share them.
+6. **It fits the devices and stays private.** Works on 50 MP photos, on phone and tablet
+   in both orientations, in light and dark, survives rotation, and asks for no network or
+   storage permission.
+
+### Requirements
+
+Every row is a commitment. The ids and the wording are the brief's (section 3); where a
+row here is shorter than the brief, the brief's wording governs. Additions made by this
+design are marked **(design)** and are part of what is put for approval. How each is
+checked is in §6. Numbers the brief told the design to set are targets (§5), not part of
+these rows.
+
+| Id | Commitment |
+|---|---|
+| IN-1 | Open one picture from the system Photo Picker |
+| IN-2 | Open several at once from the Photo Picker, for a join |
+| IN-3 | Share target. One shared image opens the editor; several open the join screen in the order received. A second target labelled "Remove metadata" goes straight to OUT-5 |
+| IN-4 | Inputs: JPEG, PNG, WebP, and HEIC/HEIF where the device decodes them. EXIF orientation is applied on load. **(design)** Any other type is refused with a message that names the supported ones |
+| ED-1 | Resize by width or height in pixels with the aspect ratio locked (unlockable), or by percentage; the resulting dimensions are shown before applying; downscaling stays sharp at large reductions |
+| ED-2 | Crop with drag handles and a draggable box; free aspect and the presets original, 1:1, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16; pinch-zoom to crop precisely |
+| ED-3 | Rotate 90 degrees either way; flip horizontally and vertically |
+| ED-4 | Straighten by a free angle of at least plus or minus 45 degrees, with a fine control of 0.1 degree or finer and a grid while dragging; crops automatically to the largest upright rectangle with no blank corners |
+| ED-5 | Markup: text (size, colour, and an outline or backing box), arrows, straight lines, freehand; colour and stroke width for each; a mark can be selected, moved, restyled, edited (text) and deleted until the picture is saved |
+| ED-6 | Undo and redo across every edit in the session |
+| ED-7 | What you see is what you save: the saved file is rendered from the original at full resolution, with marks in the same place, proportion and look as on screen |
+| JN-1 | Layouts: a row of 2 to 4, a column of 2 to 4, and grids 2x2, 2x3, 3x2, 3x3; the screen offers the layouts that fit the number of pictures |
+| JN-2 | Rearrange by dragging and by tap-to-swap; add, remove and replace a picture in place |
+| JN-3 | Different shapes: rows scale to a common height and columns to a common width, uncropped; grids have fill (centre crop, adjustable per cell), fit (letterboxed) and tight (rows scaled to a common height, then to the full width) |
+| JN-4 | Gap width (default zero) and background colour, with an optional outer border of the same width |
+| JN-5 | The joined picture goes on to the single-picture editor before saving |
+| JN-6 | Trim at the seams: every seam has handles; dragging one trims the facing edge of the picture on that side and the layout closes up; a full crop of one cell (all four edges) is a tap away |
+| JN-7 | "Trim empty space" finds bands of near-uniform colour along edges that face a seam, shows what it would remove, and removes it for one seam or all; adjustable tolerance; undoable; the result can still be trimmed by hand |
+| OUT-1 | Saves a new file under `Pictures/Photo Bench/` through MediaStore; the original is never changed or overwritten |
+| OUT-2 | JPEG by default with a quality setting (default 92); PNG as an option; the choice is remembered |
+| OUT-3 | Target file size: the user picks a maximum (presets or a typed value) and the app finds the highest JPEG quality that fits at the same pixel dimensions; it shows the size and quality before saving; the saved file is never larger than the target; if the target cannot be met above the quality floor it says so and offers the downscale that would meet it at a stated quality; with PNG it explains and offers JPEG or a downscale |
+| OUT-4 | No metadata: every saved file is free of EXIF (GPS and camera fields included), XMP, IPTC, maker notes, comments and embedded thumbnails; the colour profile (ICC) is kept. **(design)** Content Credentials (the C2PA block Pixel cameras embed) and HDR gain-map data count as metadata and are removed too |
+| OUT-5 | Remove metadata only, reached from the home screen, the "Remove metadata" share target, and the editor of an unedited picture; shows what each picture carries in plain words; the image data is not re-encoded (JPEG scan data byte for byte the same; PNG and WebP pixel data the same); copies are named with `_clean` in `Pictures/Photo Bench/`; a JPEG copy ends at the primary image's end-of-image marker; HEIC/HEIF is offered a high-quality JPEG copy instead; a Share button sends the copies on. **(design)** One exception to "free of EXIF": a picture whose pixels are stored sideways and turned by its EXIF orientation keeps that one field, orientation, and nothing else, because removing it without re-encoding would make the copy open sideways. Files that come out of the editor never need it |
+| OUT-6 | After saving, a Share button sends the new file through the system share sheet |
+| PF-1 | Every operation works on a 50 MP photo on the Pixel 9 Pro XL without running out of memory |
+| PF-2 | Saved pictures have a pixel cap; a join or resize that would pass it is scaled to fit, and the screen says so before saving, with the resulting dimensions |
+| PF-3 | Editing stays responsive on the phone: a gesture's preview keeps up with the finger. Unacceptable: the picture lagging visibly behind a drag, a control that stops answering, a freeze while a tool is in use |
+| PL-1 | Phone and tablet, portrait and landscape; on a wide screen the tools sit beside the picture |
+| PL-2 | Material 3; follows the system's dark/light setting |
+| PL-3 | Private by construction: no `INTERNET` permission in the merged manifest and no storage or media permissions |
+| PL-4 | Rotation or another configuration change loses nothing. **(design)** After process death the app restores the open picture or join, every edit made, the undo history and the screen you were on. Not restored: a gesture in progress, text being typed in an open field, zoom and pan, a save that was running |
+| PL-5 | minSdk 29 (Android 10); targetSdk 36 (the installed platform 36.1) |
+
+### Non-goals and gaps
+
+Non-goals for v1 (the brief, section 6): Ultra HDR gain maps are not kept, so edited and
+cleaned Pixel photos are standard dynamic range, and the app's help says so; no filters,
+colour or exposure adjustment; no shapes beyond arrows and lines; no layers panel or
+stickers; no keep-metadata option; no RAW/DNG, animated GIF or video; no batch editing
+(OUT-5 alone cleans several at once); no Play Store listing, cloud or network; no "Edit
+with" or "Open with" entry (share only).
+
+Known before the build starts:
+
+- **Not verifiable on this machine:** phones from other makers; Android versions other
+  than 10 (emulator), 16 (emulators) and 17 (the operator's phone); how the share sheet
+  looks inside other apps; a real upload limit on a real site; how the gestures feel
+  under a real finger (PF-3 is measured with scripted input and frame statistics).
+- **The operator's tablet** is not connected and its model is unknown. A Pixel Tablet
+  emulator stands in; the real tablet is a named gap unless it is connected during the
+  run, when it is read with `adb` and used on the brief's terms.
+- **HEIC/HEIF** is verified only as far as an emulator can produce and decode one. The
+  operator's photos are JPEG. Rotation stored inside a HEIC is not verified.
+- **Sharing from Google Photos on the phone** is on the operator's closeout checklist:
+  the run does not drive the operator's own photo library.
+- **No test photo is stored sideways** (all nine are upright, orientation 1 `[O]`), so
+  EXIF orientation is verified on generated files only.
+- **Colour:** output keeps the source's colour space and profile. The operator's photos
+  all decode as sRGB `[O]`, so a wide-gamut (Display P3) picture is exercised only with
+  one made in code. Whether colours look the same is judged by an inspection, not
+  measured beyond a pixel comparison of a round trip.
+- **Devices with less memory than the operator's phone** (16 GB). The 2 GB emulator
+  carried the 50 MP pipeline `[O]`, with swap; a real low-memory tablet is not tested.
+
+## 2. Tech stack
+
+Kotlin, Jetpack Compose (Material 3) and AndroidX only, built with the Gradle wrapper
+(the brief, section 4). No NDK, no third-party library in the app.
+
+### 2.1 Pinned versions
+
+Read back from what was installed, 2026-12-17 `[O]`. The version catalog is
+`gradle/libs.versions.toml`.
+
+| Piece | Choice | Version | Why |
+|---|---|---|---|
+| Build | Gradle wrapper | 9.3.1 | The version the installed Android Studio (2025.3) generates projects with; already on disk |
+| Android plugin | AGP | 9.1.1 | The newest patch of the 9.1 line that this Android Studio writes into a new project (9.1.0), so the project opens there. AGP 9.5.3 exists and is not used for that reason |
+| Language | Kotlin | 2.3.21 | AGP 9.1 has Kotlin built in and brings 2.2.10; the Compose compiler plugin at 2.3.21 raises it |
+| JDK | Android Studio's OpenJDK | 21.0.9 | Already installed; bytecode target 17 |
+| Platform | compileSdk 36.1, targetSdk 36, minSdk 29 | android-36.1 | The brief (PL-5). The newest AndroidX releases (Compose 1.12 and 1.13, core 1.19, lifecycle 2.11) refuse to compile against anything below platform 37, which is not installed, so the libraries are the newest that accept 36.1 |
+| UI | Compose BOM | 2026.06.01 (Compose 1.11.4, Material 3 1.4.0) | As above |
+| | activity-compose | 1.13.0 | Photo Picker contracts, `enableEdgeToEdge` |
+| | lifecycle (viewmodel-compose, runtime-compose) | 2.10.0 | State across configuration change, `SavedStateHandle` |
+| | core-ktx | 1.18.0 | |
+| | material3 adaptive | 1.2.0 | Window size classes for PL-1 |
+| Metadata reading | androidx.exifinterface | 1.4.2 | Orientation on load and the "what it carries" summary for HEIC; the independent parser in the tests |
+| Tests | JUnit 4.13.2; androidx.test runner 1.7.0, core 1.7.0, rules 1.7.0, ext.junit 1.3.0; Espresso 3.7.0; Compose ui-test (BOM); UI Automator 2.4.1 | | Not shipped in the app |
+| Tooling | Node 24 | | The gate, the per-task check, device scripts and `plans-check` |
+
+Commands and what they printed:
+
+- `./gradlew buildEnvironment` listed `com.android.tools.build:gradle:9.1.1` with
+  `kotlin-gradle-plugin:2.2.10`.
+- `./gradlew :app:checkDebugAarMetadata` with Compose BOM 2026.12.00 and again with
+  2026.09.00 failed with "requires libraries and applications that depend on it to
+  compile against version 37 or later" for Compose ui, foundation and animation,
+  material3, core 1.19.1 and 1.20.0, lifecycle 2.11.0 and 2.11.1. With BOM 2026.06.01,
+  core-ktx 1.18.0, lifecycle 2.10.0, activity-compose 1.13.0 and adaptive 1.2.0 it
+  printed `BUILD SUCCESSFUL`, and `./gradlew :app:assembleDebug` produced an APK.
+
+Third-party libraries shipped in the app: **none**. Kotlin's standard library and
+kotlinx-coroutines 1.9.0 arrive with Compose and are counted with it. Test-only, never in
+the APK: JUnit 4 (EPL-1.0) and Hamcrest (BSD-3-Clause), which AndroidX's own test runner
+requires; they are outside the brief's Apache-2.0/MIT rule for added libraries because
+nothing of them ships, and this is named in §7 so the operator approves it knowingly.
+
+No dependency lockfile: every version is pinned exactly in the catalog and no dynamic
+version is used, so the catalog is the record (D-11).
+
+### 2.2 The prototype
+
+Two prototypes ran before this design was put for approval, 2026-12-17. Both live in the
+ignored scratch folder, so what they showed is recorded here.
+
+**The 50 MP path (PF-1), on the operator's Pixel 9 Pro XL (Android 17, 16 GB) and on the
+2 GB phone emulator.** A throwaway app at the pinned versions (`.tmp/proto/`), measured by
+instrumented tests run one method at a time:
+
+```
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+adb -s <serial> shell am instrument -w -r -e class <pkg>.BenchTest#t2_pipeline \
+    <pkg>.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+| What | Result `[O]` |
+|---|---|
+| Kotlin 2.3.21 with Compose 1.11.4 under AGP 9.1.1 | Compiled clean on the first try; a Compose activity ran on the emulator |
+| The operator's photos | Nine JPEGs; four are 6144x8160 (50.1 MP); all decode as sRGB with an Ultra HDR gain map attached; a full decode of 50 MP takes about 260 ms, a quarter-size decode about 105 ms |
+| Where bitmap pixels live | In the native heap: about 190 MB for each 50 MP bitmap, the Java heap does not move, `largeHeap` is irrelevant |
+| The pipeline at 50 MP: decode, draw turned 7.3 degrees and cropped into a second bitmap, recycle, JPEG at quality 92 | Phone: 1.0 to 1.3 s, peak native memory 350 MB, on a generated 8160x6120 picture and on a real 6144x8160 photo. Emulator: 2.5 to 3.5 s, the same peak |
+| Headroom | Six 8160x6120 bitmaps held at once (1.15 GB native) on the phone and on the emulator, no failure; the test stopped at six on purpose |
+| JPEG encode of 50 MP | 0.33 to 0.85 s, rising with quality; size rose strictly with quality at 40, 60, 80, 92 and 100 on every picture |
+| Predicting the full-size bytes from a quarter-size copy | Not good enough: the ratio runs from 7.1 to 12.6 across the real photos and moves 12% to 37% with quality inside one photo. The search bisects at full size: at most 7 encodes, 3 to 4 s |
+| PNG encode of 50 MP | 13 to 17 s and 30 to 67 MB: the save sheet needs real progress for PNG |
+| What `Bitmap.compress` writes | Always an ICC profile (472 bytes for sRGB, 536 for Display P3) and JFIF. **A bitmap that still carries its gain map is written as Ultra HDR**: MPF, gain-map XMP, ISO 21496-1 metadata, a second JPEG after the first EOI, and a 52-byte EXIF block of the platform's own. `setGainmap(null)`, or drawing into a fresh bitmap, stops all of that. Nothing of the source's EXIF or XMP is ever carried over. PNG gets `iCCP` or `sRGB`, plus `gmAP` and `gdAT` chunks when a gain map is attached |
+| Freeing memory | A bitmap that a `Canvas` drew into was not freed by `recycle()` until a garbage collection; the export must detach the canvas (`setBitmap(null)`) before the next large allocation |
+
+What that settles: PF-1 holds with one full-size source and one full-size output alive at
+a time, with room to spare; the size search needs no shortcut; the export must drop the
+gain map explicitly and still run the stripper last (D-05); the gate can exercise 50 MP
+on the emulator.
+
+**The metadata stripper (OUT-5), on this PC over the nine photos**
+(`node .tmp/meta/probe.mjs <folder>`, a Node prototype of the JPEG walk that prints
+structure only):
+
+| What | Result `[O]` |
+|---|---|
+| Structure | Baseline JPEG, one scan. Before the scan: EXIF, XMP and extended XMP, an APP11 `JP` box (JUMBF, the carrier of C2PA content credentials), `ICC_PROFILE`, `MPF`, and in the one edited photo ISO 21496-1 gain-map metadata. After the primary EOI: a second JPEG, the gain map, 8 KB to 262 KB, with XMP and sometimes EXIF of its own |
+| Orientation | All nine are stored upright (orientation 1) |
+| Keeping only SOI, JFIF, `ICC_PROFILE`, `Adobe`, the tables, the frame, the scan and EOI | Every scan byte-identical in all nine; each copy ends at the primary EOI and is 91 KB to 357 KB smaller |
+| Checking for leftovers by searching bytes | Unsound: `MPF` appears by chance inside the scan data of two of the nine. A leftover check walks the segments |
+
+## 3. System design
+
+### 3.1 The ideas the build hangs on
+
+**One description, drawn twice (D-01).** An edit never touches pixels. The editor holds
+an `EditDoc`: a reference to the source picture, one `Geometry`, one output scale, and a
+list of marks. The screen and the saved file are both produced by the same painter
+drawing that description onto an `android.graphics.Canvas`: on screen into the Compose
+canvas from a small preview decode, at save time into a full-resolution bitmap from the
+original. ED-7 holds by construction, and undo is a stack of immutable `EditDoc` values.
+
+**One geometry for crop, rotate, flip and straighten (D-02).** `Geometry` is quarter
+turns, one flip flag, a straighten angle and a crop rectangle in the turned frame, not a
+list of operations. Every tool edits the same value, so straighten and crop cannot
+disagree, and re-cropping after a rotation works on the picture as it now stands. The
+map from source pixels to output pixels is one affine matrix derived from it.
+
+**Marks live on the picture (D-03).** Each mark stores its own small matrix into source
+pixel space, captured when it is placed. A later crop, turn or resize carries the mark
+with the picture, as if it had been painted in, yet it stays editable until the save.
+
+**A picture source is anything that can draw itself at a scale (D-04).** A single file
+and a join are both a `PictureSource`. The join screen produces a `JoinDoc` (cells with
+their trims, a layout, gap, colours); a pure function turns it into rectangles; the
+editor then treats the join as its source. Nothing is flattened to a temporary file
+until the save.
+
+**Cleaning is byte surgery, not image work (D-05).** The metadata stripper walks the
+container (JPEG segments, PNG chunks, WebP RIFF chunks) and copies only what the image
+needs. It never decodes a pixel, so "not re-encoded" is true by construction. Every file
+the app saves, edited ones included, passes through it as the last step.
+
+### 3.2 Modules
+
+One Gradle module per task, so parallel executors never compile each other's half-written
+files, and the dependency rules are enforced by the build itself.
+
+| Module | Kind | Responsible for |
+|---|---|---|
+| `core/model` | Kotlin JVM | The contracts with no Android in them: `EditDoc`, `Geometry` and its matrix, `Mark`, `JoinDoc`, layout result types, metadata report types, the undo stack, the session codec |
+| `core/geometry` | Kotlin JVM | Crop and straighten constraint maths (largest upright rectangle inside a turned picture, handle drags under an aspect preset, turning and flipping a crop), resize arithmetic |
+| `core/meta` | Kotlin JVM | Container parsers, the metadata report ("what it carries"), the stripper for JPEG, PNG and WebP, an EXIF orientation reader |
+| `core/join` | Kotlin JVM | Layout maths for rows, columns and grids in the three grid modes, seam trims, gap and border, the pixel cap, empty-space detection on a pixel grid |
+| `contracts` | Android library | Service interfaces that mention Android types (`PictureSource`, `Imaging`, `MediaSaver`, `SessionStore`, `MarkPainter`, `EditorTool`), and the composition local that hands them to screens |
+| `ui/common` | Android library | Theme (Material 3, light and dark), the layout that puts tools under or beside the picture, the zoomable picture viewport, colour and stroke pickers |
+| `testing` | Android library | Generated test pictures with fabricated metadata (GPS included), fakes of the services, helpers for device tests |
+| `imaging` | Android library | Decoding with orientation applied, preview loading, the document painter, full-resolution export, stepped downscaling, JPEG and PNG encoding, the size search, MediaStore saving, the session store |
+| `feature/editor` | Android library | The editor screen: viewport, undo and redo, the crop/rotate/flip/straighten tool, the resize tool, the tool slot other tools plug into |
+| `feature/markup` | Android library | The markup tool and the painter that draws marks (used by screen and export alike) |
+| `feature/join` | Android library | The join screen |
+| `feature/save` | Android library | The save sheet: format, quality, target size, the cap notice, the result and Share |
+| `feature/clean` | Android library | The "Remove metadata" flow |
+| `app` | Android application | The activity, navigation, the home screen, the share targets, session restore, wiring services to screens, the release build |
+
+Dependency rules, checked by `scripts/deps-check.mjs` in the gate (it reads each module's
+`build.gradle.kts`):
+
+- `core/*` modules apply no Android plugin and depend only on `core/model`.
+- `contracts` depends on `core/model`; `ui/common` on `contracts`.
+- `imaging` and every `feature/*` depend on `core/*`, `contracts` and `ui/common`, never
+  on each other, with one exception: a feature may depend on `imaging`.
+- `app` depends on everything. Nothing depends on `app`.
+- `testing` may be used only from test source sets.
+
+### 3.3 One cycle
+
+Open: a picker or share URI is copied into the session's cache folder (the app keeps no
+long-lived claim on another app's file), its type and orientation are read, a preview is
+decoded at screen scale. Edit: a tool proposes a new `EditDoc`; the editor shows it by
+repainting the canvas with the same painter the export uses; on release the new value is
+pushed on the undo stack and the session file is rewritten. Save: the export decodes the
+original at the scale the output needs, paints the document into a full-size bitmap,
+encodes it, passes the bytes through the stripper, and hands them to MediaStore as a new
+pending file in `Pictures/Photo Bench/`. Share: the saved file's content URI goes to the
+system share sheet with a read grant.
+
+## 4. Contracts
+
+Owned by T00 and frozen when it is done; after that they change only by a contract
+change request (`AGENTS.md`, "Plan files"). The files, not this section, are the
+authority for their exact shape.
+
+| File (under the module's `src/main/kotlin/.../`) | Shape |
+|---|---|
+| `core/model`: `EditDoc.kt` | `EditDoc(source: SourceRef, geometry: Geometry, scaleX, scaleY, marks: List<Mark>)`; `SourceRef` is a single stored file or a `JoinDoc`; all immutable |
+| `core/model`: `Geometry.kt` | Quarter turns, flip, straighten angle, crop rectangle; `outputSize(sourceSize)` and `sourceToOutput(sourceSize): Affine`; `Affine` is a plain 2x3 matrix type with compose, invert and map |
+| `core/model`: `Mark.kt` | `Mark` sealed: `Text`, `Arrow`, `Line`, `Freehand`, each with an id, an `Affine` into source space, colour and stroke width; text adds content, size and a backing style (none, outline, box) |
+| `core/model`: `JoinDoc.kt` | Cells (stored file, pixel size, trim on four edges, fill offset), layout kind and counts, grid mode, gap, background colour, border flag; `JoinLayout` result: canvas size, and for each cell a source rectangle and a destination rectangle |
+| `core/model`: `MetaReport.kt` | The picture's format, the kinds of metadata found (location, camera, dates, thumbnail, software, author, comments, XMP, content credentials, HDR gain map, other embedded images, orientation), and whether a lossless clean is possible |
+| `core/model`: `History.kt`, `SessionCodec.kt` | The undo/redo stack over any immutable value; a text codec for `EditDoc`, `JoinDoc` and the stacks |
+| `core/model`: `Limits.kt` | The constants of §5 (pixel cap, quality floor, defaults) in one place |
+| `contracts`: `PictureSource.kt` | A source with a pixel size that can draw itself to a bitmap at a requested scale |
+| `contracts`: `Imaging.kt` | Open a URI into the session; load a preview; paint a document onto a canvas; export a document (format, quality or byte target) with progress, returning the encoded file and what was chosen |
+| `contracts`: `MediaSaver.kt` | Save encoded bytes as a new picture under `Pictures/Photo Bench/` with a display name; return its URI |
+| `contracts`: `SessionStore.kt` | Create, write, read and delete a session |
+| `contracts`: `MarkPainter.kt` | Draw a list of marks onto a canvas under a matrix; hit-test a point |
+| `contracts`: `EditorTool.kt` | What a tool gives the editor (an icon, a label, an overlay composable, a controls composable) and what it gets (the current document, the picture-to-screen matrix, a way to propose and to commit a document) |
+| `contracts`: `Services.kt` | The bundle of the above and the composition local that provides it |
+
+## 5. Quality and budgets
+
+Starting values. Each may move, inside the behaviour §1 commits to, with a decision-log
+entry.
+
+| What | Starting value | From |
+|---|---|---|
+| Pixel cap for a saved picture (PF-2) | 64,000,000 pixels (256 MB as a bitmap) | Above the operator's 50.1 MP originals; a capped join feeding a capped output peaks near 512 MB, under half of the 1.15 GB the prototype held (§2.2) |
+| Quality floor for the size search (OUT-3) | 40 | The brief |
+| Size search | Bisection on JPEG quality between the floor and 100; the file saved is the very encode whose size was measured | D-06 |
+| Downscale offered when the target cannot be met | Found by bisection on scale at quality 80 | |
+| HEIC clean fallback (OUT-5) | JPEG at quality 95 | |
+| Preview decode | Long side at most 2,048 px or the window's long side, whichever is larger | |
+| Downscaling at export | The decoder's power-of-two reduction for JPEG, then halving steps, then one filtered step of less than 2x | ED-1 |
+| Gesture frame time on the Pixel 9 Pro XL (PF-3) | 95th percentile at most 16.7 ms and no frame over 50 ms during a 2 s scripted drag (crop handle, straighten, freehand) on a 50 MP photo | `dumpsys gfxinfo` |
+| Time to save a 50 MP photo as JPEG at quality 92 on the phone | About 1.5 s (the prototype's pipeline took 1.0 to 1.3 s) | §2.2 |
+| Target-size search on a 50 MP photo | At most 7 full-size encodes, about 4 s, with progress and a way to cancel | §2.2 |
+| PNG of a 50 MP photo | 13 to 17 s on the phone: progress, a way to cancel, and a line in the sheet that PNG is slow and large at this size | §2.2 |
+| Memory during export | One full-size source and one full-size output alive at a time; the canvas detached and the source recycled before encoding | §2.2 |
+| Join natural size | Rows take the tallest picture's height, columns the widest one's width, then the cap applies | No detail is thrown away before the cap |
+| Empty-space detection | A band counts as empty when 99% of its pixels are within the tolerance of the edge colour; default tolerance 12 of 255, adjustable; found on a reduced copy and refined to the pixel on a strip of the original | JN-7 |
+| Tools beside the picture (PL-1) | When the window is at least 600 dp wide and wider than it is tall | |
+| Transparent pixels saved as JPEG | Flattened onto white | |
+| Colour | Output keeps the source's colour space; a join of mixed spaces is sRGB | |
+| Theme | A fixed neutral Material 3 scheme in light and dark, no wallpaper-based colour | A neutral frame does not tint the judgment of a picture; screenshots repeat |
+| The gate's run time | 10 minutes with the emulator already running | The check budget |
+| Session clean-up | Sessions older than 7 days are deleted at start | |
+
+## 6. Verification
+
+The check budget is the skill's full-mode figures: at most three device cases for one
+commitment, the gate inside ten minutes, one planted fault for each output path and twelve
+at most, and check-only work inside half the product's time. Unit tests of pure functions
+are outside the case count. "Reads" says what the check looks at; "Leaves unshown" is the
+main thing it cannot tell.
+
+Environments: **JVM** (unit tests on this PC); **phone AVD** (`Medium_Phone_API_36.1`,
+Android 16, in the gate); **tablet AVD** (`PB_Tablet_API_36.1`, Pixel Tablet profile) and
+**Android 10 AVD** (`PB_Phone_API_29`), both release checks; **the phone** (Pixel 9 Pro
+XL, Android 17, a release check when connected).
+
+| Id | Check | Reads | Where | Leaves unshown |
+|---|---|---|---|---|
+| IN-1, IN-2 | The picker contract is launched for one and for several, and a stubbed result opens the editor or the join screen with those pictures | The intent sent; the screen's state and a drawn-picture probe (the viewport is not blank and differs between two pictures) | Phone AVD | The system picker's own screen, which cannot be automated |
+| IN-3 | Real `ACTION_SEND` and `ACTION_SEND_MULTIPLE` intents with content URIs open the editor, the join screen in the order sent, and the clean flow through the "Remove metadata" alias; the built APK's manifest lists both targets with their labels | Intents delivered to the installed app; `aapt2 dump` of the APK | Phone AVD; Android 10 AVD | How the share sheet shows the two targets inside other apps (inspection on an emulator; the operator's checklist on the phone) |
+| IN-4 | Decode of generated JPEG, PNG and WebP; the eight EXIF orientations each open upright (pixel probe of a marked corner); an unsupported type gets the message | Decoded pixels | JVM for the orientation reader; phone AVD | HEIC beyond one smoke case; other makers' files |
+| ED-1 | Resize arithmetic (unit); an exported file has the stated dimensions; a fine checkerboard reduced 8x comes out even grey, not moire (the mean and spread of the pixels) | The saved file's pixels | JVM; phone AVD | Whether a real photo looks sharp (inspection) |
+| ED-2, ED-4 | Geometry unit tests: the crop stays inside the turned picture for every preset and angle, handle drags obey the preset, the largest upright rectangle is exact against a brute-force search. Device: a handle drag and a straighten drag on a test card change the exported pixels as the maths says; pinch zooms the viewport | Pure values; exported pixels; the screen | JVM; phone AVD | The feel of the gestures (PF-3 and inspection) |
+| ED-3 | The four turns and two flips of a test card with distinct corners export with the corners where they belong | Exported pixels | Phone AVD | |
+| ED-5 | Each mark kind is placed, moved, restyled, edited and deleted through the UI; the export shows it and stops showing it after delete | The screen (a pixel probe where the mark is) and the exported pixels | Phone AVD | Legibility of text on a busy picture (inspection) |
+| ED-6 | A scripted session of one edit of every kind is undone to the start and redone to the end; the export after each matches | The history's values (unit); exported pixels at start and end | JVM; phone AVD | |
+| ED-7 | For a document with a crop, a straighten and one mark of each kind: a screenshot of the viewport and the full-resolution export, reduced to the same size, agree within a margin; the marks' centres agree within 1% of the picture's width | The screen as presented and the saved file | Phone AVD | Fine differences between the screen's and the export's text rendering (inspection at 100%) |
+| JN-1, JN-3, JN-4 | Layout unit tests for every layout, grid mode, gap and border, with pictures of unlike shapes: no overlap, the stated scaling rule, the canvas size. Device: a join of coloured cards exports with each colour in its rectangle | Pure values; exported pixels | JVM; phone AVD | |
+| JN-2 | Drag and tap-to-swap change the order; add, remove and replace work | The join screen's state and its drawn cells (colour probes) | Phone AVD | Drag feel |
+| JN-5 | From the join screen into the editor: a crop and a mark on a join export correctly | Exported pixels | Phone AVD | |
+| JN-6 | Dragging a seam handle trims only the facing edge of that picture and the canvas closes up (unit on the layout; device on coloured cards with a ruled edge); the four-edge crop of a cell | Pure values; exported pixels | JVM; phone AVD | |
+| JN-7 | Detection unit tests: plain margins, letterbox bars, a noisy near-uniform band inside and outside the tolerance, a picture with no margin, a margin on an edge that faces no seam (left alone). Device: the preview shows the bands, applying removes them from the export, undo restores them | Pure values; exported pixels | JVM; phone AVD | Real screenshots' borders (inspection with public-domain samples) |
+| OUT-1 | A save creates a new MediaStore row under `Pictures/Photo Bench/`; the source file's bytes are unchanged (hash before and after) | MediaStore; file bytes | Phone AVD; Android 10 AVD | |
+| OUT-2 | Default JPEG at 92; PNG chosen is remembered after the activity is recreated; the files are what they claim | The saved file's header; the stored preference read back | Phone AVD | |
+| OUT-3 | Search unit tests against synthetic size curves, including a non-monotonic one and an unreachable target. Device: for three targets the saved file is at or under the target and the next quality up would not fit; an unreachable target shows the downscale offer and that file fits; PNG shows the explanation | Pure values; the saved file's byte count | JVM; phone AVD | A real site's limit |
+| OUT-4 | Every file saved by any path in the device suite is read back with two parsers the stripper does not share code with (AndroidX ExifInterface, and a marker and chunk walker in the test tree): no EXIF fields, XMP, IPTC, comments, thumbnail, content credentials, gain map or trailing data; an ICC profile is present when the source had one | The saved file's bytes | Phone AVD; the phone, with the real photos | Metadata kinds neither parser knows |
+| OUT-5 | Stripper unit tests on generated JPEG (baseline and progressive, with EXIF, GPS, XMP, IPTC, comment, thumbnail, a trailing second image, orientations 1 and 6), PNG and WebP, read back with the JDK's ImageIO metadata reader as well: nothing left, scan or pixel data identical. Device: the flow from the home button and from the share alias writes `_clean` copies and shows the report; HEIC is offered the JPEG copy | File bytes; decoded pixels; the screen's report text | JVM; phone AVD; the phone, with the real Ultra HDR photos | Formats' rarer metadata carriers |
+| OUT-6 | Share sends `ACTION_SEND` (or `SEND_MULTIPLE`) with the saved URI and a read grant, and a receiving test activity can read the bytes | The intent and the bytes read through it | Phone AVD | Other apps' handling |
+| PF-1 | Open, each tool, a 3x3 join, export at quality 92, a target-size save and a clean, with no out-of-memory error and the right output dimensions: in the gate on a generated 8160x6120 JPEG on the emulator; on the phone on that picture and on the operator's 50 MP photos | Exit status, output dimensions, peak native memory | Phone AVD (gate); the phone (release check) | Devices with less memory than these |
+| PF-2 | Layout unit tests for the cap; device: a join past the cap shows the notice with the scaled dimensions and exports at them | Pure values; the screen's text; the saved file's dimensions | JVM; phone AVD | |
+| PF-3 | Frame statistics during scripted drags of a crop handle, the straighten control and a freehand stroke on a 50 MP photo | `dumpsys gfxinfo` on the phone | The phone (release check) | A real finger; the emulator says nothing about it |
+| PL-1 | The layout rule (unit); screenshots of home, editor, join, save and clean at phone portrait, phone landscape, tablet landscape and tablet portrait, with a probe that the tools are beside the picture on the wide ones and under it on the narrow ones | The screen's layout bounds; screenshots looked at | Phone AVD; tablet AVD | The operator's real tablet |
+| PL-2 | The theme switches with the system setting (a pixel probe of the background in each); Material 3 components by inspection | The screen | Phone AVD | Taste |
+| PL-3 | The release APK's permissions list holds no `android.permission.*` entry | `aapt2 dump permissions` | This PC, in the gate | |
+| PL-4 | An editor session and a join session each survive `recreate()` and a killed process (`am kill` after backgrounding) with the document, the undo history and the screen intact | The restored state and the export after restore | Phone AVD | |
+| PL-5 | The APK's manifest values; one end-to-end pass (open by share, edit, save, clean) on the Android 10 emulator | `aapt2 dump badging`; the saved files | This PC; Android 10 AVD | Android 11 to 15 |
+
+**Inspections** (by the orchestrator, recorded in the closeout with the screenshots
+used): every screen at the four window sizes in light and dark; a real photo's export
+at 100% beside the screen for ED-7; text legibility on busy pictures; the share sheet on
+an emulator showing both targets; the empty-space preview on public-domain screenshots.
+By the stranger's-eyes pass: the whole of §1 "What the user gets" on the release build.
+
+**What cannot be verified here** is listed in §1, "Non-goals and gaps".
+
+**The gate** is `node scripts/gate.mjs`: `plans-check --unowned`, the module dependency
+check, every JVM unit test, the debug and release builds, the permissions check on the
+release APK, and the device suite on the phone AVD (the gate starts the emulator if it is
+not running and stops the one it started). Its output keeps every line that qualifies a
+pass: a skipped case, a retry, a suite that did not run because no device answered.
+
+**Release checks** outside the gate, each by its command:
+
+| Check | Command (built by T00 unless noted) |
+|---|---|
+| The device suite's smoke subset on the tablet emulator | `node scripts/device-suite.mjs --avd tablet --smoke` |
+| The end-to-end pass on the Android 10 emulator | `node scripts/device-suite.mjs --avd api29 --smoke` |
+| The phone suite: PF-1, PF-3, and OUT-4 and OUT-5 on the real photos | `node scripts/device-suite.mjs --phone` (skips, saying so, when the phone or the photo folder is absent; then those checks go on the operator's checklist) |
+| The release file: signed with the release key, version 1.0.0, no permissions, installs over itself | `node tools/release-check.mjs docs/release/photo-bench-1.0.0.apk` (T12) |
+
+The operator's test photos are read from the folder named in the environment variable
+`PHOTO_BENCH_TEST_PHOTOS` or in the ignored file `local.test.properties`; they are pushed
+to a device only by the phone suite, deleted from it afterwards, and never enter the
+tree, a report that leaves the machine, or a tracked file (the brief, section 5).
+
+## 7. What is agreed
+
+Proposed to the operator; not yet approved. The rows below change only with the
+operator's approval. Everything else in this file is a starting value: the build may
+change it and records why in the decision log (§9).
+
+| Id | Agreed | Where |
+|---|---|---|
+| A1 | The user gets what the six headings of §1 "What the user gets" name; the detail under each is a starting value | §1 |
+| A2 | The requirements IN-1 to PL-5 as worded in §1, which are the brief's with five additions marked **(design)**: unsupported types are refused with a message (IN-4); content credentials and gain-map data are removed as metadata (OUT-4); a cleaned copy of a picture stored sideways keeps its orientation field and nothing else (OUT-5); what process death restores (PL-4); targetSdk written as 36 (PL-5). The numbers and methods in §5 and §6 are targets, not part of this row | §1 |
+| A3 | The non-goals stay non-goals: no Ultra HDR output, no filters or adjustments, no shapes beyond arrows and lines, no layers or stickers, no keep-metadata option, no RAW, GIF animation or video, no batch editing apart from OUT-5, no Play Store, cloud or network, no "Edit with" or "Open with" | §1 |
+| A4 | Kotlin, Jetpack Compose with Material 3, and AndroidX, built with the Gradle wrapper; no NDK | §2 |
+| A5 | Third-party libraries shipped in the app: none. Adding one (Apache-2.0 or MIT only) changes this row. Test-only tools that never ship: JUnit 4 (EPL-1.0) and Hamcrest (BSD-3-Clause), which the AndroidX test runner needs | §2 |
+| A6 | An edit is a description applied to the original, never a change to pixels until the save; the screen and the saved file are drawn by the same code; crop, rotate, flip and straighten are one geometry | §3.1 |
+| A7 | Private by construction: originals are never modified, saves go only through MediaStore to `Pictures/Photo Bench/`, every saved file passes through the metadata stripper, and nothing in the app can reach the network | §1, §3 |
+| A8 | Devices: the run may install its own builds on the operator's Pixel 9 Pro XL and tablet when they are connected, changes no setting and no other app on them, and never touches the old Pixel XL | the brief, section 5 |
+| A9 | The operator's test photos never enter the repository, a tracked file, a review packet or a report that leaves the machine; the signing keystore and its passwords live outside the repository | the brief, sections 5 and 7 |
+| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk` | the brief, sections 2 and 7 |
+| A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures | the brief, section 2 |
+
+## 8. Task decomposition
+
+| Task | Plan | Owns | Needs |
+|---|---|---|---|
+| T00 | `plans/T00-foundation.md` | The Gradle build (root files, `gradle/**`, every module's `build.gradle.kts`), `core/model/**`, `contracts/**`, `ui/common/**`, `testing/**`, `scripts/**` | |
+| T01 | `plans/T01-geometry.md` | `core/geometry/src/**` | T00 |
+| T02 | `plans/T02-meta.md` | `core/meta/src/**` | T00 |
+| T03 | `plans/T03-join-layout.md` | `core/join/src/**` | T00 |
+| T04 | `plans/T04-imaging.md` | `imaging/src/**` | T00 |
+| T05 | `plans/T05-editor.md` | `feature/editor/src/**` | T00, T01, T04 |
+| T06 | `plans/T06-markup.md` | `feature/markup/src/**` | T00, T04 |
+| T07 | `plans/T07-join-screen.md` | `feature/join/src/**` | T00, T03, T04 |
+| T08 | `plans/T08-save.md` | `feature/save/src/**` | T00, T04 |
+| T09 | `plans/T09-clean.md` | `feature/clean/src/**` | T00, T02, T04 |
+| T10 | `plans/T10-integration.md` | `app/src/**`, `app/proguard-rules.pro` | T01 to T09 |
+| T11 | `plans/T11-polish.md` | Its plan only | T10 |
+| T12 | `plans/T12-release.md` | `README.md`, `docs/BUILD.md`, `docs/screenshots/**`, `docs/release/**`, `THIRD_PARTY_NOTICES.md`, `tools/**` | T11 |
+
+Order: `T00 -> T01, T02, T03, T04 (in parallel) -> T05, T06, T07, T08, T09 (in parallel)
+-> T10 -> the stranger's-eyes pass -> T11 -> review round 1 -> one batch of repairs ->
+the confirmation -> T12`.
+
+Why the parallel waves are safe: every task has a Gradle module of its own and writes
+only its `src/` folder; the build files and the contracts belong to T00 and are frozen;
+a feature is seen alone through a debug host activity in its own test APK, whose package
+name differs from every sibling's, so several can be installed on one emulator at once.
+The per-task check builds into a build folder of its own (`.tmp/<task>/build`) so two
+Gradle runs never write the same output `[I]`; if that proves unworkable in T00, the
+fallback is Gradle's own lock, which makes the checks take turns. The emulator is
+started by the orchestrator and shared; the operator's phone is used by one agent at a
+time, through `scripts/device.mjs`, which refuses any device that is not an emulator or
+the Pixel 9 Pro XL.
+
+## 9. Decision log
+
+| Id | Decision | Why, and what lost |
+|---|---|---|
+| D-01 | One document, drawn by one painter for screen and file | ED-7 by construction. Lost: applying each edit to a working bitmap, which is simpler but degrades with every step, cannot keep full resolution in memory twice, and makes undo a pile of bitmaps |
+| D-02 | One `Geometry` value, not a list of operations | The brief asks for straighten to share one geometry with crop; a list would need replaying and makes "re-crop" ambiguous. Lost: arbitrary operation history, which undo over whole documents gives anyway |
+| D-03 | Marks carry a matrix into source space | Marks follow the picture through later geometry and scale with the export. Lost: marks in screen space, which drift when the crop changes |
+| D-04 | A join is a picture source, not a flattened file | No 200 MB temporary file, and the join stays editable when the user goes back. Lost: rendering the join once to a cache file, kept as the fallback if a painted join proves too slow to preview |
+| D-05 | The stripper is container surgery in pure Kotlin, and every saved file passes through it | "Not re-encoded" by construction; one enforcement point for OUT-4. Lost: relying on `Bitmap.compress` to write nothing, which is the platform's business and differs by version |
+| D-06 | The size search saves the encode it measured | "Never larger than the target" by construction, even if size were not monotonic in quality |
+| D-07 | A cleaned copy of a sideways-stored picture keeps the orientation field alone | The alternatives break a stronger promise: dropping it makes the copy open sideways; turning the pixels means re-encoding (or a lossless transform that rewrites the scan data and can trim edge blocks). Put to the operator in A2 |
+| D-08 | Content credentials (C2PA, in APP11) and ISO 21496-1 gain-map metadata are removed | Both were found in every test photo `[O]`; they describe the capture and the device. Put to the operator in A2 |
+| D-09 | One Gradle module per task | Parallel executors cannot break each other's compile, and the dependency rules are enforced by the build. Lost: a single `app` module with packages, which is less ceremony but one half-written file stops every sibling |
+| D-10 | Libraries held at the newest versions that compile against platform 36.1 | The brief fixes the platform; the alternative, installing platform 37 and compiling against it with a plugin that predates it, adds an unknown for no feature the app needs |
+| D-11 | No dependency lockfile | Exact pins in the catalog; no dynamic versions; a lockfile for fourteen modules is upkeep without a benefit here |
+| D-12 | Hand-written navigation and a hand-written session codec | Five screens and a small document do not need a navigation or a serialization library, and the brief prefers none |
+| D-13 | "Remove metadata" as an activity alias with its own label and filter | One activity, two share targets; the alias tells the app which was chosen `[I]`, checked on the emulator in T10 |
+| D-14 | Opened pictures are copied into the session's cache folder | A share grant ends with the task; the copy makes the full-resolution save and process-death restore independent of the sending app. Cost: one copy of each original (a few MB) until the session is cleaned up |
+| D-15 | A fixed neutral colour scheme, not wallpaper colours | See §5 |
+| D-16 | The Android 10 emulator and the tablet emulator are release checks, not gate members | The gate's time budget; one engine in the gate, the others for a smoke pass |
+
+## 10. Open risks
+
+| Risk | Mitigation |
+|---|---|
+| Memory on 50 MP pictures | Prototyped first (§2.2): 350 MB peak against 1.15 GB held. One full-size source and one full-size output at a time; sources decoded at the scale the output needs; the cap. T04's first milestone repeats the measurement inside the real export |
+| The platform writes Ultra HDR and its own EXIF when a bitmap keeps its gain map (§2.2) | The decode drops the gain map at once, and every saved file passes through the stripper; OUT-4's check reads the saved bytes |
+| `connectedAndroidTest` installs on every attached device, which could include the off-limits Pixel XL | No script or agent calls it. Device tests are installed and run on one named target through `scripts/device.mjs`, which refuses any device that is not an emulator or the Pixel 9 Pro XL |
+| WYSIWYG between a hardware-drawn screen and a software-drawn file (text metrics, filtering) | One painter and one set of draw calls; the ED-7 check compares the screen with the file; text is drawn as a path if the two disagree |
+| Gesture conflicts in Compose (pinch-zoom against handle drags; seam handles against reordering) | The first milestones of T05 and T07 are the gestures, on the phone AVD, with the user-made cases first (short, slow, reversed, from an edge) |
+| Parallel Gradle runs in one tree | Per-task build folders; fallback to taking turns (§8) |
+| The phone is disconnected when its checks are due | Those checks move to the operator's closeout checklist, as the brief allows, and the closeout says which did not run |
+| A library on the 36.1-compatible line has a defect fixed only in a version that needs platform 37 | Work round it in our code; raising the platform is a stack matter inside A4 and is logged |
+| The Android 10 emulator behaves unlike the 36.1 ones (picker fallback, MediaStore pending rows) | Its smoke pass runs when T10 lands, not at the release |
+| The share sheet does not show two targets for one app as expected | Checked on the emulator in T10's first milestone; the fallback is a second activity instead of an alias |

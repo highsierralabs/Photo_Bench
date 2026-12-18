@@ -60,6 +60,27 @@ far, the usage figure if readable. Active time is the clock since the start less
 the whole run stood idle in the waits below.
 
 - 16:36, run started, 0 active minutes, weekly 53%
+- 16:41, repository adopted, first three commits made, 5 active minutes
+- 16:46, stack pinned against platform 36.1 and an empty debug APK assembled, 10 active minutes
+- 17:01, design draft, plan stubs and `AGENTS.md` written; a phone prototype (one Opus
+  agent) and four Opus planners running; 25 active minutes, weekly 54%, session cost
+  13.36 USD (partial)
+
+- 17:04, the phone prototype reported: the 50 MP pipeline holds (350 MB peak, 1.0 to
+  1.3 s on the phone, six such bitmaps held at once); figures in `architecture.md` §2.2.
+  Its packages and the pushed photos were removed from the phone, the emulator stopped.
+  28 active minutes
+
+**Installed on the machine by the run** (all inside the Android SDK folder unless said):
+
+- 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
+- 16:48, SDK command-line tools 24.0 (`cmdline-tools/latest`), from Google's repository,
+  SHA-1 checked against the repository index.
+- 16:48, the new `android` CLI inside those tools unpacked itself into the user's
+  `.android` folder (`bin/` and `cli/`) on its first call. That is outside the SDK
+  folder and was not asked for; it is left in place (see incident I-01).
+- 16:55, system image `android-29/google_apis/x86_64` (1.2 GB download, 3.1 GB on disk).
+- 16:57, two emulators: `PB_Tablet_API_36.1` (Pixel Tablet profile) and `PB_Phone_API_29`.
 
 **Waits on the operator.** One line each: asked at, answered at, what was asked, and
 from when to when nothing of the run was working. Only that idle part comes out.
@@ -99,8 +120,8 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
-
-None so far.
+| I-02 | 2026-12-17, between 16:47 and 17:04 | The prototype agent, after a failed `adb push` (Git Bash had rewritten the device path), ran a `find` over the phone's shell-visible storage to make sure no photo had landed in the wrong place. Its output listed file names from the phone's own camera folder into the agent's session. Names only: no contents, no EXIF, nothing written to any file | No data left the machine beyond the agent's own model context; no file holds the names | Later briefs say to check only the folder the task itself wrote to. The path rewriting is recorded in `AGENTS.md` (`MSYS_NO_PATHCONV`) |
+| I-01 | 2026-12-17 16:48 | `sdkmanager --version`, run to confirm the command-line tools install, turned out to be a wrapper for Google's new `android` CLI, which on that first call unpacked itself into the user's `.android` folder, showed its terms notice and, by its own statement, collects usage data (commands and flags, no parameters) unless `--no-metrics` is passed. One call went out without the flag | Nothing lost. One usage record of a version query may have been sent to Google | Every later call passes `--no-metrics`; `AGENTS.md` says so. The CLI's files in `.android` are left for the operator to keep or remove |
 
 ## Resumptions
 

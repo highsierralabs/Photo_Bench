@@ -1,0 +1,336 @@
+# AGENTS.md: how to work on Photo Bench
+
+Photo Bench is a personal Android image editor (Kotlin, Jetpack Compose, AndroidX only):
+open pictures, edit or join them, save copies with no metadata, share them. The design
+lives in `architecture.md` and is not repeated here. Before a first change read its §1
+(what is promised), §3 (the ideas and the module rules) and §4 (the contracts), then the
+row of §8 for your task. The brief the operator wrote is `docs/BRIEF.md`.
+
+Evidence tags: `[O]` observed in this build on this machine; `[W]` from a source listed
+at the end; `[I]` inferred, not tested; `[M]` from memory.
+
+## 1. Start here
+
+### Commands
+
+Every Gradle command needs the JDK named first, in the same shell call (the session's
+shells do not have `JAVA_HOME`) `[O]`:
+
+```
+export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"     # OpenJDK 21.0.9
+./gradlew :app:assembleDebug                                        # works today on the empty app  [O]
+./gradlew buildEnvironment                                          # what the plugins resolved to  [O]
+node scripts/plans-check.mjs --unowned                              # every plan parses; every file has one owner  [O]
+```
+
+`adb` and the emulator are not on this session's `PATH`. Go through the scripts below
+once T00 has built them; until then the full paths are
+`$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe` and
+`$LOCALAPPDATA/Android/Sdk/emulator/emulator.exe` `[O]`.
+
+T00 creates these `[I]`; the orchestrator runs each and corrects this list when T00 is done:
+
+```
+node scripts/gate.mjs                         # the gate (architecture.md §6)
+node scripts/check-task.mjs T05               # your module only: compile and JVM tests, in .tmp/T05/build
+node scripts/check-task.mjs T05 --device      # plus your module's device tests on the shared emulator
+node scripts/deps-check.mjs                   # the module dependency rules of architecture.md §3.2
+node scripts/emu.mjs up phone|tablet|api29    # start an emulator (the orchestrator does this, not a task)
+node scripts/emu.mjs down phone|tablet|api29
+node scripts/device.mjs list                  # the devices a task may use, by role, never by serial
+node scripts/device.mjs shot --on phone --out .tmp/T05/x.png      # a screenshot to look at
+node scripts/device.mjs host T05 --on phone   # install and start your module's debug host
+node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone     # release checks
+./gradlew :core:geometry:test --tests "*.CropSolverTest"            # one JVM test class
+```
+
+### Who edits this file
+
+The orchestrator. An agent that learns something the next agent needs writes it under
+Surprises in its plan and says so in its report; the orchestrator carries it here.
+
+### Source of truth, highest first
+
+1. The operator's instruction in the session.
+2. `architecture.md` for the design; the contract files in `core/model` and `contracts`
+   for interfaces. If the two disagree, stop and report it.
+3. The installed libraries' own source and behaviour at the pinned versions, over any
+   snippet from memory or the web.
+4. This file.
+5. Your plan.
+
+### Never
+
+- Write a path your plan does not own (its frontmatter `owns`). Report a defect elsewhere.
+- Write code for a task that has no plan.
+- Change a `build.gradle.kts`, the version catalog, `settings.gradle.kts`, `core/model`,
+  `contracts`, `ui/common`, `testing` or `scripts` from any task but T00. After T00 a
+  change there is a contract change request in your plan.
+- Add a library. The app ships AndroidX, Compose and Kotlin's own libraries only
+  (`architecture.md` §7, A5): a need for anything else is the operator's decision.
+- Run a git command that writes (`add`, `commit`, `stash`, `reset`, `restore`,
+  `checkout`, `clean`). The orchestrator commits.
+- Run `adb` without `-s`, or against a device that `scripts/device.mjs list` does not
+  name. An old Pixel XL is sometimes plugged into this PC: it is off limits. On the
+  operator's Pixel 9 Pro XL: install only this build's packages, never uninstall or change
+  another app, never change a setting.
+- Write a device serial, this machine's name, the account name or a home-folder path into
+  a tracked file. If a check must look for one, describe it in words and report the file
+  and line of a hit, never the text.
+- Touch the operator's test photos except through `scripts/device-suite.mjs --phone`.
+  They never enter this folder (not even `.tmp/`), a tracked file, a screenshot kept in
+  the tree, or a report; logs name them by file name and pixel size only and never print
+  an EXIF value. Do not open them, or a screenshot that shows them, with an image viewer
+  or the Read tool.
+- Add the `INTERNET` permission, a storage permission, or any code path that opens a
+  network connection.
+- Leave an emulator, a Gradle daemon you started for an isolated build, or a test run
+  going. `./gradlew --stop` stops daemons.
+
+### This machine
+
+- Windows 10, PowerShell 5.1 and Git Bash. In the Bash tool use forward slashes. Heredocs
+  mangle backslashes and quotes here: write scripts and source files with the Write tool,
+  then run them.
+- `core.autocrlf=true` machine-wide; `.gitattributes` pins LF (CRLF for `*.bat`) and marks
+  pictures, `*.jar` and `*.apk` binary.
+- `local.properties` (ignored) holds `sdk.dir`. It contains a home path: never copy it
+  into a tracked file.
+- SDK: platforms android-34 and android-36.1, build-tools 34.0.0, 36.0.0 and 36.1.0,
+  system images android-36.1 (`google_apis_playstore`) and android-29 (`google_apis`),
+  command-line tools 24.0 `[O]`. `sdkmanager` prints that it is deprecated in favour of
+  the `android` CLI beside it; that CLI sends usage metrics unless called with
+  `--no-metrics`: always pass it `[O]`.
+- Emulators: `Medium_Phone_API_36.1` (1080x2400, 2 GB), `PB_Tablet_API_36.1` (Pixel
+  Tablet, 2560x1600), `PB_Phone_API_29` (Android 10) `[O: created; first boot of the last
+  two is T00's to confirm]`.
+- Scratch goes in `.tmp/<task id>/` (ignored).
+
+## 2. How this run is governed
+
+This build is run autonomously by an orchestrator under the `go-claude-go` skill. The
+rows under "What is agreed" in `architecture.md` (§7) change only with the operator's
+approval. An agent that finds one of them has to change records the evidence in its plan,
+sets the plan `blocked`, and reports to the orchestrator first thing; it does not decide
+it. Everything else (how a part is built, the numbers in §5, approaches) is decided by
+the agent and logged in its plan's Decision log. The requirements in §1 are commitments:
+a number in §5 may move, a commitment may not be weakened. The run's record is
+`docs/RUN_LOG.md`, written only by the orchestrator.
+
+## 3. The stack as observed here
+
+### Gradle and the Android plugin
+
+- AGP 9.1.1 on Gradle 9.3.1. Kotlin is built into AGP 9: there is **no**
+  `org.jetbrains.kotlin.android` plugin to apply. A Compose module applies
+  `org.jetbrains.kotlin.plugin.compose` (which also raises Kotlin from AGP's 2.2.10 to
+  2.3.21); a pure module applies `org.jetbrains.kotlin.jvm` `[O]`.
+- `compileSdk` for a minor platform is written
+  `compileSdk { version = release(36) { minorApiLevel = 1 } }` `[O]`.
+- **Do not raise a library version.** Compose 1.12 and later, core 1.19 and later and
+  lifecycle 2.11 and later refuse to compile against platform 36.1 ("requires ... version
+  37 or later"). The catalog holds the newest versions that accept it: Compose BOM
+  2026.06.01 (Compose 1.11.4, Material 3 1.4.0), core-ktx 1.18.0, lifecycle 2.10.0,
+  activity-compose 1.13.0, material3-adaptive 1.2.0 `[O]`.
+- A first `assembleDebug` made AGP download build-tools 36.0.0 by itself `[O]`.
+
+### Stale advice
+
+| Advice you may remember | Reality at the pinned versions |
+|---|---|
+| Apply `kotlin-android` (`org.jetbrains.kotlin.android`) | Not with AGP 9: Kotlin support is built in `[O]` |
+| `composeOptions { kotlinCompilerExtensionVersion = ... }` | Gone since Kotlin 2.0: the Compose compiler is the `kotlin.plugin.compose` Gradle plugin `[M]` |
+| `compileSdk = 36` | Platform 36.1 needs the `release(36) { minorApiLevel = 1 }` form `[O]` |
+| `kotlinOptions { jvmTarget = "17" }` | `kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }` `[M]` |
+| Request `READ_MEDIA_IMAGES` or `WRITE_EXTERNAL_STORAGE` | Neither is needed or allowed here: the Photo Picker and MediaStore inserts into `Pictures/` need no permission from API 29 `[M]` |
+
+### Devices and adb `[O]` (the prototype, 2026-12-17)
+
+- **Never run `connectedAndroidTest` or `connectedCheck`.** They install on and run on
+  every attached device, which can include the off-limits Pixel XL. Build the APKs
+  (`assembleDebug`, `assembleDebugAndroidTest`), then install and run on one named target
+  with `adb -s` and `am instrument`; the scripts do this.
+- In Git Bash, `adb` arguments that look like absolute paths (`/data/local/tmp/x`,
+  `/sdcard/...`) are rewritten into Windows paths unless `MSYS_NO_PATHCONV=1` is set: a
+  push then fails with `secure_mkdirs() failed`. The Node scripts are not affected
+  (they spawn `adb` directly); a hand-typed command is.
+- The phone emulator takes about 75 s from a cold start to `sys.boot_completed`. After
+  `adb emu kill` two `emulator.exe -kill` helpers linger for about 20 s and exit.
+- `am instrument -w -r -e class <pkg>.<Class>#<method> <testpkg>/androidx.test.runner.AndroidJUnitRunner`
+  runs one method; `-e <key> <value>` passes an argument the test reads from
+  `InstrumentationRegistry.getArguments()`.
+- On the API 36.1 emulator `Build.VERSION.SDK_INT` is 36 and the release string is "16".
+  The phone is Android 17 (SDK 37), above `compileSdk`; nothing misbehaved.
+
+### Bitmaps, memory and encoding `[O]` (the prototype; figures in `architecture.md` §2.2)
+
+- Bitmap pixels are native memory: about 190 MB for each 50 MP bitmap. The Java heap
+  limit and `largeHeap` do not matter; do not set `largeHeap`.
+- **A decoded Pixel photo carries a gain map** (`bitmap.hasGainmap()`, API 34 and up),
+  and `Bitmap.compress` then writes an Ultra HDR file with the platform's own EXIF and
+  XMP. Call `setGainmap(null)` right after every decode (guarded by API level); drawing
+  into a fresh bitmap also drops it. Sampled decodes decode a gain map too.
+- `Bitmap.compress(JPEG)` always writes JFIF and an ICC profile and nothing of the
+  source's metadata. PNG gets `iCCP` or `sRGB`.
+- A bitmap that a `Canvas` drew into is not freed by `recycle()` until a garbage
+  collection: call `canvas.setBitmap(null)` when done, before the next large allocation.
+- The operator's photos decode as sRGB, not Display P3. `BitmapFactory` does not apply
+  EXIF orientation `[M]`: the app reads it and turns the picture itself.
+- A 50 MP JPEG encode takes 0.33 to 0.85 s on the phone; PNG takes 13 to 17 s. Building
+  an 8160x6120 test picture pixel by pixel takes about 13 s on the emulator (1 s on the
+  phone): make it once in a run and keep it on the device.
+- `inSampleSize` decodes of a 50 MP JPEG: 140 ms at 2, 105 ms at 4, 85 ms at 8 (phone).
+
+### Pictures and metadata, from the operator's nine test photos `[O]`
+
+(Structure only: marker names and counts. No EXIF value is recorded anywhere.)
+
+- Pixel 9 Pro photos are baseline JPEG (SOF0, one scan), 3072x4080 or 6144x8160 (50.1
+  MP, more than 8160x6120), all stored upright (orientation 1).
+- Segments before the scan: `Exif` (APP1), XMP and extended XMP (APP1), `JP` (APP11, the
+  JUMBF box that holds C2PA content credentials, about 5 KB, 20 KB in an edited photo),
+  `ICC_PROFILE` (APP2, 612 bytes), `MPF` (APP2), `urn:iso:std:iso:ts:21496:-1` (APP2,
+  gain-map metadata, in the edited photo), sometimes `JFIF` after the APP1s.
+- After the primary image's EOI comes a second JPEG, the gain map (8 KB to 262 KB),
+  which itself carries XMP and sometimes EXIF.
+- Keeping only SOI, `JFIF`, `ICC_PROFILE`, `Adobe` (APP14), the tables, the frame, the
+  scan and EOI left every scan byte-identical and removed 91 KB to 357 KB a file
+  (`.tmp/meta/probe.mjs`, a Node prototype).
+- A three-letter signature such as `MPF` turns up by chance inside 6 MB of scan data (two
+  of nine files): a check for leftovers must walk the segments, not search the bytes.
+
+## 4. Plan files
+
+### When a plan is required
+
+- Every task in `architecture.md` §8 has a plan, written before its first line of code.
+- After that, any change that spans several files, has more than one reasonable approach,
+  or touches a contract, ownership or the gate gets a plan (a new one or a revision).
+- Skip it only for a small fix inside a module you own that an existing check proves; note
+  the fix under Progress in that module's plan.
+
+### Where plans live
+
+`plans/T##-slug.md`; `plans/README.md` is the index, holds RUN's `owns` list and the
+working loop every task shares. Plans are never moved, renamed or deleted.
+
+### What a plan contains
+
+A plan is self-contained (an agent with only the plan, this file, `architecture.md` and
+the contracts can do the task) and living (kept current as the work goes). Frontmatter:
+
+```yaml
+---
+id: T05-editor
+title: The editor screen
+status: ready        # draft | ready | in-progress | blocked | done | abandoned
+depends_on: [T00, T01, T04]
+owns:
+  - plans/T05-editor.md
+  - feature/editor/src/**
+reads:
+  - architecture.md
+updated: 2026-12-17
+---
+```
+
+Headings, in order: Purpose; Context and orientation; Scope; Interfaces; Plan of work
+(milestones `M1`...); Validation and acceptance (ending with human checks); Idempotence
+and recovery; Progress (dated checkboxes, and the count of failed repairs to any
+behaviour); Surprises and discoveries; Decision log; Contract change requests; Outcomes
+and retrospective. A short task leaves out headings it has nothing to say under.
+
+### Status
+
+| Status | Meaning |
+|---|---|
+| `draft` | Being written. No code yet |
+| `ready` | Checked by the orchestrator against `architecture.md` and the contracts. May be executed |
+| `in-progress` | Being executed. A `done` plan returns here if a defect is found in its paths |
+| `blocked` | Waiting on a contract change, a dependency, or a decision that is the operator's. The reason is in Progress |
+| `done` | Acceptance has run, evidence is in the plan, Outcomes is written |
+| `abandoned` | Stopped on purpose, with the reason in Outcomes |
+
+Status lives only in the plan's frontmatter. Bump `updated` with every change.
+
+### Keeping a plan alive
+
+Update Progress at every stop. Log surprises and decisions when they happen. If the plan
+and the disk disagree, the disk wins and the plan is corrected. Once `ready`, run it
+through; stop and report only for: a contract change you cannot work without; a change to
+what is agreed; two failed repairs to the same behaviour (do not try a third of the same
+kind); or the time your brief gave you running out.
+
+### Deviations
+
+- **Small course change:** amend the plan and add a Decision log entry.
+- **Contract change needed:** do not widen a type locally or route round it with a cast.
+  File it under "Contract change requests" with the exact additive diff, set `blocked` if
+  you cannot go on, and tell the orchestrator. T00's plan makes the edit.
+- **A change to what is agreed:** do not decide it. Record the evidence, set `blocked`,
+  report.
+- **Defect in another task's paths:** do not edit it. Record it with evidence and report.
+- **Acceptance:** never loosen a threshold to get a pass without a Decision log entry. A
+  check is never relaxed to make the gate pass.
+
+### Parallel tasks
+
+1. Disjoint `owns` lists (`node scripts/plans-check.mjs` fails otherwise).
+2. Shared files have one owner: T00 owns the build files, the catalog, the contracts, the
+   shared UI, the test support and the scripts; the orchestrator owns RUN's files.
+3. Contracts freeze before parallel work starts.
+4. One executor per plan, and only the executor writes to that plan.
+5. The emulator is the orchestrator's: it is already running when your brief says to use
+   it. Your module's device tests and debug host install under your module's own package
+   name, so they do not disturb a sibling's. Do not start, stop, wipe or reconfigure an
+   emulator, and do not uninstall a package that is not your module's.
+6. Use `node scripts/check-task.mjs <id>` while siblings run; the whole gate is the
+   orchestrator's.
+7. No git command that writes.
+
+### On completion
+
+Run the acceptance list and paste short evidence into the plan; write Outcomes, including
+what was not verified; set `status: done`; bump `updated`. Do not extend scope quietly.
+
+## 5. Definition of done
+
+Before a task is reported done, each from a run the agent made itself:
+
+- The plan's acceptance list passes, with the evidence in the plan.
+- `node scripts/check-task.mjs <id>` exits 0 (with `--device` where the plan has device
+  cases).
+- For anything a person sees: the agent started the module's debug host (or the app) on
+  the emulator, took screenshots at a phone size, in portrait and landscape, opened them
+  and wrote down what it saw. For a gesture: the short, the slow, the reversed and the
+  from-the-edge cases were tried, not only one clean drag.
+- Each new device case was seen to fail once on a deliberately broken copy of what it
+  checks.
+- The report lists what ran and the result, what was looked at and seen, and what was not
+  verified.
+
+Never claim a check you did not run. A check proves only what it tested.
+
+## 6. Git
+
+- Branch `main`, direct commits. Subjects open with the plan's id (`T05: ` or `T05 M2: `)
+  or `RUN: `; ASCII only, at most 72 characters; no AI attribution (the hook refuses it).
+- The orchestrator commits, by path, each finished unit; agents never write to git.
+- The remote is the private repository `highsierralabs/Photo_Bench`; the orchestrator
+  pushes at milestones. Nothing is public and there is no licence file. The `pre-push`
+  hook scans every tracked file, binary ones as bytes, for home paths, machine names and
+  credentials: treat every tracked file as if it were published.
+- Hooks: `git config core.hooksPath .githooks` in a fresh clone.
+- Not tracked: `.gradle/`, every `build/`, `.kotlin/`, `local.properties`,
+  `local.test.properties`, `.idea/`, `.tmp/`, keystores.
+- The rest: `docs/GOVERNANCE.md`.
+
+## 7. Sources
+
+Read for this build, 2026-12-17:
+
+- Google's Maven index (`dl.google.com/dl/android/maven2/.../maven-metadata.xml`) and
+  Maven Central for the version lists; the Compose BOM POMs for what each BOM maps to.
+- Google's SDK repository index (`dl.google.com/android/repository/repository2-3.xml`)
+  for the command-line tools package and its checksum.
+- The Gradle builds and the two prototypes named above, on this machine.
