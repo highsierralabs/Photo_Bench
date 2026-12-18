@@ -57,6 +57,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.highsierralabs.photobench.ui.common.R as CommonR
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,6 +87,18 @@ object CleanTags {
     fun state(i: Int): String = "pb.clean.item.$i.state"
     fun jpegCopy(i: Int): String = "pb.clean.item.$i.jpeg"
     fun details(i: Int): String = "pb.clean.item.$i.details"
+
+    /** (v1.1, OUT-8) The (i) beside card [i]'s name, which opens the metadata viewer. */
+    fun info(i: Int): String = "pb.clean.item.$i.info"
+
+    /** (v1.1, OUT-8) The metadata viewer: the page, its Back button, its list, its notes, a group's heading, the blocks. */
+    const val VIEWER: String = "pb.clean.viewer"
+    const val VIEWER_BACK: String = "pb.clean.viewer.back"
+    const val VIEWER_LIST: String = "pb.clean.viewer.list"
+    const val VIEWER_NOTES: String = "pb.clean.viewer.notes"
+    const val VIEWER_BLOCKS: String = "pb.clean.viewer.blocks"
+
+    fun viewerGroup(name: String): String = "pb.clean.viewer.group.$name"
 }
 
 /**
@@ -96,6 +109,7 @@ object CleanTags {
 fun CleanScreen(viewModel: CleanViewModel, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val previews by viewModel.previews.collectAsStateWithLifecycle()
+    val viewer by viewModel.viewer.collectAsStateWithLifecycle()
     val context = LocalContext.current
     BackHandler { viewModel.leave(onDone) }
     val onShare = { viewModel.shareIntentOrNull()?.let { context.startActivity(it) }; Unit }
@@ -103,7 +117,9 @@ fun CleanScreen(viewModel: CleanViewModel, onDone: () -> Unit, modifier: Modifie
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val placement = toolPlacement(maxWidth.value, maxHeight.value)
-            Column(Modifier.fillMaxSize()) {
+            // The list stays composed under an open viewer (its scroll kept), hidden from accessibility and tests.
+            val under = if (viewer != null) Modifier.clearAndSetSemantics {} else Modifier
+            Column(Modifier.fillMaxSize().then(under)) {
                 TopRow(state.items.size, onClose = { viewModel.leave(onDone) })
                 HorizontalDivider()
                 if (placement == ToolPlacement.BESIDE) {
@@ -128,6 +144,7 @@ fun CleanScreen(viewModel: CleanViewModel, onDone: () -> Unit, modifier: Modifie
                     }
                 }
             }
+            viewer?.let { v -> MetadataViewer(v, onClose = viewModel::closeViewer) }
         }
     }
 }
@@ -169,7 +186,10 @@ private fun ItemList(state: CleanUiState, previews: Map<Int, Preview>, viewModel
             item(key = "name") { Notice(MetaWording.NAME_KEPT, CleanTags.NAME_NOTICE) }
         }
         items(state.items, key = { it.index }) { item ->
-            ItemCard(item, previews[item.index], enabled = !state.running, onJpegCopy = { viewModel.setJpegCopy(item.index, it) })
+            ItemCard(
+                item, previews[item.index], enabled = !state.running, onJpegCopy = { viewModel.setJpegCopy(item.index, it) },
+                onInfo = if (viewModel.viewerAvailable && item.viewable) ({ viewModel.openViewer(item.index) }) else null,
+            )
         }
     }
 }
@@ -191,18 +211,32 @@ private fun Notice(text: String, tag: String) {
 }
 
 @Composable
-private fun ItemCard(item: CleanItem, preview: Preview?, enabled: Boolean, onJpegCopy: (Boolean) -> Unit) {
+private fun ItemCard(item: CleanItem, preview: Preview?, enabled: Boolean, onJpegCopy: (Boolean) -> Unit, onInfo: (() -> Unit)?) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().testTag(CleanTags.item(item.index)),
     ) {
-        Row(Modifier.padding(12.dp)) {
+        Row(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = if (onInfo != null) 0.dp else 12.dp)) {
             Thumbnail(preview, item.info?.kind)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // OUT-8: the (i) beside the name opens every value the app can read in this picture (48 dp target).
+                    if (onInfo != null) {
+                        IconButton(onClick = onInfo, modifier = Modifier.testTag(CleanTags.info(item.index))) {
+                            Icon(painterResource(BenchIcons.Info), contentDescription = ViewerWording.infoDescription(item.name))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(if (onInfo != null) 0.dp else 4.dp))
                 // After a clean the card shows one short line; the report and the full result are behind Details (C-4).
                 var details by rememberSaveable(item.index) { mutableStateOf(false) }
                 val saved = item.run is RunState.Saved

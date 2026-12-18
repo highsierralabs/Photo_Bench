@@ -1,6 +1,16 @@
 package com.highsierralabs.photobench.feature.clean
 
 import android.content.Context
+import android.os.Looper
+import com.highsierralabs.photobench.core.model.MetaListing
+import com.highsierralabs.photobench.core.model.MetadataLister
+import com.highsierralabs.photobench.core.model.PictureFormat
+import com.highsierralabs.photobench.core.model.fixtures.FixedMetadataLister
+import com.highsierralabs.photobench.core.model.fixtures.ViewerFile
+import com.highsierralabs.photobench.core.model.fixtures.ViewerPlanted
+import com.highsierralabs.photobench.testing.FixtureFormat
+import java.io.InputStream
+import java.security.MessageDigest
 import com.highsierralabs.photobench.contracts.Services
 import com.highsierralabs.photobench.contracts.SessionId
 import com.highsierralabs.photobench.core.meta.FileStripper
@@ -50,6 +60,51 @@ internal object CleanFixtures {
     fun six() = listOfNotNull(ultra(), ultraSideways(), png(), webp(), heic() ?: plain(), truncated())
 
     fun serve(context: Context, inputs: List<Input>): List<FixtureUri> = inputs.map { FixtureUris.of(context, it.name, it.bytes, it.mime) }
+
+    /** (OUT-8) The viewer fixtures: fabricated values in every group (ViewerPlanted). */
+    fun viewerJpeg() = Input("viewer.jpg", ViewerListers.file(FixtureFormat.JPEG).bytes, "image/jpeg")
+    fun viewerPng() = Input("viewer.png", ViewerListers.file(FixtureFormat.PNG).bytes, "image/png")
+    fun viewerWebp() = Input("viewer.webp", ViewerListers.file(FixtureFormat.WEBP).bytes, "image/webp")
+
+    fun viewerSet() = listOfNotNull(viewerJpeg(), viewerPng(), viewerWebp(), heic())
+}
+
+/**
+ * (OUT-8) Fake listers over `Fixtures.viewer`: [planted] answers each format with exactly the fixture's planted values
+ * (ViewerPlanted.listing), as T02's real lister will once it lands. One fixture per format and process.
+ */
+internal object ViewerListers {
+    private val files = HashMap<FixtureFormat, ViewerFile>()
+
+    @Synchronized
+    fun file(format: FixtureFormat): ViewerFile = files.getOrPut(format) { Fixtures.viewer(format) }
+
+    fun fileOf(format: PictureFormat): ViewerFile? = when (format) {
+        PictureFormat.JPEG -> file(FixtureFormat.JPEG)
+        PictureFormat.PNG -> file(FixtureFormat.PNG)
+        PictureFormat.WEBP -> file(FixtureFormat.WEBP)
+        else -> null
+    }
+
+    fun planted(): FixedMetadataLister = FixedMetadataLister { f -> fileOf(f)?.let { ViewerPlanted.listing(it) } ?: MetaListing.empty(f) }
+}
+
+/**
+ * Wraps a lister and records, per call, the SHA-256 of every byte its opener gave and whether it ran on the main thread
+ * (the viewer must read the session copy off the main thread). Records no value.
+ */
+internal class RecordingLister(private val inner: MetadataLister) : MetadataLister {
+    class Call(val format: PictureFormat, val sha256: String, val onMain: Boolean)
+
+    private val list = java.util.Collections.synchronizedList(ArrayList<Call>())
+    val calls: List<Call> get() = synchronized(list) { list.toList() }
+
+    override fun list(open: () -> InputStream, format: PictureFormat): MetaListing {
+        val bytes = open().use { it.readBytes() }
+        val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        list += Call(format, sha, Looper.myLooper() == Looper.getMainLooper())
+        return inner.list(open, format)
+    }
 }
 
 /**

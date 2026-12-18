@@ -13,11 +13,18 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.highsierralabs.photobench.contracts.Preview
 import com.highsierralabs.photobench.contracts.Services
 import com.highsierralabs.photobench.contracts.shareIntent
+import com.highsierralabs.photobench.core.meta.MetaLister
 import com.highsierralabs.photobench.core.model.MetaKind
+import com.highsierralabs.photobench.core.model.MetaListing
+import com.highsierralabs.photobench.core.model.MetadataLister
+import com.highsierralabs.photobench.core.model.PictureFormat
 import com.highsierralabs.photobench.core.model.SessionCodec
 import com.highsierralabs.photobench.core.model.SourceRef
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,9 +53,24 @@ internal data class CleanItem(val index: Int, val fallbackName: String, val info
     /** The card's title: the real name, else "Picture N" by its place in the list (the thumbnail tells which, C-2). */
     val name: String get() = givenName?.takeIf { hasRealName } ?: fallbackName
 
+    /** Its session copy can be shown in the metadata viewer (OUT-8): JPEG, PNG and WebP by the lister, HEIF by ExifInterface. */
+    val viewable: Boolean get() = info?.ref?.format.let { it == PictureFormat.JPEG || it == PictureFormat.PNG || it == PictureFormat.WEBP || it == PictureFormat.HEIF }
+
     /** A copy will be written for it by Clean. */
     val writes: Boolean get() = info?.kind == ItemKind.LOSSLESS || (info?.kind == ItemKind.HEIC && jpegCopy)
 }
+
+/**
+ * The metadata viewer (OUT-8) for card [index]. [listing] is null while the file is read; [failed] when it could not be
+ * read at all. Lives only in memory: no part of a listing is saved anywhere. toString carries counts, never a value.
+ */
+internal data class ViewerState(
+    val index: Int,
+    val name: String,
+    val heic: Boolean,
+    val listing: MetaListing? = null,
+    val failed: Boolean = false,
+)
 
 internal data class CleanUiState(
     val items: List<CleanItem>,
@@ -82,7 +104,18 @@ class CleanViewModel internal constructor(
     private val inputs: List<CleanInput>,
     private val services: Services,
     private val engine: CleanEngine,
+    /** The metadata viewer's lister for JPEG, PNG and WebP (T00 M9 seam); null: no viewer, no (i) on the cards. */
+    private val lister: MetadataLister? = null,
+    /** Where the viewer reads (IO; a test passes its own). */
+    private val viewerDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
+
+    /** A lister is bound, so the cards offer the (i). */
+    internal val viewerAvailable: Boolean get() = lister != null
+
+    private val _viewer = MutableStateFlow<ViewerState?>(null)
+    internal val viewer: StateFlow<ViewerState?> = _viewer.asStateFlow()
+    private var viewerJob: Job? = null
 
     private val _state = MutableStateFlow(CleanUiState(inputs.indices.map { CleanItem(it, "Picture ${it + 1}", null, false, RunState.Idle) }))
     internal val state: StateFlow<CleanUiState> = _state.asStateFlow()
@@ -121,6 +154,7 @@ class CleanViewModel internal constructor(
             handle[KEY_COPIES] = ArrayList<String>()
             handle[KEY_FAILED] = ArrayList<String>()
             handle[KEY_JPEG] = IntArray(0)
+            handle[KEY_VIEWER] = -1
             return
         }
         if (stored.size != inputs.size) reindex(stored)
@@ -163,6 +197,7 @@ class CleanViewModel internal constructor(
             newOf[old]?.let { "$it\n$reason" }
         })
         handle[KEY_JPEG] = handle.get<IntArray>(KEY_JPEG)?.toList().orEmpty().mapNotNull { newOf[it] }.toIntArray()
+        handle[KEY_VIEWER] = handle.get<Int>(KEY_VIEWER)?.let { newOf[it] } ?: -1
     }
 
     private suspend fun prepareAll() {
@@ -186,6 +221,8 @@ class CleanViewModel internal constructor(
             }
             _state.update { s -> s.copy(items = s.items.map { if (it.index == i) it.copy(info = info) else it }) }
             if (info.kind == ItemKind.LOSSLESS || info.kind == ItemKind.HEIC) loadPreview(i, info.ref!!)
+            // A recreate or a restore with the viewer open: open it again once its picture is read.
+            if (handle.get<Int>(KEY_VIEWER) == i && _viewer.value == null) openViewer(i)
         }
     }
 
@@ -200,6 +237,44 @@ class CleanViewModel internal constructor(
             } ?: return@launch
             _previews.update { it + (index to p) }
         }
+    }
+
+    // ------------------------------------------------------------------ the metadata viewer (OUT-8)
+
+    /**
+     * Opens the viewer on card [index]: reads its session copy (the stream Imaging.open stored, never the sender's URI) off
+     * the main thread, through the lister (JPEG, PNG, WebP) or ExifInterface (HEIF). Only the index is saved (so a recreate
+     * keeps it open); the listing lives in memory alone, and nothing of it is logged.
+     */
+    internal fun openViewer(index: Int) {
+        val lister = lister ?: return
+        val item = _state.value.items.getOrNull(index) ?: return
+        val ref = item.info?.ref ?: return
+        if (!item.viewable) return
+        viewerJob?.cancel()
+        val heic = ref.format == PictureFormat.HEIF
+        _viewer.value = ViewerState(index, item.name, heic)
+        handle[KEY_VIEWER] = index
+        viewerJob = viewModelScope.launch {
+            val listing = try {
+                withContext(viewerDispatcher) {
+                    val open = { services.imaging.openInput(ref) }
+                    if (heic) HeicListing.read(open) else lister.list(open, ref.format)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            _viewer.update { v -> if (v?.index == index) v.copy(listing = listing, failed = listing == null) else v }
+        }
+    }
+
+    internal fun closeViewer() {
+        viewerJob?.cancel()
+        viewerJob = null
+        _viewer.value = null
+        handle[KEY_VIEWER] = -1
     }
 
     // ------------------------------------------------------------------ actions
@@ -297,15 +372,26 @@ class CleanViewModel internal constructor(
         internal const val KEY_COPIES = "pb.clean.copies"
         internal const val KEY_FAILED = "pb.clean.failed"
         internal const val KEY_JPEG = "pb.clean.jpeg"
+        internal const val KEY_VIEWER = "pb.clean.viewer"
 
         /** Thumbnail decode size: 96 dp at up to 3x. */
         internal const val THUMB_PX = 288
 
-        /** The flow over [services] for [inputs] (T10 creates it with viewModel(factory = ...), which supplies the SavedStateHandle). */
-        fun factory(services: Services, inputs: List<CleanInput>): ViewModelProvider.Factory = factory(services, inputs) { it }
+        /**
+         * The flow over [services] for [inputs] (T10 creates it with viewModel(factory = ...), which supplies the
+         * SavedStateHandle). [lister] lists a JPEG, PNG or WebP for the metadata viewer (OUT-8): by default core/meta's
+         * [MetaLister] (T02); with null the cards offer no (i).
+         */
+        fun factory(services: Services, inputs: List<CleanInput>, lister: MetadataLister? = MetaLister): ViewModelProvider.Factory =
+            factoryWith(services, inputs, lister) { it }
 
         /** For the debug host and the device tests: [wrap] sees the real engine. */
-        internal fun factory(services: Services, inputs: List<CleanInput>, wrap: (CleanEngine) -> CleanEngine): ViewModelProvider.Factory =
+        internal fun factoryWith(
+            services: Services,
+            inputs: List<CleanInput>,
+            lister: MetadataLister?,
+            wrap: (CleanEngine) -> CleanEngine,
+        ): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
                     val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
@@ -315,7 +401,7 @@ class CleanViewModel internal constructor(
                         }
                     }
                     val real = RealCleanEngine(services.imaging, services.mediaSaver, services.session, nameOf)
-                    CleanViewModel(createSavedStateHandle(), inputs, services, wrap(real))
+                    CleanViewModel(createSavedStateHandle(), inputs, services, wrap(real), lister)
                 }
             }
 

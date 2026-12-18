@@ -147,6 +147,50 @@ Proof: `CleanQueueTest` passes; on the emulator, rotating during a three-item cl
   - For each file it checks: the copy's scan data equals the input's (`ContainerWalker.imageDataHash` of both); the copy ends at its primary EOI with nothing after (`ContainerWalker.walk(copy).trailingBytes == 0`); `CleanCheck.findings(copy, allowOrientation = the input's orientation is not 1)` is empty (the walker: no APP1 EXIF or XMP, no APP11, no MPF, no ISO 21496-1 APP2, no COM, no APP13; `ExifInterface`: none of the tags it knows but orientation when allowed); `ContainerWalker.hasIcc(copy)` when the input had one.
   - It prints through `TestReport.line`, per file, only `PhonePhotos.describe(name)` (file name and pixel size), the input and output byte counts and PASS or FAIL. A failure message names the file and the segment kind or tag name, never a tag's value. Each output is deleted after its check.
 
+**M5. Version 1.1 (DC-01): the metadata viewer (OUT-8, `architecture.md` §11.1 "Metadata viewer" and "Privacy of the
+viewer").** The operator's words: "The remove metadata tab should also have a metadata viewer option where you can view
+the actual metadata that is saved in a picture. An (i) next to the pictures file name"; their choice "Every field, grouped".
+- **The (i).** Each card's name row gets an `IconButton` (`BenchIcons.Info`, 48 dp target, content description "Metadata
+  of <name>", tag `CleanTags.info(i)`) when the item has a session copy (`info.ref`) in JPEG, PNG, WebP or HEIF and a
+  lister is bound. It stays available while a clean runs (reading never writes).
+- **The lister.** A `MetadataLister?` (T00 M9 seam, D-T00-49) enters through `CleanViewModel.factory(services, inputs,
+  lister = MetaLister)`: T10's existing two-argument call keeps compiling and gets the real lister (T02 landed during
+  this work, commit 7c7b73d); null hides the (i). HEIF never goes to the lister: `HeicListing` reads it through
+  ExifInterface.
+- **Reading.** `CleanViewModel.openViewer(i)` reads the session's stored copy (`imaging.openInput(ref)` as the stream
+  opener) on `Dispatchers.IO`; the state (`ViewerState`: Loading, Shown, Failed) lives only in memory. The open index is
+  kept in the SavedStateHandle (an index, no value) so a recreate keeps the viewer open; nothing of the listing is stored.
+- **The page.** Drawn over the clean screen, full size (the screen below hidden from semantics): Back button and the
+  picture's name at the top, then a scrolling list (content at most 720 dp wide, centred on a wide window): the lines
+  "This file could not be read to the end: what was read before it is shown." (`complete = false`) and, for HEIC, "Only
+  what Android's own reader understands is shown. A HEIC file may carry more."; the groups of `MetaListing.groups` in
+  `MetaGroup` order with readable headings, each field as label over value; XMP in monospace; "Present, not shown" with
+  each block's name and size (`Formats.bytes`); "No metadata found." when the listing is empty. Back (system or button)
+  closes it. Values are not selectable (selection offers Copy, which would put a value on the clipboard).
+- **HEIC.** `HeicListing`: ExifInterface on the stored copy; an explicit list of tag names (not reflection) mapped to
+  the groups of `MetaListing.kt`'s KDoc with readable labels and formatted values (rationals as numbers, GPS from
+  `latLong`/`getAltitude` as signed decimals, a few enums by name); the thumbnail and maker note as blocks with their sizes;
+  `complete = false` when ExifInterface throws while reading. Pure mapping over a small attribute interface, unit-tested.
+- **Privacy.** No `Log` call anywhere in `feature/clean/src/main`; nothing from a listing reaches the SavedStateHandle, a
+  session file, the clipboard or a test's output (tests name keys and groups, never values).
+- **Phone suite.** `RealPhotosMetadataTest` (`@PhoneSuite`): photos through `PhonePhotos` as `RealPhotosCleanTest` does;
+  `core.meta.MetaLister` and HEIC through `HeicListing`; prints per file only `PhonePhotos.describe(name)`, the format, the
+  counts of fields and blocks and complete yes/no. Fails only when the lister throws or a JPEG comes back incomplete. Skips
+  with a message when there is no `photoDir`.
+
+Acceptance (M5):
+- JVM: `ViewerWordingTest` (sections in `MetaGroup` order, empty groups left out, XMP monospace, block lines, empty,
+  incomplete, HEIC lines), `HeicListingTest` (a fake attribute set gives each field in its group with its formatted value;
+  GPS signed; nothing gives an empty listing; a throwing read gives `complete = false`).
+- Device (`check-task T09 --device --on phone4`): `MetadataViewerTest.showsEveryPlantedValueAndLogsNone` (the (i) on
+  `Fixtures.viewer(JPEG|PNG|WEBP)` with `FixedMetadataLister(ViewerPlanted.listing(...))` wrapped in a recorder: every
+  planted value and block size on screen, headings in order, the lister read the session copy's bytes off the main thread,
+  Back closes; then `logcat -d` for this process holds none of `ViewerPlanted.STRINGS`), and
+  `MetadataViewerTest.heicReaderReadsEveryExifValue` (`HeicListing` over the viewer fixtures, which ExifInterface reads:
+  every planted EXIF field in its group). Each seen to fail once on a planted fault.
+- Phone-suite dry run on the emulator: the class skips, saying why.
+- Screenshots (phone4, portrait and landscape): the clean screen with the (i) buttons; the viewer on the JPEG fixture.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T09` exits 0.
@@ -317,7 +361,55 @@ this round); the orchestrator runs the module's device cases.
   here); a real process death through the app (T00: `am instrument` cannot carry state across a kill; `checks/restore.mjs`
   is T10's). Failed repairs this round: none.
 
+Version 1.1 (DC-01), M5 the metadata viewer (2026-12-18, phone4):
+- [x] M5 written into §5 before code. Files: main `ViewerWording.kt`, `HeicListing.kt`, `MetadataViewer.kt` (new),
+  `CleanViewModel.kt` (lister parameter, `ViewerState`, `openViewer`/`closeViewer`, `KEY_VIEWER`, `factoryWith`),
+  `CleanScreen.kt` (the (i), the overlay, `CleanTags.info`/`VIEWER*`); tests `ViewerWordingTest` (5), `HeicListingTest`
+  (5), `CleanViewerStateTest` (5); androidTest `MetadataViewerTest` (2 cases), `RealPhotosMetadataTest` (@PhoneSuite),
+  `TestSupport.kt` (`ViewerListers`, `RecordingLister`, the viewer fixtures), `DebugHostActivity.kt` (scene `viewer`,
+  `pb.viewer=<i>`, `pb.lister=fake`). No `Log`, clipboard or println in `feature/clean/src/main` (grep).
+- First compile waited about 3 minutes on T02's `core/meta` mid-write (`Listing.kt` did not compile); retried.
+- `node scripts/check-task.mjs T09 --device --on phone4`: "feature/clean: JVM 47/47 passed", "feature/clean: device 4/4
+  passed", one QUALIFY (the HEIC fixture's EXIF, as before), "CHECK PASS T09" (25 s). Case lines: "viewer JPEG: 28
+  fields in 10 groups, 3 blocks shown", "viewer PNG: 27 fields in 9 groups, 2 blocks", "viewer WEBP: 23 fields in 8
+  groups, 2 blocks", "viewer HEIC: ExifInterface's listing, the reader's limit and \"nothing found\" shown", "log check:
+  1048 lines of this process read, none of 25 planted strings in them", "HEIC reader over the JPEG viewer fixture: 23
+  fields, 2 blocks, all 20 planted EXIF fields found" (PNG 22, WebP 21, all 20 each).
+- Phone-suite dry run, no photos: both @PhoneSuite classes skip ("photoDir not given: real-photo metadata listing
+  skipped"). With the two generated JPEGs of M4 pushed to `/data/local/tmp/photobench-t09-photos` (removed after):
+  "pass RealPhotosMetadataTest#listsRealPhotos", "gen_sideways.jpg 3000x4000 JPEG: 6 fields, 3 blocks, complete yes PASS",
+  "gen_upright.jpg 4000x3000 JPEG: 6 fields, 3 blocks, complete yes PASS" (the real MetaLister).
+- Planted faults (`.tmp/T09/plant.py`: patch, run one case, restore, hash equal each time, "restored True"):
+  - A, the viewer shows each label where its value belongs: `failure MetadataViewerTest#showsEveryPlantedValueAndLogsNone`,
+    "the viewer does not show LOCATION GPSLatitude (JPEG)".
+  - B, the viewer logs each value it shows (`Log.d` in a SideEffect): the same case fails at the log check, "planted
+    strings (by index in ViewerPlanted.STRINGS) found in the log ... was:<[0, 1, 2, ... 24]>".
+  - C, the HEIC reader drops ExifInterface's position: `failure MetadataViewerTest#heicReaderReadsEveryExifValue`, "JPEG:
+    planted EXIF fields not found in their group ... [LOCATION GPSLatitude, LOCATION GPSLongitude]".
+  - (First tries of B, a `Log.i` in the view model, and C, Make filed under Software, were caught by the JVM tests, so
+    check-task skipped the device run: replaced by faults only the device can see.)
+- Seen (phone4, `.tmp/T09/v11/`, all opened; host scene `viewer`, real `MetaLister`, fabricated values only):
+  `clean-info-portrait.png` (light): four cards, an (i) at the right of each name, aligned with it, the report below as
+  before; `viewer-real-portrait.png`: Back arrow, "Metadata" over "pbtest_viewer.jpg", "Location" with GPS version,
+  Latitude 12.5°, Longitude -140.25°, Altitude, then "Camera and lens", "Dates and times", readable labels;
+  `viewer-real-portrait-end.png`: IPTC (caption, two keywords, by-line), "Comments and descriptions", the XMP packet in
+  monospace wrapped, "Present, not shown" with "Maker notes: 64 bytes", "Thumbnail (EXIF): 4.91 KB", "Content credentials
+  (C2PA): 79 bytes"; `clean-info-landscape.png` (dark, beside layout): the (i) at the card's right edge, the bar on the
+  right; `viewer-landscape.png`: the viewer over the whole window, the list 720 dp wide and centred;
+  `viewer-landscape-recreated.png`: after the host's Recreate, still open on the same picture; `after-back-landscape.png`:
+  an edge back gesture closed the viewer, the list as it was. `viewer-jpeg-portrait.png` is the fake lister (labels are
+  keys there, by the fixture's design).
+- Failed repairs: none.
+
 ## 9. Surprises and discoveries
+
+- 2026-12-18 (M5). ExifInterface invents values: for the emulator's HEIC (no EXIF in it) it lists `LightSource` 0, and it
+  fills `Orientation`, `ImageWidth` and `ImageLength` itself (`addDefaultValuesForCompatibility`, the HEIF container's
+  rotation). The HEIC listing leaves out `ImageWidth`/`ImageLength` and shows `Orientation` only when it is not 0 or 1 and
+  `LightSource` only when it is not 0; seen on the device case before the fix ("listed keys [LightSource]").
+- 2026-12-18 (M5). A test tag on a Surface around a Text gives a node without Text semantics; tag the Text.
+- 2026-12-18 (M5). check-task skips the device run when a JVM test fails, so a planted fault for a device case must be
+  one the JVM tests cannot see (a composable, or the Android-only ExifInterface adapter).
 
 - 2026-12-17. `Fixtures.webpWithEverything()` carries no ICCP chunk (`Fixtures.withMeta` calls `WebpFixtures.container`
   without `icc`), so the plan's `expectIcc = true` for the WebP copy cannot hold: the case asserts a profile exactly when
@@ -382,6 +474,25 @@ Numbers are starting values the executor may move with an entry here.
 - 2026-12-18 (R10). The cap line is a separate last line of the HEIC card, in `Formats.capNotice`'s words (subject
   "picture"), shown whether or not the box is ticked, so it is read before the choice.
 
+- 2026-12-18 (M5). The viewer is an overlay drawn over the clean screen (the list stays composed, its scroll kept, hidden
+  from semantics with `clearAndSetSemantics`), not a dialog or a route: it works the same in every layout and Back is a
+  `BackHandler` composed after the screen's own. Content at most 720 dp wide, centred, on a wide window.
+- 2026-12-18 (M5). Values are not selectable: Compose's selection toolbar offers Copy, which would put a value on the
+  clipboard (OUT-8: the app copies none of the values).
+- 2026-12-18 (M5). Only the open card's index is saved (`pb.clean.viewer`), so a recreate or a restore reopens the
+  viewer by reading the file again; R8a's reindex moves it with its picture. Nothing of a listing is saved.
+- 2026-12-18 (M5). The (i) shows when a lister is bound and the session copy is JPEG, PNG, WebP or HEIF, whatever the
+  item's state (a truncated JPEG gets one: the lister lists what it read, `complete = false`). It stays enabled during a run.
+- 2026-12-18 (M5). `factory(services, inputs, lister = MetaLister)`: T02 had landed when the device run started, so the
+  default is the real lister and T10's call needs no change. The internal `factoryWith(..., lister, wrap)` replaced the
+  wrap overload (a trailing lambda could otherwise SAM-convert to the fun interface `MetadataLister`).
+- 2026-12-18 (M5). HEIC fields use ExifInterface's tag names as keys (MetaField's key rule), readable labels, rationals
+  as decimals, units on exposure, aperture, focal length, bias and distances, a few enums by name with the number after
+  ("sRGB (1)"); values cut at 2,000 characters except XMP. ExifInterface's own compatibility defaults are left out
+  (Surprises).
+- 2026-12-18 (M5). The log case reads the whole process log with `UiAutomation.executeShellCommand("logcat -d --pid")`
+  (shell user, every tag) and names leaks by their index in `ViewerPlanted.STRINGS`, never the string.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan settled all nine (2026-12-17). Each request's fate is at its start. None open.
@@ -433,6 +544,16 @@ Not verified:
 - Tablet window, font scaling, TalkBack.
 - Large pictures: no 50 MP clean was run here (PF-1 is the orchestrator's on the phone); the path streams, so memory does
   not grow with the picture `[I]`.
+
+**Version 1.1, M5 (2026-12-18): done.** The (i) beside each picture's name opens a full-page, read-only viewer of every
+value the app can read (T02's `MetaLister` for JPEG, PNG and WebP; ExifInterface for HEIC), grouped in `MetaGroup` order,
+XMP in monospace, blocks as present with their sizes, the incomplete and HEIC lines, "No metadata found.". Evidence in
+Progress: JVM 47/47, device 4/4 on phone4, three planted faults each failing a new device case, the phone-suite class
+proven on generated photos, screenshots in portrait and landscape opened. No contract change, no library, no agreed row.
+Not verified: the phone-suite run on the operator's photos (the orchestrator's `device-suite.mjs --phone`); a HEIC
+carrying real EXIF on a device (none can be made here; the mapping is JVM-tested and the ExifInterface adapter is
+device-tested over the JPEG, PNG and WebP fixtures); a tablet window; TalkBack reading of the viewer; a real process death
+with the viewer open (JVM-tested through the SavedStateHandle only); an XMP packet of tens of KB on screen (scroll cost).
 
 Retrospective: the real work was in the wording's truthfulness. Three things only the screenshots showed: the gain-map
 notice for a set where only a skipped file carried one, the "Removed:" line repeating the report as a wall of text, and
