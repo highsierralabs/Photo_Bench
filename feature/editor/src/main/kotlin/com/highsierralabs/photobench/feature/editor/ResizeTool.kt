@@ -19,6 +19,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import com.highsierralabs.photobench.contracts.EditorTool
 import com.highsierralabs.photobench.contracts.ToolFrame
 import com.highsierralabs.photobench.contracts.ToolHost
 import com.highsierralabs.photobench.contracts.ToolSession
+import com.highsierralabs.photobench.core.model.EditDoc
 import com.highsierralabs.photobench.core.model.IntSize
 import com.highsierralabs.photobench.ui.common.BenchIcons
 import com.highsierralabs.photobench.ui.common.R as CommonR
@@ -85,7 +87,11 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
         // A new crop or an applied scale starts the form again from the document.
         var form by rememberSaveable(base, doc.scaleX, doc.scaleY, stateSaver = FormSaver) { mutableStateOf(ResizeForm.from(doc, lockChoice)) }
         // After Apply the picture looks the same (the fit hides a uniform scale): say what happened until the next typing (report 2.6).
-        var applied by remember { mutableStateOf<IntSize?>(null) }
+        // It is the document Apply made, so the line shows only while that is the committed document, and goes for good when the
+        // document becomes anything else: Reset, Undo, Redo or another commit (review round 1, number 10). Dropping it, not just
+        // hiding it, keeps a Redo back to that document from bringing the line back.
+        var applied by remember { mutableStateOf<EditDoc?>(null) }
+        LaunchedEffect(doc) { if (applied != doc) applied = null }
         fun edit(next: ResizeForm) {
             form = next
             applied = null
@@ -98,9 +104,9 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(ResizeForm.fromLineFor(doc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val done = applied
+                    val done = ResizeForm.appliedLineFor(applied, doc)
                     Text(
-                        if (done != null) ResizeForm.appliedLine(done) else result ?: (form.error ?: ""),
+                        done ?: result ?: (form.error ?: ""),
                         style = MaterialTheme.typography.titleMedium,
                         color = when {
                             done != null -> MaterialTheme.colorScheme.primary
@@ -114,7 +120,7 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
                     onClick = {
                         form.applyTo(host.committed)?.let {
                             host.commit(it)
-                            applied = it.outputPixelSize()
+                            applied = it
                         }
                     },
                     enabled = form.canApply && form.applyTo(doc) != doc,

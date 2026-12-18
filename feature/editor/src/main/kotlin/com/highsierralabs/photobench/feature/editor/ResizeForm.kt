@@ -146,6 +146,14 @@ data class ResizeForm(
         /** "Resized to 535 x 535 px": shown after Apply until the next typing. */
         fun appliedLine(size: IntSize): String = "Resized to ${Formats.dimensions(size)} px"
 
+        /**
+         * The line for an Apply: [applied] is the document that Apply committed (null when none counts), [committed] the
+         * document now. The line says what Apply made, so it is shown only while that document is the committed one; Reset,
+         * Undo, Redo or another tool's commit make it something else (review round 1, number 10). Null: show the form's own line.
+         */
+        fun appliedLineFor(applied: EditDoc?, committed: EditDoc): String? =
+            if (applied != null && applied == committed) appliedLine(committed.outputPixelSize()) else null
+
         fun side(text: String): Int? {
             val v = text.trim().toIntOrNull() ?: return null
             return if (v in 1..MAX_TYPED_SIDE) v else null
