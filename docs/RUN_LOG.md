@@ -127,6 +127,11 @@ the whole run stood idle in the waits below.
   modules and `app`, release unsigned (no keystore yet), share targets and backup flags
   not yet declared. Pushed. 183 active minutes, weekly meter read next
 
+- 19:44, wave 2 started: five Opus executors (T05 on emulator `phone`, T06 on `phone2`, T07 on
+  `phone3`, T08 and T09 sharing `phone4`), beside a short T00 follow-up (three fixes to
+  test support, the new emulator roles, a gate slot for adb-driven checks). Weekly meter
+  61% at 19:40; session cost 152 USD, partial (what it covers is not established)
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
