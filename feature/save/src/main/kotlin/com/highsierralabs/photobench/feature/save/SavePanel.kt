@@ -252,21 +252,8 @@ private fun Controls(state: SaveUiState, c: SaveController) {
             modifier = Modifier.testTag(SaveTags.PNG_LINE))
     }
 
-    if (i.format == OutputFormat.JPEG && !i.targetOn) {
-        Column {
-            Text(SaveWording.quality(i.quality), style = MaterialTheme.typography.labelLarge, modifier = Modifier.testTag(SaveTags.QUALITY_VALUE))
-            Slider(
-                value = i.quality.toFloat(),
-                onValueChange = { c.setQuality(it.roundToInt()) },
-                valueRange = QUALITY_MIN.toFloat()..Limits.QUALITY_MAX.toFloat(),
-                // Continuous and rounded: 89 steps would draw 89 tick marks.
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp).testTag(SaveTags.QUALITY)
-                    .semantics { contentDescription = "JPEG quality"; stateDescription = "${i.quality}" },
-            )
-        }
-    }
-
+    // The switch comes before what it replaces (T11): turning it on swaps the quality slider for the sizes below it, so the
+    // switch stays under the finger.
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(SaveWording.LIMIT, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(
@@ -332,6 +319,21 @@ private fun Controls(state: SaveUiState, c: SaveController) {
                     ) { Text("MB") }
                 }
             }
+        }
+    }
+
+    if (i.format == OutputFormat.JPEG && !i.targetOn) {
+        Column {
+            Text(SaveWording.quality(i.quality), style = MaterialTheme.typography.labelLarge, modifier = Modifier.testTag(SaveTags.QUALITY_VALUE))
+            Slider(
+                value = i.quality.toFloat(),
+                onValueChange = { c.setQuality(it.roundToInt()) },
+                valueRange = QUALITY_MIN.toFloat()..Limits.QUALITY_MAX.toFloat(),
+                // Continuous and rounded: 89 steps would draw 89 tick marks.
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp).testTag(SaveTags.QUALITY)
+                    .semantics { contentDescription = "JPEG quality"; stateDescription = "${i.quality}" },
+            )
         }
     }
 
