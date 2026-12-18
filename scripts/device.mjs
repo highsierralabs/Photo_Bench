@@ -1,6 +1,6 @@
 // device 1.0: everything a task does on a device, by role, under a lease (plans/T00-foundation.md §4.8, M2, M3).
 //
-// USAGE (roles: phone, tablet, api29, real-phone; --task <id> or PB_TASK for every command but list and release):
+// USAGE (roles: phone, phone2, phone3, phone4, tablet, api29, real-phone; --task <id> or PB_TASK for every command but list and release):
 //   node scripts/device.mjs list
 //   node scripts/device.mjs shot --on <role> --task <id> --out <file.png>
 //   node scripts/device.mjs host <id> --on <role> [--module <dir>] [--extra key=value ...] [--no-build]

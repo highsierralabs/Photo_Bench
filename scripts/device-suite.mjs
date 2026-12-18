@@ -2,8 +2,10 @@
 //
 // USAGE: node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone
 //        (--smoke also takes --module <dir>, repeatable: only those modules are built and run)
-//   --avd <role> --smoke  starts the emulator if needed, builds every Android module's test APK in .tmp/suite/b, runs each
-//                         module's @Smoke cases (never @PhoneSuite), then stops the emulator if it started it.
+//   --avd <role> --smoke  starts the emulator if needed, builds the test APK of every Android module whose androidTest
+//                         sources hold an @Smoke case (the others are named as not built) in .tmp/suite/b, runs each one's
+//                         @Smoke cases (never @PhoneSuite), then stops the emulator if it started it. A failed build
+//                         says which module(s) failed.
 //   --phone               the operator's Pixel 9 Pro XL. Absent: "SKIPPED phone suite: no Pixel 9 Pro XL attached", exit 3.
 //                         The photo folder is PHOTO_BENCH_TEST_PHOTOS, else photos.dir in local.test.properties; with none
 //                         (or an empty one) the @PhoneSuite classes run without photoDir (QUALIFY no test photo folder).
@@ -16,6 +18,8 @@
 // Exit 0 pass, 1 fail, 2 bad usage, 3 skipped (saying why).
 
 import { existsSync, openSync, readFileSync, readSync, closeSync, readdirSync, statSync } from 'node:fs';
+// (1.1, the T00 follow-up: --smoke builds only the modules whose androidTest sources hold an @Smoke case, and a failed
+// build names the module(s) that failed.)
 import { join } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -65,15 +69,50 @@ export function describePhoto(name, head) {
   return s ? `${name} ${s.width}x${s.height}` : `${name} (size not read)`;
 }
 
-async function buildAll(log, only = null) {
-  const modules = readModules().filter((m) => !m.lintOnly && (m.kind === 'library' || m.kind === 'application') && (!only || only.includes(m.dir)));
+/** True when a file under dir (recursively) holds the text "@Smoke" (a source scan; .kt and .java). */
+export function hasSmokeCases(dir) {
+  if (!existsSync(dir)) return false;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) { if (hasSmokeCases(p)) return true; } else if (/\.(kt|java)$/.test(e.name) && /@Smoke\b/.test(readFileSync(p, 'utf8'))) return true;
+  }
+  return false;
+}
+
+/**
+ * The module dirs a failed Gradle run names: from "> Task :a:b:task FAILED" lines and from "e: file:///.../<dir>/src/..."
+ * compiler errors. Pure.
+ */
+export function failedModules(out, modules) {
+  const dirs = new Set();
+  for (const m of out.matchAll(/^> Task (:[^\s]+):[^:\s]+ FAILED/gm)) {
+    const hit = modules.find((x) => x.path === m[1]);
+    if (hit) dirs.add(hit.dir);
+  }
+  for (const m of out.matchAll(/^e: file:\/\/\/(.+?):\d+/gm)) {
+    const p = m[1].replaceAll('\\', '/');
+    const hit = [...modules].sort((a, b) => b.dir.length - a.dir.length).find((x) => p.includes(`/${x.dir}/src/`));
+    if (hit) dirs.add(hit.dir);
+  }
+  return [...dirs];
+}
+
+async function buildAll(log, only = null, { smokeOnly = false } = {}) {
+  let modules = readModules().filter((m) => !m.lintOnly && (m.kind === 'library' || m.kind === 'application') && (!only || only.includes(m.dir)));
   if (only && modules.length !== only.length) throw new Error(`--module: no Android module ${only.filter((d) => !modules.some((m) => m.dir === d)).join(', ')}`);
+  if (smokeOnly) {
+    const left = modules.filter((m) => !hasSmokeCases(join(ROOT, m.dir, 'src', 'androidTest')));
+    modules = modules.filter((m) => !left.includes(m));
+    if (left.length) log(`not built (no @Smoke case in src/androidTest): ${left.map((m) => m.dir).join(', ')}`);
+    if (modules.length === 0) return [];
+  }
   const tasks = [...modules.map((m) => `${m.path}:assembleDebugAndroidTest`), ...(modules.some((m) => m.kind === 'application') ? [':app:assembleDebug'] : [])];
-  log(`building ${modules.length} test APKs in .tmp/${ID}/b`);
-  const g = await runGradle(ID, tasks, { quiet: true });
+  log(`building ${modules.length} test APKs in .tmp/${ID}/b: ${modules.map((m) => m.dir).join(', ')}`);
+  const g = await runGradle(ID, tasks, { quiet: true, extra: ['--continue'] });
   if (g.code !== 0) {
     for (const l of g.out.split(/\r?\n/).filter((l) => /^e: |FAILED|What went wrong/.test(l)).slice(0, 20)) log(`  gradle| ${l}`);
-    throw new Error('the build failed');
+    const bad = failedModules(g.out, modules);
+    throw new Error(`the build failed${bad.length ? ` in ${bad.join(', ')}` : ' (no module named in the output)'}`);
   }
   return modules.filter((m) => existsSync(join(ROOT, m.dir, 'src', 'androidTest')));
 }
@@ -95,7 +134,7 @@ export async function smoke(role, log = console.log, only = null) {
   let ok = true;
   let cases = 0;
   try {
-    const modules = await buildAll(log, only);
+    const modules = await buildAll(log, only, { smokeOnly: true });
     const dev = deviceFor(role);
     await acquireLease(role, ID, { log });
     const stop = keepLease(role, ID);
@@ -206,7 +245,7 @@ async function main(argv) {
   if (argv.length === 1 && argv[0] === '--phone') return phone();
   const only = [];
   for (let i = 3; i < argv.length; i += 2) if (argv[i] === '--module' && argv[i + 1]) only.push(argv[i + 1]); else only.push(null);
-  if (argv.length >= 3 && argv[0] === '--avd' && EMULATOR_ROLES.includes(argv[1]) && argv[1] !== 'phone' && argv[2] === '--smoke' && !only.includes(null)) return smoke(argv[1], console.log, only.length ? only : null);
+  if (argv.length >= 3 && argv[0] === '--avd' && ['tablet', 'api29'].includes(argv[1]) && argv[2] === '--smoke' && !only.includes(null)) return smoke(argv[1], console.log, only.length ? only : null);
   console.error('usage: node scripts/device-suite.mjs --avd tablet|api29 --smoke [--module <dir> ...] | --phone');
   return 2;
 }

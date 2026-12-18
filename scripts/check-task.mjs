@@ -4,9 +4,11 @@
 //        node scripts/check-task.mjs <id> --device --phone-suite-dry-run [--arg key=value ...]
 //   (1) the plan set parses, the plan's status printed; (2) deps-check; (3) one isolated Gradle run (.tmp/<id>/b): JVM
 //   modules :m:test, Android modules :m:testDebugUnitTest :m:assembleDebug :m:assembleDebugAndroidTest; (4) with --device,
-//   each Android module's device tests on the role (default phone) under the lease, without @PhoneSuite and @TwoPhase,
+//   each Android module's device tests on the role (default phone; phone2, phone3, phone4, tablet, api29 with --on) under the lease, without @PhoneSuite and @TwoPhase,
 //   then each @TwoPhase class through two-phase; with --phone-suite-dry-run only the @PhoneSuite classes, with the
-//   --arg pairs; (5) for T00 also the scripts' own tests; (6) a summary with every QUALIFY line again.
+//   --arg pairs; for a plan that owns checks/** (T10), then every checks/*.mjs with --build-root .tmp/<id>/b under the
+//   same lease (scripts/lib/external-checks.mjs; not with --class or --phone-suite-dry-run); (5) for T00 also the scripts'
+//   own tests (node --test "scripts/test/*.test.mjs"); (6) a summary with every QUALIFY line again.
 // Exit 0 only when nothing failed; 2 bad usage.
 
 import { spawnSync } from 'node:child_process';
@@ -15,10 +17,11 @@ import { join } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ROOT } from './lib/paths.mjs';
-import { checkPlans, readRun } from './plans-check.mjs';
+import { checkPlans, ownsMatcher, readRun } from './plans-check.mjs';
 import { checkTree } from './deps-check.mjs';
 import { planModules } from './lib/modules.mjs';
-import { androidTestApk, apksIn, junitResults, moduleBuildDir, runGradle } from './lib/gradle.mjs';
+import { androidTestApk, apksIn, buildRootOf, junitResults, moduleBuildDir, runGradle } from './lib/gradle.mjs';
+import { runChecks } from './lib/external-checks.mjs';
 import { ANN } from './lib/instrument.mjs';
 import { Usage, claim, parseArgs, runModuleTests, runTwoPhase, twoPhaseClasses } from './device.mjs';
 import { releaseLeases } from './lib/devices.mjs';
@@ -90,6 +93,14 @@ export async function checkTask(task, o, log = console.log) {
     if (o.device && g.code === 0) {
       const role = o.on ?? 'phone';
       const android = modules.filter((m) => m.kind === 'library' || m.kind === 'application');
+      // A plan that owns checks/** runs every checks/*.mjs after its device cases, with its own build root (T10).
+      const ownsChecks = ownsMatcher(plan)('checks/x.mjs');
+      const externalChecks = async (r) => {
+        const res = await runChecks({ on: r, task, buildRoot: buildRootOf(task), log: (l) => say(/^\s*QUALIFY /.test(l) ? l : `  ${l}`) });
+        const n = (s) => res.results.filter((x) => x.status === s).length;
+        summary.push(`checks/: ${n('pass')} passed, ${n('fail') + n('timeout')} failed, ${n('skip')} skipped`);
+        if (!res.ok) failures.push('external checks failed');
+      };
       if (android.length === 0) say('QUALIFY --device: no Android module in this plan');
       else {
         const { dev, stop } = await claim(role, task);
@@ -128,6 +139,7 @@ export async function checkTask(task, o, log = console.log) {
             }
             summary.push(line);
           }
+          if (ownsChecks && !o['phone-suite-dry-run'] && !o.class) await externalChecks(role);
         } finally {
           stop();
           releaseLeases(task);

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import {
   acquireLease, classifyLine, describe, emulatorShellAllowed, parseDevicesL, readLease, realPhoneShellAllowed,
   releaseLeases, resolveDevices, tryLease, LEASE_MS,
+  AVD_ROLES, EMULATOR_ROLES, PHONE_ROLES, ROLES, ROLE_AVD, ROLE_PORT, deviceFor,
 } from '../lib/devices.mjs';
 
 const LIST = [
@@ -64,6 +65,55 @@ test('list sends nothing to any physical device; emulators resolve by AVD name; 
     'real-phone', 'refused: old Pixel XL (off limits)', 'refused: unauthorized device', 'refused: device offline',
     'refused: unknown device', 'phone', 'tablet', 'refused: unknown AVD',
   ]);
+});
+
+test('the four phone emulators resolve to phone, phone2, phone3, phone4 by AVD name, beside the tablet and api29', () => {
+  // Emulator lines in the shape `adb devices -l` printed for them on this machine (the T00 follow-up, 2026-12-17).
+  const lines = [
+    'List of devices attached',
+    'emulator-5554          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:1',
+    'emulator-5556          device product:sdk_gphone64_x86_64 model:Pixel_Tablet device:emu64xa transport_id:2',
+    'emulator-5558          device product:sdk_gphone64_x86_64 model:Android_SDK_built_for_x86_64 device:generic_x86_64 transport_id:3',
+    'emulator-5560          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:4',
+    'emulator-5562          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:5',
+    'emulator-5564          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:6',
+    '',
+  ].join('\n');
+  const avds = {
+    'emulator-5554': 'Medium_Phone_API_36.1', 'emulator-5556': 'PB_Tablet_API_36.1', 'emulator-5558': 'PB_Phone_API_29',
+    'emulator-5560': 'PB_Phone2_API_36.1', 'emulator-5562': 'PB_Phone3_API_36.1', 'emulator-5564': 'PB_Phone4_API_36.1',
+  };
+  const exec = (args) => {
+    if (args[0] === 'devices') return { code: 0, stdout: lines, stderr: '' };
+    const [, serial, ...rest] = args;
+    if (rest[0] === 'emu') return { code: 0, stdout: `${avds[serial]}\r\nOK\r\n`, stderr: '' };
+    if (rest.join(' ') === 'shell getprop ro.build.version.release') return { code: 0, stdout: '16\n', stderr: '' };
+    return { code: 1, stdout: '', stderr: 'unexpected' };
+  };
+  const devs = resolveDevices({ exec });
+  assert.deepEqual(devs.map((d) => d.role), ['phone', 'tablet', 'api29', 'phone2', 'phone3', 'phone4']);
+  assert.deepEqual(PHONE_ROLES, ['phone', 'phone2', 'phone3', 'phone4']);
+  for (const r of PHONE_ROLES) assert.ok(EMULATOR_ROLES.includes(r) && ROLES.includes(r), r);
+  assert.deepEqual(PHONE_ROLES.map((r) => ROLE_PORT[r]), [5554, 5560, 5562, 5564]);
+  assert.equal(new Set(Object.values(ROLE_PORT)).size, EMULATOR_ROLES.length, 'every emulator has its own port');
+  for (const r of EMULATOR_ROLES) assert.equal(AVD_ROLES[ROLE_AVD[r]], r);
+  assert.equal(deviceFor('phone3', { exec }).serial, 'emulator-5562');
+  assert.match(describe(devs[4]), /^phone3\s+PB_Phone3_API_36\.1 \(emulator\)/);
+});
+
+test('leases are per role: phone2 held by one task does not block phone3 for another, and release frees both', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pb-lease-'));
+  try {
+    const t0 = 1_000_000;
+    assert.equal(tryLease(dir, 'phone2', 'T05', { now: t0 }).ok, true);
+    assert.equal(tryLease(dir, 'phone3', 'T06', { now: t0 }).ok, true);
+    assert.equal(tryLease(dir, 'phone2', 'T06', { now: t0 + 1000, alive: () => true }).ok, false);
+    assert.equal(tryLease(dir, 'phone4', 'T05', { now: t0 }).ok, true);
+    assert.deepEqual(releaseLeases('T05', dir).sort(), ['phone2', 'phone4']);
+    assert.equal(readLease(dir, 'phone3').task, 'T06');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('confirming the real phone asks it one getprop and nothing is sent to the old Pixel XL', () => {

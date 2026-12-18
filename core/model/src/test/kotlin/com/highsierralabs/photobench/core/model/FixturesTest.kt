@@ -140,7 +140,43 @@ class FixturesTest {
         assertEquals(emptySet<MetaKind>(), FabricatedMeta.NONE.expectedKinds)
         assertTrue(MetaKind.HDR_GAIN_MAP in FabricatedMeta.ULTRA_HDR_LIKE.expectedKinds)
         assertTrue(MetaKind.AUTHOR !in FabricatedMeta.ULTRA_HDR_LIKE.expectedKinds)
-        assertEquals(FabricatedMeta.FULL.expectedKinds - setOf(MetaKind.IPTC, MetaKind.COMMENTS, MetaKind.HDR_GAIN_MAP),
+        assertEquals(FabricatedMeta.FULL.expectedKinds - setOf(MetaKind.IPTC, MetaKind.COMMENTS),
             FabricatedMeta.FULL.expectedKindsFor(PictureFormat.WEBP))
+    }
+
+    /**
+     * What WebpFixtures.container really writes, read back from its chunks, against expectedKindsFor(WEBP), so the two
+     * cannot drift apart again (T02 found HDR_GAIN_MAP missing from the expectation while the XMP packet carried hdrgm:).
+     * Covers the kinds a WebP carries outside EXIF; the EXIF-borne kinds are the same TIFF block as in JPEG and PNG.
+     */
+    @Test fun webpExpectationMatchesWhatTheContainerCarries() {
+        val vp8l = "VP8L".toByteArray(Charsets.ISO_8859_1) + byteArrayOf(4, 0, 0, 0) + ByteArray(4)
+        val variants = listOf(
+            FabricatedMeta.FULL, FabricatedMeta.ULTRA_HDR_LIKE, FabricatedMeta.NONE,
+            FabricatedMeta.FULL.copy(xmp = false, extendedXmp = false),
+            FabricatedMeta.NONE.copy(gainMapMetadata = true),
+            FabricatedMeta.NONE.copy(xmp = true, gainMapMetadata = true),
+            FabricatedMeta.NONE.copy(extendedXmp = true, gainMapMetadata = true),
+            FabricatedMeta.NONE.copy(xmp = true),
+            FabricatedMeta.NONE.copy(contentCredentials = true, iptc = true, comment = true),
+        )
+        val outsideExif = setOf(MetaKind.XMP, MetaKind.HDR_GAIN_MAP, MetaKind.CONTENT_CREDENTIALS, MetaKind.IPTC, MetaKind.COMMENTS)
+        for (meta in variants) {
+            val webp = WebpFixtures.container(vp8l, 2, 2, meta)
+            val carried = mutableSetOf<MetaKind>()
+            var at = 12
+            while (at + 8 <= webp.size) {
+                val fourcc = String(webp, at, 4, Charsets.ISO_8859_1)
+                val len = (webp[at + 4].toInt() and 0xFF) or ((webp[at + 5].toInt() and 0xFF) shl 8) or
+                    ((webp[at + 6].toInt() and 0xFF) shl 16) or ((webp[at + 7].toInt() and 0xFF) shl 24)
+                val data = String(webp, at + 8, len, Charsets.ISO_8859_1)
+                when (fourcc) {
+                    "XMP " -> { carried += MetaKind.XMP; if ("hdrgm:" in data) carried += MetaKind.HDR_GAIN_MAP }
+                    "C2PA" -> carried += MetaKind.CONTENT_CREDENTIALS
+                }
+                at += 8 + len + (len and 1)
+            }
+            assertEquals("WebP $meta", meta.expectedKindsFor(PictureFormat.WEBP) intersect outsideExif, carried)
+        }
     }
 }

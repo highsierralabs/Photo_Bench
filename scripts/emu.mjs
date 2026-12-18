@@ -1,7 +1,8 @@
-// emu 1.0: start, stop and report the three emulators by role (plans/T00-foundation.md M2).
+// emu 1.1: start, stop and report the six emulators by role (plans/T00-foundation.md M2; phone2..phone4 in the follow-up).
 //
-// USAGE: node scripts/emu.mjs up|down|status <phone|tablet|api29> [--window]
-//   up      starts the AVD on its own port (phone 5554, tablet 5556, api29 5558), detached, headless unless --window;
+// USAGE: node scripts/emu.mjs up|down|status <phone|phone2|phone3|phone4|tablet|api29> [--window]
+//   up      starts the AVD on its own port (phone 5554, tablet 5556, api29 5558, phone2 5560, phone3 5562, phone4 5564),
+//           detached, headless unless --window;
 //           waits for sys.boot_completed and a responsive `pm path android` (6 min on a first boot, else 3); sets the
 //           animation scales to 0. Already running: says so and records nothing.
 //   down    stops only an emulator this script started (recorded in .tmp/emu/<role>.json) and waits up to 60 s for it
@@ -125,7 +126,7 @@ async function main(argv) {
   const [cmd, role, ...rest] = argv;
   const window = rest.includes('--window');
   if (!['up', 'down', 'status'].includes(cmd) || (cmd !== 'status' && !EMULATOR_ROLES.includes(role)) || (role && !EMULATOR_ROLES.includes(role))) {
-    console.error('usage: node scripts/emu.mjs up|down|status <phone|tablet|api29> [--window]');
+    console.error(`usage: node scripts/emu.mjs up|down|status <${EMULATOR_ROLES.join('|')}> [--window]`);
     return 2;
   }
   if (cmd === 'status') {

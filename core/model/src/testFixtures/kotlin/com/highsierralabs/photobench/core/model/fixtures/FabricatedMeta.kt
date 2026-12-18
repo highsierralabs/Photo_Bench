@@ -56,11 +56,16 @@ data class FabricatedMeta(
         }
 
     /**
-     * The kinds a file of this format made with this carries. WebP has no carrier for IPTC, comments or gain-map data,
-     * so [WebpFixtures.container] writes none of them and they are absent here; JPEG and PNG equal [expectedKinds].
+     * The kinds a file of this format made with this carries. WebP has no carrier for IPTC or comments, so
+     * [WebpFixtures.container] writes neither. It has no MPF or ISO 21496-1 chunk either: gain-map metadata reaches a
+     * WebP only as the `hdrgm:` namespace in the XMP packet, so HDR_GAIN_MAP is here when [gainMapMetadata] is set and an
+     * XMP chunk is written ([xmp] or [extendedXmp]), and absent otherwise. JPEG and PNG equal [expectedKinds].
      */
     fun expectedKindsFor(format: PictureFormat): Set<MetaKind> = when (format) {
-        PictureFormat.WEBP -> expectedKinds - setOf(MetaKind.IPTC, MetaKind.COMMENTS, MetaKind.HDR_GAIN_MAP)
+        PictureFormat.WEBP -> buildSet {
+            addAll(expectedKinds - setOf(MetaKind.IPTC, MetaKind.COMMENTS, MetaKind.HDR_GAIN_MAP))
+            if (gainMapMetadata && (xmp || extendedXmp)) add(MetaKind.HDR_GAIN_MAP)
+        }
         else -> expectedKinds
     }
 

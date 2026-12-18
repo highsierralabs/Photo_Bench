@@ -129,11 +129,33 @@ object Fixtures {
         return ftyp + meta
     }
 
-    /** Null in this build (D-T00-17); see heicUnavailableReason. */
-    fun heic(): ByteArray? = null
+    /**
+     * The card (640x480) as a HEIC made on this device with the platform's own HEVC encoder and MediaMuxer's HEIF
+     * output; null where the device cannot make one, with [heicUnavailableReason] saying why. The file carries no
+     * metadata (MediaMuxer writes no EXIF or XMP) and no rotation. Made on each call: a worker thread, not main.
+     */
+    fun heic(): ByteArray? = heic(640, 480)
 
-    const val heicUnavailableReason: String =
-        "Android has no HEIC encoder reachable from Bitmap.compress, and androidx.heifwriter is not in the catalog (D-T00-17)"
+    /**
+     * The same at width x height; odd sides are rounded down to even ones (4:2:0). 640x480 is the size checked on the
+     * phone emulator (FixturesDeviceTest); other sizes rest on the encoder's own limits.
+     */
+    fun heic(width: Int, height: Int): ByteArray? {
+        val card = TestPictures.card(width, height)
+        val out = File.createTempFile("pbtest_heic", ".heic")
+        return try {
+            HeicFixture.make(card, out)?.readBytes()
+        } finally {
+            card.recycle()
+            out.delete()
+        }
+    }
+
+    /**
+     * Why the last heic() call returned null (no HEVC encoder, or the encode failed), or how it made its file when it did
+     * not; before the first call, says so. Before the T00 follow-up this was a constant: no HEIC could be made (D-T00-17).
+     */
+    val heicUnavailableReason: String get() = HeicFixture.lastReason
 
     /**
      * A JPEG of the card at size (quality 92), built once per device and fixture version under SHARED_DIR (API 31+, shared

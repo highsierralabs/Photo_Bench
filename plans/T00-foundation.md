@@ -1,7 +1,7 @@
 ---
 id: T00-foundation
 title: Foundation: the build, the contracts, the tooling
-status: done         # draft | ready | in-progress | blocked | done | abandoned
+status: done                # draft | ready | in-progress | blocked | done | abandoned
 depends_on: []
 owns:
   - plans/T00-foundation.md
@@ -96,7 +96,7 @@ T00 creates **no file under another task's `src/`**.
 Non-goals:
 
 - The shared UI (T13). Features, imaging, geometry, layout and metadata code (T01 to T09). Navigation, home screen, share targets, manifest entries, the keystore (T10; T00 writes only the build's hook that reads it).
-- No HEIC fixture: Android has no HEIC encoder reachable without a library outside the catalog (D-T00-17); T04 M8 makes one honest attempt.
+- No HEIC fixture: Android has no HEIC encoder reachable without a library outside the catalog (D-T00-17); T04 M8 makes one honest attempt. (Superseded in the follow-up: T04 found a platform-only route, and `Fixtures.heic()` uses it, D-T00-41.)
 - No version raised. Catalog additions are only those M1 names (Kotlin's own or AGP's own, at versions this build already resolves).
 
 ## 4. Interfaces
@@ -489,6 +489,7 @@ data class FabricatedMeta(
     val gainMapMetadata: Boolean = false,      // APP2 MPF and ISO 21496-1
 ) {
     val expectedKinds: Set<MetaKind>
+    fun expectedKindsFor(format: PictureFormat): Set<MetaKind>   // WEBP: no IPTC or COMMENTS; HDR_GAIN_MAP only through hdrgm: in XMP (D-T00-43)
     companion object { val FULL: FabricatedMeta; val ULTRA_HDR_LIKE: FabricatedMeta; val NONE: FabricatedMeta }
 }
 object JpegFixtures {
@@ -772,7 +773,8 @@ object Fixtures {
     fun ultraHdrLikeJpeg(orientation: Int = 1): ByteArray   // ULTRA_HDR_LIKE meta, EXIF thumbnail, a trailing gain-map-like JPEG with its own XMP and EXIF
     fun pngWithEverything(): ByteArray; fun webpWithEverything(): ByteArray
     fun plainJpeg(): ByteArray; fun truncatedJpeg(): ByteArray; fun gif(): ByteArray; fun avifHeaderFile(): ByteArray
-    fun heic(): ByteArray?; val heicUnavailableReason: String   // null in this build (D-T00-17)
+    fun heic(): ByteArray?; fun heic(width: Int, height: Int): ByteArray?   // the card as a real HEIC made on the device (D-T00-41); null where it cannot
+    val heicUnavailableReason: String                                     // why the last heic() was null, or how it made its file
     /** Built once per device and fixture version under /data/local/tmp/photobench-fixtures-v1/ (shared by every test package; API 31+;
      *  below 31 in the test package's cache); returns a copy in the caller's cache. */
     fun largeJpeg(size: IntSize): java.io.File
@@ -788,8 +790,8 @@ object FixtureUris {
 }
 object MediaStoreFixtures {
     fun insert(context: Context, bytes: ByteArray, name: String, mimeType: String, relativePath: String = "Pictures/PhotoBenchTest/"): Uri
-    fun rowsWithPrefix(context: Context, relativePath: String = Limits.SAVE_RELATIVE_PATH): List<Uri>
-    fun deleteWithPrefix(context: Context)           // every row this package owns whose name starts with the prefix
+    fun rowsWithPrefix(context: Context, relativePath: String = Limits.SAVE_RELATIVE_PATH): List<Uri>   // pending rows included (D-T00-42)
+    fun deleteWithPrefix(context: Context)           // every row this package owns whose name starts with the prefix, pending ones included
 }
 ```
 
@@ -892,7 +894,7 @@ The base adds a small "Recreate" button in a corner (bare Material 3, tagged `pb
 
 ### 4.8 `scripts/` (Node 24, no dependencies)
 
-Shared code in `scripts/lib/`: `paths.mjs`, `gradle.mjs`, `devices.mjs`, `instrument.mjs`, `modules.mjs`, `manifest-check.mjs` (exported `checkReleaseManifest(apkPath)`, also called by T12's `tools/release-check.mjs`, T12 R-2). Exit codes: 0 pass, 1 fail, 2 bad usage; `device-suite.mjs` also 3 for "skipped, saying why".
+Shared code in `scripts/lib/` (its `README.md` is for writers of `checks/*.mjs`): `drive.mjs` and `external-checks.mjs` (the follow-up, D-T00-44), `paths.mjs`, `gradle.mjs`, `devices.mjs`, `instrument.mjs`, `modules.mjs`, `manifest-check.mjs` (exported `checkReleaseManifest(apkPath)`, also called by T12's `tools/release-check.mjs`, T12 R-2). Exit codes: 0 pass, 1 fail, 2 bad usage; `device-suite.mjs` also 3 for "skipped, saying why".
 
 | Command | What it does |
 |---|---|
@@ -909,8 +911,8 @@ Shared code in `scripts/lib/`: `paths.mjs`, `gradle.mjs`, `devices.mjs`, `instru
 | `node scripts/device.mjs instrument --on <role> --task <id> --module <dir> [--class ...] [--annotation ...] [--not-annotation ...] [--arg key=value ...] [--no-restart]` | Install and run a module's test APK; exit 1 on any failed or crashed case; `--no-restart` passed to `am instrument` (T10 A-2) |
 | `node scripts/device.mjs two-phase --on <role> --task <id> --module <dir> --class <Class>` | `phase1` with `--no-restart`, `input keyevent HOME`, `am kill <target package>`, `phase2` with `--no-restart`; one result |
 | `node scripts/device.mjs release <id>` | Give back the task's leases |
-| `node scripts/emu.mjs up\|down\|status <role> [--window]` | M2 |
-| `node scripts/gate.mjs [--no-device]` | M7 |
+| `node scripts/emu.mjs up\|down\|status <role> [--window]` | M2; roles phone, phone2, phone3, phone4, tablet, api29 (ports 5554, 5560, 5562, 5564, 5556, 5558; D-T00-45) |
+| `node scripts/gate.mjs [--no-device]` | M7; member "external checks" after the device suite (D-T00-44) |
 | `node scripts/device-suite.mjs --avd tablet --smoke \| --avd api29 --smoke \| --phone` | M8 |
 
 `check-task --device` and the gate run each module with `-e notAnnotation com.highsierralabs.photobench.testing.PhoneSuite,com.highsierralabs.photobench.testing.TwoPhase`, then each `@TwoPhase` class (found with `-e annotation ...TwoPhase -e log true`) through `two-phase`.
@@ -961,7 +963,7 @@ Work:
 
 Proof:
 
-- `node --test scripts/test/` passes `devices.test.mjs` (recorded `adb devices -l` lines: `Pixel_XL` refused with no command issued, `Pixel_9_Pro_XL` accepted, unauthorized refused, unknown AVD refused, two emulators resolved; the lease waits, renews, takes over a dead holder) and `instrument.test.mjs` (hand-written transcripts: all pass; a failure; a crash; no final code; ignored and assumption cases; status lines; the two-phase sequence).
+- `node --test "scripts/test/*.test.mjs"` passes `devices.test.mjs` (recorded `adb devices -l` lines: `Pixel_XL` refused with no command issued, `Pixel_9_Pro_XL` accepted, unauthorized refused, unknown AVD refused, two emulators resolved; the lease waits, renews, takes over a dead holder) and `instrument.test.mjs` (hand-written transcripts: all pass; a failure; a crash; no final code; ignored and assumption cases; status lines; the two-phase sequence).
 - Phone AVD running: `node scripts/device.mjs instrument --on phone --task T00 --module testing` reports the cases passed; a broken expected colour makes it exit 1; `two-phase ... --class ...TwoPhaseSmokeTest` passes.
 - **Host:** `node scripts/device.mjs host T00 --module testing --on phone --extra pb.scene=card`, then `shot ... --out .tmp/T00/host-card.png`; opened and described. If `am start` is refused: (1) check `android:exported` in the merged test manifest with `aapt2 dump xmltree`; (2) declare the host in the module's `src/debug/` (manifest and Kotlin) instead, still the module's own `src/`, merged into the app's debug build but never release; (3) stop and report.
 - `emu.mjs up tablet`, `shot`, `down tablet`, and the same for `api29`: first boots succeed; times and what the screenshots show recorded; no emulator process left.
@@ -972,7 +974,7 @@ Work:
 
 1. `scripts/lib/modules.mjs`: module dirs from `settings.gradle.kts`; kind from the plugins; a plan's modules are the dirs for which its `ownsMatcher` accepts `<dir>/src/main/kotlin/x.kt` (T05 to `feature/editor`, T10 to `app`, T13 to `ui/common` and `testing-ui`, T00 to `core/model`, `contracts`, `testing`; T11 and T12 to none).
 2. `scripts/lib/gradle.mjs`: M1's isolated settings (or the lock fallback); `--console=plain`; the JDK in the child's environment; results from `.tmp/<id>/b/<module>/test-results/**/TEST-*.xml`.
-3. `scripts/check-task.mjs`: (1) the plan set parses, the plan's status printed; (2) `deps-check`; (3) one Gradle run: JVM `:m:test`; Android library `:m:testDebugUnitTest :m:assembleDebug :m:assembleDebugAndroidTest`; app the same plus its debug APK; (4) with `--device`: each Android module of the plan through `instrument` on the role (default `phone`) under the lease, excluding `PhoneSuite` and `TwoPhase`, then its `@TwoPhase` classes through `two-phase`; with `--phone-suite-dry-run`, only its `@PhoneSuite` classes with the `--arg` pairs; (5) for T00 also `node --test scripts/test/`; (6) the summary: per module JVM and device counts, every `QUALIFY` again, the time; exit 0 only when nothing failed. A plan with no module runs (1) and (2).
+3. `scripts/check-task.mjs`: (1) the plan set parses, the plan's status printed; (2) `deps-check`; (3) one Gradle run: JVM `:m:test`; Android library `:m:testDebugUnitTest :m:assembleDebug :m:assembleDebugAndroidTest`; app the same plus its debug APK; (4) with `--device`: each Android module of the plan through `instrument` on the role (default `phone`) under the lease, excluding `PhoneSuite` and `TwoPhase`, then its `@TwoPhase` classes through `two-phase`; with `--phone-suite-dry-run`, only its `@PhoneSuite` classes with the `--arg` pairs; (5) for T00 also `node --test "scripts/test/*.test.mjs"`; (6) the summary: per module JVM and device counts, every `QUALIFY` again, the time; exit 0 only when nothing failed. A plan with no module runs (1) and (2).
 4. `scripts/deps-check.mjs` parses each build file. Rules, each failure with file and line:
    - R1 `core/*`: no Android application or library plugin (`com.android.lint` allowed); main configurations name no project but `:core:model`.
    - R2 `contracts`: only `:core:model`. R3 `ui/common`: only `:contracts`/`:core:model` on main; `:testing` on androidTest only.
@@ -984,7 +986,7 @@ Work:
    - `--selftest`: each rule over a planted bad build file in a temporary folder.
 5. `device.mjs host <id>` by task; `device.mjs input` (§4.8).
 
-Proof: `node --test scripts/test/` passes `modules.test.mjs` and `deps-check.test.mjs`; `deps-check` passes and `--selftest` catches all eight; `check-task T00` exits 0; `check-task T05` on the empty module exits 0 with "QUALIFY no JVM tests" and "QUALIFY no device tests"; `check-task T11` prints "no module"; a planted feature-on-feature edge in a scratch copy fails `deps-check`, then is restored; `device.mjs input --on phone --task T00 path "100,1000,0;300,1000,400;150,1000,800"` drives the host's `card` scene with `pb.touches=true` and a screenshot shows the touches.
+Proof: `node --test "scripts/test/*.test.mjs"` passes `modules.test.mjs` and `deps-check.test.mjs`; `deps-check` passes and `--selftest` catches all eight; `check-task T00` exits 0; `check-task T05` on the empty module exits 0 with "QUALIFY no JVM tests" and "QUALIFY no device tests"; `check-task T11` prints "no module"; a planted feature-on-feature edge in a scratch copy fails `deps-check`, then is restored; `device.mjs input --on phone --task T00 path "100,1000,0;300,1000,400;150,1000,800"` drives the host's `card` scene with `pb.touches=true` and a screenshot shows the touches.
 
 **M4. `core/model` in full.** Goal: §4.2 and §4.3 with JVM tests.
 
@@ -1021,10 +1023,10 @@ Work:
 1. `app/build.gradle.kts` release (T10 A-1): `isMinifyEnabled = true`, `isShrinkResources = true`, `proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))` plus `app/proguard-rules.pro` only if it exists; `dependenciesInfo { includeInApk = false; includeInBundle = false }`. Signing: the properties file is the one `-Ppb.keystoreProperties=<path>` names, else `keystore.properties` in `.keystores/photo-bench/` under the folder `System.getProperty("user.home")` returns at configuration time (never written as text); its keys are `storeFile` (relative to the properties file's folder), `storePassword`, `keyAlias`, `keyPassword`. Without the file, the four environment variables `PHOTO_BENCH_KEYSTORE_FILE`, `PHOTO_BENCH_KEYSTORE_PASSWORD`, `PHOTO_BENCH_KEY_ALIAS`, `PHOTO_BENCH_KEY_PASSWORD`. Without either, no signing config: AGP writes `app-release-unsigned.apk` and Gradle logs "Photo Bench: release unsigned (no keystore found)", which the gate repeats as a `QUALIFY` line. T10 only creates the keystore.
 2. API lint (reconcile.md): `app` gets `lint { checkOnly += "NewApi"; checkDependencies = true; abortOnError = true }`, so `:app:lintRelease` checks every module's main sources, the core modules included, against minSdk 29. Proof: plant `arrayListOf(1).removeFirst()` in `core/model` main (against JDK 21 it binds to `java.util.List.removeFirst`, API 35, the trap T01 §2 names); lint fails; remove it. Under 90 s on the tree: a gate member; else `device-suite.mjs --lint`, a release check (decision-log entry).
 3. `scripts/lib/manifest-check.mjs`, `checkReleaseManifest(apk)` over `aapt2 dump permissions`, `dump badging`, `dump xmltree --file AndroidManifest.xml` and `dump resources` (T10 A-4, orchestrator item 8): fail on any `uses-permission` starting `android.permission.` and on any other not in the allow-list (`com.highsierralabs.photobench.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`); `minSdkVersion:'29'`, `targetSdkVersion:'36'`; `allowBackup` false and `dataExtractionRules` set; two exported components of this package with `SEND` and `SEND_MULTIPLE` for `image/*`, labels resolving to "Photo Bench" and "Remove metadata". While the merged manifest has no component with a `SEND` filter (before T10), the backup and share-target items are `QUALIFY` lines, not failures; once any `SEND` filter exists they are checked in full.
-4. `scripts/gate.mjs`, members in the order of `architecture.md` §6, each with its time: (1) `plans-check --unowned`; (2) `deps-check` and `node --test scripts/test/`; (3) every JVM unit test in one isolated run (`.tmp/gate/b`), `--continue`, a `QUALIFY no JVM tests in :x` per module without any; (4) debug and release builds and every `assembleDebugAndroidTest`; (5) the API lint, if a member; (6) `checkReleaseManifest` on the release APK; (7) the device suite on the phone AVD: `emu.mjs up phone` when not running (remembered), the lease as task `gate`, each Android module's test APK (the app's with its APK) excluding `PhoneSuite` and `TwoPhase`, then the `@TwoPhase` classes through `two-phase`, then `emu.mjs down phone` if the gate started it; no emulator answering fails the step, `--no-device` skips it with a `QUALIFY` line. End: every `QUALIFY` again, the status lines, the total time, `QUALIFY over budget: 11m20s > 10m` when over; `GATE PASS` or `GATE FAIL`. No test is retried; a failed install is retried once with `QUALIFY retry: ...`.
+4. `scripts/gate.mjs`, members in the order of `architecture.md` §6, each with its time: (1) `plans-check --unowned`; (2) `deps-check` and `node --test "scripts/test/*.test.mjs"`; (3) every JVM unit test in one isolated run (`.tmp/gate/b`), `--continue`, a `QUALIFY no JVM tests in :x` per module without any; (4) debug and release builds and every `assembleDebugAndroidTest`; (5) the API lint, if a member; (6) `checkReleaseManifest` on the release APK; (7) the device suite on the phone AVD: `emu.mjs up phone` when not running (remembered), the lease as task `gate`, each Android module's test APK (the app's with its APK) excluding `PhoneSuite` and `TwoPhase`, then the `@TwoPhase` classes through `two-phase`, then `emu.mjs down phone` if the gate started it; no emulator answering fails the step, `--no-device` skips it with a `QUALIFY` line. End: every `QUALIFY` again, the status lines, the total time, `QUALIFY over budget: 11m20s > 10m` when over; `GATE PASS` or `GATE FAIL`. No test is retried; a failed install is retried once with `QUALIFY retry: ...`.
 5. Walking skeleton: the gate with the phone AVD running on the tree as it stands must pass with `core:model` JVM tests run, `testing`'s device cases run, debug and release built, the manifest check clean but for its `QUALIFY` lines, and `QUALIFY` lines for every empty module and the unsigned release; then once with the emulator stopped (the gate starts and stops it), timed.
 
-Proof: both gate summaries in Progress; `node --test scripts/test/` passes `manifest-check.test.mjs` (recorded `aapt2` output with and without share targets, with a stray `android.permission.INTERNET`).
+Proof: both gate summaries in Progress; `node --test "scripts/test/*.test.mjs"` passes `manifest-check.test.mjs` (recorded `aapt2` output with and without share targets, with a stray `android.permission.INTERNET`).
 
 **M8. The release checks and the handoff.** Goal: `device-suite.mjs` and the handoff.
 
@@ -1042,7 +1044,7 @@ Proof: `--avd tablet --smoke` and `--avd api29 --smoke` run (with no `@Smoke` ca
 Commands, each must exit 0:
 
 - `node scripts/plans-check.mjs --unowned`; `node scripts/deps-check.mjs`; `node scripts/deps-check.mjs --selftest`.
-- `node --test scripts/test/` (`devices`, `instrument`, `modules`, `deps-check`, `gate-report`, `manifest-check`, `pf3-judge`).
+- `node --test "scripts/test/*.test.mjs"` (`devices`, `instrument`, `modules`, `deps-check`, `gate-report`, `manifest-check`, `pf3-judge`).
 - `node scripts/check-task.mjs T00` (JVM: `AffineTest`, `GeometryTest`, `EditDocTest`, `HistoryTest`, `EditSessionTest`, `SessionCodecTest`, `LimitsTest`, `MetaReportTest`, `PictureFormatTest`, `PixelsTest`, `FixturesTest`).
 - `node scripts/check-task.mjs T00 --device` on the phone AVD.
 - `node scripts/check-task.mjs T05` on the empty `feature/editor`: exit 0 with the two `QUALIFY` lines.
@@ -1115,6 +1117,15 @@ Human checks: the host scenes look as described; the tablet and Android 10 emula
   - `--phone`: **not run**, because the Pixel 9 Pro XL is attached and the run would act on it (the orchestrator's to start). Proved by `pf3-judge.test.mjs` with a fake device: absent phone -> `SKIPPED phone suite: no Pixel 9 Pro XL attached`, exit 3, no command sent; with a photo folder: leftovers removed first, photos pushed and logged "name WxH" from the header only, `photoDir` passed, a PF3 line judged (median 9.0 at 120 Hz -> FAIL), the folder removed and checked gone, the test package uninstalled, never a pull or a screenshot. PF3 judge: 60 and 120 Hz, p95 just over two frames, max over 50, settle at 250, a missing field.
   - Handoff: §6's last block is below, under 12.
 
+- [x] Follow-up (2026-12-17, after wave 1's findings; set back to in-progress and done again the same day)
+  - **1. Roles phone2, phone3, phone4.** `scripts/lib/devices.mjs` 1.1: AVDs `PB_Phone2_API_36.1`, `PB_Phone3_API_36.1`, `PB_Phone4_API_36.1` map to `phone2`..`phone4`, ports 5560, 5562, 5564, new export `PHONE_ROLES`; `EMULATOR_ROLES` and `ROLES` include them, so `emu.mjs`, the lease, `device.mjs --on` and `check-task --on` take them; help text in `emu.mjs`, `device.mjs`, `check-task.mjs`. `devices.test.mjs`: two new cases (six emulator lines resolve to phone, tablet, api29, phone2, phone3, phone4; `deviceFor('phone3')`; ports distinct; leases per role). `emu.mjs up phone2|phone3|phone4` started 5 s apart, all first boots: ready in 93 s, 93 s, 108 s (boot_completed 37, 37, 50 s after adb saw each). `device.mjs list`: phone, phone2, phone3, phone4 at Android 16. On phone2: `host T00 --module testing --extra pb.scene=card`, `PB_HOST ready`; `.tmp/T00/phone2-host-card.png` opened: the card right (corner patches, the 3x3 dots, the arrow, the grid, Recreate top right). phone3 and phone4 answer `getprop sys.boot_completed` = 1. All four phones left running (recorded by `emu.mjs`). Message sent to the main session.
+  - **2. WebP gain-map expectation.** `FabricatedMeta.expectedKindsFor(WEBP)` now has `HDR_GAIN_MAP` when `gainMapMetadata` and an XMP chunk is written (`xmp || extendedXmp`), as `WebpFixtures.container` really writes `hdrgm:` into the XMP packet; KDocs of both corrected. `FixturesTest.webpExpectationMatchesWhatTheContainerCarries` reads the chunks of nine variants back (XMP chunk, `hdrgm:` in it, C2PA chunk) and compares them with the expectation; with the new line taken out it fails (`JVM FAIL ...webpExpectationMatchesWhatTheContainerCarries`, and `presetsExpectedKinds`), restored. `check-task T02`: `core/meta: JVM 39/39 passed`, `CHECK PASS T02` (its own table adds `HDR_GAIN_MAP` to the expectation, which is now a no-op).
+  - **3. Pending rows.** `MediaStoreFixtures.rowsWithPrefix` and `deleteWithPrefix` (same signatures) query with `QUERY_ARG_MATCH_PENDING = MATCH_INCLUDE` (and the selection in the Bundle) on API 30 and up, `MediaStore.setIncludePending` on 29; the delete passes the same argument. New device case `FixturesDeviceTest.pendingRowsAreSeenAndDeleted` (a pending `pbtest_` row under `Pictures/PhotoBenchTest/` is seen, then removed): passes on phone4; with the query argument taken out it fails (`rowsWithPrefix does not see the pending row content://media/external/images/media/20 (saw [])`), restored.
+  - **4. HEIC fixture.** `testing`'s internal `HeicFixture` (after T04's `HeicMaker`, which is unchanged): one frame of the card through `c2.android.hevc.encoder` named outright (then `findEncoderForFormat`, then any HEVC encoder), muxed by `MediaMuxer(MUXER_OUTPUT_HEIF)` with the track typed `image/vnd.android.heic`. `Fixtures.heic()` (640x480) and the new overload `heic(width, height)` return the bytes, or null with `heicUnavailableReason` (now a computed `val`, no longer `const`) saying why. New device case `FixturesDeviceTest.heicFixtureIsARealHeic`: `PictureFormat.sniff` says HEIF, BitmapFactory decodes 640x480, red at the top left; report line `HEIC fixture: made 640x480 with c2.android.hevc.encoder and MediaMuxer HEIF`. With the encoded width made 16 px short it fails (`expected:<640x480> but was:<624x480>`), restored. (A first planted fault, the MPEG-4 muxer output in place of HEIF, did not fail it: S-19.)
+  - **5. External checks.** `scripts/lib/drive.mjs` (parseCheckArgs, claimRole, shell, install, appDebugApk, packageOf, APP_PACKAGE, launchApp, backgroundAndKill, pidOf, screenshot, dumpUi), `scripts/lib/external-checks.mjs` (listChecks, runCheck, runChecks), `scripts/lib/README.md`. `gate.mjs` 1.1: the phone AVD and the gate's lease held across the device suite and the new member "external checks (checks/*.mjs)", `--build-root .tmp/gate/b`, 5 min each, `QUALIFY no external checks` when none; `--no-device` skips both with QUALIFY lines. `check-task --device` runs them after the device cases for a plan that owns `checks/**`, with `.tmp/<id>/b`. `external-checks.test.mjs`: pass, fail, skip with its reason, QUALIFY passed through, a timeout killed at 1.5 s, exit 7 a fail, an absent and an empty folder, the argument parser, `appDebugApk`, a plan owning `checks/**` gains no module. A scratch check (`.tmp/T00/checks/drive-smoke.mjs`) run through `runChecks` on phone4: installed the testing test APK, `am start`, `pidOf`, a 1080x2400 screenshot, a UI dump with the Recreate button found: PASS; the lease was taken and given back when none was held, and left held when T00 held it before (`run 2 ok=true; lease after: T00`). `plans-check --unowned` passes with `checks/` absent (`OK`).
+  - **6. Small corrections.** The plan's proof lines use `node --test "scripts/test/*.test.mjs"` (S-3); `check-task.mjs`'s head names the form. `device-suite --smoke` builds only the modules whose androidTest sources hold `@Smoke` (the others listed as not built) and names the failed module(s) of a failed build (`failedModules`, from "> Task :x:y FAILED" and `e: file:///...` lines); `device-suite.test.mjs` covers both. `node scripts/device-suite.mjs --avd tablet --smoke` on the whole tree: tablet ready in 38 s; "not built (no @Smoke case in src/androidTest): app, contracts, testing, ui/common, testing-ui, feature/editor, feature/markup, feature/join, feature/save, feature/clean"; imaging built and run: `MediaSaverTest#newRowsNeverCollideAndTheSourceIsUntouched` and `OpenTest#formatsAndOrientationsOpenUpright` pass; `SMOKE PASS on tablet (2 cases)`, exit 0; tablet stopped in 3 s.
+  - Final checks: `node scripts/check-task.mjs T00`: `core/model: JVM 54/54 passed`, `scripts: 65/65 script tests passed`, `CHECK PASS T00`. `node scripts/check-task.mjs T00 --device --on phone4`: `testing: device 7/7 passed, two-phase 1 class(es)`, `CHECK PASS T00` in 27 s (`LARGE ... firstBuilt=true`: phone4 built its own 50 MP fixture). The whole gate was not run (siblings mid-write).
+
 Failed repairs: none
 
 ## 9. Surprises and discoveries
@@ -1139,6 +1150,10 @@ All `[O]`, 2026-12-17.
 - **S-16** `./gradlew --status` at 18:59 listed one isolated daemon "STOPPED (after running out of JVM Metaspace)" (`-XX:MaxMetaspaceSize=1g`, D-T00-04). Gradle retired it itself; no build was seen failing from it. If a build ever fails with a Metaspace error, raise the figure in `scripts/lib/gradle.mjs`. The M1 isolated daemons (17:58) were gone by then.
 - **S-17** While wave 1 writes, a build of every module can fail on a sibling's half-written code (`core/meta` at 18:58); the per-task check builds only the task's modules (and what they depend on), and `device-suite --smoke` takes `--module`. A `check-task T05` at 19:00 failed once in its Gradle step and passed on the next two runs (the failing lines were not kept; most likely a dependency being written at that moment).
 
+- **S-18** A freshly booted phone emulator (phone4, its first boot beside three others) showed a "System UI isn't responding" dialog over the screen a few minutes later. Instrumented cases still passed under it; a screenshot and a UI dump showed the dialog. Pressing its Wait button (found in `dumpUi`) cleared it. Screen tasks and external checks that read the screen should look for it first (`scripts/lib/README.md`).
+- **S-19** `MediaMuxer` with `MUXER_OUTPUT_MPEG_4` and a track typed `image/vnd.android.heic` also wrote a file that `PictureFormat.sniff` called HEIF and BitmapFactory decoded at 640x480 (its brands not read): a planted "wrong container" fault does not break the HEIC case; a wrong size does.
+- **S-20** Each new phone emulator builds its own copy of the shared 50 MP fixture on its first `LargeFixtureTest` (about 13 s; `firstBuilt=true` on phone4).
+
 ## 10. Decision log
 
 All 2026-12-17, at planning. Numbers are starting values the executor may move with an entry here.
@@ -1159,7 +1174,7 @@ All 2026-12-17, at planning. Numbers are starting values the executor may move w
 - **D-T00-14** 1 KB = 1000 bytes.
 - **D-T00-15** `Geometry.outputSize` rounds (T01 CCR-1.2); T01 snaps committed crops to whole pixels.
 - **D-T00-16** T00's own device tests and host in `testing/src/androidTest` with a bare Material 3 theme.
-- **D-T00-17** No HEIC fixture: `Bitmap.compress` has no HEIC and `androidx.heifwriter` is not in the catalog. `Fixtures.heic()` returns null with its reason; T04 M8 tries once, and a working recipe can come into `testing` later.
+- **D-T00-17** (superseded by D-T00-41) No HEIC fixture: `Bitmap.compress` has no HEIC and `androidx.heifwriter` is not in the catalog. `Fixtures.heic()` returns null with its reason; T04 M8 tries once, and a working recipe can come into `testing` later.
 - **D-T00-18** Release minified with R8 from the start; `proguard-rules.pro` once T10 writes it; unsigned without a keystore, said by the gate.
 - **D-T00-19** The gate in its own build root (`.tmp/gate/b`).
 - **D-T00-20** Size: about 13 to 14 hours (M1 2, M2 2.5, M3 1.5, M4 2, M5 0.5, M6 2.5, M7 1.5, M8 1); the first wave can start after M6 (about 11 hours in).
@@ -1186,6 +1201,12 @@ During execution, 2026-12-17:
 - **D-T00-39** The pure modules' API lint is `scripts/lib/lint-core.mjs` (a generated Android-library build under `.tmp/<id>/lint-core/` over the real `core/*/src/main/kotlin`), run by the gate after `:app:lintRelease`. A lint-only module in `settings.gradle.kts` was tried in a copy and works too, but after M6 T00 changes only `scripts/**`, `app/build.gradle.kts` and its plan.
 - **D-T00-40** `device-suite.mjs --avd <role> --smoke` takes `--module <dir>` (repeatable) to build and run only those modules (S-17).
 - **D-T00-38** `device.mjs host`, `instrument` and `two-phase` build the module's test APK in the task's isolated run first (`--no-build` skips it); `host`, `instrument` and `two-phase` without `--module` use the plan's only Android module.
+
+- **D-T00-41** (follow-up) `Fixtures.heic()` makes a real HEIC on the device (T04's route, `c2.android.hevc.encoder` named outright), replacing D-T00-17's null; `heicUnavailableReason` becomes a computed `val` (the last call's reason). HEIC image (tiled) encoders are not tried. The file carries no EXIF or XMP: `MediaMuxer` writes none, and nothing in the catalog writes EXIF into a HEIF.
+- **D-T00-42** (follow-up) `MediaStoreFixtures` always includes pending rows (no flag): a "no row left behind" check is what it is for.
+- **D-T00-43** (follow-up) `expectedKindsFor(WEBP)` follows the bytes `WebpFixtures.container` writes, checked by a test that reads them back; the fixture is not changed.
+- **D-T00-44** (follow-up) External checks: `checks/<name>.mjs --on --task --build-root`, exit 0/1/3, lines passed through, 5 minutes each; they import only `scripts/lib/drive.mjs`; run by the gate after the device suite under its lease and by `check-task --device` for a plan owning `checks/**`. Emulators only. A lease already held by the caller's task is left held by a check's `release()`. The gate now holds the phone lease across both device members.
+- **D-T00-45** (follow-up) `device-suite --avd` accepts only `tablet` and `api29` (it refused `phone` before; the new phones likewise). `--smoke` builds only modules with `@Smoke` sources: a sibling's half-written module without smoke cases no longer stops the release smoke pass.
 
 ## 11. Contract change requests
 
@@ -1339,6 +1360,10 @@ Done 2026-12-17, in about 2 h 45 min of work. All of §6's commands exit 0 (belo
 ### Not verified
 
 - `device-suite --phone` on the phone; the gate run that starts and stops the emulator itself; any `@Smoke` or `@PhoneSuite` case (none exist yet); `FixtureUris`, `MediaStoreFixtures`, `SavedFiles.copyToCache`, `NativeHeapProbe`, `FrameStats`, `InputInjector`, `PhonePhotos`, the fakes and `ShareReceiverActivity` have no device case of their own in T00 (they compile; their first users are T04 to T10); whether `--no-restart` can work at all on API 36 (S-2, T10's); a signed release (no keystore yet).
+
+### Follow-up (2026-12-17)
+
+Items 1 to 6 done (Progress, "Follow-up"). Not verified: the gate's new member and `check-task`'s `checks/**` branch were not run live (no `checks/` exists yet, and the whole gate was not to be run while siblings write); the runner and the library were, through `runChecks` with a scratch check on phone4. `launchApp` and `backgroundAndKill` were not run (no app APK in T00's build root). `failedModules` is unit-tested only. `Fixtures.heic()` was run on phone4 (API 36) only, not on api29, the tablet or the real phone. `deleteWithPrefix`'s API 29 path (`setIncludePending`) was not run.
 
 ### Retrospective
 

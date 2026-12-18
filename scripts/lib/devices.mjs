@@ -1,6 +1,6 @@
-// devices 1.0: one device at a time, by role, never by serial (plans/T00-foundation.md M2, D-T00-06, D-T00-07).
+// devices 1.1: one device at a time, by role, never by serial (plans/T00-foundation.md M2, D-T00-06, D-T00-07).
 //
-// Roles: phone, tablet, api29 (the three emulators, by AVD name) and real-phone (the operator's Pixel 9 Pro XL, by the
+// Roles: phone, phone2, phone3, phone4, tablet, api29 (the six emulators, by AVD name) and real-phone (the operator's Pixel 9 Pro XL, by the
 // `model:` field of `adb devices -l`). Every other device is refused from its `adb devices -l` line alone, before any
 // command is sent to it. Serials stay in memory: no output, file or log carries a physical device's serial.
 
@@ -9,10 +9,16 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { ROOT, adbPath } from './paths.mjs';
 
-export const AVD_ROLES = { 'Medium_Phone_API_36.1': 'phone', 'PB_Tablet_API_36.1': 'tablet', PB_Phone_API_29: 'api29' };
+// phone2..phone4 (1.1, the T00 follow-up): three more phone emulators on the same Android 16 image and profile as phone,
+// so parallel screen tasks each have one.
+export const AVD_ROLES = {
+  'Medium_Phone_API_36.1': 'phone', 'PB_Tablet_API_36.1': 'tablet', PB_Phone_API_29: 'api29',
+  'PB_Phone2_API_36.1': 'phone2', 'PB_Phone3_API_36.1': 'phone3', 'PB_Phone4_API_36.1': 'phone4',
+};
 export const ROLE_AVD = Object.fromEntries(Object.entries(AVD_ROLES).map(([a, r]) => [r, a]));
-export const ROLE_PORT = { phone: 5554, tablet: 5556, api29: 5558 };
-export const EMULATOR_ROLES = ['phone', 'tablet', 'api29'];
+export const ROLE_PORT = { phone: 5554, tablet: 5556, api29: 5558, phone2: 5560, phone3: 5562, phone4: 5564 };
+export const PHONE_ROLES = ['phone', 'phone2', 'phone3', 'phone4'];
+export const EMULATOR_ROLES = ['phone', 'tablet', 'api29', 'phone2', 'phone3', 'phone4'];
 export const ROLES = [...EMULATOR_ROLES, 'real-phone'];
 export const REAL_PHONE_MODEL_FIELD = 'Pixel_9_Pro_XL';
 export const REAL_PHONE_MODEL = 'Pixel 9 Pro XL';

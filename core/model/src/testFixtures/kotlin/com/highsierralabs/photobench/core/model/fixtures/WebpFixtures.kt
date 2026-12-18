@@ -10,7 +10,8 @@ object WebpFixtures {
 
     /**
      * RIFF/WEBP with VP8X, ICCP (when icc is given), the image chunk(s) as given, then EXIF (TIFF bytes), "XMP " and a
-     * "C2PA" chunk as meta asks. WebP has no carrier for IPTC, comments or gain-map data: those flags are ignored
+     * "C2PA" chunk as meta asks. WebP has no carrier for IPTC or comments: those flags are ignored. Gain-map metadata
+     * has no chunk of its own; when it is set, the XMP packet (if one is written) carries the `hdrgm:` namespace
      * (FabricatedMeta.expectedKindsFor(WEBP)). imageChunk is one or more complete chunks (ALPH, VP8 , VP8L).
      */
     fun container(imageChunk: ByteArray, width: Int, height: Int, meta: FabricatedMeta, icc: ByteArray? = null): ByteArray {

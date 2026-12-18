@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.highsierralabs.photobench.core.model.IntRect
 import com.highsierralabs.photobench.core.model.IntSize
+import com.highsierralabs.photobench.core.model.PictureFormat
 import com.highsierralabs.photobench.core.model.fixtures.FabricatedMeta
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -63,6 +64,52 @@ class FixturesDeviceTest {
         assertEquals(emptyList<String>(), CleanCheck.findings(o6, allowOrientation = true))
         assertFalse(CleanCheck.findings(o6).isEmpty())
         TestReport.line("FIXTURES uhdr=${uhdr.size} full=${full.size} png=${png.size} webp=${webp.size} findings")
+    }
+
+    /** On the phone emulator Fixtures.heic() makes a real HEIC: sniffed as HEIF, decoded by BitmapFactory at the asked size. */
+    @Test
+    fun heicFixtureIsARealHeic() {
+        val bytes = Fixtures.heic()
+        TestReport.line("HEIC fixture: ${Fixtures.heicUnavailableReason}")
+        assertNotNull("no HEIC: ${Fixtures.heicUnavailableReason}", bytes)
+        assertEquals(PictureFormat.HEIF, PictureFormat.sniff(bytes!!.copyOf(minOf(32, bytes.size))))
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        assertNotNull("BitmapFactory could not decode the HEIC", b)
+        assertEquals(IntSize(640, 480), IntSize(b.width, b.height))
+        assertTrue("the red corner is not at the top left", PixelProbe.countOf(b, TestPictures.RED, 60, IntRect(0, 0, 40, 40)) > 400)
+        b.recycle()
+    }
+
+    /** A pending row (a save that failed before publishing) is seen by rowsWithPrefix and removed by deleteWithPrefix. */
+    @Test
+    fun pendingRowsAreSeenAndDeleted() {
+        val path = "Pictures/PhotoBenchTest/"
+        MediaStoreFixtures.deleteWithPrefix(ctx)
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "pbtest_pending_row.jpg")
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, path)
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = ctx.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        assertNotNull("MediaStore refused the pending row", uri)
+        try {
+            ctx.contentResolver.openOutputStream(uri!!)!!.use { it.write(Fixtures.plainJpeg()) }
+            val seen = MediaStoreFixtures.rowsWithPrefix(ctx, path)
+            assertTrue("rowsWithPrefix does not see the pending row $uri (saw $seen)", seen.any { it.lastPathSegment == uri.lastPathSegment })
+            MediaStoreFixtures.deleteWithPrefix(ctx)
+            assertEquals("a row is left after deleteWithPrefix", emptyList<android.net.Uri>(), MediaStoreFixtures.rowsWithPrefix(ctx, path))
+        } finally {
+            uri?.let { u ->
+                runCatching {
+                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+                        ctx.contentResolver.delete(u, android.os.Bundle().apply {
+                            putInt(android.provider.MediaStore.QUERY_ARG_MATCH_PENDING, android.provider.MediaStore.MATCH_INCLUDE)
+                        })
+                    } else ctx.contentResolver.delete(u, null, null)
+                }
+            }
+        }
     }
 
     /** Where the upright card's red (top left) and green (top right) corners are stored, by orientation. Hand-written. */
