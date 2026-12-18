@@ -246,6 +246,15 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - A join layout's rows depend on the grid mode (tight mode spreads pictures evenly over
   the rows): read rows and slots from `JoinLayout`, never `index / cols` `[O: T03]`.
 - `check-task` skips the device run when a JVM test fails `[O: T04]`.
+- `Fixtures.heic()` in `testing` returns a real HEIC where the device can make one (the
+  emulators can), with no EXIF, XMP or rotation in it: nothing here writes metadata into
+  HEIF, so a HEIC's metadata report cannot be device-tested `[O: T00]`.
+- With four emulators running, one showed a "System UI isn't responding" dialog once;
+  tests passed under it but screenshots and UI dumps showed it. If a screenshot shows a
+  system dialog, dismiss it (tap Wait) and take it again `[O: T00]`.
+- Checks that drive the installed app from outside (a process kill, a relaunch) are Node
+  scripts in `checks/`, run by the gate after the device suite; `scripts/lib/README.md`
+  says how they are called and what they may import `[O: T00]`.
 - Executors' `check-task` runs took 5 to 75 s; the whole gate 3 min 01 s with the
   emulator running (304 JVM tests, 16 device cases) `[O]`.
 
