@@ -1,6 +1,10 @@
 package com.highsierralabs.photobench.feature.clean
 
+import com.highsierralabs.photobench.core.model.EditDoc
+import com.highsierralabs.photobench.core.model.IntSize
+import com.highsierralabs.photobench.core.model.Limits
 import com.highsierralabs.photobench.core.model.MetaKind
+import com.highsierralabs.photobench.core.model.SourceRef
 import com.highsierralabs.photobench.core.model.MetaReport
 import com.highsierralabs.photobench.core.model.PictureFormat
 import org.junit.Assert.assertEquals
@@ -97,6 +101,25 @@ class MetaWordingTest {
     fun nothing() {
         assertEquals("Carries no metadata. The copy will be the same picture under a new name.", MetaWording.carries(jpeg(emptySet())))
     }
+
+    @Test
+    fun anOverCapHeicNamesTheSizeOfItsCopy() {
+        // R10 (PF-2): the JPEG copy goes through the export, which caps it at Limits.PIXEL_CAP; the offer says so first.
+        val r = MetaReport(PictureFormat.HEIF, setOf(MetaKind.LOCATION), 1, false, 0, false, null)
+        val big = heicRef(IntSize(9000, 8000))
+        val over = MetaWording.heic(r, big)
+        assertEquals(MetaWording.heic(r) + "This picture is 9,000 x 8,000 (72 MP). It will be saved at 8,485 x 7,542 to stay under the 64 MP limit.", over)
+        // The export's own formula gives the same size (imaging's OutputPlans: capToPixels of the unedited output size).
+        assertEquals(IntSize(8485, 7542), Limits.capToPixels(EditDoc.unedited(big).outputPixelSize()))
+        val noneListed = MetaWording.heic(r.copy(kinds = emptySet()), big)
+        assertEquals(3, noneListed.size)
+        assertTrue(noneListed.last().contains("It will be saved at 8,485 x 7,542"))
+        // Under the cap (and exactly at it): unchanged.
+        assertEquals(MetaWording.heic(r), MetaWording.heic(r, heicRef(IntSize(4000, 3000))))
+        assertEquals(MetaWording.heic(r), MetaWording.heic(r, heicRef(IntSize(8000, 8000))))
+    }
+
+    private fun heicRef(size: IntSize) = SourceRef.File("s/src-01.heic", PictureFormat.HEIF, size, 1, "IMG_0001.HEIC", "image/heic")
 
     @Test
     fun heicLines() {

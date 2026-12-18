@@ -115,13 +115,15 @@ class CleanViewModel internal constructor(
     }
 
     private fun restoreChoicesAndResults() {
-        if (handle.get<ArrayList<String>>(KEY_REFS)?.size != inputs.size) {
+        val stored = handle.get<ArrayList<String>>(KEY_REFS)
+        if (stored == null) {
             handle[KEY_REFS] = ArrayList(List(inputs.size) { "" })
             handle[KEY_COPIES] = ArrayList<String>()
             handle[KEY_FAILED] = ArrayList<String>()
             handle[KEY_JPEG] = IntArray(0)
             return
         }
+        if (stored.size != inputs.size) reindex(stored)
         val jpeg = handle.get<IntArray>(KEY_JPEG)?.toSet().orEmpty()
         val copies = handle.get<ArrayList<String>>(KEY_COPIES).orEmpty().mapNotNull { decodeCopy(it) }.toMap()
         val failed = handle.get<ArrayList<String>>(KEY_FAILED).orEmpty().mapNotNull { decodeFailure(it) }.toMap()
@@ -131,6 +133,36 @@ class CleanViewModel internal constructor(
                 item.copy(jpegCopy = item.index in jpeg, run = run)
             })
         }
+    }
+
+    /**
+     * R8a (PL-4): the app restores the flow with only the pictures that became a SourceRef (refs), so after process death
+     * the inputs can be fewer than the list the state was saved for. Each saved entry is keyed by its place in that first
+     * list; this moves it to the new place of the same picture, found by its session key (SourceRef.File.key), and drops
+     * the entries of pictures that are no longer there (the unsupported and unreadable ones, which had no ref).
+     */
+    private fun reindex(stored: List<String>) {
+        val oldKeys = stored.map { s -> s.takeIf { it.isNotEmpty() }?.let { runCatching { (SessionCodec.decodeSourceRef(it) as? SourceRef.File)?.key }.getOrNull() } }
+        val taken = BooleanArray(stored.size)
+        val newOf = HashMap<Int, Int>()
+        val refs = ArrayList(List(inputs.size) { "" })
+        for ((i, input) in inputs.withIndex()) {
+            val key = (input as? CleanInput.FromSession)?.ref?.key ?: continue
+            val old = oldKeys.indices.firstOrNull { !taken[it] && oldKeys[it] == key } ?: continue
+            taken[old] = true
+            newOf[old] = i
+            refs[i] = stored[old]
+        }
+        handle[KEY_REFS] = refs
+        handle[KEY_COPIES] = ArrayList(handle.get<ArrayList<String>>(KEY_COPIES).orEmpty().mapNotNull { text ->
+            val (old, copy) = decodeCopy(text) ?: return@mapNotNull null
+            newOf[old]?.let { encodeCopy(it, copy) }
+        })
+        handle[KEY_FAILED] = ArrayList(handle.get<ArrayList<String>>(KEY_FAILED).orEmpty().mapNotNull { text ->
+            val (old, reason) = decodeFailure(text) ?: return@mapNotNull null
+            newOf[old]?.let { "$it\n$reason" }
+        })
+        handle[KEY_JPEG] = handle.get<IntArray>(KEY_JPEG)?.toList().orEmpty().mapNotNull { newOf[it] }.toIntArray()
     }
 
     private suspend fun prepareAll() {

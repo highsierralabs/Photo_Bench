@@ -246,7 +246,7 @@ private fun ColumnScope.ReportLines(item: CleanItem, enabled: Boolean, onJpegCop
     val lines: List<String> = when (info?.kind) {
         null -> listOf(MetaWording.READING)
         ItemKind.LOSSLESS -> listOf(MetaWording.carries(info.report!!))
-        ItemKind.HEIC -> MetaWording.heic(info.report!!)
+        ItemKind.HEIC -> MetaWording.heic(info.report!!, info.ref)
         ItemKind.UNSUPPORTED -> listOf(MetaWording.UNSUPPORTED)
         ItemKind.HEIC_UNDECODABLE -> listOf(MetaWording.HEIC_UNDECODABLE)
         ItemKind.UNREADABLE -> listOf(MetaWording.UNREADABLE)

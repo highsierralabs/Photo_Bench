@@ -20,7 +20,7 @@ reads:
   - plans/T13-ui-common.md
   - plans/T02-meta.md
   - plans/T04-imaging.md
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # T09: Remove metadata
@@ -287,6 +287,36 @@ Fixes before review (2026-12-17, `.tmp/design/pre-review-fixes.md` C-1 to C-4):
   across the card, Share 4 copies and Done on the right. The bare-name host was looked at only, not cleaned (its copies
   would not carry the test prefix).
 
+Repairs after review round 1 (2026-12-18, `.tmp/design/review-repairs.md` R8a and R10). JVM only (no emulator role in
+this round); the orchestrator runs the module's device cases.
+- [x] R8a, a mixed batch loses finished results after process death (PL-4). Test: `CleanRestoreTest` (new):
+  `aMixedBatchKeepsItsResultsWhenTheUnsupportedInputIsGone` (a GIF-like input that gets no ref, as `Imaging.open`'s
+  Unsupported, then a JPEG; clean; the handle's values copied into a fresh `SavedStateHandle`; a new view model over
+  `FromSession` of `refs` only: the item is Saved, `copies` (what Share and "Share N copies" read) holds the copy, nothing
+  is left to clean, and Clean writes no second copy) and `theJpegCopyChoiceAndAFailureFollowTheirPicture` (GIF, HEIC with
+  the JPEG copy ticked and failing, JPEG: after the restore the HEIC keeps its tick and its failure, the JPEG its copy).
+  Failing on the code as it stood: "CleanRestoreTest > aMixedBatchKeepsItsResultsWhenTheUnsupportedInputIsGone FAILED
+  java.lang.AssertionError: restored item is Idle" and "theJpegCopyChoiceAndAFailureFollowTheirPicture FAILED
+  java.lang.AssertionError: HEIC choice kept". Repair, `CleanViewModel.kt` only: when the saved list's length differs from
+  the inputs, `reindex` moves every saved entry (refs, copies, failures, JPEG-copy choices) from its place in the first
+  list to the new place of the same picture, matched by its session key (`SourceRef.File.key`, from the saved encoded
+  ref against the `FromSession` input's ref), and drops entries of pictures no longer there; with no match at all it is
+  the old reset. No change to `app` or a contract. Passing: "feature/clean: JVM 32/32 passed", "CHECK PASS T09".
+- [x] R10, a HEIC over the pixel cap is reduced without notice (PF-2). Test: `MetaWordingTest.anOverCapHeicNamesTheSizeOfItsCopy`
+  (a 9000x8000 HEIC: the lines are the old ones plus "This picture is 9,000 x 8,000 (72 MP). It will be saved at 8,485 x
+  7,542 to stay under the 64 MP limit.", and that size equals `Limits.capToPixels(EditDoc.unedited(ref).outputPixelSize())`;
+  with nothing listed the notice is the third line; 4000x3000 and 8000x8000 (exactly 64 MP) unchanged). Seen failing with
+  the new parameter added and ignored: "MetaWordingTest > anOverCapHeicNamesTheSizeOfItsCopy FAILED
+  java.lang.AssertionError: expected:<[Carries: location., ..., This picture is 9,000 x 8,000 (72 MP). It will be saved at
+  8,485 x 7,542 to stay under the 64 MP limit.]> but was:<[Carries: location., ...". Repair: `MetaWording.heic(report,
+  ref)` appends `MetaWording.capNotice(ref)`, which is `Formats.capNotice` (ui/common, the app's PF-2 wording) of the
+  unedited document's output size and its `Limits.capToPixels` (the formula imaging's `OutputPlans.of` applies in the
+  export), or nothing under the cap; `CleanScreen` passes the item's ref. Files: `MetaWording.kt`, `CleanScreen.kt`.
+  Passing: "feature/clean: JVM 32/32 passed", "CHECK PASS T09".
+- Not verified: the HEIC notice on a device (the HEIC fixture is 640x480, under the cap, and an over-cap HEIC is not made
+  here); a real process death through the app (T00: `am instrument` cannot carry state across a kill; `checks/restore.mjs`
+  is T10's). Failed repairs this round: none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. `Fixtures.webpWithEverything()` carries no ICCP chunk (`Fixtures.withMeta` calls `WebpFixtures.container`
@@ -345,6 +375,12 @@ Numbers are starting values the executor may move with an entry here.
   HEIC) has a real name: a skipped picture's name goes nowhere.
 - 2026-12-17 (fixes before review). After a clean a card collapses to one line with "Details"; there is no chevron icon
   in `ui/common`'s set, so the toggle is a text button. `CleanTags.details(i)` is added to the public tags.
+
+- 2026-12-18 (R8a). Saved entries stay keyed by index (no change to the stored format, so a rotation is untouched); only
+  a restore whose input list differs in length re-maps them by the picture's session key. Why: the smallest sound change
+  inside this module; the key is the session copy's path, unique within the flow.
+- 2026-12-18 (R10). The cap line is a separate last line of the HEIC card, in `Formats.capNotice`'s words (subject
+  "picture"), shown whether or not the box is ticked, so it is read before the choice.
 
 ## 11. Contract change requests
 

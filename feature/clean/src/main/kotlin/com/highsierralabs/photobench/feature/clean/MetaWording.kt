@@ -1,8 +1,11 @@
 package com.highsierralabs.photobench.feature.clean
 
+import com.highsierralabs.photobench.core.model.EditDoc
+import com.highsierralabs.photobench.core.model.SourceRef
 import com.highsierralabs.photobench.core.model.Limits
 import com.highsierralabs.photobench.core.model.MetaKind
 import com.highsierralabs.photobench.core.model.MetaReport
+import com.highsierralabs.photobench.ui.common.Formats
 
 /**
  * Every sentence the flow shows about what a picture carries and what a copy lost (T09 §5 M2). Pure, so the wording is
@@ -72,10 +75,26 @@ internal object MetaWording {
         "HEIC cannot be cleaned without re-encoding. A JPEG copy at high quality (${Limits.HEIC_COPY_QUALITY}) has none of it."
     const val HEIC_CHECKBOX: String = "Make a JPEG copy"
 
-    /** The lines of a HEIC card above its checkbox (the report is built from ExifInterface). */
-    fun heic(report: MetaReport): List<String> =
-        if (report.kinds.isEmpty()) listOf(HEIC_NONE_LISTED, HEIC_OFFER)
+    /**
+     * The lines of a HEIC card above its checkbox (the report is built from ExifInterface). When the JPEG copy of [ref]
+     * would be over the pixel cap, a last line names the size the export will save it at (R10, PF-2), from the export's
+     * own formula (Limits.capToPixels of the unedited document's output size, as imaging's OutputPlans) and in the app's
+     * shared cap wording (Formats.capNotice).
+     */
+    fun heic(report: MetaReport, ref: SourceRef.File? = null): List<String> {
+        val lines = if (report.kinds.isEmpty()) listOf(HEIC_NONE_LISTED, HEIC_OFFER)
         else listOf("Carries: ${list(report.kinds)}.", HEIC_MORE, HEIC_OFFER)
+        val notice = ref?.let { capNotice(it) } ?: return lines
+        return lines + notice
+    }
+
+    /** "This picture is W x H (N MP). It will be saved at W' x H' to stay under the 64 MP limit.", or null under the cap. */
+    fun capNotice(ref: SourceRef.File): String? {
+        if (ref.size.isEmpty) return null
+        val natural = EditDoc.unedited(ref).outputPixelSize()
+        val capped = Limits.capToPixels(natural)
+        return if (capped == natural) null else Formats.capNotice(natural, capped)
+    }
 
     const val UNSUPPORTED: String = "Not a supported picture. Supported: JPEG, PNG, WebP, HEIC. It will be skipped."
     const val HEIC_UNDECODABLE: String = "This device cannot open HEIC pictures, so no copy can be made. It will be skipped."
