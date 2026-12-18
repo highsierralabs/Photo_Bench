@@ -45,6 +45,12 @@ internal object SaveName {
     /** The most characters a typed name may have, after trimming. */
     const val MAX_CHARS: Int = 120
 
+    /**
+     * The most UTF-8 bytes a typed name may have: imaging's saver cuts a longer base (`DisplayNames.MAX_BASE_BYTES`, the
+     * cap on the base before " (n)" is added, which leaves room for the number and suffix under MediaStore's 255).
+     */
+    const val MAX_BYTES: Int = 200
+
     /** Characters a file name cannot hold (on the shared storage, and on any computer the file is copied to). */
     const val REFUSED: String = "/\\:*?\"<>|"
 
@@ -55,7 +61,11 @@ internal object SaveName {
         if (bad != null) return NameCheck.Refused(SaveWording.nameRefusedChar(bad))
         if (t.any { Character.isISOControl(it) }) return NameCheck.Refused(SaveWording.NAME_CONTROL)
         if (t.startsWith('.')) return NameCheck.Refused(SaveWording.NAME_DOT)
+        // The saver drops trailing dots and cuts a base over MAX_BYTES (review round 1, 3): refused, never rewritten.
+        if (t.endsWith('.')) return NameCheck.Refused(SaveWording.NAME_TRAILING_DOT)
         if (t.length > MAX_CHARS) return NameCheck.Refused(SaveWording.nameTooLong(t.length))
+        val bytes = t.toByteArray(Charsets.UTF_8).size
+        if (bytes > MAX_BYTES) return NameCheck.Refused(SaveWording.nameTooManyBytes(bytes))
         return NameCheck.Ok(t)
     }
 }

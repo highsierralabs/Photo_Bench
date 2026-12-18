@@ -32,8 +32,10 @@ internal fun saveBaseName(sourceDisplayName: String?, isJoin: Boolean, now: Loca
     if (isJoin) return "Join_${STAMP.format(now)}"
     val base = sourceDisplayName?.let { baseOf(it) }
     if (base.isNullOrBlank() || base.all { it in '0'..'9' }) return "Photo_${STAMP.format(now)}_edited"
-    return "${base}_edited"
+    return "$base$EDITED"
 }
+
+private const val EDITED = "_edited"
 
 /** The name without its last extension, made safe and cut to [MAX_BASE_CHARS]; null when nothing usable is left. */
 internal fun baseOf(displayName: String): String? {
@@ -43,7 +45,10 @@ internal fun baseOf(displayName: String): String? {
     val safe = buildString {
         for (ch in stem) append(if (ch.isLetterOrDigit() || ch == ' ' || ch in "-_.()") ch else '_')
     }
-    val cut = if (safe.length > MAX_BASE_CHARS) safe.substring(0, MAX_BASE_CHARS) else safe
+    var cut = if (safe.length > MAX_BASE_CHARS) safe.substring(0, MAX_BASE_CHARS) else safe
+    // With "_edited" within the name field's byte cap, which is the saver's (review round 1, 3). `safe` holds no
+    // surrogate (a surrogate is not a letter or digit), so dropping the last char never splits one.
+    while (cut.toByteArray(Charsets.UTF_8).size > SaveName.MAX_BYTES - EDITED.length) cut = cut.dropLast(1)
     // A leading dot would hide the file and is refused in the name field (M5): never part of a default.
     val trimmed = cut.trim().trimStart('.').trim()
     return trimmed.ifEmpty { null }

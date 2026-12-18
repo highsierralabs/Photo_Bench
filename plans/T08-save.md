@@ -193,6 +193,22 @@ no repair on this list. Started 09:25 by the clock.
     away from because the switch then moves under the finger. Steady sheet with room kept, or a sheet that grows: the
     operator's call, then T10's one-line change.
 
+**M7. Version 1.1 review repairs (2026-12-18, `.tmp/RUN/v11-repair-common.md`; review round 1, finding 3, the save
+part).** The field accepted names that imaging's saver rewrites before the insert (`DisplayNames.base`: a trailing dot
+dropped, a base over 200 UTF-8 bytes cut), and the result screen called every difference a numbered clash. Rule: the
+name typed is the name stored, or the field refuses it with a message saying why.
+- `SaveName.check` also refuses a name ending in a dot (after trimming) and a name over `SaveName.MAX_BYTES` = 200 UTF-8
+  bytes, the saver's own `DisplayNames.MAX_BASE_BYTES` (the saver applies it to the base before numbering, which leaves
+  55 bytes of MediaStore's 255 for " (n).webp"). The other rewrites (`" * : < > ? |`, control characters, a leading
+  dot, over 120 characters) were refused already.
+- The default base (`baseOf`) is cut to fit the byte cap too, so a prefilled default always passes.
+- `SaveWording.takenName` says "was taken, so a number was added" only when the stored name is the asked one with
+  " (n)" before the suffix (the saver's and MediaStore's form); any other difference gets a neutral line.
+- Tests first, each seen to fail on the code as it was: `SaveNameTest` (JVM: the trailing dot, the byte cap, the
+  default, the taken line) and `SaveNameSaverAgreementTest` (device: every name the field accepts in a list of edge
+  cases comes back from `DisplayNames.sanitise` unchanged; only a device test can reach imaging).
+- Not mine: the `_clean` suffix lost under the byte cap (`feature/clean/CleanFileName.kt`, T09).
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T08` exits 0.
@@ -348,6 +364,27 @@ If `SavePanelCapTest`'s 64 MP export runs the emulator out of memory, that is a 
   - P4 (left, see Plan of work M6): `before-p-sheet.png` (a ~200 dp band above the footer with PNG and the limit off),
     `before-p-sheet-target.png` (the same sheet full with the limit on).
   - Portrait under the picture (`after-p.png`, `after-p-kbd.png`) unchanged: not the compact form.
+
+- [x] M7 Version 1.1 review repairs (2026-12-18, 10:14 to 10:24 by the clock; review round 1, finding 3, save part).
+  Milestone written before code. `SaveName.kt` (trailing dot, `MAX_BYTES` 200), `SaveWording.kt` (`NAME_TRAILING_DOT`,
+  `nameTooManyBytes`, `nameChanged`, `takenName` only for " (n)"), `SaveFileName.kt` (`baseOf` cut to the byte cap);
+  tests `SaveNameTest` (4 new or changed cases; line 63's `Ok("v2.")` replaced by the refusal), new device class
+  `SaveNameSaverAgreementTest` (2 cases).
+  - Seen to fail first, on the code as it was (only the new names added, no rule changed): `check-task T08`: `JVM 41/44`,
+    `"v2." should be refused, was Ok(base=v2.)`; `"日..." (70) should be refused, was Ok(...)`; `expected:<v2..jpg [could
+    not be stored as typ]ed.> but was:<v2..jpg [was taken, so a number was add]ed.>`. Device (`device.mjs instrument
+    --class ...SaveNameSaverAgreementTest`, phone4): 0/2; `"v2." asked v2..jpg, the saver makes v2.jpg`, the same for
+    `v2. `, `v2 .`, `v2...`, `x.jpeg.` and the 70 CJK characters (cut to 66); `everyDefaultIsStoredAsShown`: a 150-CJK
+    source's default `<66 x 日>_edited.jpg` came back from the saver as `<66 x 日>.jpg` (the `_edited` lost: the sibling
+    of the review's `_clean` case, in this module's default).
+  - After: `node scripts/check-task.mjs T08 --device --on phone4` (98 s): `JVM 44/44 passed`, `device 10/10 passed`,
+    `CHECK PASS T08`; new report line `agreement: 15 of 36 names accepted, each stored as typed in every format`; the
+    M5 lines unchanged (`taken: ... stored pbtest_renamed Lake Tahoe (1).jpg, result says it was taken`).
+  - Seen (`.tmp/T08/v11rep/*.png`, phone4, light, opened with the Read tool): portrait with the keyboard
+    (`p-kbd-trailing-dot`): field `pbtest_small_edited_v2.` red with ".png" beside it, "A file name cannot end with a
+    dot." under it, Save greyed, all above the keyboard. Landscape, keyboard closed (`l-trailing-dot`): the side panel's
+    footer with the same red field, message and greyed Save. The byte message was not seen on screen (`input text`
+    cannot type non-ASCII); its text is a JVM case.
 
 Failed repairs: none. (One check fault fixed: the first device run compared MediaStore URIs, which name the volume
 `external_primary` in the saver and `external` in `MediaStoreFixtures`: the check compares row ids now.)
@@ -537,6 +574,17 @@ Numbers are starting values the executor may move with an entry here.
   `pbtest_small_edited` and Done gave "Saved to Pictures/Photo Bench as pbtest_small_edited (1).jpg" (numbered because
   an earlier look had taken the name; the taken line named the trimmed `pbtest_small_edited.jpg`), so the user sees
   what was stored. A line under the field while typing would flash on and off with every trailing space between words.
+- 2026-12-18 (M7). **Refuse, do not normalise.** What the saver would rewrite is refused under the field with the reason,
+  so the name typed is the name stored or the user is told why first. Normalising while typing would change the text
+  under the cursor (a dot typed on the way to `v2.1` would vanish). The byte cap is the saver's own 200
+  (`DisplayNames.MAX_BASE_BYTES`, applied to the base before numbering; " (n).webp" fits in the 55 bytes MediaStore's
+  255 leaves), copied as `SaveName.MAX_BYTES` because `feature/save` main may not depend on `imaging` (§3.2); the device
+  agreement case runs the field's rule against `DisplayNames.sanitise` itself, so a drift between the two fails it. The
+  120-character rule speaks first; the byte message says why letters outside A to Z count more.
+- 2026-12-18 (M7). **The taken line** only when the stored name is the asked one with " (n)" before the suffix
+  (`DisplayNames.firstFree`'s and MediaStore's form); any other difference, which the field now refuses ahead of time,
+  gets "<asked> could not be stored as typed." rather than a claim of a clash. The old JVM case's `Lake_2.jpg` was not
+  the saver's form and is now that neutral case.
 
 ## 11. Contract change requests
 
@@ -598,6 +646,13 @@ switch starting off left for the operator (Plan of work M6, "Left"). Not verifie
 hides suggestions (the emulator's Gboard showed none on letters with or without the flag, and one strip after a colon
 with it); the app's own landscape side panel with the new row (seen in the debug host only, about 85 dp above the
 keyboard against about 126 dp in the app); dark theme.
+
+Version 1.1 review repairs (M7, 2026-12-18): finding 3's save part repaired. The field refuses a trailing dot and a name
+over 200 UTF-8 bytes (the saver's rewrites), a default from a long non-Latin source is cut to fit, and the result says a
+number was added only when one was. 44 JVM, 10 device, `CHECK PASS T08` on phone4. Not verified: the byte message on
+screen (not typeable by `input text`); MediaStore's own behaviour at exactly 200 bytes plus a number (the saver's cap is
+T04's and was not re-measured); Android 10. Outside these paths: `feature/clean/CleanFileName.kt` (T09) still loses
+`_clean` under the saver's byte cap (the review's third example).
 
 Retrospective: the first layout put the result lines at the end of the scrolling column, where in target mode they were
 below the visible part on a phone; only the screenshots showed it. The footer that never scrolls fixed it in every state.

@@ -94,10 +94,24 @@ internal object SaveWording {
 
     fun savedName(p: SavedPicture): String = "Saved to $SAVE_PATH as ${p.displayName}"
 
-    /** When the stored name is not the one asked for (the saver numbered a taken name), or null. */
-    fun takenName(asked: String?, p: SavedPicture): String? =
-        if (asked == null || asked == p.displayName) null
-        else "$asked was taken, so a number was added."
+    /**
+     * When the stored name is not the one asked for, or null. "Taken" only when it is the asked name with " (n)" before
+     * the suffix, the saver's and MediaStore's numbered form; any other difference is not called a clash (review round
+     * 1, 3).
+     */
+    fun takenName(asked: String?, p: SavedPicture): String? = when {
+        asked == null || asked == p.displayName -> null
+        isNumbered(asked, p.displayName) -> "$asked was taken, so a number was added."
+        else -> nameChanged(asked)
+    }
+
+    /** stored is asked with " (n)" before its suffix (DisplayNames.firstFree's form). */
+    internal fun isNumbered(asked: String, stored: String): Boolean {
+        val dot = asked.lastIndexOf('.')
+        val base = if (dot > 0) asked.substring(0, dot) else asked
+        val ext = if (dot > 0) asked.substring(dot) else ""
+        return Regex(Regex.escape(base) + " \\([0-9]+\\)" + Regex.escape(ext)).matches(stored)
+    }
 
     // The name field (M5, OUT-7).
     const val NAME_LABEL = "File name"
@@ -121,6 +135,16 @@ internal object SaveWording {
     }
 
     fun nameTooLong(n: Int): String = "At most ${SaveName.MAX_CHARS} characters (this is $n)."
+
+    /** The saver drops a trailing dot (review round 1, 3). */
+    const val NAME_TRAILING_DOT = "A file name cannot end with a dot."
+
+    /** "Too long for a file name: 210 bytes, at most 200 (...)." The saver cuts a longer base (review round 1, 3). */
+    fun nameTooManyBytes(n: Int): String =
+        "Too long for a file name: $n bytes, at most ${SaveName.MAX_BYTES} (a letter outside A to Z takes 2 to 4 bytes)."
+
+    /** The stored name differs from the asked one in a way that is not a number added. */
+    fun nameChanged(asked: String): String = "$asked could not be stored as typed."
 
     /** Under an empty field: what it will be saved as. */
     fun nameEmpty(defaultName: String): String = "Left empty, it is saved as $defaultName"

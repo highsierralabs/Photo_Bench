@@ -58,9 +58,46 @@ class SaveNameTest {
         assertEquals(SaveWording.NAME_DOT, refused(".hidden"))
         assertEquals(SaveWording.NAME_DOT, refused("   .hidden"))
         assertEquals(SaveWording.NAME_DOT, refused(".."))
-        // A dot inside or at the end is a name.
+        // A dot inside is a name.
         assertEquals(NameCheck.Ok("my.holiday"), SaveName.check("my.holiday"))
-        assertEquals(NameCheck.Ok("v2."), SaveName.check("v2."))
+        assertEquals(NameCheck.Ok("a. b"), SaveName.check("a. b"))
+    }
+
+    @Test
+    fun aTrailingDotIsRefusedBecauseTheSaverWouldDropIt() {
+        // review round 1, 3: "v2." was accepted and stored as v2.jpg.
+        assertEquals(SaveWording.NAME_TRAILING_DOT, refused("v2."))
+        assertEquals(SaveWording.NAME_TRAILING_DOT, refused("v2. "))
+        assertEquals(SaveWording.NAME_TRAILING_DOT, refused("v2 ."))
+        assertEquals(SaveWording.NAME_TRAILING_DOT, refused("v2..."))
+        assertEquals("A file name cannot end with a dot.", SaveWording.NAME_TRAILING_DOT)
+    }
+
+    @Test
+    fun atMost200Utf8Bytes() {
+        // review round 1, 3: 70 CJK characters (210 bytes) passed the 120-character rule and were cut to 66.
+        assertEquals(200, SaveName.MAX_BYTES)
+        assertEquals(SaveWording.nameTooManyBytes(210), refused("日".repeat(70)))
+        assertEquals(NameCheck.Ok("日".repeat(66)), SaveName.check("日".repeat(66)))
+        assertEquals(NameCheck.Ok("é".repeat(100)), SaveName.check("é".repeat(100)))
+        assertEquals(SaveWording.nameTooManyBytes(202), refused("é".repeat(101)))
+        // Four bytes a letter outside the BMP (two chars each).
+        assertEquals(SaveWording.nameTooManyBytes(204), refused("🌄".repeat(51)))
+        // The character rule still speaks first for plain letters.
+        assertEquals("At most 120 characters (this is 121).", refused("a".repeat(121)))
+        assertEquals(
+            "Too long for a file name: 210 bytes, at most 200 (a letter outside A to Z takes 2 to 4 bytes).",
+            SaveWording.nameTooManyBytes(210),
+        )
+    }
+
+    @Test
+    fun aLongNonLatinSourceGivesADefaultThatPasses() {
+        for (src in listOf("日".repeat(150) + ".jpg", "é".repeat(150) + ".jpg", "a日".repeat(80) + ".png")) {
+            val b = saveBaseName(src, false, now)
+            assertTrue("default \"$b\" for $src passes, was ${SaveName.check(b)}", SaveName.check(b) == NameCheck.Ok(b))
+            assertTrue(b.endsWith("_edited"))
+        }
     }
 
     @Test
@@ -216,10 +253,24 @@ class SaveNameTest {
 
     @Test
     fun theResultSaysWhenTheNameWasTaken() {
-        val p = SavedPicture(TestUri("content://media/test/1"), "Lake_2.jpg", 10, IntSize(1, 1), "image/jpeg")
+        // The saver's and MediaStore's numbered form: "name (n).ext".
+        fun pic(stored: String) = SavedPicture(TestUri("content://media/test/1"), stored, 10, IntSize(1, 1), "image/jpeg")
+        val p = pic("Lake (1).jpg")
         assertEquals("Lake.jpg was taken, so a number was added.", SaveWording.takenName("Lake.jpg", p))
-        assertNull(SaveWording.takenName("Lake_2.jpg", p))
+        assertEquals("Lake (1).jpg was taken, so a number was added.", SaveWording.takenName("Lake (1).jpg", pic("Lake (1) (12).jpg")))
+        assertNull(SaveWording.takenName("Lake (1).jpg", p))
         assertNull(SaveWording.takenName(null, p))
+    }
+
+    @Test
+    fun aChangeThatIsNotANumberIsNotCalledTaken() {
+        // review round 1, 3: "v2..jpg" stored as v2.jpg in an empty folder was reported as a numbered clash.
+        fun pic(stored: String) = SavedPicture(TestUri("content://media/test/1"), stored, 10, IntSize(1, 1), "image/jpeg")
+        assertEquals(SaveWording.nameChanged("v2..jpg"), SaveWording.takenName("v2..jpg", pic("v2.jpg")))
+        assertEquals(SaveWording.nameChanged("Lake.jpg"), SaveWording.takenName("Lake.jpg", pic("Lake_2.jpg")))
+        assertEquals(SaveWording.nameChanged("Lake.jpg"), SaveWording.takenName("Lake.jpg", pic("Lake (x).jpg")))
+        assertEquals(SaveWording.nameChanged("Lake.jpg"), SaveWording.takenName("Lake.jpg", pic("Lake (1).png")))
+        assertEquals("Lake.jpg could not be stored as typed.", SaveWording.nameChanged("Lake.jpg"))
     }
 
     @Test
