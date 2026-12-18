@@ -155,6 +155,23 @@ export function installApk(dev, apk, { retry = false, log = console.log } = {}) 
   return facts;
 }
 
+/**
+ * installApk without blocking Node while adb copies the APK (the gate installs on two devices at once). Same rules,
+ * same retry, same errors.
+ */
+export async function installApkAsync(dev, apk, { retry = false, log = console.log } = {}) {
+  const facts = apkFacts(apk);
+  if (!ownPackage(facts.package)) throw new Error(`refused: ${facts.package} is not one of this build's packages`);
+  const once = () => adbAsync(['-s', dev.serial, 'install', '-r', '-t', apk], { timeout: 180_000 });
+  let r = await once();
+  if (!/Success/.test(r.out) && retry) {
+    log(`QUALIFY retry: install of ${facts.package} (${r.out.trim().split(/\r?\n/).pop()})`);
+    r = await once();
+  }
+  if (!/Success/.test(r.out)) throw new Error(`install of ${facts.package} failed: ${r.timedOut ? 'timed out' : r.out.trim().split(/\r?\n/).pop()}`);
+  return facts;
+}
+
 function moduleByDir(dir) {
   const m = readModules().find((x) => x.dir === dir);
   if (!m) throw new Usage(`no module "${dir}"`);
@@ -306,8 +323,8 @@ export async function cmdPushPull(o, kind) {
  * parse (with .ok). Used by check-task, the gate and device-suite as well.
  */
 export async function runModuleTests(dev, { task, module, apk, appApk, className, annotation, notAnnotation, args = {}, noRestart = false, log = console.log, retryInstall = true }) {
-  if (appApk) installApk(dev, appApk, { retry: retryInstall, log });
-  const facts = installApk(dev, apk, { retry: retryInstall, log });
+  if (appApk) await installApkAsync(dev, appApk, { retry: retryInstall, log });
+  const facts = await installApkAsync(dev, apk, { retry: retryInstall, log });
   const argv = instrumentArgs({ testPackage: facts.package, runner: facts.runner ?? undefined, className, annotation, notAnnotation, args, noRestart });
   const ok = shellAllowed(dev.role, argv);
   if (!ok.ok) throw new Error(ok.reason);

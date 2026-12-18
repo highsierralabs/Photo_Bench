@@ -1,15 +1,21 @@
-// gate 1.1: the whole check (architecture.md §6, plans/T00-foundation.md M7). The orchestrator's, not a task's.
+// gate 1.2: the whole check (architecture.md §6, plans/T00-foundation.md M7). The orchestrator's, not a task's.
 //
-// USAGE: node scripts/gate.mjs [--no-device]
+// USAGE: node scripts/gate.mjs [--no-device] [--serial]
 // Members, in order, each timed: (1) plans-check --unowned; (2) deps-check and the scripts' own tests; (3) every JVM unit
 // test in one isolated run (.tmp/gate/b, --continue); (4) the debug and release builds and every assembleDebugAndroidTest;
 // (5) the API lint: :app:lintRelease and the pure modules' lint (scripts/lib/lint-core.mjs); (6) checkReleaseManifest on
-// the release APK; (7) the device suite on the phone AVD (started and stopped by the gate if it was not running; lease as
-// task "gate"): each Android module's test APK without @PhoneSuite and @TwoPhase, then the @TwoPhase classes; (8) the
-// external checks: every checks/*.mjs (scripts/lib/external-checks.mjs) on the phone AVD under the gate's lease, with
+// the release APK; (7) the device suite: each Android module's test APK without @PhoneSuite and @TwoPhase, then that
+// APK's @TwoPhase classes; (8) the external checks: every checks/*.mjs (scripts/lib/external-checks.mjs), with
 // --build-root .tmp/gate/b, 5 minutes each ("QUALIFY no external checks" when there are none).
+// (7) and (8) run on two phone AVDs at once, phone and phone2 (1.2, Follow-up 3): each module and each check on one of
+// them, split by their last known times (scripts/lib/device-queues.mjs; .tmp/gate/times.json, written after each run).
+// Each AVD is started and stopped by the gate if it was not running, under the gate's lease (task "gate"). When phone2
+// cannot be had, everything runs on phone with "QUALIFY one emulator only: device suite ran serially"; --serial runs on
+// phone alone on purpose. A failure on either device fails the gate; a device that stops answering fails the rest of its
+// queue, each item with a line.
 // --no-device skips (7) and (8) with QUALIFY lines. No test is retried; a failed install is retried once, with a QUALIFY line.
-// OUTPUT: each member's verdict and time, every QUALIFY line again, the total time; GATE PASS or GATE FAIL.
+// OUTPUT: each member's verdict and time (with two devices the device suite's time is the device phase's wall time and the
+// checks ran beside it), each device's queue, every QUALIFY line again, the total time; GATE PASS or GATE FAIL.
 // Exit 0 pass, 1 fail, 2 bad usage.
 
 import { spawnSync } from 'node:child_process';
@@ -21,11 +27,12 @@ import { ROOT } from './lib/paths.mjs';
 import { checkTree } from './deps-check.mjs';
 import { readModules } from './lib/modules.mjs';
 import { androidTestApk, apksIn, buildRootOf, junitResults, moduleBuildDir, runGradle } from './lib/gradle.mjs';
-import { listChecks, runChecks } from './lib/external-checks.mjs';
+import { checkName, closingLine, listChecks, runCheck } from './lib/external-checks.mjs';
 import { runLintCore } from './lib/lint-core.mjs';
 import { checkReleaseManifest } from './lib/manifest-check.mjs';
 import { ANN } from './lib/instrument.mjs';
-import { acquireLease, deviceFor, keepLease, releaseLeases } from './lib/devices.mjs';
+import { acquireLease, adbSync, deviceFor, keepLease, releaseLeases } from './lib/devices.mjs';
+import { deviceMembers, planQueues, qualifyLines, queueLines, readWeights, runQueues, writeTimes } from './lib/device-queues.mjs';
 import { runModuleTests, runTwoPhase, twoPhaseClasses } from './device.mjs';
 import { runScriptTests } from './check-task.mjs';
 import { down as emuDown, running as emuRunning, up as emuUp } from './emu.mjs';
@@ -38,10 +45,11 @@ export function fmt(secs) {
   return s >= 60 ? `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s` : `${s}s`;
 }
 
-/** The closing block: one line per member, every QUALIFY again, the total, the verdict. Pure. */
-export function summarize(members, qualify, totalSecs, budgetSecs = BUDGET_SECS) {
+/** The closing block: one line per member, the info lines, every QUALIFY again, the total, the verdict. Pure. */
+export function summarize(members, qualify, totalSecs, budgetSecs = BUDGET_SECS, info = []) {
   const lines = ['', '== gate summary'];
   for (const m of members) lines.push(`  ${m.ok ? 'pass' : 'FAIL'}  (${fmt(m.secs).padStart(6)})  ${m.name}${m.note ? `: ${m.note}` : ''}`);
+  for (const l of info) lines.push(`  ${l}`);
   const q = [...qualify];
   if (totalSecs > budgetSecs) q.push(`QUALIFY over budget: ${fmt(totalSecs)} > ${fmt(budgetSecs)}`);
   for (const l of q) lines.push(`  ${l}`);
@@ -51,15 +59,53 @@ export function summarize(members, qualify, totalSecs, budgetSecs = BUDGET_SECS)
   return { ok, text: lines.join('\n') };
 }
 
+const TIMES_FILE = join(ROOT, '.tmp', 'gate', 'times.json');
+
+/** Does the device still answer? (asked after a failed item, to tell a failed test from a device that went away) */
+function answers(dev) {
+  const r = adbSync(['-s', dev.serial, 'shell', 'getprop', 'sys.boot_completed'], { timeout: 15_000 });
+  return r.code === 0 && r.stdout.trim() === '1';
+}
+
+/** Runs one device item on dev: a module's test APK and its @TwoPhase classes, or one external check. */
+async function runDeviceItem(dev, item, log) {
+  if (item.kind === 'check') {
+    const r = await runCheck(item.file, { on: dev.role, task: ID, buildRoot: buildRootOf(ID), log: (l) => log(/^\s*QUALIFY /.test(l) ? l : `  ${l}`) });
+    const close = closingLine(r);
+    log(/^QUALIFY /.test(close) ? close : `  ${close}`);
+    return { ok: r.status === 'pass' || r.status === 'skip', check: r.status, note: r.status };
+  }
+  const m = item.module;
+  const apk = androidTestApk(ID, m.dir);
+  const appApk = m.kind === 'application' ? apksIn(join(moduleBuildDir(ID, m.dir), 'outputs', 'apk', 'debug'))[0] : null;
+  if (!apk) {
+    log(`  FAIL no test APK for ${m.dir}`);
+    return { ok: false, note: `${m.dir} no test APK` };
+  }
+  const p = await runModuleTests(dev, {
+    task: ID, module: m, apk, appApk, notAnnotation: [ANN.PhoneSuite, ANN.TwoPhase],
+    log: (l) => log(/^QUALIFY no device tests$/.test(l) ? `QUALIFY no device tests in ${m.path}` : l),
+  });
+  let ok = p.ok;
+  const classes = await twoPhaseClasses(dev, p.facts.package, p.facts.runner);
+  for (const cls of classes) {
+    const r = await runTwoPhase(dev, { apk, cls, log });
+    if (!r.ok) ok = false;
+  }
+  return { ok, note: `${m.dir} ${p.cases.filter((c) => c.status === 'pass').length}/${p.cases.length}${classes.length ? ` +${classes.length} two-phase` : ''}` };
+}
+
 async function main(argv) {
   const noDevice = argv.includes('--no-device');
-  if (argv.some((a) => a !== '--no-device')) {
-    console.error('usage: node scripts/gate.mjs [--no-device]');
+  const serial = argv.includes('--serial');
+  if (argv.some((a) => a !== '--no-device' && a !== '--serial')) {
+    console.error('usage: node scripts/gate.mjs [--no-device] [--serial]');
     return 2;
   }
   const t0 = Date.now();
   const members = [];
   const qualify = [];
+  const info = [];
   const say = (l) => {
     console.log(l);
     if (/^\s*QUALIFY /.test(l)) qualify.push(l.trim());
@@ -141,77 +187,83 @@ async function main(argv) {
     say('QUALIFY device suite skipped (--no-device)');
     say('QUALIFY external checks skipped (--no-device)');
   } else {
-    // The phone AVD and the gate's lease on it are held across both device members; the gate stops the AVD at the end
-    // only if it started it.
-    let started = false;
-    let upOk = true;
-    if (!emuRunning('phone')) {
-      const u = await emuUp('phone', { log: (l) => say(`  ${l}`) });
-      upOk = u.ok;
-      started = u.started;
-    }
-    let stop = () => {};
+    // The device members (each module's test APK with its @TwoPhase classes, and each external check) run on two phone
+    // AVDs at once (phone and phone2), split by their last known times; with --serial, or when only one can be had, on
+    // phone alone, in the old order. The gate holds its lease on each device across the whole device phase and stops
+    // at the end only an AVD it started itself.
+    console.log(`\n-- device suite and external checks${serial ? ' (--serial)' : ''}`);
+    const wanted = serial ? ['phone'] : ['phone', 'phone2'];
+    const started = [];
+    const stops = [];
+    const devs = {};
+    const missing = [];
     try {
-      let dev = null;
-      let noDev = 'the phone AVD did not start';
-      if (upOk) {
+      const ups = await Promise.all(wanted.map(async (role) => {
+        if (emuRunning(role)) return { role, ok: true };
+        const u = await emuUp(role, { log: (l) => say(`  ${l}`) });
+        if (u.started) started.push(role);
+        return { role, ok: u.ok };
+      }));
+      for (const u of ups) {
+        if (!u.ok) { missing.push(`${u.role}: the AVD did not start`); continue; }
         try {
-          dev = deviceFor('phone');
-          await acquireLease('phone', ID, { log: (l) => say(`  ${l}`) });
-          stop = keepLease('phone', ID);
+          const dev = deviceFor(u.role);
+          // phone: wait for the lease as before; phone2 is an extra: a short wait, then run without it.
+          await acquireLease(u.role, ID, { log: (l) => say(`  ${l}`), waitMin: u.role === 'phone' ? 20 : 1 });
+          stops.push(keepLease(u.role, ID));
+          devs[u.role] = dev;
         } catch (e) {
-          dev = null;
-          noDev = e.message;
+          missing.push(`${u.role}: ${e.message}`);
         }
       }
+      const roles = wanted.filter((r) => devs[r]);
+      for (const m of missing) say(`  no ${m}`);
+      if (!serial && roles.length === 1) say('QUALIFY one emulator only: device suite ran serially');
 
-      await member('device suite on the phone AVD', async () => {
-        if (!dev) return { ok: false, note: noDev };
-        let ok = true;
-        const notes = [];
-        for (const m of android) {
-          if (!existsSync(join(ROOT, m.dir, 'src', 'androidTest'))) {
-            say(`QUALIFY no device tests in ${m.path} (no src/androidTest)`);
-            continue;
-          }
-          const apk = androidTestApk(ID, m.dir);
-          const appApk = m.kind === 'application' ? apksIn(join(moduleBuildDir(ID, m.dir), 'outputs', 'apk', 'debug'))[0] : null;
-          if (!apk) { ok = false; say(`  FAIL no test APK for ${m.dir}`); continue; }
-          say(`  ${m.dir}:`);
-          const p = await runModuleTests(dev, {
-            task: ID, module: m, apk, appApk, notAnnotation: [ANN.PhoneSuite, ANN.TwoPhase],
-            log: (l) => say(/^QUALIFY no device tests$/.test(l) ? `QUALIFY no device tests in ${m.path}` : l),
-          });
-          if (!p.ok) ok = false;
-          const classes = await twoPhaseClasses(dev, p.facts.package, p.facts.runner);
-          for (const cls of classes) {
-            const r = await runTwoPhase(dev, { apk, cls, log: say });
-            if (!r.ok) ok = false;
-          }
-          notes.push(`${m.dir} ${p.cases.filter((c) => c.status === 'pass').length}/${p.cases.length}${classes.length ? ` +${classes.length} two-phase` : ''}`);
+      const items = [];
+      for (const m of android) {
+        if (!existsSync(join(ROOT, m.dir, 'src', 'androidTest'))) {
+          say(`QUALIFY no device tests in ${m.path} (no src/androidTest)`);
+          continue;
         }
-        return { ok, note: notes.join(', ') || 'no device tests' };
-      });
+        items.push({ key: m.dir, kind: 'module', label: m.dir, module: m });
+      }
+      const checkFiles = listChecks();
+      for (const f of checkFiles) items.push({ key: `check:${checkName(f)}`, kind: 'check', label: checkName(f), file: f });
 
-      await member('external checks (checks/*.mjs)', async () => {
-        if (listChecks().length === 0) {
+      if (roles.length === 0) {
+        const why = missing.join('; ') || 'no phone AVD';
+        members.push({ name: 'device suite on the phone AVD', ok: false, secs: 0, note: why });
+        members.push(checkFiles.length ? { name: 'external checks (checks/*.mjs)', ok: false, secs: 0, note: why } : { name: 'external checks (checks/*.mjs)', ok: true, secs: 0, note: 'none' });
+        if (!checkFiles.length) say('QUALIFY no external checks');
+      } else {
+        const weights = readWeights(TIMES_FILE);
+        const queues = planQueues(items, roles, weights);
+        for (const q of queues) console.log(`  plan ${q.role}: ${q.items.map((i) => i.label).join(', ') || 'nothing'} (about ${fmt(q.load)})`);
+        const run = await runQueues(queues, {
+          items,
+          runItem: (role, item, log) => runDeviceItem(devs[role], item, log),
+          alive: (role) => answers(devs[role]),
+          log: (l) => console.log(l),
+        });
+        writeTimes(TIMES_FILE, run.results);
+        for (const q of qualifyLines(run.results)) qualify.push(q);
+        for (const m of deviceMembers(run, { roles, hasChecks: checkFiles.length > 0 })) members.push(m);
+        if (!checkFiles.length) {
           say('QUALIFY no external checks');
-          return { ok: true, note: 'none' };
+          members.push({ name: 'external checks (checks/*.mjs)', ok: true, secs: 0, note: 'none' });
         }
-        if (!dev) return { ok: false, note: noDev };
-        const r = await runChecks({ on: 'phone', task: ID, buildRoot: buildRootOf(ID), log: (l) => say(/^\s*QUALIFY /.test(l) ? l : `  ${l}`) });
-        const count = (s) => r.results.filter((x) => x.status === s).length;
-        return { ok: r.ok, note: `${count('pass')} passed, ${count('fail') + count('timeout')} failed, ${count('skip')} skipped` };
-      });
+        for (const l of queueLines(run.queues, fmt)) info.push(l);
+      }
     } finally {
-      stop();
+      for (const s of stops) s();
       releaseLeases(ID);
-      if (started) await emuDown('phone', { log: (l) => say(`  ${l}`) });
+      for (const role of started) await emuDown(role, { log: (l) => say(`  ${l}`) });
     }
   }
 
   const total = (Date.now() - t0) / 1000;
-  const s = summarize(members, qualify, total);
+  const s = summarize(members, qualify, total, BUDGET_SECS, info);
   console.log(s.text);
   return s.ok ? 0 : 1;
 }

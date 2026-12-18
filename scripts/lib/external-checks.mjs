@@ -72,11 +72,18 @@ export async function runChecks({ on, task, buildRoot, dir = CHECKS_DIR, timeout
     log(`external check ${nameOf(f)} on ${on}:`);
     const r = await runCheck(f, { on, task, buildRoot, timeoutMs, log });
     results.push(r);
-    const t = `${Math.round(r.secs)} s`;
-    if (r.status === 'pass') log(`external check ${r.name}: PASS (${t})`);
-    else if (r.status === 'skip') log(`QUALIFY external check ${r.name} skipped: ${r.lastLine || '(no reason given)'}`);
-    else if (r.status === 'timeout') log(`external check ${r.name}: FAIL (killed after ${Math.round(timeoutMs / 1000)} s)`);
-    else log(`external check ${r.name}: FAIL (exit ${r.code}, ${t})`);
+    log(closingLine(r, timeoutMs));
   }
   return { ok: results.every((r) => r.status === 'pass' || r.status === 'skip'), results };
 }
+
+/** The line that closes one check's output (a QUALIFY line for a skip). Pure. */
+export function closingLine(r, timeoutMs = CHECK_TIMEOUT_MS) {
+  const t = `${Math.round(r.secs)} s`;
+  if (r.status === 'pass') return `external check ${r.name}: PASS (${t})`;
+  if (r.status === 'skip') return `QUALIFY external check ${r.name} skipped: ${r.lastLine || '(no reason given)'}`;
+  if (r.status === 'timeout') return `external check ${r.name}: FAIL (killed after ${Math.round(timeoutMs / 1000)} s)`;
+  return `external check ${r.name}: FAIL (exit ${r.code}, ${t})`;
+}
+
+export { nameOf as checkName };
