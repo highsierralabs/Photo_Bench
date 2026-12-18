@@ -28,8 +28,6 @@ import com.highsierralabs.photobench.contracts.copyInto
 import com.highsierralabs.photobench.core.model.Affine
 import com.highsierralabs.photobench.core.model.EditDoc
 import com.highsierralabs.photobench.core.model.IntRect
-import com.highsierralabs.photobench.core.model.IntSize
-import com.highsierralabs.photobench.core.model.Limits
 import com.highsierralabs.photobench.core.model.MetadataStripper
 import com.highsierralabs.photobench.core.model.PictureFormat
 import com.highsierralabs.photobench.core.model.Pixels
@@ -194,16 +192,7 @@ internal class AndroidImaging(
         canvas.restoreToCount(saved)
     }
 
-    override fun plan(doc: EditDoc): OutputPlan {
-        val base = doc.outputPixelSize()
-        val size = Limits.capToPixels(base)
-        val src = doc.source
-        if (src is SourceRef.Join && src.layout.capped && src.layout.scale > 0.0) {
-            val k = src.layout.scale
-            return OutputPlan(size, IntSize(max(1, (base.width / k).roundToInt()), max(1, (base.height / k).roundToInt())), true)
-        }
-        return OutputPlan(size, base, size != base)
-    }
+    override fun plan(doc: EditDoc): OutputPlan = OutputPlans.of(doc)
 
     override suspend fun export(doc: EditDoc, request: ExportRequest, onProgress: (ExportProgress) -> Unit): ExportResult =
         exporter.export(doc, request, onProgress)
