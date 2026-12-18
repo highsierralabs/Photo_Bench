@@ -184,6 +184,19 @@ the whole run stood idle in the waits below.
   from the shell-only folder; T10 was told. The half-built debug app the suite left on the
   phone was uninstalled. 301 active minutes
 
+- 22:02, T10 (integration) reported done after 64 minutes of its executor's work; it also
+  ran the two smoke passes itself: tablet emulator 12 cases passed, Android 10 emulator
+  12 cases passed with one skipped (per-app night mode needs API 31). The signing keystore
+  now exists outside the repository
+- 22:14, **the gate passed over the integrated tree**: 487 JVM tests, 71 script tests, the
+  builds, the API lint, the release manifest check (now a full check: no permission of
+  ours, backup off, both share targets), 58 device cases and the two-phase run, and the
+  external check `checks/restore.mjs` (process death, editor and join). Qualifications:
+  the HEIC fixture carries no EXIF; the restore check drives the debug build only; **the
+  gate took 12 min 51 s, over its 10-minute budget**: it is being cut back by running the
+  device suites on two emulators at once, not by dropping cases. T10 committed
+  (`0c8499e`) and pushed. 338 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
