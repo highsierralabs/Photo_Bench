@@ -91,12 +91,21 @@ the whole run stood idle in the waits below.
 - 17:12, design 1 approved; 36 active minutes (the planners worked through the wait, so
   none of it is idle)
 
-- 17:45, the five planners have reported; their contract requests are folded into T00's
+- 17:47, the five planners have reported; their contract requests are folded into T00's
   plan; T13 (shared UI) cut out of T00 (D-20); decisions D-17 to D-28 recorded; T00 set
   `ready` and its executor (Opus) started, with a second Opus agent bringing the other
   plans in line with the contracts' final names. Wave 1 is to start when T00 reports its
   M6 (contracts and test support final), while T00 finishes the gate and the release
-  checks; 69 active minutes
+  checks; 71 active minutes
+
+- 18:19, the eleven other plans aligned with the contracts' final names and committed
+  (`94065df`); 103 active minutes
+- 18:43, T00 reported M6 (contracts and test support final, isolated parallel builds
+  proven). The orchestrator's own runs: `check-task T00` 53 JVM tests and 34 script tests
+  passed; `check-task T00 --device` 5 device self-tests and the two-phase run passed on
+  the phone emulator. Committed as `02fd416`. 127 active minutes
+- 18:58, wave 1 started: five Opus executors (T01, T02, T03, T04, T13) beside T00, which
+  is finishing the gate and the release checks; 142 active minutes
 
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 

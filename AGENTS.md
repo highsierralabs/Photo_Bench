@@ -28,21 +28,35 @@ once T00 has built them; until then the full paths are
 `$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe` and
 `$LOCALAPPDATA/Android/Sdk/emulator/emulator.exe` `[O]`.
 
-T00 creates these `[I]`; the orchestrator runs each and corrects this list when T00 is done:
+Built by T00 and run by the orchestrator on 2026-12-17 `[O]` (the scripts find the JDK
+and the SDK themselves and talk to one device by role, never by serial):
 
 ```
-node scripts/gate.mjs                         # the gate (architecture.md §6)
-node scripts/check-task.mjs T05               # your module only: compile and JVM tests, in .tmp/T05/build
-node scripts/check-task.mjs T05 --device      # plus your module's device tests on the shared emulator
+node scripts/check-task.mjs T05               # your module only: plans, deps-check, one isolated Gradle run in
+                                              #   .tmp/T05/b, JVM tests; prints CHECK PASS or CHECK FAIL
+node scripts/check-task.mjs T05 --device [--class pkg.Class[#method]] [--on phone]
+                                              # plus your module's device tests on the shared emulator (takes the
+                                              #   lease, then releases it); @PhoneSuite classes are left out
+node scripts/check-task.mjs T05 --device --phone-suite-dry-run [--arg key=value]   # only the @PhoneSuite classes, on the emulator
 node scripts/deps-check.mjs                   # the module dependency rules of architecture.md §3.2
-node scripts/emu.mjs up phone|tablet|api29    # start an emulator (the orchestrator does this, not a task)
-node scripts/emu.mjs down phone|tablet|api29
-node scripts/device.mjs list                  # the devices a task may use, by role, never by serial
-node scripts/device.mjs shot --on phone --out .tmp/T05/x.png      # a screenshot to look at
-node scripts/device.mjs host T05 --on phone   # install and start your module's debug host
-node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone     # release checks
-./gradlew :core:geometry:test --tests "*.CropSolverTest"            # one JVM test class
+node --test "scripts/test/*.test.mjs"         # the scripts' own tests (Node 24 rejects the bare folder form)
+node scripts/device.mjs list                  # the devices by role: phone, tablet, api29 (emulators), real-phone
+node scripts/device.mjs host T05 --on phone [--extra pb.scene=x --extra pb.orientation=landscape] [--no-build]
+                                              # build your test APK, install it, start <testpkg>/<namespace>.DebugHostActivity
+node scripts/device.mjs shot --on phone --task T05 --out .tmp/T05/x.png      # a screenshot to look at (under .tmp/)
+node scripts/device.mjs input --on phone --task T05 tap X Y | swipe X1 Y1 X2 Y2 MS | longpress X Y MS | path "x,y,t;x,y,t"
+node scripts/device.mjs release T05           # give the emulator's lease back when you stop using it
+node scripts/emu.mjs up|down|status phone|tablet|api29      # the orchestrator's, not a task's
+./gradlew :core:model:test --tests "*.GeometryTest"          # one JVM test class (JAVA_HOME as above)
 ```
+
+- **The lease.** Every `device.mjs` command that drives or installs takes the emulator for its
+  `--task` and holds it for 10 minutes after that task's last command; another task waits
+  (up to 20 minutes), printing who holds it. Always pass your own task id, use one id for a
+  whole sequence (host, input, shot), and run `device.mjs release <id>` as soon as you are
+  done looking, or your siblings wait on you.
+- T00 is still adding `scripts/gate.mjs` and `scripts/device-suite.mjs` (the gate and the
+  release checks); they are the orchestrator's to run.
 
 ### Who edits this file
 
