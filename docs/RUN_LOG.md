@@ -397,6 +397,28 @@ Times read from the clock, 2026-12-18.
   
   Its two "with location" samples hold no GPS: location removal rests on the JVM and device cases with planted GPS, not on this pass.
 - 09:24, the fix-and-polish wave started, by owner and in parallel (decided by the orchestrator: every item has a clear owner, so no separate T11 milestone). Briefs: `.tmp/RUN/v11-fix-common.md` plus one list each. On Opus 5.5: T07 (the column handles, the end-handle floor, keeping the layout family; phone), T06 (the circle radius cap and hit rules, the compact panel; phone2), T05 (the crop Reset mirroring, clipping in the crop view, names; phone3), T08 (the name field keyboard and landscape; phone4), T09 (the clean wording, numbering, the summary against the viewer; phone4), T02 (dates, PNG keys). On Sonnet 5.5: T13 (the Reset-all icon) and T10 (the About line, a single-picture picker for Edit).
+- 09:37 to 09:49, the wave checked and committed one task at a time, each after the orchestrator's own `check-task` (JVM) and a look at its screenshots:
+  - T13 `0629743`: the Reset-all icon at the set's weight; colour names for screen readers.
+  - T07 `be4a6e7`:
+    - handles shown on edges of 24 dp or more, and drawing and hit-testing read one list, so a hidden handle cannot act (the stranger's "hidden handles still trim" did not reproduce);
+    - a trim floor of 10% of the side or 24 dp;
+    - the layout family kept when pictures are added or removed;
+    - a hint for press-and-hold.
+  - T02 `f4db09d`: readable dates; PNG keys grouped by meaning; an additive `Meta.detailedReport`.
+  - T10 `741ec9b`: the About line says when the name is kept. "Edit a picture" already asks the picker for one picture: the emulator's picker draws a counter but keeps one.
+  - T06 `ce6bab0`: the circle radius capped on making and resizing; a tap inside a ring selects it; the nearest ring wins; new text kept on the picture; a roomier selector; the fill row above the fold.
+  - T05 `c86cfd3`: Reset crop keeps marks in place with text upright; the crop view clips marks to the picture; "Reset crop", "0°", Resize feedback.
+  - T08 `5023c8a`: a plain keyboard for the name; Done saves; Save beside the field while typing in landscape.
+  - T09 `2d0223f`: the summary built from the same listing the viewer shows; ` (1)` numbering in a batch; honest name notices; the (i) hidden when a picture has no metadata; label beside value in a wide viewer.
+  
+  Each repair came with a test seen to fail first.
+- Left by the wave, matters of taste for the operator:
+  - the straighten dial's direction;
+  - "Limit file size" off on each open (the 1.0 design);
+  - the portrait save sheet's empty band, which needs the app's sheet to grow with its content (rejected by polish in 1.0);
+  - the portrait markup panel, only 65 px tighter (more would make the picture jump between kinds).
+  
+  Open: the viewer showed an empty XMP packet where the file holds 58 characters, for a picture picked in the Photo Picker. 09:49, gate run 2 started on `2d0223f`; 09:50, an investigator (Opus 5.5, phone4) started on what the picker hands the app.
 - The planted-fault pass for v1.1 (§11.3) is T10's: five faults in the app's wiring (a painter that skips circles, a saver with a fixed name, no lister, the editor's and the join's history cut to the present on restore), each failing its case with a specific message, each removed and checked by SHA-256.
 
 ## Design changes
