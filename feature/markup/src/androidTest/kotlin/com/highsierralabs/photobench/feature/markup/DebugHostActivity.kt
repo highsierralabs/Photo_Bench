@@ -62,7 +62,8 @@ import kotlin.math.sin
  * T06's debug host (plans/T06-markup.md §4): testing-ui's stand-in host around the markup tool, the real Imaging and this
  * module's CanvasMarkPainter. `node scripts/device.mjs host T06 --on phone2 --extra key=value ...`. Extras:
  * pb.picture = neutral (default) | dark | card | file:<device path>; pb.size = WxH (default 4000x3000); pb.geometry = none
- * (default) | rotated (a crop, a quarter turn and +7 degrees); pb.marks = none (default) | sample (one mark of each kind);
+ * (default) | rotated (a crop, a quarter turn and +7 degrees); pb.marks = none (default) | sample (one mark of each kind,
+ * and two circles) | backings | circles (a cyan outline circle and a yellow filled one);
  * pb.zoom = <factor> zooms the viewport about its centre once (one-finger input cannot pinch);
  * pb.probe = true logs `PB_PROBE {json}` with the viewport and the picture on screen; pb.theme and pb.orientation are the
  * base's, as is the Recreate button.
@@ -133,6 +134,7 @@ class HostModel : ViewModel() {
                 when (extras.string("pb.marks")) {
                     "sample" -> doc = doc.copy(marks = HostMarks.sample(doc))
                     "backings" -> doc = doc.copy(marks = HostMarks.backings(doc))
+                    "circles" -> doc = doc.copy(marks = HostMarks.circles(doc))
                 }
                 loaded = Loaded(doc, preview, parts.imaging)
             }.onFailure { error = "The picture could not be made: ${it.javaClass.simpleName} ${it.message}" }
@@ -234,7 +236,20 @@ object HostMarks {
             Vec2(r * sin(a) * (1 + 0.15 * cos(3 * a)), -r * (1 - cos(a)) * 0.8)
         }
         val free = Mark.Freehand(ids + 3, place(d, at(0.7, 0.72)), MAGENTA, 0.012 * w, loop)
-        return listOf(text, arrow, line, free)
+        return listOf(text, arrow, line, free) + circles(d, ids + 4)
+    }
+
+    const val CYAN: Int = 0xFF00FFFF.toInt()
+    const val YELLOW: Int = 0xFFFFFF00.toInt()
+
+    /** (ED-8) A cyan outline circle at the top left and a yellow filled circle at the right, in that order. */
+    fun circles(d: EditDoc, ids: Long = d.nextMarkId()): List<Mark> {
+        val o = d.outputPixelSize()
+        val w = o.width.toDouble()
+        val h = o.height.toDouble()
+        val ring = Mark.Circle(ids, place(d, Vec2(0.16 * w, 0.2 * h)), CYAN, 0.012 * w, 0.08 * w, false)
+        val disc = Mark.Circle(ids + 1, place(d, Vec2(0.84 * w, 0.42 * h)), YELLOW, 0.012 * w, 0.07 * w, true)
+        return listOf(ring, disc)
     }
 
     /** Texts in each backing (rows) in white, yellow and red (columns), at the default 28 dp on a phone at fit. */

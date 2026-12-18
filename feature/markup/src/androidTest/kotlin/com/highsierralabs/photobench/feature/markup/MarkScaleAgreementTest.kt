@@ -26,7 +26,8 @@ class MarkScaleAgreementTest {
         Dev.launch("pb.geometry" to "rotated", "pb.marks" to "sample").use { sc ->
             val state = MarkupHostProbe.state!!
             val doc = Dev.onMain(sc) { it.session.committed }
-            assertEquals(4, doc.marks.size)
+            // The four of 1.0 and (ED-8) a cyan outline circle and a yellow filled one.
+            assertEquals(6, doc.marks.size)
             val screen = Dev.picture(sc)
             val full = Dev.export(state, doc)
             assertEquals("export size", doc.outputPixelSize().width, full.width)
@@ -39,7 +40,8 @@ class MarkScaleAgreementTest {
             }
             val w = screen.width.toDouble()
             val fails = ArrayList<String>()
-            for ((name, colour) in listOf("text" to HostMarks.RED, "arrow" to HostMarks.GREEN, "line" to HostMarks.BLUE, "freehand" to HostMarks.MAGENTA)) {
+            for ((name, colour) in listOf("text" to HostMarks.RED, "arrow" to HostMarks.GREEN, "line" to HostMarks.BLUE, "freehand" to HostMarks.MAGENTA,
+                "outline circle" to HostMarks.CYAN, "filled circle" to HostMarks.YELLOW)) {
                 val a = Dev.blob(screen, colour)
                 val b = Dev.blob(reduced, colour)
                 assertNotNull("$name not on the screen", a)

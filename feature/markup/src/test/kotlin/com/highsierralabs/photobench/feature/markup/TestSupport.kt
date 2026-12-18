@@ -24,6 +24,10 @@ class FakeHost(initial: EditDoc, var s: Affine) : MarkupHost {
     var commits = 0
     var proposals = 0
     override val committed: EditDoc get() = session.committed
+    override val shown: EditDoc get() = session.shown
+    /** Empty: the picture on screen is taken as the visible part (a test may set a viewport). */
+    var viewport: IntSize = IntSize(0, 0)
+    override val viewportSize: IntSize get() = viewport
     override val sourceToScreen: Affine get() = s
     override val pictureOnScreen: RectD get() = (committed.sourceToOutput().inverse()!! then s).mapRect(RectD.of(committed.outputPixelSize()))
     override val sourceSize: IntSize get() = committed.sourceSize

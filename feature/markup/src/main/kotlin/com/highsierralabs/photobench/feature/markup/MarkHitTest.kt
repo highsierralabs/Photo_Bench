@@ -55,7 +55,22 @@ object MarkHitTest {
                 best <= strokeTolerance + half
             }
             is Mark.Text -> distToPolygon(p, quad(textRect(m, measure, baselineFromCentre), k)) <= textTolerance
+            is Mark.Circle -> circleHit(m, k, p, strokeTolerance)
         }
+    }
+
+    /**
+     * (ED-8) The point is taken back into the circle's local units, so a circle a later resize stretched (D-25) is tested on
+     * its own shape; distances are then scaled to screen px by the mark's mean on-screen scale. An outline is hit on its ring,
+     * within the tolerance plus half the stroke; its inside is not (a ring smaller than that band is hit everywhere inside, so
+     * a small ring stays selectable). A filled circle is hit anywhere inside its outer edge or within the tolerance of it.
+     */
+    private fun circleHit(m: Mark.Circle, k: Affine, p: Vec2, tolerance: Double): Boolean {
+        val inv = k.inverse() ?: return false
+        val ms = k.meanScale
+        val d = inv.mapPoint(p).length
+        return if (m.filled) (d - MarkGeometry.circleOuter(m)) * ms <= tolerance
+        else kotlin.math.abs(d - m.radius) * ms <= tolerance + m.strokeWidth * ms / 2
     }
 
     /** The rectangle a text is touched in: the box when it has one, else the block. */

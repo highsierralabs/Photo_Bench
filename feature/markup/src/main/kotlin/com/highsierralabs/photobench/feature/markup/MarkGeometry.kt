@@ -126,7 +126,14 @@ object MarkGeometry {
                 Backing.NONE -> l.blockBounds
             }
         }
+        is Mark.Circle -> {
+            val e = circleOuter(m)
+            RectD(-e, -e, e, e)
+        }
     }
+
+    /** A circle's outer edge from its centre, local units: the ring's outer edge, which a fill also reaches (ED-8). */
+    fun circleOuter(m: Mark.Circle): Double = m.radius + m.strokeWidth / 2
 
     fun segmentBounds(a: Vec2, b: Vec2, pad: Double): RectD =
         RectD(min(a.x, b.x) - pad, min(a.y, b.y) - pad, max(a.x, b.x) + pad, max(a.y, b.y) + pad)

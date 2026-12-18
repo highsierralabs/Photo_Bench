@@ -60,7 +60,7 @@ class MarkupEditTest {
             fun mid(m: Mark): Vec2 = when (m) {
                 is Mark.Line -> Dev.markOnWindow(sc, m, (m.start + m.end) * 0.5)
                 is Mark.Arrow -> Dev.markOnWindow(sc, m, (m.start + m.end) * 0.5)
-                else -> Dev.markOnWindow(sc, m)
+                is Mark.Text, is Mark.Freehand, is Mark.Circle -> Dev.markOnWindow(sc, m)
             }
             fun near(c: Int, at: Vec2, r: Double = 30.0) = Dev.countOnScreen(c, Dev.rectAround(at, r))
 

@@ -10,7 +10,7 @@ import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.Vec2
 import kotlin.math.roundToInt
 
-enum class MarkKind { TEXT, ARROW, LINE, FREEHAND }
+enum class MarkKind { TEXT, ARROW, LINE, FREEHAND, CIRCLE }
 
 /**
  * The style new marks get; a restyle of a selected mark also becomes it. Width and text size are in size units, which are
@@ -23,6 +23,8 @@ data class MarkupStyle(
     val textColour: Int = Argb.WHITE,
     val textSize: Double = 28.0,
     val backing: Backing = Backing.OUTLINE,
+    /** (ED-8) Whether new circles are filled; a fill toggle on a selected circle also sets it. */
+    val circleFilled: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_SHAPE_COLOUR: Int = 0xFFE53935.toInt()
@@ -53,6 +55,9 @@ data class ToolState(
 /** What the interaction needs of the editor: the ToolHost's document, matrix and three calls. */
 interface MarkupHost {
     val committed: EditDoc
+
+    /** What is on screen: the proposal while there is one (ToolHost.shown). Read only where drawing follows a live gesture. */
+    val shown: EditDoc get() = committed
     val sourceToScreen: Affine
 
     /** The picture (the output rectangle) on screen: no mark is placed, or moved, with its anchor outside it. */
@@ -60,6 +65,9 @@ interface MarkupHost {
 
     /** The source's size, the base of the size units. */
     val sourceSize: IntSize
+
+    /** The viewport's size in screen px (the picture's visible part is the picture clipped to it); empty when not known. */
+    val viewportSize: IntSize get() = IntSize(0, 0)
     fun propose(doc: EditDoc)
     fun commit(doc: EditDoc)
     fun cancel()
@@ -113,6 +121,10 @@ class MarkupInteraction(
             val points = ArrayList<Vec2>().apply { add(q) }
             var last: Vec2 = q
             var proposed = false
+        }
+        /** (ED-8) The selected circle's handle is dragged: the radius follows, the affine stays. */
+        class Resize(val start: EditDoc, val mark: Mark.Circle, val centre: Vec2, val d0: Double, val scale: Double) : Gesture {
+            var proposed: EditDoc? = null
         }
     }
 
@@ -170,6 +182,98 @@ class MarkupInteraction(
         return touches(m, at)
     }
 
+    // ------------------------------------------------------------------ circles (ED-8)
+
+    /** The selected circle as committed, or null. */
+    fun selectedCircle(): Mark.Circle? {
+        if (state.draft != null) return null
+        val id = state.selectedId ?: return null
+        return committedMark(id) as? Mark.Circle
+    }
+
+    private fun handleCandidates(m: Mark.Circle): List<Vec2> {
+        val k = m.affine then host.sourceToScreen
+        val r = m.radius
+        return listOf(Vec2(r, 0.0), Vec2(-r, 0.0), Vec2(0.0, r), Vec2(0.0, -r)).map { k.mapPoint(it) }
+    }
+
+    /**
+     * Where a circle's resize handle sits: the screen point of local (radius, 0), else (-radius, 0), (0, radius),
+     * (0, -radius), the first one on the picture's visible part; the first when none is. An index into those four.
+     */
+    fun handleIndex(m: Mark.Circle): Int {
+        val vis = visiblePicture()
+        val i = handleCandidates(m).indexOfFirst { it.x >= vis.left && it.x <= vis.right && it.y >= vis.top && it.y <= vis.bottom }
+        return if (i < 0) 0 else i
+    }
+
+    /** The resize handle of a circle on screen. */
+    fun circleHandle(m: Mark.Circle): Vec2 = handleCandidates(m)[handleIndex(m)]
+
+    /**
+     * The selected circle's handle on screen, or null when no circle is selected. Placed by the committed circle; [live]
+     * puts it at the shown circle's edge on the same side, so the drawn handle follows a resize or a move as it happens.
+     */
+    fun handle(live: Boolean = false): Vec2? {
+        val c = selectedCircle() ?: return null
+        val i = handleIndex(c)
+        if (!live) return handleCandidates(c)[i]
+        val shown = host.shown.marks.firstOrNull { it.id == c.id } as? Mark.Circle ?: c
+        return handleCandidates(shown)[i]
+    }
+
+    private fun onHandle(at: Vec2): Boolean {
+        val h = handle() ?: return false
+        return (at - h).length <= HANDLE_TOUCH_DP * density()
+    }
+
+    /** The picture on screen clipped to the viewport (the whole picture rectangle when the viewport is not known). */
+    fun visiblePicture(): RectD {
+        val r = host.pictureOnScreen
+        val v = host.viewportSize
+        if (v.isEmpty) return r
+        return r.intersect(RectD(0.0, 0.0, v.width.toDouble(), v.height.toDouble())) ?: r
+    }
+
+    /** A new circle's radius on a tap, screen px: a tenth of the shorter side of the picture's visible part. */
+    fun defaultCircleRadiusPx(): Double {
+        val v = visiblePicture()
+        return maxOf(DEFAULT_CIRCLE_FRACTION * minOf(v.width, v.height), MIN_RADIUS_DP * density())
+    }
+
+    private fun circleMark(placement: Affine, s: Double, radiusPx: Double): Mark.Circle {
+        val st = state.style
+        val w = SizeConversion.unitsToLocal(st.width, perUnit, placement)
+        return Mark.Circle(host.committed.nextMarkId(), placement, st.shapeColour, w, radiusPx * s, st.circleFilled)
+    }
+
+    /** A tap with Circle chosen and nothing selected: a circle of the default radius centred there, one entry. */
+    private fun placeCircle(at: Vec2) {
+        if (!inPicture(at)) return
+        val s = host.sourceToScreen
+        val a = SizeConversion.placement(s, at) ?: return
+        host.commit(addMark(circleMark(a, SizeConversion.sourcePerScreen(s), defaultCircleRadiusPx())))
+    }
+
+    /** The radius a handle drag gives, local units: the start radius plus the change of the finger's distance from the centre. */
+    private fun resizedRadius(g: Gesture.Resize, at: Vec2): Double {
+        val r = g.mark.radius + ((at - g.centre).length - g.d0) / g.scale
+        return maxOf(r, MIN_RADIUS_DP * density() / g.scale)
+    }
+
+    /** Fill on or off: the style of new circles, and a selected circle restyled (one entry). */
+    fun setFilled(filled: Boolean) {
+        state = state.copy(style = state.style.copy(circleFilled = filled))
+        restyle { m -> if (m is Mark.Circle) m.copy(filled = filled) else m }
+    }
+
+    /** Whether the fill row is shown: Circle chosen with nothing selected, or a circle selected. */
+    val editsCircle: Boolean
+        get() = when (val m = selectedMark()) {
+            null -> state.kind == MarkKind.CIRCLE
+            else -> m is Mark.Circle
+        }
+
     /** Whether a screen point is on the picture (M-1: nothing is placed off it). */
     fun inPicture(p: Vec2): Boolean {
         val r = host.pictureOnScreen
@@ -196,7 +300,7 @@ class MarkupInteraction(
 
     // ------------------------------------------------------------------ pointer
 
-    fun claim(at: Vec2): Boolean = onSelected(at) || state.kind != MarkKind.TEXT
+    fun claim(at: Vec2): Boolean = onHandle(at) || onSelected(at) || state.kind != MarkKind.TEXT
 
     /** Freehand strokes start at the finger (toolPointerInput's startImmediately). */
     val startImmediately: Boolean get() = state.kind == MarkKind.FREEHAND
@@ -211,7 +315,7 @@ class MarkupInteraction(
         val hit = hitTest(withDraft(host.committed).marks, host.sourceToScreen, at)
         val sel = state.selectedId
         if (sel != null) {
-            if (hit == sel) return
+            if (hit == sel || onHandle(at)) return
             // Inside the selected mark's outline and on no other mark: the selection stays (M-3).
             if (hit == null && onSelected(at)) return
             finishDraft()
@@ -223,10 +327,18 @@ class MarkupInteraction(
             return
         }
         if (state.kind == MarkKind.TEXT) beginDraft(at)
+        if (state.kind == MarkKind.CIRCLE) placeCircle(at)
     }
 
     fun dragStart(at: Vec2) {
         gesture = null
+        val circle = selectedCircle()
+        if (circle != null && onHandle(at)) {
+            val k = circle.affine then host.sourceToScreen
+            val c = k.mapPoint(Vec2.ZERO)
+            gesture = Gesture.Resize(host.committed, circle, c, (at - c).length, k.meanScale)
+            return
+        }
         if (onDraft(at)) {
             gesture = Gesture.MoveDraft(state.draft!!.mark, at)
             return
@@ -244,7 +356,7 @@ class MarkupInteraction(
         val a = SizeConversion.placement(s, at) ?: return
         val k = SizeConversion.sourcePerScreen(s)
         gesture = when (state.kind) {
-            MarkKind.ARROW, MarkKind.LINE -> Gesture.Shape(state.kind, at, a, k)
+            MarkKind.ARROW, MarkKind.LINE, MarkKind.CIRCLE -> Gesture.Shape(state.kind, at, a, k)
             MarkKind.FREEHAND -> Gesture.Stroke(at, a, k)
             MarkKind.TEXT -> null
         }
@@ -259,6 +371,11 @@ class MarkupInteraction(
                 host.propose(doc)
             }
             is Gesture.MoveDraft -> moveDraftTo(g.start.copy(affine = SizeConversion.moved(g.start.affine, host.sourceToScreen, clampedDelta(g.start, at - g.at))))
+            is Gesture.Resize -> {
+                val doc = replace(g.start, g.mark.copy(radius = resizedRadius(g, at)))
+                g.proposed = doc
+                host.propose(doc)
+            }
             is Gesture.Shape -> {
                 g.end = at
                 if ((at - g.q).length >= minShapePx) {
@@ -291,12 +408,14 @@ class MarkupInteraction(
         when (g) {
             is Gesture.Move -> g.proposed?.let { host.commit(it) }
             is Gesture.MoveDraft -> Unit
+            is Gesture.Resize -> g.proposed?.let { host.commit(it) }
             is Gesture.Shape -> if ((g.end - g.q).length >= minShapePx) {
                 leaveSelection()
                 host.commit(addMark(shapeMark(g)))
             } else {
                 if (g.proposed) host.cancel()
-                tap(g.end)
+                // A circle is centred where the finger came down; a short drag places it there as a tap would.
+                tap(if (g.kind == MarkKind.CIRCLE) g.q else g.end)
             }
             is Gesture.Stroke -> {
                 val pts = ArrayList(g.points)
@@ -324,6 +443,7 @@ class MarkupInteraction(
         val live = when (g) {
             is Gesture.MoveDraft -> false
             is Gesture.Move -> g.proposed != null
+            is Gesture.Resize -> g.proposed != null
             is Gesture.Shape -> g.proposed
             is Gesture.Stroke -> g.proposed
         }
@@ -543,6 +663,8 @@ class MarkupInteraction(
     private fun addMark(m: Mark): EditDoc = host.committed.copy(marks = host.committed.marks + m)
 
     private fun shapeMark(g: Gesture.Shape): Mark {
+        // A circle dragged out from its centre: the ring follows the finger.
+        if (g.kind == MarkKind.CIRCLE) return circleMark(g.placement, g.s, (g.end - g.q).length)
         val id = host.committed.nextMarkId()
         val end = (g.end - g.q) * g.s
         val w = SizeConversion.unitsToLocal(state.style.width, perUnit, g.placement)
@@ -564,6 +686,18 @@ class MarkupInteraction(
         const val TEXT_TOLERANCE_DP: Double = 8.0
         const val SELECTION_PAD_DP: Double = 4.0
 
+        /** (ED-8) A tapped circle's radius: this fraction of the shorter side of the picture's visible part. */
+        const val DEFAULT_CIRCLE_FRACTION: Double = 0.1
+
+        /** (ED-8) The smallest radius a handle drag leaves, on screen. */
+        const val MIN_RADIUS_DP: Double = 6.0
+
+        /** (ED-8) How far from the handle's centre a finger still takes the handle. */
+        const val HANDLE_TOUCH_DP: Double = 24.0
+
+        /** (ED-8) The handle as drawn: its radius. */
+        const val HANDLE_DRAWN_DP: Double = 9.0
+
         fun replace(doc: EditDoc, m: Mark): EditDoc = doc.copy(marks = doc.marks.map { if (it.id == m.id) m else it })
 
         fun withAffine(m: Mark, a: Affine): Mark = when (m) {
@@ -571,6 +705,7 @@ class MarkupInteraction(
             is Mark.Arrow -> m.copy(affine = a)
             is Mark.Freehand -> m.copy(affine = a)
             is Mark.Text -> m.copy(affine = a)
+            is Mark.Circle -> m.copy(affine = a)
         }
 
         fun recolour(m: Mark, c: Int): Mark = when (m) {
@@ -578,6 +713,7 @@ class MarkupInteraction(
             is Mark.Arrow -> m.copy(colour = c)
             is Mark.Freehand -> m.copy(colour = c)
             is Mark.Text -> m.copy(colour = c)
+            is Mark.Circle -> m.copy(colour = c)
         }
 
         fun withWidth(m: Mark, w: Double): Mark = when (m) {
@@ -585,6 +721,7 @@ class MarkupInteraction(
             is Mark.Arrow -> m.copy(strokeWidth = w)
             is Mark.Freehand -> m.copy(strokeWidth = w)
             is Mark.Text -> m
+            is Mark.Circle -> m.copy(strokeWidth = w)
         }
     }
 }

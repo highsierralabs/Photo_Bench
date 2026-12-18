@@ -15,6 +15,11 @@
     <string name="pb_markup_hint_line">Drag on the picture for a line. Tap a mark to select it.</string>
     <string name="pb_markup_hint_freehand">Draw on the picture with a finger. Tap a mark to select it.</string>
     <string name="pb_markup_hint_selected">Drag the mark to move it, or change its colour and size.</string>
+    <string name="pb_markup_kind_circle">Circle</string>
+    <string name="pb_markup_hint_circle">Tap the picture for a circle, or drag out from its centre.</string>
+    <string name="pb_markup_hint_circle_selected">Drag the circle to move it, or its handle to resize it.</string>
+    <string name="pb_markup_fill_outline">Outline</string>
+    <string name="pb_markup_fill_filled">Filled</string>
     <string name="pb_markup_width">Width</string>
     <string name="pb_markup_text_size">Text size</string>
 </resources>

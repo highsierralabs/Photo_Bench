@@ -26,6 +26,8 @@ class MarkupExportTest {
         is Mark.Arrow -> (m.start + m.end) * 0.4
         is Mark.Line -> (m.start + m.end) * 0.5
         is Mark.Freehand -> m.points[0]
+        // (ED-8) An outline circle on its ring, a filled one at its centre (no ring paint there when outline only).
+        is Mark.Circle -> if (m.filled) Vec2.ZERO else Vec2(m.radius, 0.0)
     }
 
     /** Pixels of the mark's colour within r of its probe point in the export. */
@@ -40,6 +42,10 @@ class MarkupExportTest {
             val state = MarkupHostProbe.state!!
             val doc = Dev.onMain(sc) { it.session.committed }
             val (text, arrow, line, free) = doc.marks
+            // (ED-8) The sample's two circles: a cyan outline and a yellow filled one.
+            val ring = doc.marks[4] as Mark.Circle
+            val disc = doc.marks[5] as Mark.Circle
+            assertTrue("the sample has one outline and one filled circle", !ring.filled && disc.filled)
             val r = 0.03 * doc.outputPixelSize().width
             val first = Dev.export(state, doc)
             for (m in doc.marks) {
@@ -60,18 +66,26 @@ class MarkupExportTest {
                 h++
             }
             val after = Dev.onMain(sc) { it.session.committed }
-            assertEquals(listOf(arrow.id, line.id), after.marks.map { it.id })
+            assertEquals(listOf(arrow.id, line.id, ring.id, disc.id), after.marks.map { it.id })
             val second = Dev.export(state, after)
             val red = PixelProbe.countOf(second, text.colour, Dev.TOL)
             val magenta = PixelProbe.countOf(second, free.colour, Dev.TOL)
             val green = countAt(second, after, arrow, r)
             val blue = countAt(second, after, line, r)
-            TestReport.line("T06 export after deleting: red $red, magenta $magenta, green $green, blue $blue")
+            val cyan = countAt(second, after, ring, r)
+            val yellow = countAt(second, after, disc, r)
+            // The outline circle's inside stays the picture: no cyan at its centre.
+            val ringCentre = (ring.affine then after.sourceToOutput()).mapPoint(Vec2.ZERO)
+            val cyanInside = PixelProbe.countOf(second, ring.colour, Dev.TOL, Dev.rectAround(ringCentre, r))
+            TestReport.line("T06 export after deleting: red $red, magenta $magenta, green $green, blue $blue, cyan $cyan (inside $cyanInside), yellow $yellow")
             second.recycle()
             assertEquals("the deleted text is still in the export", 0, red)
             assertEquals("the deleted freehand is still in the export", 0, magenta)
             assertTrue("the arrow is gone from the export", green > 20)
             assertTrue("the line is gone from the export", blue > 20)
+            assertTrue("the outline circle is gone from the export", cyan > 20)
+            assertEquals("the outline circle is filled in the export", 0, cyanInside)
+            assertTrue("the filled circle is gone from the export", yellow > 20)
         }
     }
 }

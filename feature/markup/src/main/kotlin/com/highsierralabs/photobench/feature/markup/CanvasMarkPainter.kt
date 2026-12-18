@@ -47,6 +47,7 @@ class CanvasMarkPainter : MarkPainter {
                 is Mark.Arrow -> drawArrow(canvas, t, mark)
                 is Mark.Freehand -> drawFreehand(canvas, t, mark)
                 is Mark.Text -> drawText(canvas, t, mark)
+                is Mark.Circle -> drawCircle(canvas, t, mark)
             }
             canvas.restoreToCount(saved)
         }
@@ -110,6 +111,16 @@ class CanvasMarkPainter : MarkPainter {
         p.strokeWidth = m.strokeWidth.toFloat()
         p.strokeCap = Paint.Cap.ROUND
         c.drawPath(path, p)
+    }
+
+    /** The ring on the radius; filled: the whole disc out to the ring's outer edge (FILL_AND_STROKE, Mark.Circle's KDoc). */
+    private fun drawCircle(c: Canvas, t: Tools, m: Mark.Circle) {
+        val p = t.stroke
+        p.color = m.colour
+        p.strokeWidth = m.strokeWidth.toFloat()
+        p.style = if (m.filled) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
+        c.drawCircle(0f, 0f, m.radius.toFloat(), p)
+        p.style = Paint.Style.STROKE
     }
 
     private fun drawText(c: Canvas, t: Tools, m: Mark.Text) {

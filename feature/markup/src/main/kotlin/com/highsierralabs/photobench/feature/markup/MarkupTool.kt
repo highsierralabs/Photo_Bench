@@ -49,7 +49,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -97,6 +99,12 @@ object MarkupTags {
     const val DONE: String = "pb.markup.done"
     const val DELETE: String = "pb.markup.delete"
     const val SELECTION: String = "pb.markup.selection"
+
+    /** (ED-8) The fill row: `pb.markup.fill.outline`, `pb.markup.fill.filled`. */
+    fun fill(filled: Boolean): String = "pb.markup.fill." + if (filled) "filled" else "outline"
+
+    /** (ED-8) The selected circle's resize handle (a node over its touch area). */
+    const val HANDLE: String = "pb.markup.handle"
 }
 
 /** Where the overlay sits in the window, for the debug host's probe and the device cases (same process). */
@@ -104,6 +112,9 @@ internal object MarkupProbe {
     @Volatile var overlayOrigin: Offset = Offset.Zero
     @Volatile var session: MarkupSession? = null
 }
+
+/** (ED-8) A selected circle's handle this close to a side edge moves that side's back-gesture exclusion onto it. */
+private const val HANDLE_EDGE_DP: Float = 64f
 
 /** The style chosen last in this process: each new session of the tool starts from it (M-5). */
 internal val LastStyle = StyleMemory()
@@ -141,12 +152,15 @@ internal class MarkupStateHolder(initial: ToolState) : ToolStateStore {
     }
 }
 
-/** ToolState as a list of strings (numbers round-trip exactly), for a Bundle. */
+/**
+ * ToolState as a list of strings (numbers round-trip exactly), for a Bundle. Version 2 (v1.1) writes the circle fill after
+ * the selection; a version 1 list still decodes, with fill off.
+ */
 internal object ToolStateCodec {
     fun encode(s: ToolState): ArrayList<String> {
         val o = arrayListOf(
-            "1", s.kind.name, s.style.shapeColour.toString(), s.style.width.toString(), s.style.textColour.toString(),
-            s.style.textSize.toString(), s.style.backing.name, s.selectedId?.toString() ?: "",
+            "2", s.kind.name, s.style.shapeColour.toString(), s.style.width.toString(), s.style.textColour.toString(),
+            s.style.textSize.toString(), s.style.backing.name, s.selectedId?.toString() ?: "", s.style.circleFilled.toString(),
         )
         val d = s.draft
         if (d == null) {
@@ -162,9 +176,12 @@ internal object ToolStateCodec {
     }
 
     fun decode(l: List<*>): ToolState? = runCatching {
-        val v = l.map { it as String }
-        require(v[0] == "1")
-        val style = MarkupStyle(v[2].toInt(), v[3].toDouble(), v[4].toInt(), v[5].toDouble(), Backing.valueOf(v[6]))
+        val all = l.map { it as String }
+        require(all[0] == "1" || all[0] == "2")
+        val filled = if (all[0] == "2") all[8].toBooleanStrict() else false
+        // The draft's fields start at 8 in version 1 and at 9 in version 2.
+        val v = if (all[0] == "2") all.subList(0, 8) + all.subList(9, all.size) else all
+        val style = MarkupStyle(v[2].toInt(), v[3].toDouble(), v[4].toInt(), v[5].toDouble(), Backing.valueOf(v[6]), filled)
         val sel = v[7].takeIf { it.isNotEmpty() }?.toLong()
         val draft = if (v[8] == "0") null else {
             val a = Affine(v[10].toDouble(), v[11].toDouble(), v[12].toDouble(), v[13].toDouble(), v[14].toDouble(), v[15].toDouble())
@@ -182,9 +199,11 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
 
     private val adapter = object : MarkupHost {
         override val committed: EditDoc get() = host.committed
+        override val shown: EditDoc get() = host.shown
         override val sourceToScreen: Affine get() = host.sourceToScreen
         override val pictureOnScreen: RectD get() = host.frameToScreen.mapRect(RectD.of(host.committed.outputPixelSize()))
         override val sourceSize: IntSize get() = host.sourceSize
+        override val viewportSize: IntSize get() = host.viewportSize
         override fun propose(doc: EditDoc) = host.propose(doc)
         override fun commit(doc: EditDoc) = host.commit(doc)
         override fun cancel() = host.cancel()
@@ -205,8 +224,24 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
     /** The selected mark's (or the draft's) outline on screen, the four corners in viewport px. */
     fun selectionQuad(): List<Vec2>? = interaction.selectedMark()?.let { interaction.selectionQuad(it) }
 
-    /** A strip along the overlay's left or right side, over the picture's height (at most 200 dp, centred on it). */
+    /**
+     * A strip along the overlay's left or right side, over the picture's height (at most 200 dp, centred on it). While a
+     * selected circle's handle is within 64 dp of that side (ED-8), the strip is centred on the handle instead, 180 dp tall
+     * and wide enough to hold the handle's touch area: the system honours at most 200 dp a side, so one strip, not two.
+     */
     fun edgeStrip(w: Float, h: Float, px: Float, left: Boolean): androidx.compose.ui.geometry.Rect {
+        val hd = interaction.handle()
+        if (hd != null) {
+            val hx = hd.x.toFloat()
+            val gap = if (left) hx else w - hx
+            if (gap <= HANDLE_EDGE_DP * px) {
+                val cy = hd.y.toFloat().coerceIn(0f, h)
+                val half = 90f * px
+                val sw = maxOf(40f * px, gap + MarkupInteraction.HANDLE_TOUCH_DP.toFloat() * px)
+                return if (left) androidx.compose.ui.geometry.Rect(0f, cy - half, sw, cy + half)
+                else androidx.compose.ui.geometry.Rect(w - sw, cy - half, w, cy + half)
+            }
+        }
         val r = host.frameToScreen.mapRect(RectD.of(host.shown.outputPixelSize()))
         val top = r.top.toFloat().coerceIn(0f, h)
         val bottom = r.bottom.toFloat().coerceIn(0f, h)
@@ -233,15 +268,6 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
         val guardEdges = st.kind != MarkKind.TEXT || st.selectedId != null
         Box(
             modifier
-                .then(
-                    if (guardEdges) {
-                        Modifier
-                            .systemGestureExclusion { c -> edgeStrip(c.size.width.toFloat(), c.size.height.toFloat(), px, left = true) }
-                            .systemGestureExclusion { c -> edgeStrip(c.size.width.toFloat(), c.size.height.toFloat(), px, left = false) }
-                    } else {
-                        Modifier
-                    },
-                )
                 .onGloballyPositioned { MarkupProbe.overlayOrigin = it.positionInWindow() }
                 .toolPointerInput(
                     key = host,
@@ -264,6 +290,46 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
                 val w = 1.5.dp.toPx()
                 drawPath(path, shadow, style = Stroke(width = w * 2.2f))
                 drawPath(path, ring, style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+                // A selected circle's resize handle (ED-8): a white disc in a dark ring, on its edge.
+                val hd = ix.handle(live = true)
+                if (hd != null) {
+                    val c = Offset(hd.x.toFloat(), hd.y.toFloat())
+                    val r = MarkupInteraction.HANDLE_DRAWN_DP.toFloat() * px
+                    drawCircle(shadow, radius = r + w * 1.2f, center = c)
+                    drawCircle(ring, radius = r, center = c)
+                }
+            }
+            // While a drag means drawing or moving, the screen's side edges draw instead of going back (the back gesture would
+            // otherwise take a stroke that starts there and close the screen). Child boxes placed from state in the layout
+            // phase, so the excluded rectangles follow a moving handle. The system honours at most 200 dp a side.
+            if (guardEdges) {
+                for (left in listOf(true, false)) {
+                    Box(
+                        Modifier
+                            .layout { measurable, c ->
+                                // The strip measured at its own size and placed where it belongs inside the overlay.
+                                val mw = if (c.hasBoundedWidth) c.maxWidth else 0
+                                val mh = if (c.hasBoundedHeight) c.maxHeight else 0
+                                val r = edgeStrip(mw.toFloat(), mh.toFloat(), px, left)
+                                val bw = r.width.roundToInt().coerceAtLeast(0)
+                                val bh = r.height.roundToInt().coerceAtLeast(0)
+                                val p = measurable.measure(Constraints.fixed(bw, bh))
+                                layout(mw, mh) { p.place(r.left.roundToInt(), r.top.roundToInt()) }
+                            }
+                            .systemGestureExclusion(),
+                    )
+                }
+            }
+            val hd = ix.handle()
+            if (hd != null) {
+                val d = LocalDensity.current
+                val t = MarkupInteraction.HANDLE_TOUCH_DP.toFloat() * px
+                Box(
+                    Modifier
+                        .offset { IntOffset((hd.x - t).roundToInt(), (hd.y - t).roundToInt()) }
+                        .size(with(d) { (2 * t).toDp() })
+                        .testTag(MarkupTags.HANDLE),
+                )
             }
             val q = selectionQuad()
             if (q != null) {
@@ -308,9 +374,11 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
                 TextFieldRow(draft, ix, focusRequests)
             } else if (!asText) {
                 val hint = when {
+                    sel is Mark.Circle -> R.string.pb_markup_hint_circle_selected
                     sel != null -> R.string.pb_markup_hint_selected
                     st.kind == MarkKind.ARROW -> R.string.pb_markup_hint_arrow
                     st.kind == MarkKind.LINE -> R.string.pb_markup_hint_line
+                    st.kind == MarkKind.CIRCLE -> R.string.pb_markup_hint_circle
                     else -> R.string.pb_markup_hint_freehand
                 }
                 Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
@@ -353,8 +421,13 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
                         onChange = { ix.setWidth(it.roundToInt().toDouble()) }, onChangeFinished = { ix.sizeFinished() },
                         modifier = Modifier.fillMaxWidth(), tag = MarkupTags.WIDTH, preview = SizePreview.STROKE, colour = colour,
                     )
-                    // The height of the text's backing row (a chip's touch target), kept free.
-                    Spacer(Modifier.height(48.dp))
+                    if (ix.editsCircle) {
+                        // A circle's fill (ED-8), in the slot of the text's backing row: the same chips, the same height.
+                        FillRow((sel as? Mark.Circle)?.filled ?: st.style.circleFilled) { ix.setFilled(it) }
+                    } else {
+                        // The height of the text's backing row (a chip's touch target), kept free.
+                        Spacer(Modifier.height(48.dp))
+                    }
                 }
             }
         }
@@ -384,6 +457,7 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
             Triple(MarkKind.ARROW, BenchIcons.Arrow, R.string.pb_markup_kind_arrow),
             Triple(MarkKind.LINE, BenchIcons.Line, R.string.pb_markup_kind_line),
             Triple(MarkKind.FREEHAND, BenchIcons.Freehand, R.string.pb_markup_kind_freehand),
+            Triple(MarkKind.CIRCLE, BenchIcons.Circle, R.string.pb_markup_kind_circle),
         )
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             kinds.forEachIndexed { i, (k, icon, label) ->
@@ -413,6 +487,25 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
                     onClick = { onPick(b) },
                     label = { Text(stringResource(label)) },
                     modifier = Modifier.testTag(MarkupTags.backing(b)),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun FillRow(filled: Boolean, onPick: (Boolean) -> Unit) {
+        val items = listOf(
+            Triple(false, BenchIcons.Circle, R.string.pb_markup_fill_outline),
+            Triple(true, BenchIcons.CircleFilled, R.string.pb_markup_fill_filled),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((f, icon, label) in items) {
+                FilterChip(
+                    selected = filled == f,
+                    onClick = { onPick(f) },
+                    label = { Text(stringResource(label)) },
+                    leadingIcon = { Icon(painterResource(icon), null, Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag(MarkupTags.fill(f)),
                 )
             }
         }
