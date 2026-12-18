@@ -267,9 +267,9 @@ the whole run stood idle in the waits below.
   session cost 378 USD (partial)
 - 01:50, round 1 back after 11 minutes, as `gpt-6.3-astra`: eleven findings. Each read
   against the code and confirmed; triage in the review folder
-- 02:01, the one batch of repairs started: seven executors, one per owning plan (T02,
+- 01:54, the one batch of repairs started: seven executors, one per owning plan (T02,
   T04, T06, T07, T09 on Opus; T05, T10 on Sonnet, one small item each), each to show its
-  defect with a failing test before repairing it. 565 active minutes
+  defect with a failing test before repairing it. 558 active minutes
 
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
