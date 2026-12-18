@@ -208,10 +208,15 @@ class ViewMatricesTest {
         val tilted = START.copy(geometry = GeometryOps.straighten(START.geometry, src, 7.5, AspectPreset.FREE), scaleX = 0.5, scaleY = 0.25)
         val c = ViewMatrices.sourceToFrame(tilted, ToolFrame.TURNED).mapPoint(Vec2(1500.0, 1000.0))
         assertEquals(1500.0, c.x, 1e-9); assertEquals(1000.0, c.y, 1e-9)
+        // The crop here is fractional (unsnapped), so the output map scales by the rounded output over the crop, per axis
+        // (EditDoc.sourceToOutput's contract, R4b), not by the raw factors.
         val crop = tilted.geometry.crop
+        val out = tilted.outputPixelSize()
+        val sx = out.width / crop.width
+        val sy = out.height / crop.height
         val o = ViewMatrices.sourceToScreen(tilted, ToolFrame.OUTPUT, view).mapPoint(Vec2(1500.0, 1000.0))
-        assertEquals(40.0 + (1500.0 - crop.left) * 0.5 * 0.3, o.x, 1e-6)
-        assertEquals(70.0 + (1000.0 - crop.top) * 0.25 * 0.3, o.y, 1e-6)
+        assertEquals(40.0 + (1500.0 - crop.left) * sx * 0.3, o.x, 1e-6)
+        assertEquals(70.0 + (1000.0 - crop.top) * sy * 0.3, o.y, 1e-6)
         // The straightened turn: a point right of the centre moves down (clockwise on screen).
         val r = ViewMatrices.sourceToFrame(tilted, ToolFrame.TURNED).mapPoint(Vec2(2500.0, 1000.0))
         assertTrue(r.y > 1000.0)
