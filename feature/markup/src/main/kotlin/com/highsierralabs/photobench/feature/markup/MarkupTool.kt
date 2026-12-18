@@ -58,6 +58,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.highsierralabs.photobench.contracts.EditorTool
@@ -67,6 +68,7 @@ import com.highsierralabs.photobench.contracts.ToolSession
 import com.highsierralabs.photobench.core.model.Affine
 import com.highsierralabs.photobench.core.model.Backing
 import com.highsierralabs.photobench.core.model.EditDoc
+import com.highsierralabs.photobench.core.model.IntSize
 import com.highsierralabs.photobench.core.model.Mark
 import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.Vec2
@@ -102,6 +104,9 @@ internal object MarkupProbe {
     @Volatile var session: MarkupSession? = null
 }
 
+/** The style chosen last in this process: each new session of the tool starts from it (M-5). */
+internal val LastStyle = StyleMemory()
+
 internal object MarkupTool : EditorTool {
     override val id: String = "markup"
     override val icon: Int = BenchIcons.Markup
@@ -110,7 +115,7 @@ internal object MarkupTool : EditorTool {
 
     @Composable
     override fun rememberSession(host: ToolHost): ToolSession {
-        val holder = rememberSaveable(saver = MarkupStateHolder.Saver) { MarkupStateHolder(ToolState()) }
+        val holder = rememberSaveable(saver = MarkupStateHolder.Saver) { MarkupStateHolder(LastStyle.startState()) }
         val density = LocalDensity.current.density
         val session = remember(host, holder) { MarkupSession(host, holder) }
         session.density = density.toDouble()
@@ -139,8 +144,8 @@ internal class MarkupStateHolder(initial: ToolState) : ToolStateStore {
 internal object ToolStateCodec {
     fun encode(s: ToolState): ArrayList<String> {
         val o = arrayListOf(
-            "1", s.kind.name, s.style.shapeColour.toString(), s.style.widthDp.toString(), s.style.textColour.toString(),
-            s.style.textSizeDp.toString(), s.style.backing.name, s.selectedId?.toString() ?: "",
+            "1", s.kind.name, s.style.shapeColour.toString(), s.style.width.toString(), s.style.textColour.toString(),
+            s.style.textSize.toString(), s.style.backing.name, s.selectedId?.toString() ?: "",
         )
         val d = s.draft
         if (d == null) {
@@ -177,6 +182,8 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
     private val adapter = object : MarkupHost {
         override val committed: EditDoc get() = host.committed
         override val sourceToScreen: Affine get() = host.sourceToScreen
+        override val pictureOnScreen: RectD get() = host.frameToScreen.mapRect(RectD.of(host.committed.outputPixelSize()))
+        override val sourceSize: IntSize get() = host.sourceSize
         override fun propose(doc: EditDoc) = host.propose(doc)
         override fun commit(doc: EditDoc) = host.commit(doc)
         override fun cancel() = host.cancel()
@@ -189,22 +196,13 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
         hitTest = { marks, s, at ->
             painter.hitTest(marks, s, at.x.toFloat(), at.y.toFloat(), (MarkupInteraction.STROKE_TOLERANCE_DP * density).toFloat())
         },
+        localBounds = { painter.localBounds(it) },
         onBeginText = { focusRequests++ },
+        memory = LastStyle,
     )
 
     /** The selected mark's (or the draft's) outline on screen, the four corners in viewport px. */
-    fun selectionQuad(): List<Vec2>? {
-        val m = interaction.selectedMark() ?: return null
-        val pad = 4.0 * density
-        val k = m.affine then host.sourceToScreen
-        val local = if (m is Mark.Text && m.content.isEmpty()) {
-            RectD(-0.3 * m.size, -0.625 * m.size, 0.3 * m.size, 0.625 * m.size)
-        } else {
-            painter.localBounds(m)
-        }
-        val perScreen = 1.0 / k.meanScale
-        return MarkHitTest.quad(MarkGeometry.grow(local, pad * perScreen), k)
-    }
+    fun selectionQuad(): List<Vec2>? = interaction.selectedMark()?.let { interaction.selectionQuad(it) }
 
     /** A strip along the overlay's left or right side, over the picture's height (at most 200 dp, centred on it). */
     fun edgeStrip(w: Float, h: Float, px: Float, left: Boolean): androidx.compose.ui.geometry.Rect {
@@ -291,7 +289,6 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
         val imeUp = WindowInsets.isImeVisible
         val focus = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
-        val s = host.sourceToScreen
         Column(modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // The kinds while nothing is selected, Delete and Done in their place while something is: the same height, so
             // selecting a mark does not move the picture.
@@ -309,27 +306,34 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
                 // A text's field before there is a text: says what to do, and keeps the height a text will need.
                 OutlinedTextField(
                     value = "", onValueChange = {}, enabled = false, singleLine = true,
-                    placeholder = { Text(stringResource(R.string.pb_markup_tap_for_text)) },
+                    // One line whatever the width, so the controls keep the height a text's field will have.
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.pb_markup_tap_for_text), style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth().testTag(MarkupTags.TEXT_HINT),
                 )
             }
             val colour = sel?.colour ?: if (asText) st.style.textColour else st.style.shapeColour
             ColourRow(MarkPalette, colour, { ix.pickColour(it) }, Modifier.fillMaxWidth(), tagPrefix = MarkupTags.COLOUR_PREFIX)
             if (!(imeUp && draft != null)) {
+                // Sizes are the picture's own units, whole numbers (M-4): the slider snaps to them.
                 if (asText) {
-                    val dp = (sel as? Mark.Text)?.let { SizeConversion.localToDp(it.size, density, it.affine, s) } ?: st.style.textSizeDp
+                    val units = (sel as? Mark.Text)?.let { ix.sizeShown(it) } ?: st.style.textSize.roundToInt()
                     SizePicker(
-                        valueDp = dp.toFloat(), rangeDp = 12f..96f, presetsDp = listOf(16f, 24f, 36f, 56f),
-                        onChange = { ix.setTextSize(it.toDouble()) }, onChangeFinished = { ix.sizeFinished() },
+                        valueDp = units.toFloat(), rangeDp = 12f..96f, presetsDp = listOf(16f, 24f, 36f, 56f),
+                        onChange = { ix.setTextSize(it.roundToInt().toDouble()) }, onChangeFinished = { ix.sizeFinished() },
                         modifier = Modifier.fillMaxWidth(), tag = MarkupTags.TEXT_SIZE, preview = SizePreview.LETTER, colour = colour,
                     )
                     val backing = (sel as? Mark.Text)?.backing ?: st.style.backing
                     BackingRow(backing) { ix.setBacking(it) }
                 } else {
-                    val dp = sel?.let { SizeConversion.localToDp(it.strokeWidth, density, it.affine, s) } ?: st.style.widthDp
+                    val units = sel?.let { ix.sizeShown(it) } ?: st.style.width.roundToInt()
                     SizePicker(
-                        valueDp = dp.toFloat(), rangeDp = 2f..24f, presetsDp = listOf(2f, 4f, 8f, 12f, 16f),
-                        onChange = { ix.setWidth(it.toDouble()) }, onChangeFinished = { ix.sizeFinished() },
+                        valueDp = units.toFloat(), rangeDp = 2f..24f, presetsDp = listOf(2f, 4f, 8f, 12f, 16f),
+                        onChange = { ix.setWidth(it.roundToInt().toDouble()) }, onChangeFinished = { ix.sizeFinished() },
                         modifier = Modifier.fillMaxWidth(), tag = MarkupTags.WIDTH, preview = SizePreview.STROKE, colour = colour,
                     )
                 }

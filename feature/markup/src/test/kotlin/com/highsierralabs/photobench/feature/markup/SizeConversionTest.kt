@@ -57,27 +57,17 @@ class SizeConversionTest {
     }
 
     @Test
-    fun widthRoundTripsThroughDp() {
+    fun widthRoundTripsThroughUnits() {
         val d = docs()[5].second
         val s = screenOf(d, 2.0)
         val a = SizeConversion.placement(s, Vec2(100.0, 100.0))!!
-        for (dp in listOf(2.0, 4.0, 16.0, 24.0)) {
-            val local = SizeConversion.dpToLocal(dp, DENSITY, a, s)
-            assertEquals(dp, SizeConversion.localToDp(local, DENSITY, a, s), 1e-9)
-            // At placement the two conversions agree.
-            assertEquals(SizeConversion.dpToLocalAtPlacement(dp, DENSITY, s), local, 1e-9 * local)
+        val per = SizeConversion.sourcePerUnit(d.sourceSize)
+        assertEquals("1/400 of the long side", 10.0, per, 0.0)
+        for (u in listOf(2.0, 4.0, 16.0, 24.0)) {
+            val local = SizeConversion.unitsToLocal(u, per, a)
+            assertEquals(u, SizeConversion.localToUnits(local, per, a), 1e-9)
+            assertEquals("a placed mark's local unit is a source px", u * per, local, 1e-9 * local)
         }
-    }
-
-    @Test
-    fun restyleAtAnotherZoomGivesChosenScreenWidth() {
-        val d = docs()[1].second
-        val s1 = screenOf(d, 1.0)
-        val a = SizeConversion.placement(s1, Vec2(300.0, 300.0))!!
-        val s3 = screenOf(d, 3.0)
-        val local = SizeConversion.dpToLocal(8.0, DENSITY, a, s3)
-        assertEquals("8 dp on screen at 3x", 8.0 * DENSITY, local * (a then s3).meanScale, 1e-9)
-        assertEquals("the same width reads 8/3 dp at fit", 8.0 / 3.0, SizeConversion.localToDp(local, DENSITY, a, s1), 1e-9)
     }
 
     @Test

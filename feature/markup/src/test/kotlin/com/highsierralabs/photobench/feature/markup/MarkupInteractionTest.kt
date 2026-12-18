@@ -64,7 +64,7 @@ class MarkupInteractionTest {
         assertTrue(d!!.isNew)
         assertEquals("", d.mark.content)
         assertTrue("placed at the tap", near(onScreen(d.mark, s), Vec2(300.0, 200.0), 1e-6))
-        assertEquals("28 dp on screen", 28.0 * DENSITY, d.mark.size * (d.mark.affine then s).meanScale, 1e-9)
+        assertEquals("28 units: 280 source px", 28.0 * PX_PER_UNIT, d.mark.size * d.mark.affine.meanScale, 1e-9)
         assertEquals(Backing.OUTLINE, d.mark.backing)
         assertEquals(h, host.history)
     }
@@ -177,7 +177,7 @@ class MarkupInteractionTest {
         assertEquals(2, host.history)
         val a = host.committed.marks.single() as Mark.Arrow
         assertTrue(near(onScreen(a, s, a.end), Vec2(300.0, 200.0), 1e-6))
-        assertEquals("4 dp", 4.0 * DENSITY, a.strokeWidth * (a.affine then s).meanScale, 1e-9)
+        assertEquals("4 units", 4.0 * PX_PER_UNIT, a.strokeWidth * a.affine.meanScale, 1e-9)
         assertEquals(MarkupStyle.DEFAULT_SHAPE_COLOUR, a.colour)
     }
 
@@ -194,8 +194,8 @@ class MarkupInteractionTest {
         ix.sizeFinished()
         assertEquals(h + 2, host.history)
         val w = host.committed.marks.single()
-        assertEquals(16.0 * DENSITY, w.strokeWidth * (w.affine then s).meanScale, 1e-9)
-        assertEquals("the restyle becomes the current style", 16.0, store.state.style.widthDp, 0.0)
+        assertEquals(16.0 * PX_PER_UNIT, w.strokeWidth * w.affine.meanScale, 1e-9)
+        assertEquals("the restyle becomes the current style", 16.0, store.state.style.width, 0.0)
         assertEquals(m.id, w.id)
     }
 
@@ -261,6 +261,104 @@ class MarkupInteractionTest {
         ix.done()
         assertTrue(near(onScreen(host.committed.marks.single(), s), Vec2(340.0, 260.0), 1e-6))
         assertEquals(2, host.history)
+    }
+
+    // ------------------------------------------------------------------ fixes before review (2026-12-17)
+
+    /** M-1: the picture is (20, 30) to (1020, 780) on screen; a tap or a stroke off it places nothing. */
+    @Test
+    fun nothingIsPlacedOffThePicture() {
+        ix.setKind(MarkKind.TEXT)
+        ix.tap(Vec2(500.0, 790.0))
+        assertNull("a tap below the picture begins no text", store.state.draft)
+        assertNull(host.session.proposal)
+        ix.tap(Vec2(500.0, 770.0))
+        assertNotNull("a tap on the picture does", store.state.draft)
+        ix.delete()
+        drag(MarkKind.LINE, Vec2(10.0, 400.0), Vec2(200.0, 400.0), Vec2(400.0, 400.0))
+        drag(MarkKind.FREEHAND, Vec2(500.0, 800.0), Vec2(500.0, 700.0), Vec2(600.0, 600.0))
+        assertTrue("a line or a stroke begun off the picture is not drawn", host.committed.marks.isEmpty())
+        assertEquals(1, host.history)
+    }
+
+    /** M-1: a move, of a mark or of a text being typed, stops with the anchor on the picture's edge. */
+    @Test
+    fun movesAreClampedToThePicture() {
+        val m = drawLine(Vec2(100.0, 100.0), Vec2(400.0, 100.0))
+        ix.tap(Vec2(250.0, 100.0))
+        drag(null, Vec2(250.0, 100.0), Vec2(1250.0, 1100.0), Vec2(2250.0, 2100.0))
+        val moved = host.committed.marks.single()
+        assertEquals(m.id, moved.id)
+        assertTrue("anchor ${onScreen(moved, s)}", near(onScreen(moved, s), Vec2(1020.0, 780.0), 1e-6))
+        ix.done()
+        ix.setKind(MarkKind.TEXT)
+        ix.tap(Vec2(300.0, 200.0))
+        ix.editText("Hi")
+        drag(null, Vec2(300.0, 200.0), Vec2(-500.0, 250.0))
+        assertTrue("draft ${onScreen(store.state.draft!!.mark, s)}", near(onScreen(store.state.draft!!.mark, s), Vec2(20.0, 250.0), 1e-6))
+    }
+
+    /** M-3: a drag that starts inside the selected mark's dashed outline, off its stroke, moves it. */
+    @Test
+    fun dragInsideSelectionOutlineMoves() {
+        ix.setKind(MarkKind.FREEHAND)
+        val c = Vec2(500.0, 400.0)
+        val loop = (0..60).map { i -> val t = i / 60.0 * 2 * Math.PI; c + Vec2(100.0 * cos(t), 100.0 * sin(t)) }
+        drag(null, *loop.toTypedArray())
+        val f = host.committed.marks.single()
+        ix.tap(Vec2(600.0, 400.0))
+        assertEquals(f.id, store.state.selectedId)
+        val h = host.history
+        val before = onScreen(f, s)
+        drag(null, c, c + Vec2(30.0, 20.0), c + Vec2(50.0, 30.0))
+        assertEquals("no new stroke", 1, host.committed.marks.size)
+        assertTrue(near(onScreen(host.committed.marks.single(), s), before + Vec2(50.0, 30.0), 1e-6))
+        assertEquals(h + 1, host.history)
+        ix.tap(c + Vec2(50.0, 30.0))
+        assertEquals("a tap inside the outline keeps the selection", f.id, store.state.selectedId)
+    }
+
+    /** M-4: the number a mark shows is the same in another window and at another zoom; a whole number. */
+    @Test
+    fun sizeShownDoesNotDependOnWindowOrZoom() {
+        drag(MarkKind.ARROW, Vec2(100.0, 100.0), Vec2(300.0, 200.0))
+        val a = host.committed.marks.single()
+        assertEquals(4, ix.sizeShown(a))
+        host.s = Affine.scale(0.15) then Affine.translate(400.0, 10.0) // a landscape window
+        assertEquals(4, ix.sizeShown(a))
+        host.s = Affine.scale(1.0) then Affine.translate(-900.0, -700.0) // zoomed in 4x
+        assertEquals(4, ix.sizeShown(a))
+        ix.tap(onScreen(a, host.s, (a as Mark.Arrow).end * 0.5))
+        assertEquals(a.id, store.state.selectedId)
+        ix.setWidth(12.0)
+        ix.sizeFinished()
+        val w = host.committed.marks.single()
+        host.s = s
+        assertEquals(12, ix.sizeShown(w))
+        ix.setKind(MarkKind.TEXT)
+        ix.tap(Vec2(700.0, 500.0))
+        val t = store.state.draft!!.mark
+        host.s = Affine.scale(0.15) then Affine.translate(400.0, 10.0)
+        assertEquals(28, ix.sizeShown(t))
+    }
+
+    /** M-5: a new session of the tool starts with the text style (and colour) chosen last. */
+    @Test
+    fun textStyleRememberedInANewSession() {
+        val memory = StyleMemory()
+        val first = interaction(host, FieldStore(memory.startState()), memory)
+        first.setKind(MarkKind.TEXT)
+        first.setBacking(Backing.BOX)
+        first.pickColour(0xFFFDD835.toInt())
+        first.tap(Vec2(300.0, 200.0))
+        first.editText("One")
+        first.done()
+        val second = interaction(host, FieldStore(memory.startState()), memory)
+        second.setKind(MarkKind.TEXT)
+        second.tap(Vec2(600.0, 500.0))
+        val d = second.state.draft!!.mark
+        assertEquals(Backing.BOX, d.backing)
+        assertEquals(0xFFFDD835.toInt(), d.colour)
     }
 
     @Test

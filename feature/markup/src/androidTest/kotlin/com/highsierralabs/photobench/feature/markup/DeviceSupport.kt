@@ -41,6 +41,8 @@ object Dev {
     /** Starts the debug host and waits until the tool host is shown. */
     fun launch(vararg extras: Pair<String, String>): ActivityScenario<DebugHostActivity> {
         MarkupHostProbe.state = null
+        // The style chosen last is kept for the process (M-5): each case starts from the defaults, whatever ran before.
+        LastStyle.style = MarkupStyle()
         val intent = Intent(ApplicationProvider.getApplicationContext(), DebugHostActivity::class.java)
             .putExtra("pb.theme", "light").putExtra("pb.orientation", "portrait")
         for ((k, v) in extras) intent.putExtra(k, v)

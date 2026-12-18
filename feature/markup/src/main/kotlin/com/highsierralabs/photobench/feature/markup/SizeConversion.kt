@@ -1,6 +1,7 @@
 package com.highsierralabs.photobench.feature.markup
 
 import com.highsierralabs.photobench.core.model.Affine
+import com.highsierralabs.photobench.core.model.IntSize
 import com.highsierralabs.photobench.core.model.Vec2
 
 /**
@@ -8,7 +9,8 @@ import com.highsierralabs.photobench.core.model.Vec2
  *
  * A mark placed at screen point q gets A = translate(S^-1(q)) . (L / s), L the linear part of S^-1 and s = meanScale(S^-1)
  * (source px per screen px). Then S . A has linear part I / s: the mark is upright and undistorted on screen, and one local
- * unit is one source px in size. Screen offsets from q become local by times s; dp become local by dp . density . s.
+ * unit is one source px in size. Screen offsets from q become local by times s. Widths and text sizes are size units of the
+ * picture (see [UNITS_PER_LONG_SIDE]), not screen dp.
  */
 object SizeConversion {
     /** The placement matrix for a mark created at screen point q. Null when S is not invertible. */
@@ -26,17 +28,21 @@ object SizeConversion {
     /** A screen offset from the placement point, in local units at placement. */
     fun screenToLocalAtPlacement(sourceToScreen: Affine, q: Vec2, p: Vec2): Vec2 = (p - q) * sourcePerScreen(sourceToScreen)
 
-    /** A size chosen in dp, in local units of a mark being placed now. */
-    fun dpToLocalAtPlacement(dp: Double, density: Double, sourceToScreen: Affine): Double = dp * density * sourcePerScreen(sourceToScreen)
+    /**
+     * Size units (pre-review fix M-4): the width and text size a user picks and reads are the picture's own, so a mark's
+     * number does not change with the window, the zoom or a rotation of the phone. One unit is 1/[UNITS_PER_LONG_SIDE] of
+     * the source's long side, so a number reads about as dp at the fit on a phone.
+     */
+    const val UNITS_PER_LONG_SIDE: Double = 400.0
 
-    /** k: local units per screen px for an existing mark (1 / meanScale(S . A)). */
-    fun localPerScreen(affine: Affine, sourceToScreen: Affine): Double = 1.0 / (affine then sourceToScreen).meanScale
+    /** Source px per size unit. */
+    fun sourcePerUnit(sourceSize: IntSize): Double = maxOf(sourceSize.width, sourceSize.height, 1) / UNITS_PER_LONG_SIDE
 
-    /** A size chosen in dp on screen now, for an existing mark: dp . density . k. */
-    fun dpToLocal(dp: Double, density: Double, affine: Affine, sourceToScreen: Affine): Double = dp * density * localPerScreen(affine, sourceToScreen)
+    /** A size in units as local units of a mark with matrix A (local to source). */
+    fun unitsToLocal(units: Double, sourcePerUnit: Double, affine: Affine): Double = units * sourcePerUnit / affine.meanScale
 
-    /** A local size of an existing mark as dp on screen now (the inverse of [dpToLocal]). */
-    fun localToDp(local: Double, density: Double, affine: Affine, sourceToScreen: Affine): Double = local / (density * localPerScreen(affine, sourceToScreen))
+    /** A mark's local size in units (the inverse of [unitsToLocal]). */
+    fun localToUnits(local: Double, sourcePerUnit: Double, affine: Affine): Double = local * affine.meanScale / sourcePerUnit
 
     /**
      * A move by the total screen delta d since the gesture started: A' = translate(L . d) . A, from the matrix at the start

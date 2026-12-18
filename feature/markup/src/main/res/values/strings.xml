@@ -10,7 +10,7 @@
     <string name="pb_markup_backing_outline">Outline</string>
     <string name="pb_markup_backing_box">Box</string>
     <string name="pb_markup_text_hint">Type the text</string>
-    <string name="pb_markup_tap_for_text">Tap to place text</string>
+    <string name="pb_markup_tap_for_text">Tap the picture for text, or a mark to select it.</string>
     <string name="pb_markup_width">Width</string>
     <string name="pb_markup_text_size">Text size</string>
 </resources>

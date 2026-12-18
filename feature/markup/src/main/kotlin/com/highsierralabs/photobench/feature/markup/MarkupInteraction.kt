@@ -4,22 +4,39 @@ import com.highsierralabs.photobench.core.model.Affine
 import com.highsierralabs.photobench.core.model.Argb
 import com.highsierralabs.photobench.core.model.Backing
 import com.highsierralabs.photobench.core.model.EditDoc
+import com.highsierralabs.photobench.core.model.IntSize
 import com.highsierralabs.photobench.core.model.Mark
+import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.Vec2
+import kotlin.math.roundToInt
 
 enum class MarkKind { TEXT, ARROW, LINE, FREEHAND }
 
-/** The style new marks get; a restyle of a selected mark also becomes it. Sizes in dp on screen. */
+/**
+ * The style new marks get; a restyle of a selected mark also becomes it. Width and text size are in size units, which are
+ * the picture's own ([SizeConversion.sourcePerUnit]: 1/400 of the source's long side), whole numbers, so the number a mark
+ * shows does not change with the window or the zoom (pre-review fix M-4).
+ */
 data class MarkupStyle(
     val shapeColour: Int = DEFAULT_SHAPE_COLOUR,
-    val widthDp: Double = 4.0,
+    val width: Double = 4.0,
     val textColour: Int = Argb.WHITE,
-    val textSizeDp: Double = 28.0,
+    val textSize: Double = 28.0,
     val backing: Backing = Backing.OUTLINE,
 ) {
     companion object {
         const val DEFAULT_SHAPE_COLOUR: Int = 0xFFE53935.toInt()
     }
+}
+
+/**
+ * The style last chosen, kept for the app's process, so a new session of the tool (after a switch to another tool, or the
+ * save panel) starts with the colours, sizes and text style chosen last (pre-review fix M-5).
+ */
+class StyleMemory {
+    @Volatile var style: MarkupStyle = MarkupStyle()
+
+    fun startState(): ToolState = ToolState(style = style)
 }
 
 /** Text being typed: a new mark not yet in the document (isNew), or the selected text mark's content. */
@@ -37,6 +54,12 @@ data class ToolState(
 interface MarkupHost {
     val committed: EditDoc
     val sourceToScreen: Affine
+
+    /** The picture (the output rectangle) on screen: no mark is placed, or moved, with its anchor outside it. */
+    val pictureOnScreen: RectD
+
+    /** The source's size, the base of the size units. */
+    val sourceSize: IntSize
     fun propose(doc: EditDoc)
     fun commit(doc: EditDoc)
     fun cancel()
@@ -64,12 +87,19 @@ class MarkupInteraction(
     private val density: () -> Double,
     /** The topmost mark id at a screen point (the painter's hit-test with the tool's tolerances). */
     private val hitTest: (marks: List<Mark>, sourceToScreen: Affine, at: Vec2) -> Long?,
+    /** The local bounds a mark paints (the painter's), for the selection outline. */
+    private val localBounds: (Mark) -> RectD,
     /** A text draft has begun: the UI focuses the text field. */
     private val onBeginText: () -> Unit = {},
+    /** Where the last chosen style is kept beyond this session (M-5); null keeps it only in the store. */
+    private val memory: StyleMemory? = null,
 ) {
     var state: ToolState
         get() = store.state
-        private set(v) { store.state = v }
+        private set(v) {
+            store.state = v
+            memory?.style = v.style
+        }
 
     private sealed interface Gesture {
         class Move(val start: EditDoc, val mark: Mark, val at: Vec2) : Gesture { var proposed: EditDoc? = null }
@@ -112,17 +142,56 @@ class MarkupInteraction(
         return committedMark(id)
     }
 
+    /** The dashed outline drawn round a selected mark (or a draft): its local bounds grown by 4 dp, four corners on screen. */
+    fun selectionQuad(m: Mark): List<Vec2> {
+        val k = m.affine then host.sourceToScreen
+        val local = if (m is Mark.Text && m.content.isEmpty()) {
+            RectD(-0.3 * m.size, -0.625 * m.size, 0.3 * m.size, 0.625 * m.size)
+        } else {
+            localBounds(m)
+        }
+        return MarkHitTest.quad(MarkGeometry.grow(local, SELECTION_PAD_DP * density() / k.meanScale), k)
+    }
+
+    /** On the mark itself, or anywhere inside its dashed outline (M-3: a drag there moves it). */
+    private fun touches(m: Mark, at: Vec2): Boolean =
+        hitTest(listOf(m), host.sourceToScreen, at) == m.id || MarkHitTest.distToPolygon(at, selectionQuad(m)) == 0.0
+
     private fun onDraft(at: Vec2): Boolean {
         val d = state.draft ?: return false
         if (!d.isNew || d.mark.content.isEmpty()) return false
-        return hitTest(listOf(d.mark), host.sourceToScreen, at) == d.mark.id
+        return touches(d.mark, at)
     }
 
     private fun onSelected(at: Vec2): Boolean {
         if (onDraft(at)) return true
-        val id = state.selectedId ?: return false
+        if (state.selectedId == null) return false
         val m = selectedMark() ?: return false
-        return hitTest(listOf(m), host.sourceToScreen, at) == id
+        return touches(m, at)
+    }
+
+    /** Whether a screen point is on the picture (M-1: nothing is placed off it). */
+    fun inPicture(p: Vec2): Boolean {
+        val r = host.pictureOnScreen
+        return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom
+    }
+
+    /** A move's screen delta, shortened so that the mark's anchor (its local origin) stays on the picture (M-1). */
+    private fun clampedDelta(m: Mark, d: Vec2): Vec2 {
+        val r = host.pictureOnScreen
+        val a = (m.affine then host.sourceToScreen).mapPoint(Vec2.ZERO)
+        val to = Vec2((a.x + d.x).coerceIn(r.left, maxOf(r.left, r.right)), (a.y + d.y).coerceIn(r.top, maxOf(r.top, r.bottom)))
+        return to - a
+    }
+
+    // ------------------------------------------------------------------ sizes (M-4)
+
+    private val perUnit: Double get() = SizeConversion.sourcePerUnit(host.sourceSize)
+
+    /** The size a mark shows in the picker: its stroke width, or a text's size, in size units, as a whole number. */
+    fun sizeShown(m: Mark): Int {
+        val local = if (m is Mark.Text) m.size else m.strokeWidth
+        return SizeConversion.localToUnits(local, perUnit, m.affine).roundToInt()
     }
 
     // ------------------------------------------------------------------ pointer
@@ -143,6 +212,8 @@ class MarkupInteraction(
         val sel = state.selectedId
         if (sel != null) {
             if (hit == sel) return
+            // Inside the selected mark's outline and on no other mark: the selection stays (M-3).
+            if (hit == null && onSelected(at)) return
             finishDraft()
             if (hit != null && committedMark(hit) != null) select(hit) else deselect()
             return
@@ -167,6 +238,8 @@ class MarkupInteraction(
             gesture = Gesture.Move(host.committed, m, at)
             return
         }
+        // A stroke, a line or an arrow starts on the picture or not at all (M-1).
+        if (!inPicture(at)) return
         val s = host.sourceToScreen
         val a = SizeConversion.placement(s, at) ?: return
         val k = SizeConversion.sourcePerScreen(s)
@@ -180,12 +253,12 @@ class MarkupInteraction(
     fun drag(at: Vec2, historical: List<Vec2> = emptyList()) {
         when (val g = gesture) {
             is Gesture.Move -> {
-                val moved = SizeConversion.moved(g.mark.affine, host.sourceToScreen, at - g.at)
+                val moved = SizeConversion.moved(g.mark.affine, host.sourceToScreen, clampedDelta(g.mark, at - g.at))
                 val doc = replace(g.start, withAffine(g.mark, moved))
                 g.proposed = doc
                 host.propose(doc)
             }
-            is Gesture.MoveDraft -> moveDraftTo(g.start.copy(affine = SizeConversion.moved(g.start.affine, host.sourceToScreen, at - g.at)))
+            is Gesture.MoveDraft -> moveDraftTo(g.start.copy(affine = SizeConversion.moved(g.start.affine, host.sourceToScreen, clampedDelta(g.start, at - g.at))))
             is Gesture.Shape -> {
                 g.end = at
                 if ((at - g.q).length >= minShapePx) {
@@ -259,11 +332,13 @@ class MarkupInteraction(
 
     // ------------------------------------------------------------------ text
 
+    /** Begins a new text at a screen point on the picture; off the picture nothing is placed (M-1). */
     fun beginDraft(at: Vec2) {
+        if (!inPicture(at)) return
         val s = host.sourceToScreen
         val a = SizeConversion.placement(s, at) ?: return
         val st = state.style
-        val size = SizeConversion.dpToLocalAtPlacement(st.textSizeDp, density(), s)
+        val size = SizeConversion.unitsToLocal(st.textSize, perUnit, a)
         val mark = Mark.Text(host.committed.nextMarkId(), a, st.textColour, 1.0, "", size, st.backing)
         state = state.copy(selectedId = null, draft = TextDraft(mark, isNew = true))
         host.propose(withDraft(host.committed))
@@ -372,15 +447,15 @@ class MarkupInteraction(
         restyle { m -> recolour(m, c) }
     }
 
-    /** The slider moves: proposed. */
-    fun setWidth(dp: Double) {
-        state = state.copy(style = state.style.copy(widthDp = dp))
-        restyleLive { m -> if (m is Mark.Text) m else withWidth(m, SizeConversion.dpToLocal(dp, density(), m.affine, host.sourceToScreen)) }
+    /** The slider moves: proposed. Size units, whole numbers. */
+    fun setWidth(units: Double) {
+        state = state.copy(style = state.style.copy(width = units))
+        restyleLive { m -> if (m is Mark.Text) m else withWidth(m, SizeConversion.unitsToLocal(units, perUnit, m.affine)) }
     }
 
-    fun setTextSize(dp: Double) {
-        state = state.copy(style = state.style.copy(textSizeDp = dp))
-        restyleLive { m -> if (m is Mark.Text) m.copy(size = SizeConversion.dpToLocal(dp, density(), m.affine, host.sourceToScreen)) else m }
+    fun setTextSize(units: Double) {
+        state = state.copy(style = state.style.copy(textSize = units))
+        restyleLive { m -> if (m is Mark.Text) m.copy(size = SizeConversion.unitsToLocal(units, perUnit, m.affine)) else m }
     }
 
     /** The slider is let go, or a preset chip was tapped: one commit. */
@@ -461,14 +536,14 @@ class MarkupInteraction(
     private fun shapeMark(g: Gesture.Shape): Mark {
         val id = host.committed.nextMarkId()
         val end = (g.end - g.q) * g.s
-        val w = state.style.widthDp * density() * g.s
+        val w = SizeConversion.unitsToLocal(state.style.width, perUnit, g.placement)
         val c = state.style.shapeColour
         return if (g.kind == MarkKind.ARROW) Mark.Arrow(id, g.placement, c, w, Vec2.ZERO, end) else Mark.Line(id, g.placement, c, w, Vec2.ZERO, end)
     }
 
     private fun strokeMark(g: Gesture.Stroke, screen: List<Vec2>): Mark {
         val id = host.committed.nextMarkId()
-        val w = state.style.widthDp * density() * g.s
+        val w = SizeConversion.unitsToLocal(state.style.width, perUnit, g.placement)
         return Mark.Freehand(id, g.placement, state.style.shapeColour, w, screen.map { (it - g.q) * g.s })
     }
 
@@ -478,6 +553,7 @@ class MarkupInteraction(
         const val SIMPLIFY_DP: Double = 0.5
         const val STROKE_TOLERANCE_DP: Double = 16.0
         const val TEXT_TOLERANCE_DP: Double = 8.0
+        const val SELECTION_PAD_DP: Double = 4.0
 
         fun replace(doc: EditDoc, m: Mark): EditDoc = doc.copy(marks = doc.marks.map { if (it.id == m.id) m else it })
 

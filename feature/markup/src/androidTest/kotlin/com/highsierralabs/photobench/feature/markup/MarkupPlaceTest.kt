@@ -70,6 +70,10 @@ class MarkupPlaceTest {
             // Text, red: a tap, "Hi", Done.
             Dev.tapTag(MarkupTags.kind(MarkKind.TEXT))
             Dev.tapTag(MarkupTags.COLOUR_PREFIX + Dev.RED_I)
+            // Pre-review fix M-1: a tap on the backdrop below the picture places nothing.
+            Dev.tapAt(Dev.inPicture(sc, 0.5, 1.0) + Vec2(0.0, 60.0))
+            assertEquals("a tap off the picture began a text", null, Dev.onMain(sc) { it.session.proposal })
+            assertEquals(h, Dev.history(sc))
             val t = Dev.inPicture(sc, 0.7, 0.75)
             Dev.tapAt(t)
             assertEquals("a tap begins a text, not a history entry", h, Dev.history(sc))
