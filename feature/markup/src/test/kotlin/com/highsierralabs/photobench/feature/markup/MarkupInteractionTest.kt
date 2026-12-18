@@ -361,51 +361,120 @@ class MarkupInteractionTest {
         assertEquals(0xFFFDD835.toInt(), d.colour)
     }
 
-    /**
-     * R2 (review round 1, ED-6): an undo or a redo under a selected text makes the draft the committed mark, so a later
-     * finishPending (Save, a tool switch) commits nothing and the redo history stays.
-     */
-    @Test
-    fun undoUnderSelectedTextIsNotCommittedBack() {
-        val at = Vec2(300.0, 200.0)
+    private val textAt = Vec2(300.0, 200.0)
+
+    /** A text "A" committed (one entry after the blank document). */
+    private fun commitTextA() {
         ix.setKind(MarkKind.TEXT)
-        ix.tap(at)
+        ix.tap(textAt)
         ix.editText("A")
         ix.done()
         ix.onCommittedChanged(host.committed)
-        ix.tap(at)
+        assertEquals(2, host.history)
+    }
+
+    private fun content(): String = (host.committed.marks.single() as Mark.Text).content
+
+    /**
+     * R2 (review round 1, ED-6), adapted in the reserve repair: an undo or a redo under a selected text lets the text go, so
+     * a later finishPending (Save, a tool switch) commits nothing and the redo history stays.
+     */
+    @Test
+    fun undoUnderSelectedTextIsNotCommittedBack() {
+        commitTextA()
+        ix.tap(textAt)
         ix.editText("B")
         ix.done()
         ix.onCommittedChanged(host.committed)
-        ix.tap(at)
+        ix.tap(textAt)
         assertNotNull("selected again", store.state.selectedId)
         assertEquals(3, host.history)
         // Undo, as the editor does it: pending typing first, then the undo, then the committed document is reported.
         ix.finishPending()
         host.undo()
         ix.onCommittedChanged(host.committed)
-        assertEquals("A", (host.committed.marks.single() as Mark.Text).content)
-        assertEquals("the field shows what the picture shows", "A", store.state.draft!!.mark.content)
+        assertEquals("A", content())
+        assertNull("the text is let go", store.state.selectedId)
+        assertNull(store.state.draft)
         // Save.
         ix.finishPending()
-        assertEquals("Save after Undo commits nothing", "A", (host.committed.marks.single() as Mark.Text).content)
+        assertEquals("Save after Undo commits nothing", "A", content())
         assertTrue("the redo history stays", host.session.canRedo)
         assertNull(host.session.proposal)
         // The redo direction.
         host.redo()
         ix.onCommittedChanged(host.committed)
-        assertEquals("B", store.state.draft!!.mark.content)
         ix.finishPending()
-        assertEquals("B", (host.committed.marks.single() as Mark.Text).content)
+        assertEquals("B", content())
         assertEquals("no new entry", 3, host.history)
         host.undo()
         ix.onCommittedChanged(host.committed)
         assertTrue(host.session.canRedo)
-        // Text typed after the undo and not yet committed is still committed by finishPending.
+        // Selected again after the undo, typed and not committed: still committed by finishPending.
+        ix.tap(textAt)
         ix.editText("C")
         ix.finishPending()
-        assertEquals("C", (host.committed.marks.single() as Mark.Text).content)
+        assertEquals("C", content())
         assertFalse(host.session.canRedo)
+    }
+
+    /** Reserve repair T1: typing without Done, then Undo (finishPending and the undo in one snapshot: no report), then Save. */
+    @Test
+    fun undoOfUncommittedTypingWithoutReportThenSave() {
+        commitTextA()
+        ix.tap(textAt)
+        ix.editText("B")
+        // Undo exactly as the host does it; onCommittedChanged is not called (snapshotFlow saw A before and after).
+        ix.finishPending()
+        host.undo()
+        assertEquals("A", content())
+        // Save.
+        ix.finishPending()
+        assertEquals("Save after Undo commits nothing", "A", content())
+        assertTrue("the redo history still holds B", host.session.canRedo)
+        host.redo()
+        assertEquals("B", content())
+    }
+
+    /** Reserve repair T2: typing without Done, then a rotation: a new interaction from the saved state keeps the typing. */
+    @Test
+    fun typingSurvivesRecreation() {
+        commitTextA()
+        ix.tap(textAt)
+        ix.editText("B")
+        val saved = ToolStateCodec.encode(store.state)
+        val store2 = FieldStore(ToolStateCodec.decode(saved)!!)
+        val ix2 = interaction(host, store2)
+        // The new session's first collection reports the committed document (A).
+        ix2.onCommittedChanged(host.committed)
+        assertEquals("the typing is kept", "B", store2.state.draft!!.mark.content)
+        ix2.finishPending()
+        assertEquals("B", content())
+    }
+
+    /** Reserve repair T4: after an undo or a redo with a text selected, nothing is selected and no draft is left. */
+    @Test
+    fun undoAndRedoLetTheSelectedTextGo() {
+        commitTextA()
+        ix.tap(textAt)
+        ix.editText("B")
+        ix.done()
+        ix.onCommittedChanged(host.committed)
+        ix.tap(textAt)
+        assertNotNull(store.state.draft)
+        ix.finishPending()
+        host.undo()
+        ix.onCommittedChanged(host.committed)
+        assertNull("after an undo", store.state.selectedId)
+        assertNull(store.state.draft)
+        ix.tap(textAt)
+        assertNotNull(store.state.draft)
+        ix.finishPending()
+        host.redo()
+        ix.onCommittedChanged(host.committed)
+        assertNull("after a redo", store.state.selectedId)
+        assertNull(store.state.draft)
+        assertEquals("B", content())
     }
 
     /** A commit of the tool's own reported late, while typing goes on, does not undo the typing. */
