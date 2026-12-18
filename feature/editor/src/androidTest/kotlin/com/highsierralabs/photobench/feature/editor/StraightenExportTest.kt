@@ -58,6 +58,18 @@ class StraightenExportTest {
             assertEquals(10.3, angle, 0.0)
             assertEquals("+10.3 deg", rig.find("pb.geometry.angle").text)
 
+            // Pre-review fix E-2: after a nudge the fine grid stays about a second (rig.click waits 450 ms), then goes.
+            rig.click("pb.geometry.nudgeMinus")
+            val afterNudge = gridPixels(rig.boxOnScreen())
+            rig.settle(1200)
+            val later = gridPixels(rig.boxOnScreen())
+            TestReport.line("T05 straighten nudge: gridPixels 450 ms after=$afterNudge, 1.65 s after=$later")
+            assertTrue("no fine grid just after a nudge ($afterNudge grid pixels)", afterNudge > 400)
+            assertTrue("the grid stayed long after a nudge ($later grid pixels)", later < afterNudge / 10)
+            rig.click("pb.geometry.nudgePlus")
+            rig.settle(1200)
+            assertEquals(103, StraightenDial.tenthsOf(rig.committed().geometry.angleDeg))
+
             // The export: the largest upright rectangle with no blank corner.
             val doc = rig.committed()
             val ideal = Inscribed.largestArea(3000.0, 2000.0, 10.3)

@@ -13,6 +13,7 @@
     <string name="pb_geometry_flip_v">Flip vertically</string>
     <string name="pb_geometry_straighten">Straighten</string>
     <string name="pb_geometry_reset_angle">Reset angle</string>
+    <string name="pb_geometry_level">Level</string>
     <string name="pb_geometry_reset_all">Reset crop and rotation</string>
     <string name="pb_geometry_nudge_minus">Turn 0.1 degree anticlockwise</string>
     <string name="pb_geometry_nudge_plus">Turn 0.1 degree clockwise</string>

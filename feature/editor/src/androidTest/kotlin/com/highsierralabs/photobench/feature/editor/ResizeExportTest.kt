@@ -69,6 +69,8 @@ class ResizeExportTest {
             assertEquals("Result: ${Formats.dimensions(r.width, r.height)} px", field("pb.resize.result"))
             rig.click("pb.resize.apply")
             assertEquals(IntSize(r.width, r.height), rig.committed().outputPixelSize())
+            // Pre-review fix E-4: the lock was turned off above; a percentage and its Apply leave it off.
+            assertTrue("a percentage turned the aspect lock back on", !rig.find("pb.resize.lock").isChecked)
         }
     }
 }

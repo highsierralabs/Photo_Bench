@@ -113,18 +113,22 @@ data class ResizeForm(
         const val MAX_TYPED_SIDE: Int = 1_000_000
         const val MAX_PERCENT: Double = 1000.0
 
-        /** The form for a document: the current output size and scale, the lock on. */
-        fun from(doc: EditDoc): ResizeForm {
+        /**
+         * The form for a document: the current output size and scale. The lock is [keepLock] (the user's last choice), and off
+         * whatever it was when the document's two scales differ. A percentage leaves the switch as it is (pre-review fix E-4):
+         * it scales both sides alike, so applying one made the scales equal and the next form turned the lock back on.
+         */
+        fun from(doc: EditDoc, keepLock: Boolean = true): ResizeForm {
             val base = doc.geometry.outputSize(doc.sourceSize)
             val out = doc.outputPixelSize()
-            val locked = doc.scaleX == doc.scaleY
+            val uniform = doc.scaleX == doc.scaleY
             return ResizeForm(
                 base = base,
                 widthText = out.width.toString(),
                 heightText = out.height.toString(),
-                percentText = if (locked) percentText(doc.scaleX * 100.0) else "",
+                percentText = if (uniform) percentText(doc.scaleX * 100.0) else "",
                 lastTyped = ResizeField.WIDTH,
-                locked = locked,
+                locked = uniform && keepLock,
             )
         }
 

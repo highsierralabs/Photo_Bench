@@ -77,8 +77,10 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
     override fun Controls(modifier: Modifier) {
         val doc = host.committed
         val base = doc.geometry.outputSize(doc.sourceSize)
+        // The lock as the user last set it: a new form keeps it (E-4).
+        var lockChoice by rememberSaveable { mutableStateOf(doc.scaleX == doc.scaleY) }
         // A new crop or an applied scale starts the form again from the document.
-        var form by rememberSaveable(base, doc.scaleX, doc.scaleY, stateSaver = FormSaver) { mutableStateOf(ResizeForm.from(doc)) }
+        var form by rememberSaveable(base, doc.scaleX, doc.scaleY, stateSaver = FormSaver) { mutableStateOf(ResizeForm.from(doc, lockChoice)) }
         Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(form.fromLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -87,7 +89,7 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
                 NumberField(form.heightText, stringResource(R.string.pb_resize_height), "pb.resize.height", Modifier.weight(1f)) { form = form.typeHeight(it) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = form.locked, onCheckedChange = { form = form.withLock(it) }, modifier = Modifier.testTag("pb.resize.lock"))
+                Switch(checked = form.locked, onCheckedChange = { form = form.withLock(it); lockChoice = it }, modifier = Modifier.testTag("pb.resize.lock"))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.pb_resize_lock), style = MaterialTheme.typography.bodyMedium)
             }
@@ -98,7 +100,7 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (p in listOf(25, 50, 75, 100)) {
                     FilterChip(
-                        selected = (form.locked || form.lastTyped == ResizeField.PERCENT) && form.percentText == p.toString(),
+                        selected = form.percentText == p.toString(),
                         onClick = { form = form.choosePercent(p) },
                         label = { Text("$p%") },
                         modifier = Modifier.testTag("pb.resize.percent.$p"),

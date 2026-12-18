@@ -119,6 +119,22 @@ object StraightenDial {
 
     fun reset(): Int = 0
 
+    /** The labels the ruler always shows at 0: -15 and +15 (it labels every 15 degrees). */
+    const val LABELLED_DEGREES: Int = 15
+
+    /** The room a label needs beyond its tick, each side (half a "+15" at 10 sp, and a margin). */
+    const val LABEL_ROOM_DP: Float = 14f
+
+    /** The width a nudge button takes beside the ruler (56 dp and 4 dp padding each side). */
+    const val NUDGE_SLOT_DP: Float = 64f
+
+    /**
+     * Whether the nudge buttons fit beside the ruler in a row this wide (dp) with the -15 and +15 labels still in view at 0;
+     * otherwise the buttons go above the ruler and it takes the whole width (pre-review fix E-3: phone landscape's side panel).
+     */
+    fun nudgesBeside(rowWidthDp: Float): Boolean =
+        rowWidthDp - 2 * NUDGE_SLOT_DP >= 2 * (LABELLED_DEGREES * DP_PER_DEGREE + LABEL_ROOM_DP)
+
     /** "+3.4 deg", "-10.0 deg", "0.0 deg". */
     fun label(tenths: Int): String {
         val t = clamp(tenths)

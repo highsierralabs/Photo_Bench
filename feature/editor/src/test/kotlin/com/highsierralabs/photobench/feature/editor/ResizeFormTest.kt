@@ -58,6 +58,20 @@ class ResizeFormTest {
         assertEquals("1200", relocked.widthText)
     }
 
+    /** E-4: a percentage chosen with the lock off scales both sides and leaves the lock off, after Apply too. */
+    @Test
+    fun percentLeavesTheLockAsChosen() {
+        val off = form.withLock(false).choosePercent(50)
+        assertFalse(off.locked)
+        assertEquals("Result: 1,500 x 1,000 px", off.resultLine)
+        val d = off.applyTo(START)!!
+        assertEquals(d.scaleX, d.scaleY, 0.0)
+        val next = ResizeForm.from(d, keepLock = off.locked)
+        assertFalse("the next form turned the lock back on", next.locked)
+        assertEquals("50", next.percentText)
+        assertTrue("with the lock on it stays on", ResizeForm.from(d, keepLock = true).locked)
+    }
+
     @Test
     fun typedDimensionsSurviveOutputSize() {
         val rnd = Random(7)

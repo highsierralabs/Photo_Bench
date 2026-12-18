@@ -3,6 +3,9 @@ package com.highsierralabs.photobench.feature.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -139,6 +142,17 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
     /** The dial or a nudge is live: the fine grid shows. */
     var straightening by mutableStateOf(false)
         private set
+
+    /** Counts nudges let go: each one keeps the fine grid up for [GRID_AFTER_NUDGE_MS] more (pre-review fix E-2). */
+    private var nudgesDone by mutableIntStateOf(0)
+
+    /** The fine grid stays after a nudge. */
+    private var gridLingers by mutableStateOf(false)
+
+    /** A nudge (press, or a held repeat) was let go. */
+    fun nudged() {
+        nudgesDone++
+    }
 
     private var drag: CropDragSession? = null
 
@@ -280,6 +294,12 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
     override fun Overlay(modifier: Modifier) {
         val density = LocalDensity.current
         val targetPx = with(density) { HANDLE_TARGET.toPx() }.toDouble()
+        LaunchedEffect(nudgesDone) {
+            if (nudgesDone == 0) return@LaunchedEffect
+            gridLingers = true
+            delay(GRID_AFTER_NUDGE_MS)
+            gridLingers = false
+        }
         Box(
             modifier
                 .fillMaxSize()
@@ -305,7 +325,7 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                     lineTo(m.mapX(0.0, h).toFloat(), m.mapY(0.0, h).toFloat())
                     close()
                 }
-                drawCropOverlay(boxOnScreen(), quad, dragging, straightening)
+                drawCropOverlay(boxOnScreen(), quad, dragging, straightening || gridLingers)
             }
             // The left and right screen edges belong to the back gesture: the box's side edges (the corner and edge targets)
             // are excluded from it, three rects a side within the system's 200 dp per edge.
@@ -347,19 +367,37 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                NudgeButton("-0.1", stringResource(R.string.pb_geometry_nudge_minus), "pb.geometry.nudgeMinus", -1)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    AngleLabel()
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                val ruler: @Composable (Modifier) -> Unit = { m ->
                     StraightenRuler(
-                        modifier = Modifier
+                        modifier = m
                             .fillMaxWidth()
                             .height(40.dp)
                             .testTag("pb.geometry.dial")
                             .onGloballyPositioned { if (probe != null) probe.dialInWindow = it.boundsInWindow() },
                     )
                 }
-                NudgeButton("+0.1", stringResource(R.string.pb_geometry_nudge_plus), "pb.geometry.nudgePlus", 1)
+                if (StraightenDial.nudgesBeside(maxWidth.value)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        NudgeButton("-0.1", stringResource(R.string.pb_geometry_nudge_minus), "pb.geometry.nudgeMinus", -1)
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            AngleLabel()
+                            ruler(Modifier)
+                        }
+                        NudgeButton("+0.1", stringResource(R.string.pb_geometry_nudge_plus), "pb.geometry.nudgePlus", 1)
+                    }
+                } else {
+                    // Too narrow for the buttons beside a ruler that shows -15 and +15 (phone landscape's side panel): the
+                    // buttons and the angle above, the ruler the whole width under them (E-3).
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            NudgeButton("-0.1", stringResource(R.string.pb_geometry_nudge_minus), "pb.geometry.nudgeMinus", -1)
+                            AngleLabel()
+                            NudgeButton("+0.1", stringResource(R.string.pb_geometry_nudge_plus), "pb.geometry.nudgePlus", 1)
+                        }
+                        ruler(Modifier)
+                    }
+                }
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -370,8 +408,13 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                 ActionIcon(BenchIcons.RotateRight, stringResource(R.string.pb_geometry_rotate_right), "pb.geometry.rotateRight") { turn(true) }
                 ActionIcon(BenchIcons.FlipHorizontal, stringResource(R.string.pb_geometry_flip_h), "pb.geometry.flipH") { flip(true) }
                 ActionIcon(BenchIcons.FlipVertical, stringResource(R.string.pb_geometry_flip_v), "pb.geometry.flipV") { flip(false) }
-                TextButton(onClick = { resetAngle() }, enabled = !atZeroState.value, modifier = Modifier.testTag("pb.geometry.resetAngle")) {
-                    Text("0 deg")
+                // Says what it does (E-1): sets the angle back to 0; disabled while it is 0.
+                TextButton(
+                    onClick = { resetAngle() },
+                    enabled = !atZeroState.value,
+                    modifier = Modifier.testTag("pb.geometry.resetAngle"),
+                ) {
+                    Text(stringResource(R.string.pb_geometry_level))
                 }
                 TextButton(onClick = { resetAll() }, modifier = Modifier.testTag("pb.geometry.reset")) {
                     Icon(painterResource(BenchIcons.Reset), null, Modifier.size(18.dp))
@@ -403,7 +446,7 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                 .semantics {
                     role = Role.Button
                     contentDescription = description
-                    onClick { beginTurn(); nudgeStep(step); endTurn(); true }
+                    onClick { beginTurn(); nudgeStep(step); endTurn(); nudged(); true }
                 }
                 .pointerInput(step) {
                     detectTapGestures(onPress = {
@@ -421,6 +464,7 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                             repeat.cancel()
                         }
                         endTurn()
+                        nudged()
                     })
                 },
         ) {
@@ -484,6 +528,9 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
         /** Left and right side, parts 0 (top), 1 (middle), 2 (bottom). */
         private val EDGE_PARTS = listOf(0, 1, 2, 3, 4, 5)
         private val EXCLUSION_CAP = 180.dp
+
+        /** How long the fine grid stays after a nudge is let go (E-2). */
+        const val GRID_AFTER_NUDGE_MS: Long = 1000
 
         /**
          * Part [part] of the exclusion along one side edge of [b]: the side's targets span top - half .. bottom + half; within

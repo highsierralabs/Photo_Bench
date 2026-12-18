@@ -11,6 +11,7 @@ import com.highsierralabs.photobench.core.model.Limits
 import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.Vec2
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -207,5 +208,18 @@ class StraightenDialTest {
     fun resetReturnsZero() {
         assertEquals(0, StraightenDial.reset())
         assertEquals(0.0, StraightenDial.degrees(StraightenDial.reset()), 0.0)
+    }
+
+    /** E-3: the nudges sit beside the ruler only where -15 and +15 stay in view; else the ruler takes the whole width. */
+    @Test
+    fun fifteenLabelsStayInView() {
+        fun half(rulerDp: Float) = rulerDp / 2
+        val need = StraightenDial.LABELLED_DEGREES * StraightenDial.DP_PER_DEGREE + StraightenDial.LABEL_ROOM_DP
+        // Phone portrait: the controls row is about 403 dp.
+        assertTrue(StraightenDial.nudgesBeside(403f))
+        assertTrue(half(403f - 2 * StraightenDial.NUDGE_SLOT_DP) >= need)
+        // Phone landscape's side panel: about 352 dp; beside the nudges the ruler would end at about +/-14 degrees.
+        assertFalse(StraightenDial.nudgesBeside(352f))
+        assertTrue("the ruler alone shows +/-15", half(352f) >= need)
     }
 }

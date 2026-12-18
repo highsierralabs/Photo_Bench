@@ -21,7 +21,7 @@ reads:
   - plans/T01-geometry.md
   - plans/T04-imaging.md
   - plans/T06-markup.md
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # T05: The editor screen
@@ -109,6 +109,7 @@ For T10, and for T06 only through `contracts`:
 - `EditorTags` holds the `pb.editor.*` tags (`tool(id)` for the rail). Extra tags beyond §4's list: `pb.resize.percent.<25|50|75|100>` (the percentage chips).
 - `EditorEvent.Back` is a `data object`.
 - The pure helpers are public for tests: `CropHitTest`, `CropDragSession`, `StraightenDial`, `ViewMatrices`, `ResizeForm`, `ResizeField`, `EditorStateHolder`.
+- After the fixes before review (2026-12-18): `ResizeForm.from(doc, keepLock = true)`; `StraightenDial.nudgesBeside(rowWidthDp)` with `LABELLED_DEGREES`, `LABEL_ROOM_DP`, `NUDGE_SLOT_DP`; `GeometrySession.GRID_AFTER_NUDGE_MS`. JVM tests added: `StraightenDialTest.fifteenLabelsStayInView`, `ResizeFormTest.percentLeavesTheLockAsChosen`. Nothing another task uses changed.
 - Debug host extras as in §4, plus `pb.scene = straightened | cropped | turned` (one committed edit to start from). `EditorHostProbe` (androidTest) gives device cases the view model, the handle positions and the dial in window px.
 
 ## 5. Plan of work
@@ -258,6 +259,13 @@ What was seen (screenshots opened, `.tmp/T05/shots/` and `.tmp/T05/m1/`):
 
 Failed repairs: none.
 
+- [x] **Fixes before review (2026-12-18)**, from `.tmp/design/pre-review-fixes.md` (E-1 to E-4). In `GeometryTool.kt`, `CropGestures.kt` (`StraightenDial`), `ResizeForm.kt`, `ResizeTool.kt`, `strings.xml`. No new device case: two existing ones were extended. Each new or changed check failed once on a planted copy of the old behaviour, then passed.
+  - E-1: the reset-angle button reads "Level" (`pb_geometry_level`), disabled at 0 as before. Wording, no check. Seen: enabled at +7.5 (`.tmp/T05/fixes/geo-portrait.png`), greyed at 0 (`geo-landscape.png`).
+  - E-2: after a nudge is let go (a tap, a held repeat, or the accessibility click) the fine grid stays 1 s (`GRID_AFTER_NUDGE_MS`, a `LaunchedEffect` keyed on a nudge counter). Check: `StraightenExportTest` extended: 450 ms after a nudge `gridPixels=11076`, 1.65 s after `0`; then the angle is set back to +10.3 and the rest of the case runs as before. Planted (the linger switched off): FAIL `no fine grid just after a nudge (0 grid pixels)`. Seen: the grid 0.3 s after a +0.1 tap, gone 2 s later (`geo-nudge-soon.png`, `geo-nudge-later.png`).
+  - E-3: `StraightenDial.nudgesBeside(rowWidthDp)` decides whether the nudges fit beside a ruler that shows -15 and +15 at 0; otherwise they and the angle go in a row above a full-width ruler. JVM `StraightenDialTest.fifteenLabelsStayInView` (403 dp beside, 352 dp stacked, the full-width ruler holds +/-15). Planted (always beside): FAIL. `ToolsBesideOrUnderTest` still passes (914 x 411: dial 625.8..1020.1 inside controls 621.1..1024.8). Seen: phone landscape shows -15, 0 and +15 under the buttons (`geo-landscape.png`); portrait keeps the buttons beside the ruler (`geo-portrait.png`).
+  - E-4: first option (leave the switch alone): the session keeps the user's lock choice (`lockChoice`) and `ResizeForm.from(doc, keepLock)` starts a new form from it; a percentage's arithmetic is unchanged (both sides from the crop's size); a chip is lit whenever the percent field holds its value. JVM `ResizeFormTest.percentLeavesTheLockAsChosen`; device `ResizeExportTest` extended: after the lock was turned off, a percentage and its Apply leave it off. Planted (JVM: `from` ignores the choice): FAIL `the next form turned the lock back on`; planted (device: the tool builds the form without the choice, the JVM case passing): FAIL `a percentage turned the aspect lock back on`. Seen: landscape, lock off, 50% chosen: 1500 x 1000, the switch still off, the 50% chip lit (`resize-unlocked-50.png`).
+  - Final: `check-task T05 --device --on phone4`: JVM 41/41, device 8/8, CHECK PASS (419 s, a fresh install on phone4); after restoring the planted files from the copies that run used, `check-task T05`: JVM 41/41, CHECK PASS.
+
 ## 9. Surprises and discoveries
 
 1. 2026-12-17 `[O]`. Handle exclusion boxes only at the eight handle points were not enough: a left-edge drag started on the left edge 38 dp from its midpoint was taken by the back gesture (the editor's BackHandler then closed the tool). The whole side edge is a target, so the exclusion now covers each side edge's target strip in three rects (all of it when the strip is at most 180 dp tall; else both corners and the middle 84 dp), inside the system's 200 dp per edge. A start outside a handle at the screen edge still goes to the back gesture, as it should.
@@ -303,6 +311,10 @@ Executor's entries (2026-12-17, while building):
 - `EditorScreen` takes one more, optional parameter, `probe: EditorProbe? = null` (where the dial is, for the debug host and the bench); `EditorViewModel` exposes `viewport` and `viewportInWindow` for the same reason.
 - Device pictures: 3000 x 2000 for the crop, straighten, resize and screen cases; 1200 x 800 for turns and flips and the undo session, which export six and three times. Why: the 90 s budget; those two cases read corners, sizes and equality, which do not need the larger card.
 - Device drags are driven with an eased-out finger and a 120 ms hold before the lift (`EditorRig.drag`, `Finger`), as a finger slows before it lifts; a constant-speed lift made the crop check flaky (Surprises 2).
+- 2026-12-18 (fixes before review, E-1). "Reset angle" reads "Level" (still disabled at 0). Replaces the "0 deg" entry above.
+- 2026-12-18 (E-2). After a nudge is let go, the fine grid stays 1,000 ms (`GeometrySession.GRID_AFTER_NUDGE_MS`); each nudge restarts the second. A dial drag's grid still goes on release, as before.
+- 2026-12-18 (E-3). The nudge buttons sit beside the ruler only when the row leaves the ruler room for the -15 and +15 labels at 0 (`StraightenDial.nudgesBeside`: row width minus two 64 dp button slots at least 2 x (15 x 8 + 14) dp, so at least 396 dp); otherwise the buttons and the angle go in a row above the ruler, which takes the whole width. Phone portrait (403 dp) keeps the old row; phone landscape's side panel (352 dp) stacks, about 40 dp taller. The 8 dp a degree is unchanged.
+- 2026-12-18 (E-4). The lock stays as the user set it: the resize session remembers the switch (`lockChoice`, saveable) and a new form (after an Apply, a crop) starts from it; the lock is off whatever the choice when the document's two scales differ, as before. A percentage scales both sides alike from the crop's size (the arithmetic did not change), and its chip is lit whenever the percent field holds its value, lock on or off.
 
 ## 11. Contract change requests
 
@@ -360,3 +372,4 @@ Not verified, and why:
 - A `recreate()` while a finger is down: the system cancels the gesture and its proposal goes; checked only that a proposal with no gesture survives.
 - Sharpness at high zoom on a 50 MP photo (no region decode, §10): a human check.
 - Marks in the editor: `FakeMarkPainter` in the debug host draws none; ED-7 with marks is T06's and T10's.
+- Fixes before review (2026-12-18): a held nudge's grid was seen only through the test's taps and one scripted tap (a hold needs a long press, not tried); the stacked dial layout was seen in phone landscape only (a 360 dp portrait phone would also stack, not tried); after an Apply with the lock off, the switch was checked by the device case, not looked at (the Apply button is below the fold in landscape).
