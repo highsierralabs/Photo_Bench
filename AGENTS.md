@@ -134,7 +134,10 @@ Surprises in its plan and says so in its report; the orchestrator carries it her
 
 Version 1.0.0 was released on 2026-12-18 and the autonomous run that built it has ended:
 from here on, commit and push only when the operator asks, and read "the orchestrator"
-below as whoever the operator has put in charge of a change. What follows is how the
+below as whoever the operator has put in charge of a change. **Version 1.1** (DC-01,
+`architecture.md` §11) is being built the same way, by the operator's request of
+2026-12-18: the orchestrator commits at each finished unit and pushes at the 1.1.0
+release, and that request ends there. What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The

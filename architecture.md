@@ -4,7 +4,8 @@ Photo Bench is a personal Android image editor for the operator's own phone and 
 open a picture or several, make a few common edits or join them, save a clean copy with
 no metadata, and send it on. Offline and private: no accounts, no cloud, no network.
 
-Status: approved by the operator, 2026-12-17, tag `photo-bench-design-1`.
+Status: approved by the operator, 2026-12-17, tag `photo-bench-design-1`. Version 1.1
+(§11, DC-01) approved by the operator 2026-12-18, tag `photo-bench-design-2`.
 
 Evidence tags: `[O]` observed in this build on this machine (the prototype's commands and
 figures are in §2.2); `[W]` from a source listed in `AGENTS.md`; `[I]` inferred, not
@@ -75,12 +76,17 @@ these rows.
 | PL-3 | Private by construction: no `INTERNET` permission in the merged manifest and no storage or media permissions |
 | PL-4 | Rotation or another configuration change loses nothing. **(design)** After process death the app restores the open picture or join, every edit made, the undo history and the screen you were on. Not restored: a gesture in progress, text being typed in an open field, zoom and pan, a save that was running |
 | PL-5 | minSdk 29 (Android 10); targetSdk 36 (the installed platform 36.1) |
+| ED-8 | **(v1.1)** Circle marks: placed by a tap (a default size) or by a drag outward from the centre; resized by dragging a handle on the edge; moved, restyled (colour, width, filled or outline), deleted and undone like every other mark (ED-5, ED-6); drawn round on the picture as placed, and thereafter treated as paint (D-25: a later unlocked resize may stretch it, as the saved file shows) |
+| ED-9 | **(v1.1)** Reset, beside Undo and Redo in the editor and on the join screen, returns the document to the state it was in when it was opened (for a join: the pictures, their order and the layout it started with). It is one step in the history: Undo takes it back. It asks nothing first and is disabled when there is nothing to reset |
+| JN-8 | **(v1.1)** Handles at the outer ends: besides the seam handles (JN-6), the ends of the joined picture carry handles without a cell being selected first (the left and right ends of a row, the top and bottom ends of a column, and every outer edge of a grid's border cells). Dragging one trims that picture's outer edge and the layout closes up, as a seam trim does |
+| OUT-7 | **(v1.1)** The save sheet shows the file name it will use, in a field the user can change. The suffix follows the format and is not part of the field; characters a file name cannot hold are refused with a message; an empty field falls back to the default name; when the name is taken the stored name gets a number, and the result says the name actually stored |
+| OUT-8 | **(v1.1)** A metadata viewer: on the "Remove metadata" screen an (i) beside each picture's name opens every metadata value the app can read in that file, grouped by kind (location as coordinates and altitude, with no map; camera and lens; dates; capture settings; serial numbers and owner; software; the other EXIF fields; IPTC; comments; XMP as text), and for blocks it does not decode (content credentials, gain map, maker notes, thumbnail, unknown segments) that they are present and their size. Read-only and offline: the app logs, copies and stores none of the values. JPEG, PNG and WebP are read by the app's own parser; HEIC as far as AndroidX ExifInterface reads it |
 
 ### Non-goals and gaps
 
 Non-goals for v1 (the brief, section 6): Ultra HDR gain maps are not kept, so edited and
 cleaned Pixel photos are standard dynamic range, and the app's help says so; no filters,
-colour or exposure adjustment; no shapes beyond arrows and lines; no layers panel or
+colour or exposure adjustment; no shapes beyond arrows, lines and (since v1.1) circles; no layers panel or
 stickers; no keep-metadata option; no RAW/DNG, animated GIF or video; no batch editing
 (OUT-5 alone cleans several at once); no Play Store listing, cloud or network; no "Edit
 with" or "Open with" entry (share only).
@@ -421,15 +427,16 @@ change it and records why in the decision log (§9).
 |---|---|---|
 | A1 | The user gets what the six headings of §1 "What the user gets" name; the detail under each is a starting value | §1 |
 | A2 | The requirements IN-1 to PL-5 as worded in §1, which are the brief's with five additions marked **(design)**: unsupported types are refused with a message (IN-4); content credentials and gain-map data are removed as metadata (OUT-4); a cleaned copy of a picture stored sideways keeps its orientation field and nothing else (OUT-5); what process death restores (PL-4); targetSdk written as 36 (PL-5). The numbers and methods in §5 and §6 are targets, not part of this row | §1 |
-| A3 | The non-goals stay non-goals: no Ultra HDR output, no filters or adjustments, no shapes beyond arrows and lines, no layers or stickers, no keep-metadata option, no RAW, GIF animation or video, no batch editing apart from OUT-5, no Play Store, cloud or network, no "Edit with" or "Open with" | §1 |
+| A2b | **(v1.1, DC-01)** The requirements ED-8, ED-9, JN-8, OUT-7 and OUT-8 as worded in §1 | §1 |
+| A3 | The non-goals stay non-goals: no Ultra HDR output, no filters or adjustments, no shapes beyond arrows, lines and (DC-01) circles, no layers or stickers, no keep-metadata option, no RAW, GIF animation or video, no batch editing apart from OUT-5, no Play Store, cloud or network, no "Edit with" or "Open with" | §1 |
 | A4 | Kotlin, Jetpack Compose with Material 3, and AndroidX, built with the Gradle wrapper; no NDK | §2 |
 | A5 | Third-party libraries shipped in the app: none. Adding one (Apache-2.0 or MIT only) changes this row. Test-only tools that never ship: JUnit 4 (EPL-1.0) and Hamcrest (BSD-3-Clause), which the AndroidX test runner needs | §2 |
 | A6 | An edit is a description applied to the original, never a change to pixels until the save; the screen and the saved file are drawn by the same code; crop, rotate, flip and straighten are one geometry | §3.1 |
 | A7 | Private by construction: originals are never modified, saves go only through MediaStore to `Pictures/Photo Bench/`, every saved file passes through the metadata stripper, and nothing in the app can reach the network | §1, §3 |
 | A8 | Devices: the run may install its own builds on the operator's Pixel 9 Pro XL and tablet when they are connected, changes no setting and no other app on them, and never touches the old Pixel XL | the brief, section 5 |
 | A9 | The operator's test photos never enter the repository, a tracked file, a review packet or a report that leaves the machine; the signing keystore and its passwords live outside the repository | the brief, sections 5 and 7 |
-| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk` | the brief, sections 2 and 7 |
-| A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures | the brief, section 2 |
+| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk`; **(DC-01)** version 1.1 at `docs/release/photo-bench-1.1.0.apk`, signed with the same key, beside the 1.0.0 file, committed and pushed when built | the brief, sections 2 and 7 |
+| A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures. **(DC-01)** Version 1.1 gets the same count of its own, on what changed since `photo-bench-v1.0.0` | the brief, section 2 |
 
 ## 8. Task decomposition
 
@@ -526,3 +533,85 @@ the Pixel 9 Pro XL.
 | `am instrument` may force-stop the app between runs, which would wipe the saved state a process-death case needs | T10's first milestone proves a two-phase run with `--no-restart`; the fallback is a self-instrumenting test module, which is the orchestrator's to add |
 | PF-3 is measured on debug builds inside the modules' debug hosts, so it is pessimistic and the release build stays unmeasured by a script | The stranger's-eyes pass and the operator's checklist use the release build |
 | The share sheet does not show two targets for one app as expected | Checked on the emulator in T10's first milestone; the fallback is a second activity instead of an alias |
+
+## 11. Version 1.1
+
+Asked for by the operator on 2026-12-18 after trying 1.0.0 by hand, and approved with
+four answers the same morning (DC-01 in `docs/RUN_LOG.md`, with their words). Five
+additions, ED-8, ED-9, JN-8, OUT-7 and OUT-8 in §1; nothing of 1.0 is taken away.
+Everything above still holds; this section says only what is new and who builds it.
+
+### 11.1 Design
+
+- **Circle (ED-8).** A new `Mark.Circle` in `core/model`: centred on the mark-local
+  origin, a radius in mark-local units, and a `filled` flag; colour and stroke width as
+  every mark (D-31 units). Resizing changes the radius, not the affine, so the stroke
+  keeps its width. Painted by `feature/markup`'s painter on screen and in the export alike
+  (D-01). The session codec reads 1.0 sessions unchanged and round-trips circles.
+- **Reset (ED-9).** A history step, not a wipe: the document pushed is the history's
+  first value (for the editor, the `EditDoc` as opened, its source unchanged; for a join,
+  the `JoinDoc` as first laid out). Equal to the current value means disabled. Nothing new
+  in the contracts beyond what `History` already gives (its first value), unless T00 finds
+  it must expose one.
+- **Outer-end handles (JN-8).** `feature/join`'s handle placement gains a third kind,
+  `END`, on the canvas's outer edges as JN-8 lists them, trimming that cell's edge through
+  the same trim path as a seam handle (no new layout maths in `core/join`). The selected
+  cell's four crop handles still take its place. Excluded from the back gesture like the
+  others (AGENTS.md).
+- **Rename (OUT-7).** The save sheet holds the name as text, prefilled from `saveFileName`
+  (D-32); the suffix is shown beside the field. Refused characters: `/ \ : * ? " < > |`,
+  control characters, a leading dot, and more than 120 characters. `MediaSaver` already
+  takes the display name and returns the one stored; whether MediaStore numbers a taken
+  name itself on API 29 and on 36 is checked by T08 and, if not, done in `imaging`'s saver
+  (T04). The typed name is not restored after process death (PL-4's "text being typed").
+- **Metadata viewer (OUT-8).** New value types in `core/model` (`MetaListing`: groups of
+  labelled fields, each a label and a display string, plus present-only blocks with their
+  byte size), produced by a pure lister in `core/meta` that walks the same containers the
+  report walks (EXIF IFD0, Exif, GPS and Interop IFDs, IFD1's thumbnail as a block; XMP
+  packets as text; IPTC IIM datasets; JPEG comments; PNG text chunks and `eXIf`; WebP
+  `EXIF` and `XMP ` chunks). Values are formatted for reading (rationals as numbers, GPS
+  as signed decimal degrees, known enums by name); an unknown tag is shown by number with
+  its raw value, cut to a readable length. HEIC goes through ExifInterface in
+  `feature/clean`. `MetaReport` stays "kinds only, never a value" (§4): the viewer is a
+  second, separate type, so nothing that logs or tests a report can carry a value.
+  The screen is a full-height sheet or page from the (i), scrollable, with the groups in
+  a fixed order and empty groups left out.
+- **Privacy of the viewer.** It reads only the session's stored copy. No value is written
+  to a log, a session file, the clipboard or a check's output. Device and JVM cases use
+  the fabricated metadata in `testing`; the phone suite may run the lister over the
+  operator's photos and print, per file, only its name, its pixel size and counts of
+  fields and blocks (the brief, section 5).
+
+### 11.2 Tasks
+
+The paths stay with the plans that own them (§8); each plan gets a "Version 1.1"
+milestone, written by its executor before its first line of code. Order:
+
+1. **T00** alone: `Mark.Circle` and its codec, `MetaListing` and the seam that hands a
+   lister to the clean screen (a `Services` member or a constructor parameter, T00's
+   call), test fixtures (a JPEG, PNG and WebP with fabricated values in every group the
+   viewer shows), version 1.1.0 (versionCode 2), and any script change the new cases need.
+2. In parallel: **T02** (the lister), **T05** (Reset in the editor), **T06** (the circle
+   tool and its painting), **T07** (end handles; Reset in join), **T08** (rename),
+   **T09** (the viewer screen and the HEIC path), **T13** (icons: circle, reset, info).
+   T09 builds against a fake lister until T02 lands.
+3. **T10**: wiring, the end-to-end cases (a circle survives save and process death; Reset
+   then Undo; a renamed save; the viewer opened from a shared file), the release build.
+4. The gate, a stranger's pass over the five additions on the release build, polish only
+   where it finds something, review round 1 (Codex) on the diff since
+   `photo-bench-v1.0.0`, one batch of repairs, the confirmation, then **T12**: the
+   1.1.0 APK, README and `docs/BUILD.md` updated, a still of each addition (generated or
+   public-domain pictures only), the release checks, tag `photo-bench-v1.1.0`, push.
+
+### 11.3 Verification of the additions
+
+| Id | Check | Where |
+|---|---|---|
+| ED-8 | Placed by tap and by drag, resized by its handle, restyled (fill on and off), moved, deleted, undone; the export shows it where the screen does (the ED-7 comparison with a circle added) | JVM; phone AVD |
+| ED-9 | Reset after edits of every kind gives the opened document; Undo after Reset gives the edited one; disabled at the start (editor and join) | JVM; phone AVD |
+| JN-8 | Placement for a row, a column and a grid (unit); a drag on an end handle trims only that edge and the export closes up (coloured cards) | JVM; phone AVD |
+| OUT-7 | Name rules (unit); a renamed save is stored under that name; a second save of the same name is numbered and the result says so | JVM; phone AVD; Android 10 AVD (smoke) |
+| OUT-8 | The lister over fabricated files of each format finds every planted value in its group and formats it (unit); the viewer opens from the (i) and shows the planted values; nothing in a log carries a value (a case reads logcat for the planted values) | JVM; phone AVD; the phone (counts only) |
+
+The planted-fault pass of §6 repeats for the new output paths only: the circle in the
+saved file, the stored name, and the viewer's values.

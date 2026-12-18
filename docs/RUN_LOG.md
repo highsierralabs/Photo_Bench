@@ -366,6 +366,17 @@ from when to when nothing of the run was working. Only that idle part comes out.
 
 - Asked 17:08, answered 17:12: the approval of design 1. Planners were working
   throughout: no idle time.
+- 2026-12-18: the release closed out at 03:36 and the run waited for the operator, as
+  ended runs do. Their message came in before 06:54; the DC-01 questions were asked and
+  answered by about 07:00.
+
+### Version 1.1 (DC-01)
+
+Times read from the clock, 2026-12-18.
+
+- 06:54, version 1.1 starts: the operator's message read, the code looked at for what
+  each request touches, four questions asked.
+- About 07:00, answered (DC-01). `architecture.md` §1, §7 and §11 written for design 2.
 
 ## Design changes
 
@@ -374,8 +385,48 @@ a section below the table for each.
 
 | Id | Raised | Agreed item | What | State | Design tag after |
 |---|---|---|---|---|---|
+| DC-01 | 2026-12-18, by the operator | A2 (new rows ED-8, ED-9, JN-8, OUT-7, OUT-8, as A2b), A3 (circles are no longer a non-goal), A10 (a 1.1.0 release file), A11 (a review count of its own for 1.1) | Version 1.1: five additions asked for after the operator's hand check of 1.0.0 | Approved 2026-12-18, about 07:00 | `photo-bench-design-2` |
 
-None so far.
+### DC-01: version 1.1
+
+Raised by the operator, not by the run, after they tried 1.0.0 by hand. Their message,
+word for word:
+
+> 3. Try by hand, everything works, entering text in landscape does cover up most of the
+> picture (I would stick to portrait mode when adding text to a picture), I have not
+> tested the trim empty space, tablet or heic yet.
+>
+> General feedback:
+> When saving a file you should get the option to rename the file.
+>
+> When joining pictures you have the sliders in between the two pictures, you should also
+> have sliders at the ends of the pictures (left and right sides or top and bottom
+> depending on orientation).
+>
+> They markup section should also have a circle you can place and drag to resize.
+>
+> We have the undo and redo buttons I would also like a reset button which Returns the
+> image to its first loaded state. Basically an undo everything button.
+>
+> The remove metadata tab should also have a metadata viewer option where you can view the
+> actual metadata that is saved in a picture. An (i) next to the pictures file name.
+
+The orchestrator put four questions (AskUserQuestion), recommended option first; the
+answers, word for word:
+
+| Question | Options offered | Answer |
+|---|---|---|
+| How should I run it? | Build, commit, push (Recommended); Build, don't commit; Design first | "Build, commit, push (Recommended)" |
+| Reset button: how should it behave? | Undoable step (Recommended); Confirm, then wipe | "Undoable step (Recommended)" |
+| Metadata viewer: how much should it show? | Every field, grouped (Recommended); Key fields only | "Every field, grouped (Recommended)" |
+| Markup circle: what shape options? | Circle only (Recommended); Circle and oval; Circle, optional fill | "Circle, optional fill" |
+
+The first answer is the operator's approval of the design change and their standing
+request, for version 1.1 only, that the orchestrator commit at each finished unit and
+push to the private remote at the release, as during 1.0. It ends with the 1.1.0 release.
+Rename on save is read as the save sheet's name only: the `_clean` naming of OUT-5 is a
+commitment and is not changed. What was not asked got the default written in
+`architecture.md` §11.
 
 ## Reviews
 
@@ -460,6 +511,7 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | When | By | From what state |
 |---|---|---|
+| 2026-12-18 06:54 | The orchestrator (Claude Fable 5.2, orchestrator only; the same session, after a context compaction) | Released 1.0.0 (`e491212`, tag `photo-bench-v1.0.0`), tree clean. The operator asked for five additions; DC-01 opens version 1.1 |
 
 ## Closeout
 
