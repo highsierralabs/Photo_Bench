@@ -327,6 +327,21 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - The release APK is 3.0 MB; R8 needed no rules. The whole gate takes 12 min 51 s on one
   emulator with every module's device cases (T00's third follow-up splits them over two).
 
+### What polish learned `[O: T11]` (2026-12-18)
+
+- With `enableEdgeToEdge()` the keyboard does not resize the window: a layout sees it only
+  as an inset. `BenchScaffold` pads for the system bars and the cutout, never the keyboard
+  (padding with `WindowInsets.safeDrawing`, which includes it, shrank the picture), and
+  keeps its controls' height while `steadyKey` and the window size stay the same.
+- A parameter added after a composable's last lambda parameter silently takes existing
+  callers' trailing lambdas: put new parameters before the lambdas.
+- `check-task T10` builds the debug app only. The signed release APK comes from the gate's
+  release build or `:app:assembleRelease`; one left in a task's `.tmp` folder can be stale.
+- A debug build does not install over a release build (different signatures): uninstall
+  this build's own package first.
+- On the Photo Picker the bar with Done covers the third row of tiles once something is
+  selected: drag the sheet up to pick nine.
+
 ### Pictures and metadata, from the operator's nine test photos `[O]`
 
 (Structure only: marker names and counts. No EXIF value is recorded anywhere.)

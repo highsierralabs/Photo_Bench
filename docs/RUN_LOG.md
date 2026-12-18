@@ -242,6 +242,24 @@ the whole run stood idle in the waits below.
   emulator and the tablet emulator, with a floor of 45 minutes and a deadline of 90. Its
   list was kept from the first picture; the stranger's main point is first on it
 
+- 01:22, T11 reported after 62 minutes (floor 45, deadline 90): the picture now keeps its
+  place under the finger when a tool, a selection, the keyboard or the size limit changes
+  the controls (shared scaffold, markup, join, save sheet); crop presets wrap; "Crop &
+  turn" names where rotate, flip and straighten live; resize shows Apply in phone
+  landscape; clearer flip and replace icons; a hairline round the join. The orchestrator
+  opened its after-stills at phone portrait, phone landscape and tablet. Weakest state
+  left, by its own account: placing text in phone landscape, where the keyboard hides
+  most of the picture until Done. Left for the operator as matters of taste: where the
+  home screen's actions sit in portrait, the number of seam handles on a join of nine,
+  the top bar's height in phone landscape. 526 active minutes
+- 01:29, the orchestrator's gate run failed: the `phone2` emulator's process ended during
+  the restore check (incident I-03). Restarted, run again
+- 01:38, **the gate passed over the polished tree**: 513 JVM tests, 82 script tests, the
+  builds, the API lint, the release manifest check, 58 device cases and the two-phase run
+  over two emulators, the external check; **7 min 40 s, inside the budget** (queues 6 min
+  56 s and 6 min 33 s after the reweigh). Same two qualifications as at 00:18. Polish
+  committed by owner. 542 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
@@ -337,6 +355,7 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
+| I-03 | 2026-12-18 01:29 | The `phone2` emulator's process ended in the middle of a gate run, after five modules' device cases had passed on it; the restore check then failed with "the home did not appear" and the gate reported FAIL. No crash record was found in the emulator's log or the Windows application log; 26 GB of memory was free. Cause not known | One gate run (7 min 23 s) | The emulator was started again and the gate passed on the unchanged tree (01:38). The gate names a device that stops answering, so the failure was not read as a product fault |
 | I-02 | 2026-12-17, between 16:47 and 17:04 | The prototype agent, after a failed `adb push` (Git Bash had rewritten the device path), ran a `find` over the phone's shell-visible storage to make sure no photo had landed in the wrong place. Its output listed file names from the phone's own camera folder into the agent's session. Names only: no contents, no EXIF, nothing written to any file | No data left the machine beyond the agent's own model context; no file holds the names | Later briefs say to check only the folder the task itself wrote to. The path rewriting is recorded in `AGENTS.md` (`MSYS_NO_PATHCONV`) |
 | I-01 | 2026-12-17 16:48 | `sdkmanager --version`, run to confirm the command-line tools install, turned out to be a wrapper for Google's new `android` CLI, which on that first call unpacked itself into the user's `.android` folder, showed its terms notice and, by its own statement, collects usage data (commands and flags, no parameters) unless `--no-metrics` is passed. One call went out without the flag | Nothing lost. One usage record of a version query may have been sent to Google | Every later call passes `--no-metrics`; `AGENTS.md` says so. The CLI's files in `.android` are left for the operator to keep or remove |
 
