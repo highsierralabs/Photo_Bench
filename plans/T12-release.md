@@ -105,18 +105,88 @@ Human checks: whether the README reads as a showcase to someone who has never se
 
 ## 8. Progress
 
-- [ ] M1 The release APK and its check
-- [ ] M2 Third-party notices
-- [ ] M3 Screenshots
+The task runs in two parts (orchestrator, 2026-12-18): the first, while the review round and its repairs run, builds
+what does not depend on the final product (the three tools, the notices, the pictures to edit); the second, after
+the repairs and the confirmation, does the APK copy, the screenshots, the moving picture and the two documents.
+
+- [ ] M1 The release APK and its check. **First part done (2026-12-18); left for the second run below.**
+  - `tools/release-check.mjs` written as §4. Developed on a scratch signed APK built by `:app:assembleRelease` in
+    the isolated root `.tmp/T12/b` (`.tmp/T12/build.mjs`, 70 s; copied to `.tmp/T12/scratch-release.apk`, 3,040,047
+    bytes; from the working tree of that moment, not a commit: **not the release**). Runs, on phone4:
+    - scratch release APK: `PASS signed (signer certificate SHA-256 f474626d...cd596b)` (equals T10's recorded
+      fingerprint), `PASS version (com.highsierralabs.photobench 1.0.0, versionCode 1)`, the permission line
+      `uses-permission: com.highsierralabs.photobench.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, `PASS manifest (no
+      android.permission.*; minSdk 29, targetSdk 36; backup off; 2 share targets)`, `PASS install (installed twice on
+      phone4; am start -W Status: ok; running)`; exit 0, 10 s. phone4 had an older release build: "has the release
+      signer: installing over it".
+    - the same with the debug build put on phone4 first: "the installed com.highsierralabs.photobench had another
+      signer (553be2ca...): uninstalled", then the four PASS lines, exit 0.
+    - debug APK (`.tmp/T10/b/app/outputs/apk/debug/app-debug.apk`): `FAIL signed: signer SHA-256 553be2ca... is
+      not the release key's f474626d...`, version and manifest PASS, `SKIP install: not tried, an earlier check
+      failed`, exit 1.
+    - unsigned build (`:app:assembleRelease -Ppb.keystoreProperties=<a file that does not exist>`, no
+      `PHOTO_BENCH_*` variable, same root, 29 s): `FAIL signed: apksigner verify failed (DOES NOT VERIFY)`, exit 1.
+    - exit 2, each saying which and never where: `--keystore-properties` naming no file ("MISSING: the keystore
+      properties file given with --keystore-properties does not exist"); `--on tablet` with no tablet up (checks
+      1 to 3 PASS, then "MISSING: no tablet emulator attached and answering"); an APK that does not exist.
+    - `--record` saved apksigner's, keytool's and aapt2's output to `.tmp/T12/selftest/`; `--selftest`: 11 of 11
+      cases as expected, exit 0 (recorded outputs pass checks 1 and 2; a signer digest and a keystore digest that
+      differ, "DOES NOT VERIFY", no Signer #1 line each give `FAIL signed`; `versionName='1.0.1'` and package
+      `com.example.other` each give `FAIL version`; a stubbed `checkReleaseManifest` failure and a stubbed QUALIFY
+      line each give `FAIL manifest`; a clean stub gives `PASS manifest`). Without the recorded files it exits 2.
+  - Left for the second run (after the repairs): `git status --porcelain` and `git rev-parse HEAD`; a fresh
+    `:app:assembleRelease` from the committed tree; copy to `docs/release/photo-bench-1.0.0.apk`, its size and
+    SHA-256; `node tools/release-check.mjs docs/release/photo-bench-1.0.0.apk --on phone4 --task T12` (four PASS
+    lines; re-run `--record` on it if the recorded outputs should come from the release file); the debug APK and
+    unsigned build once more if the product changed; the byte scan of the APK (file and offset only).
+- [x] M2 Third-party notices (2026-12-18). `node tools/notices.mjs` wrote `THIRD_PARTY_NOTICES.md`: 110 modules,
+  all 110 Apache-2.0 (no MIT, nothing else, nothing missing); `node tools/notices.mjs --check`: "is current, 110
+  modules (Apache-2.0 110)", exit 0, 3 s with a warm daemon. An independent count of the same Gradle output with
+  grep/sed/awk (`.tmp/T12/deps.txt`) also gives 110. One licence comes from a parent POM
+  (`com.google.guava:listenablefuture`). Families: AndroidX (incl. Compose, Material 3, adaptive), Kotlin stdlib,
+  kotlinx.coroutines, kotlinx.serialization (core, through lifecycle), JetBrains annotations, JSpecify, Guava's
+  listenablefuture, and two BOMs (compose-bom, coroutines/serialization BOMs: POM-only, no code). The licence text is
+  the app's own `app/src/main/res/raw/apache_license_2_0.txt`, which equals apache.org's `LICENSE-2.0.txt` (SHA-256
+  cfc7749b...3d30) except for that file's leading blank line. Help screen comparison: its one licence group (Apache
+  2.0) matches; its sentence names "AndroidX, Jetpack Compose, Kotlin and kotlinx.coroutines" and not
+  kotlinx.serialization, JSpecify, JetBrains annotations or listenablefuture (reported, not a licence difference).
+  Re-run `--check` in the second run: a repair that adds a dependency changes the list.
+- [ ] M3 Screenshots. First bullet done (2026-12-18): six public-domain photographs and one generated picture in
+  `.tmp/T12/pictures/` (ignored), each opened and looked at, with `SOURCES.md` beside them (file, source address,
+  author or institution, the licence template and its wording, what it shows). All from Wikimedia Commons, each
+  file's own page: five `{{PD-USGov-NPS}}` (two of Lake McDonald, Glacier NP, one landscape with a level horizon and
+  one portrait; three of Arches NP taken minutes apart for a join) and one `{{PD-Highsmith}}` (a courthouse in
+  Columbus, Ohio, for marks); scaled to 4000 px on the long side, JPEG. The generated
+  `generated-screenshot-margins.png` (1080x2400, ffmpeg `drawbox`) is a screen-like layout inside white margins for
+  the trim still. Left: everything after the first bullet.
 - [ ] M4 The moving picture
-- [ ] M5 The README and the build page
+- [ ] M5 The README and the build page. `tools/docs-check.mjs` is written (first part): on the repository today it
+  says "MISSING: README.md does not exist yet", "MISSING: docs/BUILD.md does not exist yet", exit 2. Proved on
+  scratch trees from `.tmp/T12/make-docs-fixtures.mjs` with `--root`: a good tree, "10 relative links in 2
+  documents, 2 pictures in docs/screenshots/; all resolve", exit 0 (links inside fenced and inline code ignored,
+  reference links, `<img src>`, `#anchor` in the same file, across files and to a repeated heading's `-1` read); a
+  bad tree with seven planted faults, each named (wrong letter case, an anchor that is no heading, an absolute
+  link, a missing file, a `-2` repeat that does not exist, an anchor on a picture, an unreferenced picture) plus the
+  consequence of the first (the real file unreferenced): 8 FAIL lines, exit 1; a tree with only README.md: exit 2.
+  Not yet exercised: the "ignored by git" check, which runs only with the repository as root.
 - [ ] M6 Acceptance and hand-off
 
 Failed repairs: none
 
 ## 9. Surprises and discoveries
 
-None yet.
+- 2026-12-18. `check-task T10` builds the debug app only (`AGENTS.md` §3, T11); the release brief's line that it
+  builds the signed release is wrong. The signed APK comes from `:app:assembleRelease` in an isolated root; with
+  `scripts/lib/gradle.mjs`'s `runGradle('T12', [':app:assembleRelease'])` it took 70 s, and an unsigned rebuild in
+  the same root 29 s (the unsigned build replaces `app-release.apk` in the outputs folder: copy the signed one
+  first).
+- 2026-12-18. The runtime classpath carries kotlinx.serialization (core 1.7.3, through lifecycle), which the help
+  screen's licence sentence does not name; its licence is Apache 2.0, so nothing changes in what is allowed.
+- 2026-12-18. Wikimedia Commons answered HTTP 429 after about six quick API searches; a 20 to 45 s pause between
+  requests was enough. Multi-word searches find little; `haswbstatement:P6216=Q19652` (copyright status: public
+  domain) in the search string filters well.
+- 2026-12-18. ffmpeg's re-encode drops a photo's Exif and XMP and adds a COM segment with its encoder name; the
+  pictures to edit therefore carry no metadata. None of the originals has GPS.
 
 ## 10. Decision log
 
@@ -129,6 +199,23 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-17. Public-domain photographs for the screenshots, with sources recorded; generated pictures where a photograph adds nothing. Why: a photo editor shown on test cards says little; the brief allows both.
 - 2026-12-17 (plan aligned with T00). The permissions, SDK-level, backup and share-target checks are T00's `checkReleaseManifest`, called by `release-check` (its check 3), so the gate and the release file are judged by one piece of code; the first draft's checks 3 and 4 became that one check, and the numbers 1, 2, 3 and 5 are kept so references stay stable.
 - 2026-12-17. `release-check` verifies "installs over itself" with the same file twice (`install -r`). Why: the brief's "installable over itself on later versions" depends on the key, which check 1 proves; a later version does not exist yet.
+- 2026-12-18. `release-check` runs `apksigner.jar` with the JDK's `java -jar` instead of `apksigner.bat`. Why: the
+  `.bat` only wraps that jar, and Node 24 will not spawn a `.bat` without a shell (paths.mjs's note); the jar from
+  build-tools 36.1.0 is preferred, the highest that has one otherwise.
+- 2026-12-18. `release-check` finds the keystore as the app's build file does (`--keystore-properties <file>`,
+  else `keystore.properties` in the `.keystores/photo-bench` folder in the user's home, else the `PHOTO_BENCH_*`
+  variables) and gives keytool the password only as `PB_KS_PASS` in keytool's own environment.
+- 2026-12-18. Check 5 is not tried when check 1, 2 or 3 failed, and prints `SKIP install: not tried, an earlier
+  check failed`. Why: installing a wrongly signed or wrongly versioned APK on the emulator proves nothing and
+  replaces the release build there. The exit code is then 1 from the failed check.
+- 2026-12-18. Check 5 reads the installed copy's signer by `pm path`, `cp` to `/data/local/tmp/photobench-t12-rc/`,
+  `device.mjs pull` and apksigner (removed afterwards); every device step is a `node scripts/device.mjs` child
+  process with the task's lease, never adb.
+- 2026-12-18. `docs-check` also refuses a target whose letter case differs from the file on disk (GitHub is
+  case-sensitive, this machine is not) and, with the repository as root, a target git ignores; `--root <dir>` runs
+  it on another tree. A missing document is exit 2.
+- 2026-12-18. `notices` uses the app's own licence text (`app/src/main/res/raw/apache_license_2_0.txt`), read only,
+  so the notices and the help screen show one text; the two BOMs on the classpath are listed (they ship no code).
 
 ## 11. Contract change requests
 
