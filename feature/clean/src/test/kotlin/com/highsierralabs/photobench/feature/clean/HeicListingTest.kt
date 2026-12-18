@@ -17,9 +17,64 @@ class HeicListingTest {
         val tags: Map<String, String> = emptyMap(),
         override val thumbnailBytes: Long? = null,
         override val makerNoteBytes: Long? = null,
+        val raw: Map<String, ByteArray> = emptyMap(),
     ) : ExifAttributes {
         override fun attribute(tag: String): String? = tags[tag]
+        override fun bytes(tag: String): ByteArray? = raw[tag]
     }
+
+    /**
+     * One IFD entry as ExifInterface 1.4.2 holds it: its format and its value bytes (big-endian). [string] is what
+     * getAttribute returns for it, by the library's bytecode (javap -c, ExifAttribute.getValue and getStringValue,
+     * ExifInterface.getAttribute and Rational's constructor): BYTE and UNDEFINED give "0" or "1" for one byte of 0 or 1 and
+     * the bytes as US-ASCII otherwise (NULs kept); ASCII stops at the first NUL (a zeroed ref is ""); SHORT is the numbers
+     * joined with ","; RATIONAL is "n/d" joined with ",", a zero denominator becoming 0/1 (so a zeroed rational is "0/1");
+     * GPSTimeStamp of three rationals is "%02d:%02d:%02d".
+     */
+    private class Entry(val tag: String, val format: Int, val bytes: ByteArray) {
+        val string: String get() = when (format) {
+            BYTE, UNDEFINED -> if (bytes.size == 1 && bytes[0] in 0..1) "${bytes[0]}" else String(bytes, Charsets.US_ASCII)
+            ASCII -> buildString { for (c in bytes) { if (c.toInt() == 0) break; append(if (c >= 32) c.toInt().toChar() else '?') } }
+            SHORT -> (0 until bytes.size / 2).joinToString(",") { "${u(it * 2) shl 8 or u(it * 2 + 1)}" }
+            RATIONAL -> {
+                val r = (0 until bytes.size / 8).map { i -> u32(i * 8) to u32(i * 8 + 4) }.map { (n, d) -> if (d == 0L) 0L to 1L else n to d }
+                if (tag == "GPSTimeStamp" && r.size == 3) r.joinToString(":") { (n, d) -> "%02d".format((n / d).toInt()) }
+                else r.joinToString(",") { (n, d) -> "$n/$d" }
+            }
+            else -> error("format $format")
+        }
+
+        private fun u(i: Int) = bytes[i].toInt() and 0xFF
+        private fun u32(i: Int) = (u(i).toLong() shl 24) or (u(i + 1).toLong() shl 16) or (u(i + 2).toLong() shl 8) or u(i + 3).toLong()
+
+        companion object {
+            const val BYTE = 1
+            const val ASCII = 2
+            const val SHORT = 3
+            const val RATIONAL = 5
+            const val UNDEFINED = 7
+
+            fun ascii(tag: String, s: String) = Entry(tag, ASCII, (s + "\u0000").toByteArray(Charsets.US_ASCII))
+            fun rationals(tag: String, vararg nd: Long) = Entry(tag, RATIONAL, ByteArray(nd.size * 4).also { b ->
+                for ((i, v) in nd.withIndex()) for (k in 0..3) b[i * 4 + k] = (v shr (24 - 8 * k)).toByte()
+            })
+            fun zero(tag: String, format: Int, size: Int) = Entry(tag, format, ByteArray(size))
+        }
+    }
+
+    private fun fakeOf(entries: List<Entry>) = Fake(tags = entries.associate { it.tag to it.string }, raw = entries.associate { it.tag to it.bytes })
+
+    /** A full GPS IFD after MediaProvider zeroed its values: entries kept (formats and counts as EXIF 2.32), every byte 0. */
+    private val zeroedGps: List<Entry> = listOf(
+        Entry.zero("GPSVersionID", Entry.BYTE, 4), Entry.zero("GPSLatitudeRef", Entry.ASCII, 2), Entry.zero("GPSLatitude", Entry.RATIONAL, 24),
+        Entry.zero("GPSLongitudeRef", Entry.ASCII, 2), Entry.zero("GPSLongitude", Entry.RATIONAL, 24), Entry.zero("GPSAltitudeRef", Entry.BYTE, 1),
+        Entry.zero("GPSAltitude", Entry.RATIONAL, 8), Entry.zero("GPSTimeStamp", Entry.RATIONAL, 24), Entry.zero("GPSSatellites", Entry.ASCII, 3),
+        Entry.zero("GPSStatus", Entry.ASCII, 2), Entry.zero("GPSMeasureMode", Entry.ASCII, 2), Entry.zero("GPSDOP", Entry.RATIONAL, 8),
+        Entry.zero("GPSSpeedRef", Entry.ASCII, 2), Entry.zero("GPSSpeed", Entry.RATIONAL, 8), Entry.zero("GPSImgDirectionRef", Entry.ASCII, 2),
+        Entry.zero("GPSImgDirection", Entry.RATIONAL, 8), Entry.zero("GPSMapDatum", Entry.ASCII, 7),
+        Entry.zero("GPSProcessingMethod", Entry.UNDEFINED, 12), Entry.zero("GPSDateStamp", Entry.ASCII, 11),
+        Entry.zero("GPSDifferential", Entry.SHORT, 2), Entry.zero("GPSHPositioningError", Entry.RATIONAL, 8),
+    )
 
     private val full = Fake(
         tags = mapOf(
@@ -202,37 +257,99 @@ class HeicListingTest {
         assertEquals("getAttribute is called in one place, the guarded accessor", mapOf("HeicListing.kt" to 1), calls)
     }
 
+    private val lister = com.highsierralabs.photobench.core.meta.MetaLister
+
+    /** The card's summary lines for [l], with the report from the same strings (HeicReport's path). */
+    private fun summary(l: MetaListing, tags: Map<String, String>): String =
+        MetaWording.heic(HeicReport.report(object : TagSource { override val tags = tags; override val hasThumbnail = false }), detail = MetaDetail.of(l)).first()
+
     /**
-     * D-37 for HEIC: Android zeroes every GPS value for an app without ACCESS_MEDIA_LOCATION. Through ExifInterface that
-     * reads as rationals 0/0, empty refs, zero bytes and a stamp of 00:00:00: listed as core/meta's one hidden field, not as
-     * zeros. A real 0/1 coordinate is still a coordinate.
+     * D-37 for HEIC (confirmation round, "## 3. Android redaction"): Android zeroes every GPS value byte for an app without
+     * ACCESS_MEDIA_LOCATION. Through ExifInterface 1.4.2 that reads as rationals "0/1" (its constructor turns 0/0 into 0/1),
+     * refs "", a version of four NULs, a BYTE ref "0", a stamp "00:00:00": listed as core/meta's one hidden field, not as
+     * zeros, and the summary still says location.
      */
     @Test
     fun aGpsBlockAndroidZeroedIsOneHiddenLocationField() {
-        val lister = com.highsierralabs.photobench.core.meta.MetaLister
-        val zeroed = mapOf(
-            "GPSLatitude" to "0/0,0/0,0/0", "GPSLatitudeRef" to "\u0000", "GPSLongitude" to "0/0,0/0,0/0", "GPSLongitudeRef" to "",
-            "GPSAltitude" to "0/0", "GPSAltitudeRef" to "0", "GPSTimeStamp" to "00:00:00", "GPSDateStamp" to "\u0000\u0000\u0000",
-            "GPSVersionID" to "0,0,0,0", "GPSImgDirection" to "0/0", "GPSImgDirectionRef" to "\u0000",
-            "Make" to "TestCam",
-        )
-        val l = HeicListing.listing(Fake(tags = zeroed))
-        val loc = l.fields.filter { it.group == MetaGroup.LOCATION }
-        assertEquals(listOf(lister.GPS_HIDDEN_KEY to lister.GPS_HIDDEN), loc.map { it.key to it.value })
+        val entries = zeroedGps + Entry.ascii("Make", "TestCam")
+        val fake = fakeOf(entries)
+        // The representation, as the library gives it (not 0/0).
+        assertEquals("0/1,0/1,0/1", fake.tags["GPSLatitude"])
+        assertEquals("", fake.tags["GPSLatitudeRef"])
+        assertEquals("\u0000\u0000\u0000\u0000", fake.tags["GPSVersionID"])
+        assertEquals("0", fake.tags["GPSAltitudeRef"])
+        assertEquals("00:00:00", fake.tags["GPSTimeStamp"])
+        assertEquals("0", fake.tags["GPSDifferential"])
+        val l = HeicListing.listing(fake)
+        assertEquals(listOf(lister.GPS_HIDDEN_KEY to lister.GPS_HIDDEN), l.fields.filter { it.group == MetaGroup.LOCATION }.map { it.key to it.value })
         assertEquals("TestCam", l.value("Make"))
-        assertEquals("the summary still says location", setOf(com.highsierralabs.photobench.core.model.MetaKind.LOCATION, com.highsierralabs.photobench.core.model.MetaKind.CAMERA),
-            HeicReport.kinds(object : TagSource { override val tags = zeroed; override val hasThumbnail = false }))
-        // Only the latitude zeroed is enough too.
-        assertEquals(lister.GPS_HIDDEN, HeicListing.listing(Fake(tags = mapOf("GPSLatitude" to "0/0,0/0,0/0"))).value(lister.GPS_HIDDEN_KEY))
-        // A real 0° (0/1) is a coordinate, and one non-zero value means the block was not zeroed.
-        val real = HeicListing.listing(Fake(tags = mapOf("GPSLatitude" to "0/1,0/1,0/1", "GPSLatitudeRef" to "N", "GPSAltitudeRef" to "0")))
-        assertEquals("0°", real.value("GPSLatitude"))
-        assertEquals(null, real.value(lister.GPS_HIDDEN_KEY))
-        val mixed = HeicListing.listing(Fake(tags = mapOf("GPSLatitude" to "0/0,0/0,0/0", "GPSDateStamp" to "2002:03:04")))
+        val words = summary(l, fake.tags)
+        assertTrue(words, words.startsWith("Carries: location"))
+        // Only the latitude and its ref zeroed is enough too.
+        val lat = fakeOf(listOf(Entry.zero("GPSLatitude", Entry.RATIONAL, 24), Entry.zero("GPSLatitudeRef", Entry.ASCII, 2)))
+        assertEquals(lister.GPS_HIDDEN, HeicListing.listing(lat).value(lister.GPS_HIDDEN_KEY))
+    }
+
+    /** A real 0 (0/1: a denominator byte that is not zero) is a value, with refs or without; one real value is not zeroed. */
+    @Test
+    fun aRealZeroCoordinateIsACoordinate() {
+        val real = fakeOf(listOf(Entry.rationals("GPSLatitude", 0, 1, 0, 1, 0, 1), Entry.ascii("GPSLatitudeRef", "N"), Entry.zero("GPSAltitudeRef", Entry.BYTE, 1)))
+        assertEquals("0/1,0/1,0/1", real.tags["GPSLatitude"])
+        val l = HeicListing.listing(real)
+        assertEquals("0°", l.value("GPSLatitude"))
+        assertEquals(null, l.value(lister.GPS_HIDDEN_KEY))
+        val alone = HeicListing.listing(fakeOf(listOf(Entry.rationals("GPSAltitude", 0, 1), Entry.zero("GPSAltitudeRef", Entry.BYTE, 1))))
+        assertEquals("0 m", alone.value("GPSAltitude"))
+        assertEquals(null, alone.value(lister.GPS_HIDDEN_KEY))
+        val mixed = HeicListing.listing(fakeOf(zeroedGps.filter { it.tag != "GPSDateStamp" } + Entry.ascii("GPSDateStamp", "2002:03:04")))
         assertEquals(null, mixed.value(lister.GPS_HIDDEN_KEY))
         assertEquals("2002:03:04", mixed.value("GPSDateStamp"))
-        // Zero bytes with no rational at all (no 0/0 tell) are listed as they are.
-        assertEquals(null, HeicListing.listing(Fake(tags = mapOf("GPSAltitudeRef" to "0"))).value(lister.GPS_HIDDEN_KEY))
+        // Zero bytes with no rational-typed tag (no tell) are listed as they are.
+        assertEquals(null, HeicListing.listing(fakeOf(listOf(Entry.zero("GPSAltitudeRef", Entry.BYTE, 1)))).value(lister.GPS_HIDDEN_KEY))
+    }
+
+    /** Review round 2, the false positive: only rational-typed tags count, and an ASCII "0/0" is bytes that are not zero. */
+    @Test
+    fun anAsciiSatellitesValueOfZeroSlashZeroIsShownNotHidden() {
+        val sat = fakeOf(listOf(Entry.ascii("GPSSatellites", "0/0")))
+        assertEquals("0/0", sat.tags["GPSSatellites"])
+        val l = HeicListing.listing(sat)
+        assertEquals(null, l.value(lister.GPS_HIDDEN_KEY))
+        assertEquals("0/0", l.value("GPSSatellites"))
+        // Beside a zeroed block it is one real value: not hidden either.
+        val beside = HeicListing.listing(fakeOf(zeroedGps.filter { it.tag != "GPSSatellites" } + Entry.ascii("GPSSatellites", "0/0")))
+        assertEquals(null, beside.value(lister.GPS_HIDDEN_KEY))
+        assertEquals("0/0", beside.value("GPSSatellites"))
+    }
+
+    /** HEIC XMP through core/meta's rule: all NULs is XMP_HIDDEN, NUL runs are XMP_PART_HIDDEN with marks; summary says so. */
+    @Test
+    fun anXmpPacketAndroidBlankedIsHiddenNotGone() {
+        val all = Entry.zero("Xmp", Entry.BYTE, 64)
+        val l = HeicListing.listing(fakeOf(listOf(all)))
+        assertEquals(lister.XMP_HIDDEN, l.value("Xmp"))
+        val d = MetaDetail.of(l)
+        assertFalse("the (i) stays", d.nothing)
+        assertTrue(d.xmpHidden)
+        val words = summary(l, fakeOf(listOf(all)).tags)
+        assertTrue(words, words.contains("hidden by Android"))
+
+        val packet = "<x:xmpmeta><rdf:RDF><rdf:Description><exif:GPSLatitude>XXXX</exif:GPSLatitude><dc:title>T</dc:title></rdf:Description></rdf:RDF></x:xmpmeta>"
+        val b = packet.toByteArray(Charsets.UTF_8)
+        val at = packet.indexOf("<exif:GPSLatitude>")
+        val end = packet.indexOf("</exif:GPSLatitude>") + "</exif:GPSLatitude>".length
+        for (i in at until end) b[i] = 0
+        val part = Entry("Xmp", Entry.BYTE, b)
+        val p = HeicListing.listing(fakeOf(listOf(part)))
+        val v = p.value("Xmp")!!
+        assertEquals(
+            lister.XMP_PART_HIDDEN + "<x:xmpmeta><rdf:RDF><rdf:Description>${lister.XMP_HIDDEN_MARK}<dc:title>T</dc:title></rdf:Description></rdf:RDF></x:xmpmeta>",
+            v,
+        )
+        assertTrue(MetaDetail.of(p).xmpHidden)
+        assertTrue(summary(p, fakeOf(listOf(part)).tags).contains("hidden by Android"))
+        // A plain packet is shown as before.
+        assertEquals(packet, HeicListing.listing(fakeOf(listOf(Entry("Xmp", Entry.BYTE, packet.toByteArray())))).value("Xmp"))
     }
 
     /** getAttribute("GPSTimeStamp") logs the array when it is not three rationals: it is then never asked for. */

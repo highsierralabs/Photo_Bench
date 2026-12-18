@@ -168,4 +168,65 @@ class MetadataViewerTest {
             TestReport.line("HEIC reader over the $fixture viewer fixture: ${listing.fields.size} fields, ${listing.blocks.size} blocks, all ${expected.size} planted EXIF fields found")
         }
     }
+
+    /**
+     * D-37 through the real ExifInterface 1.4.2 (T09 M8): the JPEG viewer fixture with every GPS value range and the XMP
+     * packet zeroed as MediaProvider zeroes them (ExifInterface.getAttributeRange, the length unchanged) is read by the HEIC
+     * path's reader as one hidden-location field and a hidden XMP packet, and the card's summary says location and hidden.
+     * Only zeroed values are printed (they are not planted ones).
+     */
+    @Test
+    fun heicReaderSaysHiddenForWhatAndroidZeroed() {
+        val original = ViewerListers.file(FixtureFormat.JPEG).bytes
+        val gpsTags = listOf(
+            "GPSVersionID", "GPSLatitudeRef", "GPSLatitude", "GPSLongitudeRef", "GPSLongitude", "GPSAltitudeRef", "GPSAltitude",
+            "GPSTimeStamp", "GPSSatellites", "GPSStatus", "GPSMeasureMode", "GPSDOP", "GPSSpeedRef", "GPSSpeed", "GPSTrackRef",
+            "GPSTrack", "GPSImgDirectionRef", "GPSImgDirection", "GPSMapDatum", "GPSDestLatitudeRef", "GPSDestLatitude",
+            "GPSDestLongitudeRef", "GPSDestLongitude", "GPSDestBearingRef", "GPSDestBearing", "GPSDestDistanceRef",
+            "GPSDestDistance", "GPSProcessingMethod", "GPSAreaInformation", "GPSDateStamp", "GPSDifferential", "GPSHPositioningError",
+        )
+        fun zeroed(tags: List<String>, part: IntRange? = null): ByteArray {
+            val b = original.copyOf()
+            val exif = androidx.exifinterface.media.ExifInterface(ByteArrayInputStream(original))
+            var n = 0
+            for (t in tags) {
+                val r = exif.getAttributeRange(t) ?: continue
+                val from = r[0].toInt()
+                val range = part?.let { (from + it.first) until (from + it.last) } ?: (from until from + r[1].toInt())
+                for (i in range) b[i] = 0
+                n++
+            }
+            assertTrue("ranges found for $tags", n > 0)
+            return b
+        }
+        val lister = com.highsierralabs.photobench.core.meta.MetaLister
+        val b = zeroed(gpsTags + "Xmp")
+
+        // What the accessor gives for zeroed values (observed on this device).
+        val exif = androidx.exifinterface.media.ExifInterface(ByteArrayInputStream(b))
+        fun shown(s: String?) = s?.replace("\u0000", "\\0")
+        val seen = listOf("GPSLatitude", "GPSLatitudeRef", "GPSLongitudeRef", "GPSVersionID", "GPSAltitudeRef", "GPSAltitude").associateWith { shown(exif.getAttribute(it)) }
+        TestReport.line("zeroed GPS through getAttribute: $seen")
+        assertEquals("0/1,0/1,0/1", exif.getAttribute("GPSLatitude"))
+        assertEquals("", exif.getAttribute("GPSLatitudeRef"))
+        assertEquals("\u0000\u0000\u0000\u0000", exif.getAttribute("GPSVersionID"))
+        assertEquals("0", exif.getAttribute("GPSAltitudeRef"))
+
+        val listing = HeicListing.read { ByteArrayInputStream(b) }
+        val loc = listing.fields.filter { it.group == MetaGroup.LOCATION }.map { it.key }
+        assertEquals("location keys", listOf(lister.GPS_HIDDEN_KEY), loc)
+        assertEquals(lister.GPS_HIDDEN, listing.fields.first { it.key == lister.GPS_HIDDEN_KEY }.value)
+        assertEquals("the XMP field", lister.XMP_HIDDEN, listing.fields.firstOrNull { it.group == MetaGroup.XMP }?.value)
+        assertTrue("camera fields kept", listing.fields.any { it.key == "Make" })
+        val report = HeicReport.report(HeicReport.read(ByteArrayInputStream(b)))
+        val words = MetaWording.heic(report, detail = MetaDetail.of(listing)).first()
+        assertTrue("summary says location", words.contains("location"))
+        assertTrue("summary says hidden by Android", words.contains("hidden by Android"))
+
+        // Part of the packet zeroed (bytes 40 to 80 of it): partly hidden, marked.
+        val p = HeicListing.read { ByteArrayInputStream(zeroed(listOf("Xmp"), 40..80)) }
+        val xv = p.fields.firstOrNull { it.group == MetaGroup.XMP }?.value.orEmpty()
+        assertTrue("partly hidden XMP", xv.startsWith(lister.XMP_PART_HIDDEN) && xv.contains(lister.XMP_HIDDEN_MARK))
+        TestReport.line("zeroed HEIC-path read: location keys $loc, XMP hidden; part-zeroed XMP partly hidden with a mark; summary says location and hidden by Android")
+    }
 }

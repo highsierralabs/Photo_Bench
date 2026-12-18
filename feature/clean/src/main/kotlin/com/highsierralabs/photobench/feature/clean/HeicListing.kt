@@ -18,6 +18,9 @@ internal interface ExifAttributes {
     /** ExifInterface.getAttribute(tag) through [HeicListing.guarded], or null. */
     fun attribute(tag: String): String?
 
+    /** ExifInterface.getAttributeBytes(tag): the value's bytes as stored in the file (logs nothing), or null. */
+    fun bytes(tag: String): ByteArray?
+
     /** The IFD1 thumbnail's length in bytes, or null when there is none. */
     val thumbnailBytes: Long?
 
@@ -149,10 +152,17 @@ internal object HeicListing {
     fun listing(a: ExifAttributes, complete: Boolean = true): MetaListing {
         val fields = ArrayList<MetaField>()
         fun clean(tag: String): String? = a.attribute(tag)?.trim()?.trimEnd('\u0000')?.trim()?.takeIf { it.isNotEmpty() }
-        val hidden = gpsZeroed(TAGS.filter { it.group == MetaGroup.LOCATION }.flatMap { listOfNotNull(it.name, it.ref) }.mapNotNull { clean(it) })
+        val hidden = gpsZeroed(a)
         if (hidden) fields += MetaField(MetaGroup.LOCATION, MetaLister.GPS_HIDDEN_KEY, "Location", MetaLister.GPS_HIDDEN)
         for (t in TAGS) {
             if (hidden && t.group == MetaGroup.LOCATION) continue
+            if (t.group == MetaGroup.XMP) {
+                // D-37: a packet Android blanked, all or part, is said so as core/meta says it (an all-NUL one would
+                // otherwise vanish in clean()); any other packet is shown as ExifInterface gives it, as before.
+                val shown = a.bytes(t.name)?.let { xmpHidden(it) } ?: clean(t.name)
+                if (shown != null) fields += MetaField(t.group, t.name, t.label, shown)
+                continue
+            }
             val ref = t.ref?.let { clean(it) }
             val raw = clean(t.name)
             if (raw == null) {
@@ -164,7 +174,7 @@ internal object HeicListing {
             // ImageWidth and ImageLength 0) and takes Orientation from the HEIF container (1 when nothing turns it): such a
             // value says nothing about the file, so it is shown only when it does.
             if (t.name in COMPAT_DEFAULTS && raw in COMPAT_DEFAULTS.getValue(t.name)) continue
-            val value = if (t.group == MetaGroup.XMP) raw else cut(format(t.name, t.kind, raw, ref))
+            val value = cut(format(t.name, t.kind, raw, ref))
             fields += MetaField(t.group, t.name, t.label, value)
         }
         // MetaGroup order, the list's order inside a group.
@@ -176,16 +186,75 @@ internal object HeicListing {
         return MetaListing(PictureFormat.HEIF, ordered, blocks, complete)
     }
 
-    private val ZERO_RATIONALS = Regex("""0/0(\s*,\s*0/0)*""")
-    private val ZERO_BYTES = Regex("""[0\s,:\u0000]*""")
+    private val GPS_TAGS: List<String> = TAGS.filter { it.group == MetaGroup.LOCATION }.flatMap { listOfNotNull(it.name, it.ref) }
+
+    /** The GPS tags whose EXIF type is RATIONAL (ExifInterface skips an entry of another type, UNDEFINED aside). */
+    private val GPS_RATIONALS = setOf(
+        "GPSLatitude", "GPSLongitude", "GPSAltitude", "GPSTimeStamp", "GPSDOP", "GPSSpeed", "GPSTrack", "GPSImgDirection",
+        "GPSDestLatitude", "GPSDestLongitude", "GPSDestBearing", "GPSDestDistance", "GPSHPositioningError",
+    )
+
+    /** core/meta's REDACTION_SCAN: past this many GPS value bytes the block is not called hidden. */
+    private const val REDACTION_SCAN = 1 shl 16
 
     /**
-     * True when the GPS values ExifInterface gave ([values], blanks already dropped) are what Android serves for a GPS IFD it
-     * zeroed (D-37; core/meta's rule for JPEG, PNG and WebP): at least one rational 0/0 (a writer's real 0 is 0/1), and every
-     * other value zero bytes as ExifInterface spells them ("0", "0,0,0,0", "00:00:00").
+     * True when the GPS IFD is what Android serves an app without ACCESS_MEDIA_LOCATION (D-37): core/meta's rule for JPEG,
+     * PNG and WebP, over the value bytes as stored ([ExifAttributes.bytes]): at least one rational-typed GPS tag with a
+     * value, and every GPS tag's value bytes zero. Bytes, not getAttribute's strings: ExifInterface 1.4.2's Rational turns a
+     * zero denominator into 0/1, so a zeroed rational and a real 0 read alike ("0/1"); in bytes a real 0/1 has a non-zero
+     * denominator. A value given without its bytes (not seen from ExifInterface) is not known to be zero.
      */
-    private fun gpsZeroed(values: List<String>): Boolean =
-        values.any { ZERO_RATIONALS.matches(it) } && values.all { ZERO_RATIONALS.matches(it) || ZERO_BYTES.matches(it) }
+    private fun gpsZeroed(a: ExifAttributes): Boolean {
+        val present = GPS_TAGS.mapNotNull { t -> a.bytes(t)?.let { t to it } }
+        if (present.none { (t, b) -> t in GPS_RATIONALS && b.isNotEmpty() }) return false
+        var budget = REDACTION_SCAN
+        for ((_, b) in present) {
+            if (b.size > budget) return false
+            budget -= b.size
+            if (b.any { it.toInt() != 0 }) return false
+        }
+        val withBytes = present.map { it.first }.toSet()
+        return GPS_TAGS.none { it !in withBytes && a.attribute(it) != null }
+    }
+
+    /** core/meta's Text.XMP_CUT and Text.MARK (internal there). */
+    private const val XMP_CUT = 20_000
+    private const val CUT_MARK = " ... (cut)"
+    private val XPACKET = Regex("<\\?xpacket[^>]*\\?>")
+    private val NUL_RUN = Regex("\u0000+")
+
+    /**
+     * D-37 for a HEIC's XMP [b]: MetaLister.XMP_HIDDEN when Android blanked all of it, XMP_PART_HIDDEN and the marked text
+     * when it blanked a part, null when it did not. Built as core/meta's Text.xmpShown and Hints.xmpBlanking build it
+     * (both internal to core/meta, so the rule is repeated here): only NULs and XML whitespace with at least one NUL is all;
+     * a NUL before the last other byte is part.
+     */
+    fun xmpHidden(b: ByteArray): String? {
+        var last = b.size - 1
+        while (last >= 0 && b[last].toInt() == 0) last--
+        val trailing = last < b.size - 1
+        var inner = false
+        var other = false
+        for (i in 0..last) when (b[i].toInt()) {
+            0 -> inner = true
+            0x20, 0x09, 0x0A, 0x0D -> Unit
+            else -> other = true
+        }
+        if (!other) return if (inner || trailing) MetaLister.XMP_HIDDEN else null
+        if (!inner) return null
+        val max = XMP_CUT - MetaLister.XMP_PART_HIDDEN.length
+        val raw = String(b, 0, last + 1, Charsets.UTF_8)
+        val marked = XPACKET.replace(NUL_RUN.replace(raw, MetaLister.XMP_HIDDEN_MARK).trimStart('﻿'), "")
+        val t = marked.filter { !((it < ' ' && it != '\n' && it != '\t' && it != '\r') || it == '\u007F') }.trim()
+        val shown = if (t.length > max) {
+            var k = max
+            if (Character.isHighSurrogate(t[k - 1])) k--
+            t.substring(0, k).trimEnd() + CUT_MARK
+        } else {
+            t
+        }
+        return MetaLister.XMP_PART_HIDDEN + shown
+    }
 
     private fun cut(s: String): String = if (s.length > MAX_VALUE) s.take(MAX_VALUE) + "…" else s
 
@@ -346,6 +415,7 @@ internal object HeicListing {
     /** The ExifAttributes of an ExifInterface (each getter guarded: ExifInterface may throw on odd data). */
     fun attributes(exif: ExifInterface): ExifAttributes = object : ExifAttributes {
         override fun attribute(tag: String): String? = guardedAttribute(exif, tag)
+        override fun bytes(tag: String): ByteArray? = runCatching { exif.getAttributeBytes(tag) }.getOrNull()
         override val thumbnailBytes: Long? = if (runCatching { exif.hasThumbnail() }.getOrDefault(false)) {
             runCatching { exif.thumbnailRange?.get(1) }.getOrNull() ?: runCatching { exif.thumbnailBytes?.size?.toLong() }.getOrNull()
         } else {

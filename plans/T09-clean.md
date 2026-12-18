@@ -230,6 +230,21 @@ opened (bare-name notice, named notice, summary vs viewer, (i) on a plain JPEG, 
 - [D-37] Waiting for T02's report: `MetaDetail` must still say "location" for a redacted GPS IFD and not "an empty XMP
   packet" for a blanked one.
 
+**M8. D-37 on HEIC, the reserve repair** (confirmation round, `review-5.out` "## 3. Android redaction"; the second
+repair of this behaviour, the last change before the release). Started 2026-12-18 10:34 by the clock.
+- [1] Hidden GPS is decided on the raw value bytes (`getAttributeBytes`, which logs nothing), as core/meta decides it for
+  JPEG, PNG and WebP: at least one rational-typed GPS tag with a value, and every GPS tag's value bytes zero (64 KiB
+  scanned at most). The strings `getAttribute` gives cannot tell a zeroed rational (0/1 after its constructor) from a real
+  0/1. The test fake derives its strings from the bytes as ExifInterface 1.4.2 does.
+- [2] A non-rational tag (ASCII `GPSSatellites` "0/0") never counts: its bytes are not zero and it is not rational-typed.
+- [3] HEIC XMP: an all-NUL packet is core/meta's `XMP_HIDDEN`, a packet with NUL runs `XMP_PART_HIDDEN` and the marked
+  text, built as core/meta's `Text.xmpShown` builds it (that function is internal to core/meta).
+- [4] The card's summary says "location" and "hidden by Android" for these cases, as for JPEG.
+
+Acceptance (M8): new JVM cases in `HeicListingTest` seen red on the code as it was; a device case in
+`MetadataViewerTest` (the JPEG viewer fixture with its GPS and XMP ranges zeroed as MediaProvider zeroes them, read by
+`HeicListing.read`) seen red, then green; `check-task T09 --device --on phone4` passes.
+
 Acceptance (M7): JVM `HeicListingTest` (conversion, every GPS tag and ref, a source scan for logging helpers),
 `HeicReportMappingTest`, `CleanFileNameTest` (a long CJK base keeps `_clean` through `DisplayNames.base`'s rule), each seen
 to fail on the code as it was; `check-task T09 --device --on phone4` passes.
@@ -513,6 +528,29 @@ Version 1.1 review repairs, M7 (2026-12-18, phone4; started 10:12 by the clock):
 - [x] Green: `:feature:clean:testDebugUnitTest` 66 tests, 0 failures.
 - Failed repairs: none.
 
+M8, D-37 on HEIC, the reserve repair (2026-12-18, phone4; started 10:34 by the clock):
+- [x] The real representation, read with `javap -c` in ExifInterface 1.4.2's classes.jar: `Rational(n, 0)` stores 0/1;
+  `getStringValue` joins rationals as `n/d` with `,`; ASCII stops at the first NUL (a zeroed ref is ""), non-printing
+  bytes become `?`; BYTE/UNDEFINED of one byte 0 or 1 is "0"/"1", otherwise the bytes as US-ASCII with NULs kept (a zeroed
+  GPSVersionID is four NULs); SHORT joins numbers; `getAttribute("GPSTimeStamp")` of three rationals is `%02d:%02d:%02d`
+  (zeroed: "00:00:00"); no GPS tag is in the decimal-compatibility set; `getAttributeBytes` returns the stored bytes and
+  logs nothing; a tag whose format is neither its own nor UNDEFINED is skipped at parse.
+- [x] Red first, on the old rule (`HeicListingTest`, 16 tests, 3 failed): `aGpsBlockAndroidZeroedIsOneHiddenLocationField`
+  (line 284: expected the hidden field, was `(GPSLatitude, 0, 0, 0), (GPSLongitude, 0, 0, 0), (GPSAltitude, 0 m), ...`),
+  `anAsciiSatellitesValueOfZeroSlashZeroIsShownNotHidden` (line 317: expected null, was the hidden text),
+  `anXmpPacketAndroidBlankedIsHiddenNotGone` (line 330: expected `XMP_HIDDEN`, was null). `aRealZeroCoordinateIsACoordinate`
+  passed on both (a guard).
+- [x] Fix (`HeicListing.kt`): `ExifAttributes.bytes`; `gpsZeroed` over the bytes (core/meta's rule); `xmpHidden` for the
+  XMP field. Green: `:feature:clean:testDebugUnitTest` 70 tests, 0 failures.
+- [x] Device case `MetadataViewerTest#heicReaderSaysHiddenForWhatAndroidZeroed` (the JPEG viewer fixture, every GPS
+  range and the XMP range from `getAttributeRange` zeroed, read by `HeicListing.read`): red on the old rule on phone4
+  (`location keys expected:<[GPSInfoIFDPointer]> but was:<[GPSLatitude, GPSLongitude, GPSAltitude]>`), and it printed the
+  library's own strings: `GPSLatitude=0/1,0/1,0/1, GPSLatitudeRef=, GPSLongitudeRef=, GPSVersionID=\0\0\0\0,
+  GPSAltitudeRef=0, GPSAltitude=0/1`, as the bytecode said and the JVM fake now gives.
+- [x] `check-task T09 --device --on phone4`: JVM 70/70, device 5/5, CHECK PASS T09 (36 s); log check 1050 lines, none
+  of 25 planted strings.
+- Failed repairs to D-37 on HEIC: one before this (M7 follow-up: its fake gave 0/0, a form the library never gives).
+
 ## 9. Surprises and discoveries
 
 - 2026-12-18 (M7). ExifInterface 1.4.2's `getAttribute("GPSTimeStamp")` logs the stamp's values when it is not three
@@ -638,6 +676,16 @@ Numbers are starting values the executor may move with an entry here.
   and unreadable instead of being read, since reading it would log it.
 - 2026-12-18 (M7, finding 3). Room kept for a run's numbering up to ` (9999)`; imaging's own numbering of a name taken in
   the folder comes after its cut, as before (DisplayNames' own 200-byte margin).
+- 2026-12-18 (M8, D-37 on HEIC). The rule: hidden when at least one rational-typed GPS tag (EXIF 2.32's RATIONAL GPS
+  tags, 13) has a value and every GPS tag's stored value bytes are zero, at most 64 KiB looked at: core/meta's own rule,
+  so a real 0/1 coordinate (a non-zero denominator byte), refs or none, stays a coordinate, and an ASCII "0/0" never
+  counts. Chosen over a rule on getAttribute's strings, which cannot tell a zeroed rational from a real 0/1 (both "0/1")
+  and would call a real 0 m altitude with no ref hidden. A GPS tag of UNDEFINED type holding only zeros where a rational
+  belongs counts as rational-typed (ExifInterface accepts UNDEFINED for any tag); its bytes are what Android's zeroing
+  leaves, so that is the same answer.
+- 2026-12-18 (M8, HEIC XMP). core/meta's `Text.xmpShown` and `Hints.xmpBlanking` are internal, so their rule is repeated
+  in `HeicListing.xmpHidden` over `getAttributeBytes("Xmp")`, with core/meta's public `XMP_HIDDEN`, `XMP_PART_HIDDEN` and
+  `XMP_HIDDEN_MARK`, and its 20,000-character cut. A packet with no NUL is shown as before (getAttribute's string).
 
 ## 11. Contract change requests
 
@@ -736,3 +784,12 @@ at least one rational 0/0, and every other GPS value zero bytes as ExifInterface
 `aGpsBlockAndroidZeroedIsOneHiddenLocationField` expected the hidden field but got `(GPSLatitude, 0/0, 0/0, 0/0), ...`.
 Then `check-task T09 --device --on phone4`: JVM 67/67, device 4/4, CHECK PASS. Not verified: ExifInterface's spelling of
 a zeroed HEIC GPS block on a device (inferred from its bytecode and the JPEG layout; no HEIC fixture carries EXIF).
+
+**M8, D-37 on HEIC, the reserve repair (2026-12-18, 10:34 to 10:53 by the clock): done.** A HEIC whose GPS values
+Android zeroed lists core/meta's one hidden-location field, decided on the stored value bytes by core/meta's rule (one
+rational-typed GPS tag with a value, every GPS value byte zero); a real 0/1 stays a coordinate and an ASCII "0/0" is shown.
+A HEIC XMP packet Android blanked is `XMP_HIDDEN` or `XMP_PART_HIDDEN` with marks, so the (i) stays and the summary says
+"hidden by Android"; a zeroed GPS block's summary says "location". Evidence in Progress: three JVM cases and one device
+case red on the old rule, then JVM 70/70, device 5/5, CHECK PASS. Not verified: a real HEIC carrying EXIF or XMP on a
+device (none can be made here; the device case reads a JPEG through the same ExifInterface attribute code); a real
+Photo Picker copy of such a HEIC. The XMP rule repeats core/meta's internal `Text.xmpShown` (no public function).
