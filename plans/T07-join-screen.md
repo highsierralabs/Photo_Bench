@@ -85,7 +85,7 @@ As promised above, with these details: `JoinStart.fromUris` gives ids "c1".."cn"
 grid mode Tight when the first layout has empty slots (J-3; signature unchanged); `RefusedInput` and `JoinStartResult`
 are data classes in package `com.highsierralabs.photobench.feature.join`. `JoinViewModel.factory(services, initial)` returns
 a `ViewModelProvider.Factory`; use it with `viewModel(factory = ...)`. The screen reads `services.picker` from the
-`Services` given to the factory (not from `LocalServices`). `JoinScreen` puts its own top bar (Back, Undo, Redo, Next) in
+`Services` given to the factory (not from `LocalServices`). `JoinScreen` puts its own top bar (Back, Undo, Redo, Next; since v1.1 also Reset) in
 `BenchScaffold`. The debug host lives in `feature/join/src/androidTest` (scenes `cards` with `pb.count` and
 `pb.kind=card|colour`, `ruled`, `margins`, `large`; `pb.picker=system`).
 
@@ -148,6 +148,56 @@ Proof: on the debug host, screenshots at phone portrait and landscape and on a w
 Proof: `JoinEmptySpaceTest` passes; a screenshot of the preview over a card with a white margin shows the hatched band where the margin is.
 
 **M5. Acceptance.** All §6 cases; each device case seen to fail on its planted fault; memory probe; the human-check list handed to the orchestrator in the report.
+
+**M6. Version 1.1 (DC-01): JN-8 outer-end handles and ED-9 Reset (`architecture.md` §1, §11.1, §11.3).** Written
+2026-12-18 before any code. Device role `phone3`.
+
+- **JN-8, `HandleKind.END`** in `HandlePlacement.place`. Which edges: an edge of a cell is *outer* when its slot lies on
+  the content's outer boundary (the min left, min top, max right, max bottom over every slot of the layout, the empty
+  slots included); read from `JoinLayout` only, never `index / cols` (AGENTS.md). A row (`grid.rows == 1`) keeps only the
+  outer LEFT and RIGHT (the left edge of its first picture and the right edge of its last); a column (`grid.cols == 1`)
+  only TOP and BOTTOM; any other grid every outer edge of its border cells, in all three modes. An edge that faces an empty
+  slot (fill or fit with a short last row) is not outer and gets no handle (JN-8 names outer edges; it stays reachable by
+  the cell crop). Position as a seam handle's: on the picture's own edge (its `dst`, so in fit mode the letterboxed
+  picture's edge, not the slot's; in fill mode `dst == slot`), at the middle of that edge, `INSET_DP` inside, so it sits
+  inside the picture and never on the border or gap. Same hide rule (edge shorter than 64 dp on screen), same 48 dp target,
+  the nearest centre wins. No selection needed; the selected cell's four crop handles replace all of its own handles
+  (seam and end). A drag goes through the existing `TrimDrag` (T03's `trimForDrag`) exactly as a seam handle; no new
+  layout maths. Drawn like a seam handle.
+- **Back-gesture exclusion** (AGENTS.md "What the second wave learned"): a pure `HandlePlacement.exclusions(handles,
+  leftEdge, rightEdge, zone, half, cap)` gives, for each handle whose target comes within the system-gesture zone of the
+  window's left or right edge, a strip from that screen edge to the far side of its target, 48 dp tall; END and CROP
+  handles first, then SEAM, until a side holds 180 dp. A handle away from both edges needs none. The window edges come
+  from the overlay's position in the root; the zone from `WindowInsets.systemGestures`.
+- **ED-9, Reset** in the top bar beside Undo and Redo: icon `BenchIcons.ResetAll` (T13, M-v1.1), content description
+  "Reset", tag `JoinTags.RESET_ALL = "join.reset"` (the cell bar's "Reset crop" keeps `join.cell.reset` and
+  `BenchIcons.Reset`). `JoinViewModel.reset()` = cancel any gesture, then `setHistory(historyState.reset())` (T00 M9's
+  `History.reset()`: one step, Undo takes it back, the future cleared). Enabled when `historyState.canReset && panel ==
+  null` (so also off while measuring, which happens only with the panel open); asks nothing.
+- **Pictures and files under Reset.** Read: nothing in `feature/join`, `imaging` or `app` deletes a stored file when a
+  picture is removed or replaced; files go only with their whole session (`SessionStore.delete`, `deleteOlderThan`). Undo
+  of a remove works by the history holding the older doc, whose cells still name their keys; Reset does the same, and the
+  previews reload through `syncPreviews` (keyed by the file key). Nothing to change; a JVM case checks the previews asked for.
+- **After process death:** the app persists the whole `History` (past, present, future; `SessionCodec.encodeJoinHistory`,
+  `History.restore`) and builds the ViewModel from it (`AppRoot.JoinRoute`), so `first` is still the join as first laid
+  out. A JVM case round-trips a history through the codec and resets it.
+
+Acceptance (M6):
+
+- JVM `HandlePlacementTest`: END placement for a row of 3, a column of 3, 2x2 and 3x3 (fill, fit, tight), with no cell
+  selected and with one selected (its END handles gone, its four CROP handles there); a 7 in 3x3 fill leaves the edges
+  facing empty slots without one; END handles sit inside their picture's dst; the old seam count unchanged.
+  `exclusions`: strips reach the screen edge, none for a handle in the middle, at most 180 dp a side, END kept before SEAM.
+- JVM `DragToTrimTest`: a drag on an END handle changes only that edge's trim, of that cell.
+- JVM `JoinResetTest`: Reset after move, trim, add, remove, replace, gap, layout gives the first doc; Undo gives the edited
+  one back; Redo gives the reset again; disabled at the start, while the panel is open, and after Reset; a restored
+  history (codec round trip) resets to the first value.
+- Device `JoinEndHandleTest.rowRightEndTrimsOnlyThatEdge` and `.columnBottomEndTrimsOnlyThatEdge` (ruled cards): the drag
+  removes only that edge's band in the export, the canvas shrinks by the trim, no gap opens. `JoinEndHandleTest.
+  resetThenUndo`: after a trim and a swap, Reset gives the first doc (screen probes of the order), Undo the edited one.
+  Each seen to fail once on a planted fault.
+- `node scripts/check-task.mjs T07 --device --on phone3` passes.
+- Screenshots (phone portrait and landscape, opened): a row of 3, a column of 3, a 3x3, handles shown.
 
 ## 6. Validation and acceptance
 
@@ -315,6 +365,43 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   disabled look during "Measuring margin k of n".
 - Failed repairs this round: none.
 
+### Version 1.1 (DC-01), M6 (2026-12-18)
+
+- [x] M6 written into §5 before code, then built. Files: `Handles.kt` (`HandleKind.END`, `outerEdges`, `exclusions`),
+  `JoinCanvas.kt` (`EdgeExclusions` now edge strips from `HandlePlacement.exclusions`, window edges from the overlay's
+  root coordinates, zone from `WindowInsets.systemGestures`), `JoinViewModel.kt` (`reset`, `canReset`), `JoinScreen.kt`
+  (Reset in the top bar, `JoinTags.RESET_ALL`); tests `EndHandlesTest` (10, new), `JoinResetTest` (4, new),
+  `HandlePlacementTest` (the seam count counts SEAM handles), device `JoinEndHandleTest` (3, new).
+- `node scripts/check-task.mjs T07 --device --on phone3`: "feature/join: JVM 51/51 passed", "feature/join: device 10/10
+  passed", "CHECK PASS T07" (99 s). Report lines: "JN-8: the row's right end handle trimmed the last card's right edge by
+  91 px; only that band left the export; canvas 1200 -> 1109"; "JN-8: the column's bottom end handle trimmed the last
+  card's bottom edge by 90 px; ... canvas 800 -> 710"; "JN/ED-9: after a trim, a swap and a remove, Reset showed the four
+  cards in their first order (one step); Undo showed the edited three".
+- **Planted faults** (copies in `.tmp/T07/v11/orig/`, restored, `grep PLANTED` finds nothing):
+  - an end handle trims the opposite edge of its picture (`GestureController.start`): `rowRightEndTrimsOnlyThatEdge`
+    "the right card's right edge is trimmed by more than its 40 px band: Trim(left=0, top=0, right=0, bottom=0)",
+    `columnBottomEndTrimsOnlyThatEdge` "the lower card's bottom edge is trimmed ...: Trim(0, 0, 0, 0)", `resetThenUndo`
+    "the trim went in"; device 0/3.
+  - Reset as `replacePresent(first)` (no step): `JoinResetTest#resetGivesTheFirstJoinAndUndoTakesItBack` failed (JVM
+    50/51, so check-task skipped the device run); with that JVM file moved aside for one run, `resetThenUndo` failed:
+    "one step expected:<4> but was:<3>".
+  - outer edges by index arithmetic (`index % cols`, `index / cols`): `EndHandlesTest#anEdgeFacingAnEmptySlotIsNotAnEnd`
+    failed (the 7-in-3x3 tight rows 3, 2, 2).
+- **Looked at on phone3** (`.tmp/T07/v11/`, all opened), the cards scene: `row3-portrait.png` and `row3-landscape.png`
+  (six pills: the first picture's left end, four seam handles, the last picture's right end; Reset greyed beside Undo and
+  Redo); `col3-portrait.png` and `col3-landscape.png` (top end of the first, bottom end of the last, four seam handles;
+  after a layout change Reset is enabled); `grid9-portrait.png` and `grid9-landscape.png` (3x3 fill: 36 handles, four
+  pills in every cell, 12 of them end handles); `after-reset.png` (Reset on the column brought the row back, Reset
+  greyed again, Undo enabled).
+- **Gesture cases** on the row's left end handle (screen px, `device.mjs input`): short (a 6 px, 150 ms swipe) was a tap
+  and selected the picture, whose four crop handles replaced its end handle (`g-short.png`); slow (65 px over 1.7 s)
+  trimmed its left edge and the row closed up (`g-slow.png`); reversed (out 155 px, back 100) left the smaller trim
+  (`g-reversed.png`); from the edge (x = 6 at the handle's height, outside its 24 dp target) moved nothing and the host
+  stayed open (`g-edge.png`). The same swipe at a height with no handle (y = 1150) took the system back and closed the
+  host (`g-edge-outside.png`): injected swipes reach the back gesture here, so the strip at the handle's height is what
+  held it off.
+- Failed repairs (M6): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. `device.mjs input tap` does nothing on this screen: adb's `input tap` sends DOWN and UP in the same
@@ -336,6 +423,14 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
 - 2026-12-17. In a 3x3 of 4:3 pictures on a phone at fit, cells are about 76 x 57 dp, so the vertical seams' handles are
   hidden (under 64 dp) until the user zooms in; the horizontal ones show. As the plan's rule says; noted for the human
   check. `[O]`
+- 2026-12-18 (v1.1). A 3x3 of the host's near-square cards on a phone shows all 36 handles (24 seam, 12 end), four pills in
+  every cell: in portrait the cells are about 116 dp, in landscape about 77 dp, and the pills of one cell nearly meet
+  there. The hide rule goes by the length of the edge a handle sits on, not the cell's other side, so in a column whose
+  first picture is short (46 dp tall in landscape) its top end and seam pills sit 22 dp apart and their 48 dp targets
+  overlap (the nearest centre wins), as two seam handles of a short picture already did in 1.0. `[O]`
+- 2026-12-18 (v1.1). A swipe injected by `input swipe` from the screen's left edge takes the system back gesture on
+  phone3 (it closed the debug host and showed a sibling's host left under it); the same swipe inside a handle's excluded
+  strip did not. `[O]`
 
 ## 10. Decision log
 
@@ -395,6 +490,29 @@ All numbers are starting values the executor may move with an entry here.
   snackbar was cut short by leaving the screen is not shown again.
 - 2026-12-17 (fixes before review, J-5). The screen calls a seam "a join" and a band "a blank margin"; the tolerance
   slider is "Sensitivity" (the number is unchanged: higher finds more). The code keeps T03's names.
+- 2026-12-18 (v1.1, JN-8). **Which edges are ends:** an edge whose slot lies on the outer boundary of all the layout's
+  slots, empty ones included; rows keep LEFT and RIGHT only, columns TOP and BOTTOM only (JN-8's words), grids every
+  outer edge. An edge facing an empty slot (fill or fit, a short last row) gets none: it is not an outer edge, and the cell
+  crop still reaches it. Why: JN-8 lists outer edges, and slots are what the layout says, whatever the mode spreads.
+- 2026-12-18 (v1.1, JN-8). **Where an end handle sits, by mode:** as a seam handle for the same kind of edge, on the
+  picture's own `dst` edge, 12 dp inside, at its middle: in fit mode the letterboxed picture's edge, not the slot's (the
+  picture is what is trimmed); in fill mode `dst` is the slot; with a gap and border the handle stays on the picture,
+  never on the border. The drag is the seam handle's `TrimDrag` (T03's `trimForDrag`), so in fill mode an end handle,
+  like a seam handle there, moves less than the finger (the shared cell aspect, Surprises 2026-12-17); rows, columns and
+  tight grids follow the finger. Drawn as a seam handle (the lighter pill); the selected cell's crop handles stay white.
+- 2026-12-18 (v1.1). **Back-gesture exclusion as edge strips** (AGENTS.md): only handles whose 48 dp target comes within
+  the system-gesture inset of the window's left or right edge get one, a strip from that edge to past the target, 48 dp
+  tall; end and crop handles before seam handles until 180 dp a side. The 1.0 boxes for handles away from the edges did
+  nothing and are gone. With three-button navigation (inset 0) none is made.
+- 2026-12-18 (v1.1, ED-9). **Reset:** `JoinViewModel.reset()` cancels a gesture in progress and pushes `History.first`
+  (`History.reset()`, T00 M9); enabled when `canReset && panel == null && !applying`; asks nothing; a selection of a
+  picture that is in the first join stays. Icon `BenchIcons.ResetAll`, content description "Reset", tag `join.reset`.
+  No file work: removed and replaced pictures' stored files stay in the session until the whole session goes, so Reset,
+  like an undo of a remove, finds them, and their previews reload (keyed by file key).
+- 2026-12-18 (v1.1, ED-9). **After process death** the first value is still the join as first laid out: the app stores
+  and restores the whole history (`SessionCodec.encodeJoinHistory` / `decodeJoinHistory`, `History.restore`, read in
+  `app/.../AppViewModel.kt` and `AppRoot.JoinRoute`), checked by `JoinResetTest.aRestoredHistoryStillResetsToTheJoinAsFirstLaidOut`
+  (the codec round trip; the app's own restore path is T10's to run). Nothing to report to T10 or T00.
 
 ## 11. Contract change requests
 
@@ -443,3 +561,13 @@ Recreate, which composes the screen again over the same ViewModel, the same mech
 Left as known limits: in fill mode a seam handle moves less than the finger (T03's shared cell aspect; the label shows
 the trim); a commit that changes the canvas refits the viewport unless a handle drag began zoomed in (layout buttons,
 gap, undo refit to fit).
+
+Version 1.1 (M6, 2026-12-18): JN-8's end handles (`HandleKind.END` on every outer edge the layout's slots give, rows
+and columns at their two ends only, no selection needed, trimmed through the seam handles' own drag) and ED-9's Reset in
+the join top bar (one history step, Undo takes it back). `check-task T07 --device --on phone3`: JVM 51/51, device
+10/10; each new device case seen to fail on its planted fault. Not verified: a real finger on the end handles and a real
+back swipe (scripted input only, though an injected edge swipe did take the back gesture outside a strip and not inside
+one); a tablet or a wide window; Reset through the app's own process-death restore (the codec round trip is checked here,
+the app's path is T10's); the dark theme with the end handles (not looked at). Left as known: a 3x3 on a phone shows 36
+handles, four in every cell, crowded in landscape; in fill mode an end handle, like a seam handle, moves less than the
+finger.

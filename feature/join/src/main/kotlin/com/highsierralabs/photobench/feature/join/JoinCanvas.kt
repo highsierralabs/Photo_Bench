@@ -2,6 +2,8 @@ package com.highsierralabs.photobench.feature.join
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -10,6 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -28,12 +32,14 @@ import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.highsierralabs.photobench.contracts.Preview
 import com.highsierralabs.photobench.core.join.Edge
@@ -156,20 +162,40 @@ internal fun JoinViewport(
     )
 }
 
-/** The back gesture takes drags that start at the left and right edges: keep it off the handles (wave 1's note). */
+/**
+ * The back gesture takes drags that start at the left and right edges: keep it off the handles there, each handle's strip
+ * from the screen edge to past its target, at most 180 dp a side (AGENTS.md; [HandlePlacement.exclusions]).
+ */
 @Composable
 private fun BoxScope.EdgeExclusions(handles: List<JoinHandle>) {
     val d = LocalDensity.current
-    val half = with(d) { 24.dp.toPx() }
-    for (h in handles) {
+    val half = with(d) { (HandlePlacement.TOUCH_RADIUS_DP).dp.toPx() }.toDouble()
+    val cap = with(d) { EXCLUSION_CAP_DP.dp.toPx() }.toDouble()
+    val gestures = WindowInsets.systemGestures
+    val zone = max(gestures.getLeft(d, LayoutDirection.Ltr), gestures.getRight(d, LayoutDirection.Ltr)).toDouble()
+    // The window's left and right edges in this box's px (the box fills the viewport).
+    var edges by remember { mutableStateOf(0.0 to Double.NaN) }
+    Box(
+        Modifier.matchParentSize().onGloballyPositioned { c ->
+            val x = c.positionInWindow().x.toDouble()
+            val w = c.findRootCoordinates().size.width.toDouble()
+            val next = -x to (w - x)
+            if (next != edges) edges = next
+        },
+    )
+    if (edges.second.isNaN() || zone <= 0.0) return
+    for (r in HandlePlacement.exclusions(handles, edges.first, edges.second, zone, half, cap)) {
         Box(
             Modifier
-                .offset { IntOffset((h.centre.x - half).roundToInt(), (h.centre.y - half).roundToInt()) }
-                .size(48.dp)
+                .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
+                .size(with(d) { r.width.toFloat().toDp() }, with(d) { r.height.toFloat().toDp() })
                 .systemGestureExclusion(),
         )
     }
 }
+
+/** The most of one side edge the handles take from the back gesture (the system allows 200 dp, AGENTS.md). */
+private const val EXCLUSION_CAP_DP: Float = 180f
 
 /** Turns the arbiter's events into the screen's actions. Main thread. */
 internal class GestureController(private val vm: JoinViewModel, private val state: ViewportState) {

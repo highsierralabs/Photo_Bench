@@ -76,6 +76,8 @@ internal object JoinTags {
     const val BACK = "join.back"
     const val UNDO = "join.undo"
     const val REDO = "join.redo"
+    /** The top bar's Reset (ED-9): the whole join back to how it started. Not [RESET], the cell bar's "Reset crop". */
+    const val RESET_ALL = "join.reset"
     const val NEXT = "join.next"
     const val ADD = "join.add"
     const val ADD_NOTE = "join.add.note"
@@ -141,9 +143,11 @@ fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -
                 count = doc.cells.size,
                 canUndo = vm.historyState.canUndo && vm.panel == null,
                 canRedo = vm.historyState.canRedo && vm.panel == null,
+                canReset = vm.canReset,
                 onBack = onBack,
                 onUndo = vm::undo,
                 onRedo = vm::redo,
+                onReset = vm::reset,
                 onNext = { vm.next(onNext) },
                 canNext = !vm.applying,
             )
@@ -190,12 +194,24 @@ fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -
 }
 
 @Composable
-private fun TopBar(count: Int, canUndo: Boolean, canRedo: Boolean, canNext: Boolean, onBack: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onNext: () -> Unit) {
+private fun TopBar(
+    count: Int,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    canReset: Boolean,
+    canNext: Boolean,
+    onBack: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onReset: () -> Unit,
+    onNext: () -> Unit,
+) {
     Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, modifier = Modifier.testTag(JoinTags.BACK)) { Icon(painterResource(BenchIcons.Back), "Back") }
         Text("Join $count pictures", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag(JoinTags.UNDO)) { Icon(painterResource(BenchIcons.Undo), "Undo") }
         IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag(JoinTags.REDO)) { Icon(painterResource(BenchIcons.Redo), "Redo") }
+        IconButton(onClick = onReset, enabled = canReset, modifier = Modifier.testTag(JoinTags.RESET_ALL)) { Icon(painterResource(BenchIcons.ResetAll), "Reset") }
         TextButton(onClick = onNext, enabled = canNext, modifier = Modifier.testTag(JoinTags.NEXT)) { Text("Next") }
     }
 }

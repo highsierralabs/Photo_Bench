@@ -155,6 +155,20 @@ class JoinViewModel internal constructor(internal val services: Services, initia
         setHistory(historyState.redo())
     }
 
+    /**
+     * Reset (ED-9, v1.1): the join as it was first laid out (the history's first value: its pictures, order and layout) as
+     * one step, which Undo takes back. Nothing is asked first. The stored files of pictures removed or replaced since are
+     * still in the session (only a whole session's deletion removes them), so their previews reload as after an undo.
+     */
+    internal fun reset() {
+        if (!canReset) return
+        cancelGesture()
+        setHistory(historyState.reset())
+    }
+
+    /** Reset is offered when it would change something, and not while the "Trim empty space" panel is open or measuring. */
+    internal val canReset: Boolean get() = historyState.canReset && panel == null && !applying
+
     internal fun say(text: String) = messages.say(text)
 
     /**

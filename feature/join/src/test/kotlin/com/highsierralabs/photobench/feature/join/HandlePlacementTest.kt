@@ -23,7 +23,7 @@ class HandlePlacementTest {
             val l = layout(doc)
             val handles = HandlePlacement.place(doc, l, screenOf(doc, 20000.0), 1f, selected = null)
             val s = seams(doc, l)
-            assertEquals("$n in $grid $mode", 2 * s.size, handles.size)
+            assertEquals("$n in $grid $mode", 2 * s.size, handles.count { it.kind == HandleKind.SEAM })
             for (seam in s) for (side in listOf(seam.a, seam.b)) {
                 assertTrue("$n $grid $mode: no handle for $side", handles.any { it.cell == side.cell && it.edge == side.edge && it.kind == HandleKind.SEAM })
             }
