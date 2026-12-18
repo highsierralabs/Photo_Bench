@@ -1,14 +1,14 @@
 ---
 id: T11-polish
 title: Polish
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done         # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T10]
 owns:
   - plans/T11-polish.md
 reads:
   - architecture.md
   - AGENTS.md
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # T11: Polish
@@ -45,3 +45,158 @@ Kept by the orchestrator from the first picture on. Each item: what, where, the 
 - **Save sheet:** it remembers "Limit file size", so a later save silently runs a size search (`.tmp/T10/shots/large_progress.png`). OUT-2 asks for the format choice to be remembered; a remembered size limit is a surprise. On a wide window the sheet is a modal over the picture rather than a panel beside it (`.tmp/T10/look/save_sheet_landscape.png`).
 - **Messages:** the message bar covers the bottom controls until it is dismissed.
 - **Gap and border on a large join:** stored in output pixels; check the unit shown reads sensibly and the slider's range is useful (T07).
+
+## Left
+
+Each with its reason: (a) it would change a commitment, a contract, a formula's meaning or a check's threshold, or a
+decision that is not this plan's; (b) two tries failed; (c) a matter of taste for the operator.
+
+- **Home in portrait** (c). The intro sits centred in the picture area and the three actions at the bottom, as on every
+  other screen (the actions in the thumb's reach, the same split as the editor). The other choice is one centred group
+  (intro, then the actions right under it) for the portrait home only, which also means bringing the app's layout case
+  (`ThemeAndLayoutTest.toolsBesideOnWideUnderOnNarrow`, "home") up to date. Stills: `before/home-p-light`,
+  `after/home-tablet-l-light`, `after/home-tablet-l-dark`.
+- **Seam handles at nine pictures** (c). About 24 pills over small cells. JN-6 says every seam has handles, so the
+  choice is between smaller pills (harder to hit) or handles shown only for the selected cell (a reading of JN-6 the
+  operator would have to accept). Vertical-seam handles on small cells are hidden until zoomed for the same reason
+  (two pills would overlap). Stills: `after/join9-p-light`, `after/join9-black-gap-p-dark`.
+- **Phone landscape is short** (c). The status bar and the top bar take about 18% of the height; the markup sizes
+  scroll in the side panel. Hiding the status bar (immersive) in landscape is the operator's call. Still:
+  `after/resize-l-light`.
+- **Soft picture at 8x on a 50 MP photo** (a). The preview's size is §5's "Preview decode" value, which bounds memory
+  for PF-1; raising it, or decoding tiles when zoomed, is a design change with a decision-log entry, not polish.
+- **Tight joins, a row with fewer pictures is taller** (a). That is the tight layout's maths (D-17).
+- **Share sheet glyph** (a). The system shows the application icon for an activity alias (D-13); a glyph of its own
+  needs a second activity.
+- **A colour outside the palette shows no selected swatch** (a). Decided not to change in the fixes before review (M-6).
+
+## Progress
+
+Started 2026-12-18 00:19 (local clock, `Get-Date`). Floor 01:05, deadline 01:50.
+
+Working from the signed release APK built by `.tmp/T11/release.mjs` (`:app:assembleRelease` in the isolated root
+`.tmp/T11/b`; `check-task T10` builds only debug, so the APK it leaves in `.tmp/T10/b` was from 21:53, before the fixes
+before review). Installed on `phone4` and `tablet`; pictures shared in from the shell (`.tmp/T11/pb.mjs`), joins opened
+through the Photo Picker (`.tmp/T11/join.sh`). Stills: `.tmp/T11/before/`, `.tmp/T11/after/`.
+
+### Found already done by the fixes before review (looked at on the release build)
+
+Seen on the release build: markup sizes are whole numbers ("Size 4", presets 2 4 8 12 16; M-4) and text starts with
+the Outline backing (so "plain red text on grey" is no longer the default); the reset-angle button reads "Level" and is
+disabled at 0 (E-1); the size limit starts off (S-1); the save panel opens beside the picture on a wide window (A-6,
+tablet); a five-picture join started in Tight (J-3); "9 pictures is the most" under a disabled Add (J-6); the clean
+screen shows one line per saved picture with Details behind a tap (C-4). Read in the code, not seen: the join's
+first-time hint "Press and hold a picture to move it", messages that time out (A-5), the trim wording (J-5).
+
+### Changes
+
+- [x] 2026-12-18 FIRST, the picture stays still. `ui/common` `Layout.kt` (`BenchScaffold`):
+  (a) the controls area never gets shorter while a new `steadyKey` parameter and the window size stay the same
+  (`Modifier.steadyHeight`, a ratchet measured with the tallest height seen as its minimum), so a state with fewer
+  controls leaves space empty instead of refitting the picture; (b) a new `reserveControls` parameter gives the controls
+  their whole 45% share from the start; (c) the keyboard no longer resizes the picture: the scaffold pads for the system
+  bars and the cutout only; under the picture the tools rise above the keyboard over the picture's lower part (the rail
+  left out while the keyboard is up) and the picture keeps the height it has without the keyboard; beside the picture
+  only the side panel is shortened (rail left out), so the field being typed in is in view. Why: the stranger's one
+  recommendation (shot-010/013/017/052/053/096). Stills: before `markup-p-light` / `markup-text-p-light` (picture slot
+  200-1554 against 200-1249 px), after `markup-p-light` (both 200-1249); before `markup-text-typed-p-light` (slot shrank
+  to 200-892) against after (the picture at the same place and size, the tools over its lower 15 px); before
+  `markup-text-typed-l-light` (picture a 100 px strip, field behind the keyboard) against after (picture unmoved behind
+  the keyboard, field in view above it).
+- [x] 2026-12-18 Markup: every state has the same rows. `feature/markup` `MarkupTool.kt`: Arrow, Line and Draw show a
+  one-line hint in the slot where Text has its field ("Drag on the picture for an arrow. Tap a mark to select it.", and
+  for a selected shape "Drag the mark to move it, or change its colour and size."), and keep a 48 dp space where Text
+  has its backing chips; new strings in `res/values/strings.xml`. Why: Arrow to Text moved the picture 305 px. The editor
+  passes `steadyKey = vm.toolId` (`feature/editor` `EditorScreen.kt`), so only a change of tool may move the picture.
+- [x] 2026-12-18 Join: `reserveControls = true` (`feature/join` `JoinScreen.kt`): selecting a cell moved the preview
+  54 px; after, the picture slot is 189-1254 in both states (`after/join5-p-light`, `after/join5-cell-p-light`).
+  Add and Trim empty space moved to the top of the controls, so they stay in view with a cell selected (shot-054).
+- [x] 2026-12-18 Join, dark: a 1 dp grey hairline drawn just outside the join's canvas (`JoinCanvas.kt` `drawJoin`), so
+  a black gap or border shows against the dark backdrop (shot-104). Outside the canvas: not part of the picture.
+- [x] 2026-12-18 Save sheet: one height for every state (`app` `AppRoot.kt` `SaveSheet`: the panel is given 60% of the
+  screen height, exactly; the body scrolls, the footer is pinned, as T08 built it for a bounded height), and the "Limit
+  file size" switch now comes before the quality slider it replaces (`feature/save` `SavePanel.kt`), so turning it on
+  does not move the switch (before: the sheet grew 215 px upwards, the switch moved with it: `before/save-p-light`
+  against `before/save-limit-p-light`).
+- [x] 2026-12-18 Crop tool: the aspect presets wrap onto two rows instead of scrolling (`GeometryTool.kt`, `FlowRow`), so
+  9:16 is in sight (`after/crop-tablet-p-light`, two rows in the side panel). The rail label reads "Crop & turn" and the
+  editor's first hint "Choose a tool. Crop & turn also rotates, flips and straightens." (`feature/editor`
+  `res/values/strings.xml`): the stranger found rotate, flip and straighten only by trying.
+- [x] 2026-12-18 Icons (`ui/common` `res/drawable`): flip horizontal and flip vertical redrawn as two mirrored triangles
+  pointing away from a three-dash axis (was two slanted right triangles and a five-dash line); Replace redrawn as a
+  picture with an arrow coming into it (was a picture and a small curved arrow). Seen at 24 dp in
+  `after/crop-tablet-p-light`.
+- [x] 2026-12-18 Resize in phone landscape: the "From" line, the result and Apply are now the first row, "Original
+  size" sits beside the lock switch, and the percent field and chips wrap instead of scrolling (`ResizeTool.kt`). First
+  try (result and Apply as the last row) still left Apply below the fold in landscape (seen); second try puts them first:
+  `after/resize-l-light` shows the result and Apply under the rail, 100% on its own row below.
+- [x] 2026-12-18 Join: after a commit that is not a drag (a gap, a trim, a swap) the zoomed view no longer jumps back
+  to fit. `ui/common` `Viewport.kt`: `ZoomableViewport(refitOnContentChange = false)` keeps the zoom and the same content
+  point (in proportion) at the centre when the content size changes and the view is zoomed in; the default (refit) is
+  unchanged for every other caller. `JoinCanvas.kt` passes false. First placed after `overlay`, the new parameter took
+  the trailing lambda of the callers that pass the overlay that way: `testing-ui` and `feature/editor` failed to compile
+  (check-task T13, T07, T10 at 00:50); moved before `draw`, they compile.
+- [x] Device checks after the first batch, on `phone4` (`check-task <id> --device --on phone4`): T13 CHECK PASS (JVM
+  47/47, device 2/2 + 1/1); T06 CHECK PASS (47/47, 4/4); T07 CHECK PASS (34/34, 7/7); T05 CHECK PASS (41/41, 8/8);
+  T08 CHECK PASS (27/27, 6/6). T10's first run could not install its debug app over the release one on `phone4`
+  (signature): the release app was uninstalled first after that.
+- [x] Device checks after every change, on `phone4`: T05 CHECK PASS (41/41, 8/8); T13 CHECK PASS (47/47, 2/2 + 1/1);
+  T07 CHECK PASS (34/34, 7/7); T06 CHECK PASS (47/47, 4/4). T10 on `phone4` at 01:01: CHECK FAIL, app device 12/13
+  (the run's output was filtered and did not keep which case; `LayoutTest` alone then passed, 1/1, with the layout lines
+  for home, join, editor and the save panel in both orientations). No device case needed bringing up to date.
+- [x] 2026-12-18 01:13 `node scripts/gate.mjs`: **GATE PASS**, total 9m07s. JVM 513/513; device suite on phone and
+  phone2: app 13/13, testing 7/7 + 1 two-phase, ui/common 2/2, testing-ui 1/1, imaging 8/8, feature/editor 8/8,
+  feature/markup 4/4, feature/join 7/7, feature/save 6/6, feature/clean 2/2; external check restore PASS.
+- [x] 2026-12-18 01:21 `check-task T10 --device --on phone4` again, full log kept (`.tmp/T11/t10-full.log`): CHECK PASS,
+  app device 13/13. The 01:01 failure (12/13) did not come back; its case is not known.
+- Count of failed repairs: resize panel, one (the first layout left Apply below the fold; the second fixed it). No
+  behaviour needed a repair.
+- Cleanup: the tablet emulator stopped (`emu.mjs down tablet`, "stopped in 5 s"); leases released; the signed release
+  build of 01:00 (`.tmp/T11/b`) left installed on `phone4`. Ended 01:22.
+
+## Surprises and discoveries
+
+- `check-task T10` builds the debug app only; the signed release APK has to be built separately
+  (`:app:assembleRelease` in the isolated root, `.tmp/T11/release.mjs`). The release APK left in `.tmp/T10/b` predated
+  the fixes before review.
+- With `enableEdgeToEdge()` the IME no longer resizes the window: the layout sees the keyboard only as an inset, so the
+  scaffold can choose what the keyboard covers. Padding with `WindowInsets.safeDrawing` (which includes the IME) was what
+  shrank the picture.
+- A new parameter after a composable's last lambda parameter silently takes the trailing lambda of existing callers:
+  put new parameters before the lambdas.
+- On the Photo Picker the bar with Done covers the third row of tiles once something is selected; drag the sheet up
+  first to pick nine.
+
+## Decision log
+
+- 2026-12-18 The picture keeps its place by giving the controls one height, not by teaching the viewport to keep the
+  picture's screen position when the viewport shrinks: with a fixed viewport the fit scale and the picture's place do
+  not change at all, and the gesture code and the device cases, which read positions, see the same geometry as before.
+- 2026-12-18 While the keyboard is up, the tools cover the lower part of the picture rather than the picture shrinking:
+  the brief allows the keyboard to cover, never to move the picture while a text is placed.
+- 2026-12-18 The save sheet is given 60% of the screen height in every state, instead of a ratchet: a ratchet still
+  grows the sheet upwards the first time the size limit is turned on, which is the movement under the finger.
+
+## Outcomes and retrospective
+
+Every item of the list was either changed, found already done by the fixes before review, or is under "Left" with its
+reason. The FIRST item holds on the release build at phone portrait, phone landscape and tablet landscape: the picture
+slot keeps its bounds across Arrow, Text, a selected mark, the keyboard (portrait 200-1249 px throughout), a selected
+join cell (189-1254 px), and the save sheet's top stays put when the limit is turned on and when the target is out of
+reach. The gate passed after the last change.
+
+Stills: `.tmp/T11/before/` holds the states taken before the first change (home, editor, markup with Arrow, Text,
+typing in portrait and landscape, the join of five with and without a cell, the save sheet editing and with the limit).
+The rest of the "before" set the brief lists (crop, resize, the joins of 2 and 9, dark mode, tablet, remove metadata)
+was not taken before the first change: the work went to the FIRST item at once, and the old build was rebuilt over.
+`.tmp/T11/after/` holds 30 stills of the final or near-final builds at phone portrait, phone landscape and tablet
+landscape, light and dark; every one was opened.
+
+Weakest still: placing text in phone landscape. The keyboard takes about 60% of a 411 dp-high window, so the picture
+(unmoved now) is mostly behind it and the text being typed is often out of sight until Done; the field is in view.
+
+Not verified: a real finger and a real keyboard other than the emulator's; the phone at 120 Hz; font scales other than
+the default (a large font may make the markup's shape states taller than its text state, which the ratchet then holds);
+Android 10 (`api29`) was not looked at. The tablet was looked at in landscape only (its portrait rotation setting was
+not applied by the script). The join's keep-the-zoom after a commit was not exercised by hand on the device (its default
+for other callers is unchanged and the gate's join cases pass).
