@@ -376,6 +376,9 @@ say in. One line each, with where the reasoning is.
 | 2026-12-17 | Mark sizes are units of the picture (whole numbers, 1/400 of its long side): a stroke drawn zoomed in looks thicker on screen than one drawn at fit | `architecture.md` D-31 |
 | 2026-12-17 | A join with empty slots starts in tight mode; a picture the Photo Picker delivers without a name is saved as `Photo_<date>_<time>`; the size limit is not remembered between pictures | `architecture.md` D-32 |
 | 2026-12-17 | The file name is kept on clean copies and edits (OUT-5 asks for it), and camera file names carry the date and time of the picture: the app now says so, and it is a known limit | `plans/T09-clean.md`, fixes before review |
+| 2026-12-18 | Two review findings are kept as limits and not repaired: the size search can settle below the highest fitting quality on a picture whose JPEG size does not rise with quality (never over the target; shown only on near-flat synthetic pictures), and a finished save sheet is not restored after process death (the editor and the saved file are) | `architecture.md` D-34 |
+| 2026-12-18 | The resize arithmetic now fills the rounded output size exactly, and a quarter turn after an unlocked resize turns the resized picture instead of squeezing it | `architecture.md` D-33 |
+| 2026-12-18 | Three matters of taste left as they are after polish, for the operator to change if wanted: the home screen's actions sit at the bottom in portrait; a join of nine shows a handle on every seam (about 24); the top bar keeps its full height in phone landscape | `plans/T11-polish.md`, "Left" |
 
 ## Incidents
 
