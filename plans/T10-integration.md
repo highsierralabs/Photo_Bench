@@ -1,7 +1,7 @@
 ---
 id: T10-integration
 title: The app: wiring, share targets, restore, release build
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done        # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T01, T02, T03, T04, T05, T06, T07, T08, T09, T13]
 owns:
   - plans/T10-integration.md
@@ -130,6 +130,22 @@ Nothing to another module (nothing depends on `app`). To the release (T12) and t
 - The `@Smoke` subset (§6) for `device-suite.mjs --avd tablet --smoke` and `--avd api29 --smoke`.
 - The release signing keystore, created once outside the repository (M7), and its certificate's SHA-256 fingerprint, which is public and goes into Progress for T12's check.
 
+### As built (2026-12-17)
+
+- Components as promised: `.MainActivity` (launcher, SEND and SEND_MULTIPLE of `image/*`, label "Photo Bench",
+  `windowSoftInputMode="adjustResize"`, launch mode standard) and `.RemoveMetadataAlias` (same filters, label "Remove
+  metadata", icon `@mipmap/ic_clean`); no fallback activity. The manifest has one `<queries>` intent (OPEN_DOCUMENT of
+  `image/*`) so the home can tell whether a picture chooser exists on Android 10.
+- Test tags as promised (`AppTags` in `AppRoot.kt`), plus `pb.message.dismiss` and `pb.busy` (the progress line).
+- The debug build only: the string-array extra `pb.debug.intake` (file names in the app's `files/intake/`), Surprises.
+- `checks/restore.mjs` (and its helpers `checks/lib/png.mjs`, `checks/lib/ui.mjs`): about 2 minutes on the phone AVD.
+- Device cases (all in `app/src/androidTest`): `ShareTest` (4), `PickerTest` (2), `JoinToEditorTest`,
+  `SavedFilesCarryNothingTest` (one plus the `@PhoneSuite` one), `WysiwygTest`, `LargePassTest`, `LayoutTest`, `ThemeTest`,
+  `RestoreTest`. `@Smoke`: the four of ShareTest, `PickerTest.pickOne...`, `JoinToEditorTest`, the OUT-4 case,
+  `LayoutTest`, `ThemeTest`, `RestoreTest`.
+- Release signing: `CN=Photo Bench`, certificate SHA-256
+  `F4:74:62:6D:0F:CB:12:B0:07:9D:0C:9E:68:5C:54:08:D2:99:53:E3:8B:13:C9:7C:7F:51:83:EF:C1:CD:59:6B`.
+
 ## 5. Plan of work
 
 **M1. The share targets and the restore mechanics, proved first.** Goal: retire the two least certain parts before building on them. Work:
@@ -243,20 +259,131 @@ Commands (each Gradle call preceded in the same shell call by `export JAVA_HOME=
 
 ## 8. Progress
 
-- [ ] M1 The share targets and the restore mechanics, proved first
-- [ ] M2 Wiring: the application, services, flows and the home screen
-- [ ] M3 Share intents, navigation, back and the guard
-- [ ] M4 State across rotation and process death
-- [ ] M5 Manifest, privacy, theme, edge-to-edge, help
-- [ ] M6 What you see is what you save, metadata end to end, and the 50 MP pass
-- [ ] M7 The release build
-- [ ] M8 The smoke subset on the other emulators
+Evidence below is from `node scripts/check-task.mjs T10 [--device --on phone4]` and `node scripts/device.mjs ... --on phone4
+--task T10` unless named otherwise. Screenshots under `.tmp/T10/` (ignored), opened with the Read tool.
 
-Failed repairs: none
+- [x] 2026-12-17 M1. Built the real manifest and app straight away (not a stand-in) and ran the proofs on it.
+  1. `cmd package query-activities --brief -a android.intent.action.SEND -t image/jpeg` lists
+     `com.highsierralabs.photobench/.MainActivity` and `com.highsierralabs.photobench/.RemoveMetadataAlias` (and the same
+     for SEND_MULTIPLE of image/png; the test APKs' `ShareReceiverActivity` beside them). Pass.
+  2. An implicit SEND from the shell (`.tmp/T10/shots/chooser.png`, `chooser2.png`): the system resolver lists "Photo Bench"
+     and "Photo Bench / Remove metadata" as two rows. Pass. (Both rows draw the app's crop glyph: Surprises.)
+  3. Explicit SEND to MainActivity opened the editor on the red card (`send_editor.png`); to the alias, the clean screen
+     for the same kind of share (`send_alias.png`); `ShareTest.aliasOpensCleanFlow` and the routing test prove the class
+     name test (`IntentRouting.isAlias`). Pass: no fallback activity needed.
+  4. A share while a flow is open: a new MainActivity instance stacked in the app's task each time (dumpsys: three
+     records in task 124), no `onNewIntent`; Back from the top one finished it and the editor below was intact
+     (`back2.png`); finished flows' sessions were deleted (one session folder left, the open one). Launch mode `standard`
+     kept. `onNewIntent` still routes through the guard if a sender uses SINGLE_TOP.
+  5. Dropped by §0 (process death is `checks/restore.mjs`).
+- [x] 2026-12-17 M2. `PhotoBenchApp` (imaging from `ImagingFactory.create(this, CanvasMarkPainter(), FileStripper)`, one
+  `SystemPicturePicker`, the process-wide `SessionWriter`, `deleteOlderThan()` at start), `MainActivity`, `AppViewModel`,
+  `RouteEntry` (per-route ViewModelStore and SavedStateRegistry, saved under `pb.entries`), `AppRoot`, `HomeScreen`.
+  First device run of a share stuck on "Opening…": `beginFlow` returned early because the caller had already set `busy`
+  (fixed: `beginFlow` sets it). Proof: `PickerTest.pickOneOpensEditorWithThatPicture` (red then green card: viewport
+  centres ffff0000, ff00ff00) and `PickerTest.pickSeveralOpensJoinInOrder` (blue, red, green as picked) pass.
+- [x] 2026-12-17 M3. Intents, routes, back, the guard, persisting. JVM: `IntentRoutingTest` (7), `BackStackTest` (4),
+  `SessionStateMappingTest` (4): 15/15. The guard's first version kept an index and was wrong after undo-then-edit (the JVM
+  test caught it; fixed by keeping the saved documents, Decision log). Device: `ShareTest` 4/4 (one card: editor, red
+  centre, back finishes; four cards sent c, b, d, a: cells green, blue, yellow, red; two JPEGs with every kind to the
+  alias: clean screen, the word for location, stack `[CLEAN]`, back finishes; a GIF: "pbtest_share.gif can't be opened.
+  Photo Bench opens JPEG, PNG, WebP and HEIC pictures."), `JoinToEditorTest` (saved 400 x 400 = planned, green centre,
+  the line's colour at three points along the drawn path, clean).
+- [x] 2026-12-17 M4. `RestoreTest.recreateKeepsEditorJoinAndSheet` passes (editor history 3 entries, tool markup, both
+  equal after `recreate()`, the sheet still open, back through the guard to the join with its history). Process death:
+  `node checks/restore.mjs --on phone4 --task T10 --build-root .tmp/T10/b` exit 0 in 2 min 03 s: editor pass (pid
+  23751 -> none, relaunch pid 24019, editor shown, undo and redo true, probe difference 0.00 of 255, redo used up and
+  changed the picture by 14.36) and join pass (a seam trim and the column layout; probe 0.00; redo changed it by 48.47).
+- [x] 2026-12-17 M5. Manifest, backup off, icons, help screen, theme. `ThemeTest` (dark ff121212, light fff6f6f6) and
+  `LayoutTest` (home, join, editor under in 411 x 914 dp and beside in 914 x 411 dp; clean shown turned) pass. Release
+  manifest: `checkReleaseManifest` on the signed APK: `ok: true`, no failures, no QUALIFY, permissions only
+  `com.highsierralabs.photobench.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, min 29, target 36, two share targets. What
+  the libraries add: that permission (AndroidX core), `androidx.startup.InitializationProvider` (emoji2, lifecycle
+  process, profile installer initialisers), `androidx.profileinstaller.ProfileInstallReceiver` (its `DUMP` permission is
+  required of a caller), `uses-library` androidx.window extensions and sidecar (optional). No INTERNET, storage or media.
+  The licence text in `res/raw/apache_license_2_0.txt` is `META-INF/LICENSE.txt` from the Kotlin Gradle plugin 2.3.21 jar
+  in the Gradle cache, 11,357 bytes, SHA-256 c71d239d...0ab4 (the canonical Apache-2.0 text).
+- [x] 2026-12-17 M6. `WysiwygTest` (mean absolute difference 0.44 of 255; centroids 0.0011, 0.0006, 0.0009, 0.0004 of the
+  width for line, arrow, freehand, boxed text), `SavedFilesCarryNothingTest.editorSaveAndCleanCopyCarryNothing` (editor
+  JPEG clean with ICC; clean copy clean, scan equal, source unchanged), `LargePassTest` (editor save 6120 x 4590 =
+  planned; 2 MB target 734,170 bytes; 3 x 3 join of nine 8160 x 6120 saved 9237 x 6927 = the capped canvas; clean copy
+  written; native heap peak 592 MB above the baseline) pass. The `@PhoneSuite` case dry run on phone4 with six generated
+  pictures in `/data/local/tmp/photobench-t10` (MSYS_NO_PATHCONV=1): 12 `OUT4 ... clean` lines, pass. Its first version
+  failed on the real phone (the orchestrator's run): `PhonePhotos.copy(...).uri` is a FixtureUris URI whose authority is the
+  test APK's, not readable by the app's imaging; now it opens the copy in the app's cache as a `file://` URI and fails
+  with a message on any other result.
+- [x] 2026-12-17 M7. Keystore made by `.tmp/T10/make-keystore.mjs`: "keystore created; certificate SHA256:
+  F4:74:62:6D:0F:CB:12:B0:07:9D:0C:9E:68:5C:54:08:D2:99:53:E3:8B:13:C9:7C:7F:51:83:EF:C1:CD:59:6B"; a second run "REFUSED:
+  a keystore or its properties file already exists ...; nothing was changed". `:app:assembleRelease` (isolated, 64 s):
+  `apksigner verify --print-certs`: DN CN=Photo Bench, SHA-256 digest f474626d...cd596b. With
+  `-Ppb.keystoreProperties=.tmp/T10/no-such.properties`: "Photo Bench: release unsigned (no keystore found)" and
+  `app-release-unsigned.apk`. R8 needed no rule. Release session on phone4 (`.tmp/T10/release-session.mjs`): debug
+  uninstalled, the signed release installed, opened from the launcher (`r1_home.png`), a picture shared in with the data
+  grant (`r2_editor.png`), the 1:1 preset (`r3_crop.png`), a line (`r4_line.png`), saved: "Saved to Pictures/Photo Bench
+  as t10_sunset_edited.jpg, 30.8 KB, 1,000 x 1,000" (`r5_saved.png`); `content query` shows the row (1000 x 1000) under
+  `Pictures/Photo Bench/`; the crash buffer has no line naming the app. Then the row was deleted, the release uninstalled
+  and the debug build reinstalled.
+- Looked at (Read tool) on phone4: home portrait (`.tmp/T10/look/home_portrait.png`: icon, two lines, three actions,
+  all visible without scrolling after the wording was tightened), help (`about_portrait.png`: what it does, privacy,
+  limits with Ultra HDR, readable), editor, geometry and markup tools, the save sheet in portrait (`save_sheet.png`: the
+  footer with Save pinned) and landscape (`save_sheet_landscape.png`: a centred 640 dp sheet, Save visible), the guard
+  (`guard.png`: "Discard your changes?", Keep editing, Discard), the join (`intake_join.png`), the clean screen
+  (`send_alias.png`), the refusal message (`send1.png`). Landscape layouts of home, join and editor are proved by
+  `LayoutTest`'s bounds; my own landscape screenshots of the home and help came out portrait (the launcher in between
+  took the rotation back), so those two were not looked at turned. Dark: only through `ThemeTest`'s pixel (ff121212); no
+  dark screenshot was taken (changing the emulator's system night mode is a reconfiguration).
+- [x] 2026-12-17 M8. `node scripts/device-suite.mjs --avd tablet --smoke`: "SMOKE PASS on tablet (12 cases)" (the app's 10
+  `@Smoke` cases and T04's two; LayoutTest: beside at 1280 x 800 dp, under at 800 x 1280 dp). `node scripts/device-suite.mjs
+  --avd api29 --smoke`: "SMOKE PASS on api29 (12 cases)", with "QUALIFY skipped: ...ThemeTest#followsTheSystemDarkSetting
+  (per-app night mode needs API 31)"; the share, edit, save and clean pass on Android 10 (PL-5). Both suites start and
+  stop their own emulator, so no tablet or Android 10 screenshot was taken by this task.
+
+Planted faults, each seen to fail once and then removed (`.tmp/T10/fault.py`, `.tmp/T10/faults.sh`, log
+`.tmp/T10/faults.log`):
+
+| Case | Fault | Seen |
+|---|---|---|
+| PickerTest.pickOne | the first picture ever picked is opened, not the returned one | "a second pick shows the green card" |
+| PickerTest.pickSeveral | URIs sorted by name | order red, green, blue instead of blue, red, green |
+| ShareTest.sendOne | SEND routed to the join flow | first run passed (one picture in a join opens the editor by design); the case now also asserts stack `[EDITOR]` and no message: "no message on the way" |
+| ShareTest.sendMultiple | list reversed | order red, yellow, blue, green |
+| ShareTest.alias | `shortClassName` compared | "the screen did not become CLEAN (it is JOIN)" |
+| ShareTest.unsupported | Unsupported handled as Unreadable | "the message names the supported types" |
+| JoinToEditorTest | the first cell's file handed to the editor | "the editor's source is the join" |
+| WysiwygTest | a painter that draws nothing | "LINE on the screen" |
+| ThemeTest | `darkTheme = false` | "dark background fff6f6f6" |
+| LayoutTest | every route in a 411 x 914 dp box | "home turned: expected BESIDE but was UNDER" |
+| RestoreTest | the launch intent read again on recreate | the join's history differs (a fresh flow) |
+| LargePassTest | the natural, uncapped layout handed to the editor | "expected 9237x6927 but was 24480x18360" |
+| checks/restore.mjs | the session not written on a commit | "after the relaunch undo false and redo false" |
+| SavedFilesCarryNothingTest | a pass-through stripper | **not detected**: the case passed. Nothing upstream of the stripper writes metadata here (`Bitmap.compress` writes JFIF and ICC only; imaging drops gain maps; T09's clean calls core/meta itself), so the binding is defence in depth that no output can show on this device; recorded as not verified |
+
+Failed repairs: none (two first-run faults fixed once each: the busy guard, the guard's index).
 
 ## 9. Surprises and discoveries
 
-None yet.
+- 2026-12-17. **The shell cannot hand the app a readable picture for a multiple share.** `am start --grant-read-uri-permission`
+  grants only the intent's data and ClipData; `am` has no ClipData option and no Uri-list extra, and the URI inside
+  `EXTRA_STREAM` gets no grant (a SEND of `content://media/...` with only `--eu` gave "This picture can't be read."). A
+  single share works with the URI given as data too (`-d <uri> --eu android.intent.extra.STREAM <uri>`, as `.tmp/T10/dev.mjs`
+  does). For checks that drive the app from outside there is now a debug-only way in: `app/src/debug/.../DebugIntake.kt`
+  reads the string-array extra `pb.debug.intake` (names of files the check wrote into the app's `files/intake/` with
+  `run-as`) and adds them as `file://` URIs to the share's stream; the release source set has a no-op twin, so the
+  release APK has no such path `[O]`.
+- 2026-12-17. **A share started with NEW_TASK lands in the app's own task** (same affinity) as a new MainActivity on top
+  of what is there (M1 proof 4: three instances stacked in one task: editor, clean, join); `onNewIntent` is not called with
+  launch mode `standard`. Back from the top share finishes it and shows the flow below, intact `[O]`. Consequence for
+  restore: a task whose root is a SEND is not brought back by the launcher intent (its root does not match MAIN); the
+  process-death check therefore opens the app from the launcher first and then shares into it, as a user would `[O]`.
+- 2026-12-17. The system's resolver (an implicit SEND from the shell) lists "Photo Bench" and, below it, "Photo Bench /
+  Remove metadata"; both rows showed the crop glyph, so the resolver drew the application icon, not the alias's
+  `android:icon` `[O]`. The share sheet inside other apps is the operator's check.
+- 2026-12-17. `JoinTags` (T07) is `internal`: the app's device cases use its strings (`join.viewport`, `join.next`,
+  `join.layout.RxC`), copied into `JoinT` in `app/src/androidTest`. Not a defect; a note for T07's §4.
+- 2026-12-17. `painterResource` cannot draw an adaptive-icon mipmap (it supports vectors and bitmaps only): the home draws its
+  icon from the same glyph and colour instead `[M]`, avoided before it could crash.
+- 2026-12-17. In app instrumentation the test code runs in the app's process and uid, so `MediaStoreFixtures.insert` rows
+  are the app's own and readable without any grant; `FixtureUris` (a provider in the test APK) was not needed `[O]`.
 
 ## 10. Decision log
 
@@ -276,10 +403,40 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-17. Keystore: PKCS12, RSA 4096, validity 36,500 days, `CN=Photo Bench` and nothing else in the name, one random password for store and key. Why: an update must install over v1.0.0 for as long as the app is used (`docs/BRIEF.md` §7); no personal detail in a certificate that is inside every APK.
 - 2026-12-17. The Apache License 2.0 text in the help screen comes from a copy shipped inside one of the dependencies in the Gradle cache (a `META-INF` licence file) if one carries the full text, else from apache.org; the source is recorded here when done. Why: the APK is handed on, and Apache-2.0 asks that a copy of the licence go with it.
 - 2026-12-17. Device cases for the app under 4 minutes on the phone AVD.
+- 2026-12-17 (executor). **The debug-only way in for external checks** (Surprises): `pb.debug.intake` in the debug source
+  set only, read by `MainActivity.launchOf` and routed exactly like `EXTRA_STREAM`; the release source set's twin returns
+  nothing. Why: §0 allows it; the shell cannot grant a URI inside a multiple share.
+- 2026-12-17 (executor). **The guard keeps the saved documents themselves**, not an index into the history: saved at
+  b, undone to a, then a new edit c, an index would point at c and call it saved (the first JVM test caught it). The
+  session file still keeps `editor.savedIndex` / `join.savedIndex` (index of the saved document in the history, absent
+  when it is gone), from which restore takes the document back.
+- 2026-12-17 (executor). **The session writer is process-wide** (`SessionWriter` in `PhotoBenchApp`, on an IO scope that a
+  finishing activity does not cancel): writes and deletes in order, the latest write per session wins, nothing is written
+  to a session after its delete.
+- 2026-12-17 (executor). **Restore uses the SavedStateHandle's stack** (entry ids and routes, kept by the AppViewModel)
+  and the session file for every document; the two must agree on the flow's routes, else Home with "The previous session
+  could not be restored." and the session is deleted. Clean is restored with `CleanInput.FromSession` of
+  `SessionState.clean` (§0: one source of truth), and its entry's own registry also comes back, so its results return
+  when the list is the same length.
+- 2026-12-17 (executor). Messages (refusals, the join notes, the restore note) are one bar at the bottom of every screen
+  (`pb.message`), kept until dismissed or a new flow starts. Why: a refusal of a share must still be readable on the home
+  it falls back to; the join notes must be readable on the editor that opens.
+- 2026-12-17 (executor). Home in `BenchScaffold`: the picture slot holds the icon, a line on what the app does and the
+  share hint; the controls slot the three actions, so on a wide window they sit beside it (PL-1 holds for the home too).
+- 2026-12-17 (executor). PL-4's recreate case compares the session codec text of the editor and join histories before and
+  after (`SessionCodec.encodeEditHistory`), not an export pixel for pixel: equal documents export equally by D-01, and the
+  text equality is the stronger and cheaper statement. ED-7's case straightens by +1.0 degree (ten nudges) rather than
+  +5.0 (fifty taps) to keep the case inside its time; the agreement it checks does not depend on the angle.
 
 ## 11. Contract change requests
 
-Filed at planning; T00's plan settled all five (2026-12-17). Each request's fate is at its start. None open; A-3 waits on M1's proof 5.
+Filed at planning; T00's plan settled all five (2026-12-17). Each request's fate is at its start. None open; A-3 is moot
+(§0: process death is `checks/restore.mjs`). The executor filed none.
+
+Noted for T00 (not a request, nothing blocked): `FixtureUris` builds its authority from `context.packageName`, which in the
+app's own instrumentation is the app's package, while the provider is declared in the test APK under
+`<testpackage>.pbtest`; so `PhonePhotos.copy(...).uri` is not openable from the app's imaging (the real-phone run's
+`OpenResult.Unreadable`). The app's case opens the copied file instead.
 
 - **A-1** [folded (T00 M7 item 1): the four keys, `-Ppb.keystoreProperties=<path>`, the four `PHOTO_BENCH_*` variables, `dependenciesInfo` off, the "release unsigned" line] **`app/build.gradle.kts` (T00 M8 item 1): the key names and an override.** The properties file holds `storeFile` (a file name relative to the properties file's folder), `storePassword`, `keyAlias`, `keyPassword`; the environment form is T00's four `PHOTO_BENCH_*` variables. A Gradle property `-Ppb.keystoreProperties=<path>` replaces the default location (pointing it at a missing file proves the unsigned path without moving the operator's keystore). The release type also sets `dependenciesInfo { includeInApk = false }` (no Play upload, so no dependency block in the signature). Why: M7 writes the file the build reads; the two must agree on names; the unsigned behaviour must be testable.
 - **A-2** [folded (T00 §4.6.1 `@TwoPhase`; §4.8 `instrument --no-restart` and `two-phase`; `check-task --device` and the gate run `@TwoPhase` classes through it); whether `--no-restart` keeps saved state on API 36 is this plan's M1 proof 5] **`scripts`: two-phase device cases.** `device.mjs instrument ... --no-restart` passes `--no-restart` to `am instrument`; `check-task.mjs --device` and the gate run a class annotated `@TwoPhase` (a new annotation in `testing`) apart from the others: `#phase1` with `--no-restart`, then `input keyevent HOME` and `am kill <target package>`, then `#phase2` with `--no-restart`, reporting the pair as one case. Why: PL-4's process-death check, which `am instrument`'s own force-stop would otherwise wipe out `[M]`. M1 proves the flag on the phone AVD first.
@@ -290,4 +447,22 @@ Filed at planning; T00's plan settled all five (2026-12-17). Each request's fate
 
 ## 12. Outcomes and retrospective
 
-Not started.
+Built: the app module (application, activity and alias, hand-written navigation with per-route stores, home, help, the
+guard, the save sheet, messages, the one session writer, restore after rotation and process death, manifest with no
+permission and backup off, adaptive icons from `ui/common` glyphs, the licence text), the release keystore outside the
+repository and a signed, minified release, 15 JVM tests, 13 device cases plus one `@PhoneSuite` case, and
+`checks/restore.mjs`. `node scripts/check-task.mjs T10 --device --on phone4`: JVM 15/15, device 13/13, checks/ 1 passed,
+CHECK PASS in 331 s (device cases about 3 min 30 s, the external check 120 s).
+
+Not verified, and why:
+- The stripper binding through an output: no upstream step writes metadata on this device, so a pass-through stripper
+  is invisible to every case (planted, not detected; Progress table). The binding is in `PhotoBenchApp` by reading.
+- The share sheet inside other apps (only the system resolver was seen; it shows the app icon for both rows); the
+  operator's Google Photos check.
+- Dark-mode screenshots; the home and help screens turned (proved by bounds, not looked at).
+- The tablet and Android 10 beyond the smoke subset: both smoke passes are green, but no screenshot was looked at there.
+- `@PhoneSuite` on real photos: dry run on generated pictures only; the real phone is the orchestrator's.
+- The 2 MB target in the 50 MP case saved 734,170 bytes (under the target), its "next quality would not fit" is T08's.
+- ED-7 at +1.0 degree, not +5.0 (Decision log).
+- The guard on a share arriving at an open instance (`onNewIntent`): never reached with launch mode standard on API 36;
+  the code path is not exercised by any case.

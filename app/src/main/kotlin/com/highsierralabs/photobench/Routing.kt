@@ -1,0 +1,127 @@
+package com.highsierralabs.photobench
+
+import com.highsierralabs.photobench.core.model.EditDoc
+import com.highsierralabs.photobench.core.model.History
+import com.highsierralabs.photobench.core.model.JoinDoc
+import com.highsierralabs.photobench.core.model.Limits
+
+/** One screen on the back stack (T10 §2, "Route"). code is what the session file's screen field holds. */
+enum class Route(val code: String) {
+    HOME("home"), JOIN("join"), EDITOR("editor"), CLEAN("clean"), ABOUT("about");
+
+    companion object {
+        fun ofCode(code: String): Route? = entries.firstOrNull { it.code == code }
+    }
+}
+
+/** How the current flow began. */
+enum class Origin(val code: String) {
+    HOME("home"), SHARE_EDIT("share"), SHARE_CLEAN("shareClean");
+
+    val isShare: Boolean get() = this != HOME
+
+    companion object {
+        fun ofCode(code: String?): Origin? = entries.firstOrNull { it.code == code }
+    }
+}
+
+/** Why a launch carries a message. */
+enum class LaunchNote { NONE, JOIN_TRIMMED_TO_NINE, NOTHING_SHARED }
+
+/** What an intent asks for (pure: the URIs are of any type, so the JVM tests need no android.net.Uri). */
+sealed interface Launch<out U> {
+    data object Home : Launch<Nothing>
+    data class Edit<U>(val uri: U) : Launch<U>
+    data class Join<U>(val uris: List<U>, val note: LaunchNote = LaunchNote.NONE) : Launch<U>
+    data class Clean<U>(val uris: List<U>) : Launch<U>
+
+    /** A share with no stream: the home, with a message. */
+    data object Empty : Launch<Nothing>
+}
+
+object IntentRouting {
+    const val ACTION_MAIN = "android.intent.action.MAIN"
+    const val ACTION_SEND = "android.intent.action.SEND"
+    const val ACTION_SEND_MULTIPLE = "android.intent.action.SEND_MULTIPLE"
+    const val ALIAS_CLASS = "com.highsierralabs.photobench.RemoveMetadataAlias"
+
+    /** The component a share arrived at is the alias: intent.component.className, D-13. */
+    fun isAlias(componentClass: String?): Boolean = componentClass == ALIAS_CLASS
+
+    /**
+     * MAIN (or anything that is not a share) gives Home. SEND or SEND_MULTIPLE: the URIs are EXTRA_STREAM in the order received,
+     * or ClipData's when EXTRA_STREAM is absent; to the alias every URI goes to the clean flow; otherwise one opens the editor,
+     * two to nine a join, more than nine the first nine and a note.
+     */
+    fun <U> route(action: String?, componentClass: String?, stream: List<U>, clip: List<U>): Launch<U> {
+        if (action != ACTION_SEND && action != ACTION_SEND_MULTIPLE) return Launch.Home
+        val uris = (if (stream.isNotEmpty()) stream else clip).distinct()
+        if (uris.isEmpty()) return Launch.Empty
+        if (isAlias(componentClass)) return Launch.Clean(uris)
+        return when {
+            uris.size == 1 -> Launch.Edit(uris[0])
+            uris.size <= Limits.JOIN_MAX_CELLS -> Launch.Join(uris)
+            else -> Launch.Join(uris.take(Limits.JOIN_MAX_CELLS), LaunchNote.JOIN_TRIMMED_TO_NINE)
+        }
+    }
+}
+
+/** One route on the stack with the id of its entry (its ViewModelStore and saved state). */
+data class StackItem(val id: String, val route: Route)
+
+/** What Back does on the top of a stack. */
+enum class BackAction {
+    /** Pop the top route; the flow goes on. */
+    POP,
+
+    /** The top is the flow's first route and the flow began at the home: end the flow, show the home. */
+    END_FLOW_TO_HOME,
+
+    /** The top is the flow's first route of a share, or the home itself: end the flow and finish the activity. */
+    FINISH,
+}
+
+object BackStack {
+    /** "home>join>editor". */
+    fun encode(routes: List<Route>): String = routes.joinToString(">") { it.code }
+
+    /** Null when empty or any part is unknown. */
+    fun decode(text: String): List<Route>? {
+        if (text.isBlank()) return null
+        val parts = text.split('>').map { Route.ofCode(it) ?: return null }
+        return parts.ifEmpty { null }
+    }
+
+    /** What Back does with this stack (never empty). */
+    fun backAction(routes: List<Route>): BackAction {
+        if (routes.size <= 1) return BackAction.FINISH
+        val top = routes.last()
+        if (top == Route.ABOUT) return BackAction.POP
+        val below = routes[routes.size - 2]
+        return if (below == Route.HOME) BackAction.END_FLOW_TO_HOME else BackAction.POP
+    }
+
+    /** The flow's routes: everything above the home. */
+    fun flowRoutes(routes: List<Route>): List<Route> = routes.filter { it != Route.HOME && it != Route.ABOUT }
+}
+
+/** The guard's conditions (T10 §5 M3). Pure. */
+object Guard {
+    /** All the history's documents, oldest first. */
+    fun <T : Any> all(h: History<T>): List<T> = h.past + h.present + h.future
+
+    /**
+     * An editor asks before its document is dropped when the current document differs from the last saved one, or from the
+     * start when it was never saved (so at least one commit was made).
+     */
+    fun editorDirty(h: History<EditDoc>, saved: EditDoc?): Boolean = h.present != (saved ?: all(h).first())
+
+    /** A join asks when it has a commit that has not reached a save (from an editor opened on the join as it then stood). */
+    fun joinDirty(h: History<JoinDoc>, saved: JoinDoc?): Boolean = h.present != all(h).first() && h.present != saved
+
+    /** The index of doc in the history (the last one equal), or null: what the session file keeps of the saved document. */
+    fun <T : Any> indexOf(h: History<T>, doc: T?): Int? = doc?.let { d -> all(h).indexOfLast { it == d }.takeIf { it >= 0 } }
+
+    /** The document at index in the history, or null. */
+    fun <T : Any> at(h: History<T>, index: Int?): T? = index?.let { all(h).getOrNull(it) }
+}

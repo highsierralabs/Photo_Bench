@@ -1,0 +1,244 @@
+package com.highsierralabs.photobench
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.highsierralabs.photobench.contracts.LocalServices
+import com.highsierralabs.photobench.core.model.History
+import com.highsierralabs.photobench.core.model.JoinDoc
+import com.highsierralabs.photobench.feature.clean.CleanInput
+import com.highsierralabs.photobench.feature.clean.CleanScreen
+import com.highsierralabs.photobench.feature.clean.CleanViewModel
+import com.highsierralabs.photobench.feature.editor.EditorEvent
+import com.highsierralabs.photobench.feature.editor.EditorScreen
+import com.highsierralabs.photobench.feature.editor.EditorSnapshot
+import com.highsierralabs.photobench.feature.editor.EditorViewModel
+import com.highsierralabs.photobench.feature.editor.editorOwnTools
+import com.highsierralabs.photobench.feature.join.JoinScreen
+import com.highsierralabs.photobench.feature.join.JoinViewModel
+import com.highsierralabs.photobench.feature.markup.markupTool
+import com.highsierralabs.photobench.feature.save.SavePanel
+
+/** The app's test tags (T10 §4). */
+object AppTags {
+    const val HOME_ROOT = "pb.home.root"
+    const val OPEN_ONE = "pb.home.openOne"
+    const val OPEN_SEVERAL = "pb.home.openSeveral"
+    const val REMOVE_METADATA = "pb.home.removeMetadata"
+    const val HELP = "pb.home.help"
+    const val MESSAGE = "pb.message"
+    const val MESSAGE_DISMISS = "pb.message.dismiss"
+    const val GUARD_DISCARD = "pb.guard.discard"
+    const val GUARD_KEEP = "pb.guard.keep"
+    const val ABOUT_ROOT = "pb.about.root"
+    const val SAVE_SHEET = "pb.save.sheet"
+    const val BUSY = "pb.busy"
+}
+
+/** The editor's rail: geometry, markup, resize (T05 §4's order, settled for T10). */
+private val editorTools by lazy {
+    val own = editorOwnTools()
+    own.take(1) + markupTool() + own.drop(1)
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun AppRoot(app: AppViewModel) {
+    val holder = rememberSaveableStateHolder()
+    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+        val top = app.stack.lastOrNull()
+        if (top == null) {
+            Busy(app.busy ?: stringResource(R.string.opening))
+        } else {
+            val entry = app.entryFor(top)
+            key(top.id) {
+                holder.SaveableStateProvider(top.id) {
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides entry) {
+                        RouteContent(app, entry)
+                    }
+                }
+            }
+            // Forget the saved UI state of routes that are gone.
+            val ids = app.stack.map { it.id }
+            val seen = remember { HashSet<String>() }
+            LaunchedEffect(ids) {
+                for (id in seen.toList()) if (id !in ids) {
+                    holder.removeState(id)
+                    seen.remove(id)
+                }
+                seen.addAll(ids)
+            }
+        }
+        Messages(app, Modifier.align(Alignment.BottomCenter))
+        GuardDialog(app)
+    }
+}
+
+@Composable
+private fun RouteContent(app: AppViewModel, entry: RouteEntry) {
+    when (entry.route) {
+        Route.HOME -> HomeScreen(app)
+        Route.ABOUT -> AboutScreen(onBack = { app.back() })
+        Route.EDITOR, Route.JOIN, Route.CLEAN -> {
+            val services = app.services ?: return Busy(app.busy ?: stringResource(R.string.restoring))
+            CompositionLocalProvider(LocalServices provides services) {
+                when (entry.route) {
+                    Route.EDITOR -> EditorRoute(app, entry)
+                    Route.JOIN -> JoinRoute(app, entry)
+                    else -> CleanRoute(app, entry)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorRoute(app: AppViewModel, entry: RouteEntry) {
+    val services = LocalServices.current
+    val initial = app.initialFor(entry) as? EditorSnapshot ?: return
+    val vm: EditorViewModel = viewModel(key = "editor", factory = EditorViewModel.factory(services, initial))
+    LaunchedEffect(vm) { vm.snapshot.collect { app.onEditorSnapshot(entry.id, it) } }
+    EditorScreen(vm, editorTools, onEvent = { e ->
+        when (e) {
+            is EditorEvent.Save -> app.openSave(e.doc)
+            is EditorEvent.RemoveMetadata -> app.onEditorRemoveMetadata(e.source)
+            EditorEvent.Back -> app.back()
+        }
+    })
+    val doc = app.saveDoc
+    if (doc != null) SaveSheet(app, doc)
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@Composable
+private fun SaveSheet(app: AppViewModel, doc: com.highsierralabs.photobench.core.model.EditDoc) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    ModalBottomSheet(
+        onDismissRequest = { app.closeSave() },
+        sheetState = state,
+        modifier = Modifier.testTag(AppTags.SAVE_SHEET),
+    ) {
+        Box(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }, contentAlignment = Alignment.TopCenter) {
+            // T08: the panel's footer is pinned only under a bounded height.
+            SavePanel(doc, onSaved = { app.onSaved(doc) }, onClose = { app.closeSave() }, modifier = Modifier.heightIn(max = maxHeight))
+        }
+    }
+}
+
+@Composable
+private fun JoinRoute(app: AppViewModel, entry: RouteEntry) {
+    val services = LocalServices.current
+    @Suppress("UNCHECKED_CAST")
+    val initial = app.initialFor(entry) as? History<JoinDoc> ?: return
+    val vm: JoinViewModel = viewModel(key = "join", factory = JoinViewModel.factory(services, initial))
+    LaunchedEffect(vm) { vm.history.collect { app.onJoinHistory(entry.id, it) } }
+    BackHandler { app.back() }
+    JoinScreen(vm, onNext = { app.onJoinNext(it) }, onBack = { app.back() })
+}
+
+@Composable
+private fun CleanRoute(app: AppViewModel, entry: RouteEntry) {
+    val services = LocalServices.current
+    @Suppress("UNCHECKED_CAST")
+    val inputs = app.initialFor(entry) as? List<CleanInput> ?: return
+    val vm: CleanViewModel = viewModel(key = "clean", factory = CleanViewModel.factory(services, inputs))
+    LaunchedEffect(vm) { vm.refs.collect { app.onCleanRefs(entry.id, it) } }
+    CleanScreen(vm, onDone = { app.onCleanDone() })
+}
+
+@Composable
+internal fun Busy(text: String) {
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).testTag(AppTags.BUSY),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CircularProgressIndicator()
+            Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 16.dp))
+        }
+    }
+}
+
+/** Every message line (pb.message): refusals, the join notes, the restore note. They stay until dismissed or a new flow starts. */
+@Composable
+private fun Messages(app: AppViewModel, modifier: Modifier) {
+    if (app.messages.isEmpty()) return
+    Surface(
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        shape = MaterialTheme.shapes.medium,
+        shadowElevation = 6.dp,
+        modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp).widthIn(max = 560.dp).fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                app.messages.joinToString("\n"),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).testTag(AppTags.MESSAGE),
+            )
+            TextButton(onClick = { app.dismissMessages() }, modifier = Modifier.testTag(AppTags.MESSAGE_DISMISS)) {
+                Text(stringResource(R.string.msg_dismiss), color = MaterialTheme.colorScheme.inversePrimary)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun GuardDialog(app: AppViewModel) {
+    val g = app.guard ?: return
+    val (title, body) = when (g) {
+        is GuardRequest.Leave -> stringResource(R.string.guard_title) to stringResource(if (g.isJoin) R.string.guard_body_join else R.string.guard_body)
+        is GuardRequest.Replace -> stringResource(R.string.guard_new_share_title) to stringResource(R.string.guard_new_share_body)
+    }
+    AlertDialog(
+        onDismissRequest = { app.guardKeep() },
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = {
+            TextButton(onClick = { app.guardDiscard() }, modifier = Modifier.testTag(AppTags.GUARD_DISCARD)) { Text(stringResource(R.string.guard_discard)) }
+        },
+        dismissButton = {
+            TextButton(onClick = { app.guardKeep() }, modifier = Modifier.testTag(AppTags.GUARD_KEEP)) { Text(stringResource(R.string.guard_keep)) }
+        },
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
+    )
+}

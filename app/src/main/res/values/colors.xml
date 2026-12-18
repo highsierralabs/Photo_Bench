@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon's background: the theme's light primary container (ui/common BenchPalette.Light). -->
+<resources>
+    <color name="ic_launcher_background">#FFD9DEE4</color>
+    <color name="ic_clean_background">#FFE4DED2</color>
+</resources>

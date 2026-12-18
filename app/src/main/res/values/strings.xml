@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's own wording (T10). The help screen's text is plain and short on purpose: it is read on a phone. -->
+<resources>
+    <string name="app_name">Photo Bench</string>
+    <string name="alias_remove_metadata">Remove metadata</string>
+
+    <string name="home_tagline">Edit, join and clean pictures. Nothing leaves your phone unless you share it.</string>
+    <string name="home_open_one">Edit a picture</string>
+    <string name="home_open_one_sub">Crop, turn, straighten, resize, mark up</string>
+    <string name="home_open_several">Join pictures</string>
+    <string name="home_open_several_sub">Two to nine, in a row, column or grid</string>
+    <string name="home_remove_metadata">Remove metadata</string>
+    <string name="home_remove_metadata_sub">Copies without location or camera details</string>
+    <string name="home_help">About and privacy</string>
+    <string name="home_share_hint">You can also share pictures to Photo Bench or to Remove metadata from any app.</string>
+    <string name="opening">Opening…</string>
+    <string name="opening_several">Opening %1$d pictures…</string>
+    <string name="restoring">Restoring…</string>
+
+    <string name="msg_join_needs_two">A join needs at least two pictures; this one opened on its own.</string>
+    <string name="msg_join_max">A join takes up to nine pictures; the first nine were used.</string>
+    <string name="msg_unsupported">%1$s can\'t be opened. Photo Bench opens JPEG, PNG, WebP and HEIC pictures.</string>
+    <string name="msg_unreadable">%1$s can\'t be read.</string>
+    <string name="msg_this_picture">This picture</string>
+    <string name="msg_no_picker">No picture chooser is available. Share pictures to Photo Bench from another app instead.</string>
+    <string name="msg_not_restored">The previous session could not be restored.</string>
+    <string name="msg_nothing_shared">Nothing that could be opened came with the share.</string>
+    <string name="msg_dismiss">Dismiss</string>
+
+    <string name="guard_title">Discard your changes?</string>
+    <string name="guard_body">Your changes have not been saved.</string>
+    <string name="guard_body_join">The changes to this join have not been saved.</string>
+    <string name="guard_new_share_title">Open the shared pictures?</string>
+    <string name="guard_new_share_body">Unsaved changes to the current picture will be lost.</string>
+    <string name="guard_discard">Discard</string>
+    <string name="guard_keep">Keep editing</string>
+
+    <string name="about_title">About Photo Bench</string>
+    <string name="about_what_heading">What it does</string>
+    <string name="about_what">Photo Bench crops, turns, flips, straightens, resizes and marks up a picture, joins two to nine pictures into one, and removes metadata. Every saved picture is a new file in Pictures/Photo Bench. Your originals are never changed.</string>
+    <string name="about_privacy_heading">Privacy</string>
+    <string name="about_privacy_network">Photo Bench has no network permission and cannot connect to the internet.</string>
+    <string name="about_privacy_sees">It sees only the pictures you choose in it or share to it. It asks for no storage or photo permission.</string>
+    <string name="about_privacy_copies">While you work on a picture, a copy of it is kept inside the app, so that an interrupted session can be restored. That copy is not in your gallery and is not backed up. It is deleted when you leave the picture, or after 7 days at most.</string>
+    <string name="about_privacy_metadata">Every picture it saves has its metadata removed: location, camera, dates, software, author, comments, thumbnails, XMP, IPTC and Content Credentials. The colour profile is kept, so colours look the same.</string>
+    <string name="about_limits_heading">Limits</string>
+    <string name="about_limits_hdr">Ultra HDR is not kept. Edited and cleaned Pixel photos are standard dynamic range: they look the same in most apps, but lose the extra brightness on HDR screens.</string>
+    <string name="about_limits_heic">HEIC pictures cannot be cleaned without re-encoding, so Remove metadata offers a high-quality JPEG copy instead.</string>
+    <string name="about_limits_orientation">A cleaned copy of a picture stored sideways keeps its orientation, and nothing else, so it opens the right way up.</string>
+    <string name="about_licences_heading">Open-source licences</string>
+    <string name="about_licences">Photo Bench is built with AndroidX, Jetpack Compose, Kotlin and kotlinx.coroutines, all published under the Apache License, Version 2.0.</string>
+    <string name="about_licence_show">Show the licence text</string>
+    <string name="about_licence_hide">Hide the licence text</string>
+    <string name="about_version">Version %1$s</string>
+</resources>
