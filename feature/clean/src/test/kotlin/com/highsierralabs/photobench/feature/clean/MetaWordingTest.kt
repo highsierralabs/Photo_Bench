@@ -54,14 +54,23 @@ class MetaWordingTest {
     fun orientationKeptAndRemoved() {
         val sideways = jpeg(setOf(MetaKind.LOCATION, MetaKind.ORIENTATION), orientation = 6)
         assertEquals(setOf(MetaKind.ORIENTATION), sideways.kept)
-        assertEquals("Carries: location, orientation (kept, so it opens the right way up).", MetaWording.carries(sideways))
+        // C-1: what is kept is not in the "Carries" sentence; it has its own line.
+        assertEquals(
+            listOf("Carries: location.", "Kept: the orientation, so it opens the right way up."),
+            MetaWording.carriesLines(sideways),
+        )
+        assertEquals("Carries: location.\nKept: the orientation, so it opens the right way up.", MetaWording.carries(sideways))
+        assertEquals(
+            listOf(MetaWording.NOTHING_TO_REMOVE, MetaWording.KEPT_ORIENTATION),
+            MetaWording.carriesLines(jpeg(setOf(MetaKind.ORIENTATION), orientation = 6)),
+        )
         // Not cleanable: nothing is kept, so the word is plain.
         val broken = MetaReport(PictureFormat.JPEG, setOf(MetaKind.ORIENTATION), 6, false, 0, false, null)
         assertEquals("Carries: orientation.", MetaWording.carries(broken))
         // After the strip: the summary decides.
-        assertEquals("Removed: location. Kept: orientation, so it opens the right way up.", MetaWording.removed(setOf(MetaKind.LOCATION), 6))
+        assertEquals("Removed: location. Kept: the orientation, so it opens the right way up.", MetaWording.removed(setOf(MetaKind.LOCATION), 6))
         assertEquals("Removed: location, orientation.", MetaWording.removed(setOf(MetaKind.LOCATION, MetaKind.ORIENTATION), null))
-        assertEquals("Kept: orientation, so it opens the right way up.", MetaWording.removed(emptySet(), 3))
+        assertEquals("Kept: the orientation, so it opens the right way up.", MetaWording.removed(emptySet(), 3))
         assertNull(MetaWording.removed(emptySet(), null))
     }
 
@@ -75,7 +84,7 @@ class MetaWordingTest {
             "All of it was removed but the orientation, kept so it opens the right way up.",
             MetaWording.afterClean(setOf(l, o), setOf(l), 6),
         )
-        assertEquals("Kept: orientation, so it opens the right way up.", MetaWording.afterClean(setOf(o), emptySet(), 6))
+        assertEquals("Kept: the orientation, so it opens the right way up.", MetaWording.afterClean(setOf(o), emptySet(), 6))
         // The strip left something the report listed: named, never "all".
         assertEquals("Removed: location. Still in the copy: extra description data (XMP).", MetaWording.afterClean(setOf(l, x), setOf(l), null))
         assertEquals("Removed: location. Still in the copy: orientation.", MetaWording.afterClean(setOf(l, o), setOf(l), null))
@@ -124,6 +133,36 @@ class MetaWordingTest {
         assertEquals("3 pictures", MetaWording.count(3))
         assertEquals("Clean 1 picture", MetaWording.cleanButton(1))
         assertEquals("Share 3 copies", MetaWording.shareButton(3))
+    }
+
+    @Test
+    fun oneShortLinePerSavedPicture() {
+        // C-4: after a clean each card says it in one line; the detail is behind a tap.
+        val b: (Long) -> String = { "${it / 1000} KB" }
+        val l = MetaKind.LOCATION
+        val o = MetaKind.ORIENTATION
+        val x = MetaKind.XMP
+        fun copy(removed: Set<MetaKind>, kept: Int? = null, jpegCopy: Boolean = false, out: Long = 58_000) =
+            CopyRecord("content://x/1", "X_clean.jpg", "image/jpeg", 100_000, out, removed, kept, jpegCopy)
+        assertEquals("Saved as X_clean.jpg, 42 KB smaller. Everything listed was removed.", MetaWording.savedSummary(copy(setOf(l, x)), setOf(l, x), b))
+        assertEquals(
+            "Saved as X_clean.jpg, 42 KB smaller. Everything listed was removed but the orientation.",
+            MetaWording.savedSummary(copy(setOf(l), kept = 6), setOf(l, o), b),
+        )
+        assertEquals(
+            "Saved as X_clean.jpg, 42 KB smaller. Some of it is still in the copy: see the details.",
+            MetaWording.savedSummary(copy(setOf(l)), setOf(l, x), b),
+        )
+        assertEquals("Saved as X_clean.jpg, the same size.", MetaWording.savedSummary(copy(emptySet(), out = 100_000), emptySet(), b))
+        assertEquals(
+            "Saved as X_clean.jpg, 26 KB larger. A JPEG copy with no metadata.",
+            MetaWording.savedSummary(copy(setOf(l), jpegCopy = true, out = 126_000), setOf(l), b),
+        )
+    }
+
+    @Test
+    fun theNameNotice() {
+        assertEquals("The file name is kept. Rename the copy if the name itself gives something away.", MetaWording.NAME_KEPT)
     }
 
     @Test

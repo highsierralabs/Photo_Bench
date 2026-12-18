@@ -52,6 +52,22 @@ internal object CleanFixtures {
     fun serve(context: Context, inputs: List<Input>): List<FixtureUri> = inputs.map { FixtureUris.of(context, it.name, it.bytes, it.mime) }
 }
 
+/**
+ * Debug host only (`pb.bare=n`): the first n pictures arrive with bare numbers for names, as the Photo Picker gives them
+ * ("277.jpg"), so the list's "Picture N" can be looked at. For looking only: a clean would save rows without the test
+ * prefix, so the host is not cleaned with it.
+ */
+internal class BareNames(private val inner: CleanEngine, private val n: Int) : CleanEngine by inner {
+    private var seen = 0
+
+    override suspend fun prepare(input: CleanInput): ItemInfo {
+        val info = inner.prepare(input)
+        if (seen++ >= n) return info
+        val bare = "${277 + seen - 1}.jpg"
+        return info.copy(name = bare, ref = info.ref?.copy(displayName = bare))
+    }
+}
+
 /** Slows each clean so the "Cleaning" state can be seen (debug host only). */
 internal class SlowEngine(private val inner: CleanEngine, private val ms: Long) : CleanEngine by inner {
     override suspend fun clean(info: ItemInfo, jpegCopy: Boolean, onProgress: (Float) -> Unit): CleanOutcome {

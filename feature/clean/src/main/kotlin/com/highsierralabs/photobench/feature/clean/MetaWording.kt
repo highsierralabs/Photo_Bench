@@ -42,9 +42,29 @@ internal object MetaWording {
 
     const val NOTHING: String = "Carries no metadata. The copy will be the same picture under a new name."
 
-    /** The line for a JPEG, PNG or WebP. */
-    fun carries(report: MetaReport): String =
-        if (report.kinds.isEmpty()) NOTHING else "Carries: ${list(report.kinds, report.kept)}."
+    /** Only the orientation, which the copy keeps. */
+    const val NOTHING_TO_REMOVE: String = "Carries nothing to remove. The copy will be the same picture under a new name."
+
+    /** What the copy keeps, on its own line, never in the "Carries" sentence (pre-review fix C-1). */
+    const val KEPT_ORIENTATION: String = "Kept: the orientation, so it opens the right way up."
+
+    /**
+     * The lines for a JPEG, PNG or WebP: "Carries: ..." lists only what the copy will lose; what it keeps (the
+     * orientation of a turned picture, MetaReport.kept) follows on its own line.
+     */
+    fun carriesLines(report: MetaReport): List<String> {
+        if (report.kinds.isEmpty()) return listOf(NOTHING)
+        val kept = report.kept intersect report.kinds
+        val going = report.kinds - kept
+        val first = if (going.isEmpty()) NOTHING_TO_REMOVE else "Carries: ${list(going)}."
+        return if (MetaKind.ORIENTATION in kept) listOf(first, KEPT_ORIENTATION) else listOf(first)
+    }
+
+    /** [carriesLines] as the card shows them, one per line. */
+    fun carries(report: MetaReport): String = carriesLines(report).joinToString("\n")
+
+    /** The notice when a copy keeps a real file name (C-3; the help screen says the same, T10). */
+    const val NAME_KEPT: String = "The file name is kept. Rename the copy if the name itself gives something away."
 
     const val HEIC_MORE: String = "It may carry more that this app cannot list."
     const val HEIC_NONE_LISTED: String = "This app found no metadata it can list, but a HEIC file may carry some."
@@ -95,7 +115,7 @@ internal object MetaWording {
     /** What the strip did, from its summary (never from the report). Null when it removed nothing and kept nothing. */
     fun removed(removed: Set<MetaKind>, orientationKept: Int?): String? {
         val gone = list(if (orientationKept != null) removed - MetaKind.ORIENTATION else removed)
-        val keep = if (orientationKept != null) "Kept: orientation, so it opens the right way up." else null
+        val keep = if (orientationKept != null) KEPT_ORIENTATION else null
         return when {
             gone.isEmpty() && keep == null -> null
             gone.isEmpty() -> keep
@@ -123,6 +143,44 @@ internal object MetaWording {
     }
 
     const val JPEG_COPY_CLEAN: String = "A JPEG copy with no metadata."
+
+    const val ALL_LISTED: String = "Everything listed was removed."
+    const val ALL_LISTED_BUT_ORIENTATION: String = "Everything listed was removed but the orientation."
+    const val SOME_LEFT: String = "Some of it is still in the copy: see the details."
+    const val SOME_REMOVED: String = "Its metadata was removed."
+    const val SHOW_DETAILS: String = "Details"
+    const val HIDE_DETAILS: String = "Hide details"
+
+    /** "Saved as X_clean.jpg, 42 KB smaller." The short form shown after a clean (C-4); [saved] is the detail. */
+    fun savedShort(name: String, bytesOut: Long, bytesIn: Long, bytes: (Long) -> String): String {
+        val how = when {
+            bytesIn <= 0L -> bytes(bytesOut)
+            bytesOut < bytesIn -> "${bytes(bytesIn - bytesOut)} smaller"
+            bytesOut > bytesIn -> "${bytes(bytesOut - bytesIn)} larger"
+            else -> "the same size"
+        }
+        return "Saved as $name, $how."
+    }
+
+    /** The short verdict after a clean (C-4), from the report against the strip's summary; null when nothing was there. */
+    fun afterCleanShort(reported: Set<MetaKind>, removed: Set<MetaKind>, orientationKept: Int?): String? {
+        val kept = if (orientationKept != null) setOf(MetaKind.ORIENTATION) else emptySet()
+        val left = reported - removed - kept
+        return when {
+            left.isNotEmpty() -> SOME_LEFT
+            reported.isEmpty() && removed.isEmpty() -> null
+            reported.isEmpty() -> SOME_REMOVED
+            kept.isNotEmpty() && MetaKind.ORIENTATION in reported -> ALL_LISTED_BUT_ORIENTATION
+            else -> ALL_LISTED
+        }
+    }
+
+    /** One short line per saved picture (C-4): "Saved as X_clean.jpg, 42 KB smaller. Everything listed was removed." */
+    fun savedSummary(copy: CopyRecord, reported: Set<MetaKind>, bytes: (Long) -> String): String {
+        val head = savedShort(copy.name, copy.bytesOut, copy.bytesIn, bytes)
+        val tail = if (copy.jpegCopy) JPEG_COPY_CLEAN else afterCleanShort(reported, copy.removed, copy.orientationKept)
+        return if (tail == null) head else "$head $tail"
+    }
 
     fun notSaved(reason: String): String = "Not saved: $reason."
 }

@@ -21,7 +21,8 @@ import kotlinx.coroutines.withContext
  * `mixed` (default: Ultra HDR-like JPEG, the same stored sideways, PNG and WebP with everything), `bad` (HEIC when the device
  * can make one, truncated JPEG, GIF, plain JPEG), `six` (six of them), `one` (the Ultra HDR-like JPEG). Extras:
  * `pb.theme=light|dark`, `pb.orientation=portrait|landscape`, `pb.heic=1` ticks every JPEG-copy box, `pb.autoclean=1` starts
- * Clean once everything is read, `pb.slowMs=<n>` spends n ms on each item first so "Cleaning" can be seen.
+ * Clean once everything is read, `pb.slowMs=<n>` spends n ms on each item first so "Cleaning" can be seen, `pb.bare=<n>`
+ * gives the first n pictures bare numbers for names, as the Photo Picker does (look only: do not clean with it).
  */
 class DebugHostActivity : HostActivity() {
     @Composable
@@ -47,7 +48,11 @@ class DebugHostActivity : HostActivity() {
         val list = inputs ?: return
         val services = remember { HostState.services ?: TestServices.services(context, TestServices.newSession(context)).also { HostState.services = it } }
         val slow = extras.string("pb.slowMs")?.toLongOrNull() ?: 0L
-        val vm: CleanViewModel = viewModel(factory = CleanViewModel.factory(services, list) { if (slow > 0) SlowEngine(it, slow) else it })
+        val bare = extras.string("pb.bare")?.toIntOrNull() ?: 0
+        val vm: CleanViewModel = viewModel(factory = CleanViewModel.factory(services, list) { real ->
+            val named = if (bare > 0) BareNames(real, bare) else real
+            if (slow > 0) SlowEngine(named, slow) else named
+        })
         LaunchedEffect(vm) {
             if (extras.string("pb.heic") == "1" || extras.string("pb.autoclean") == "1") {
                 vm.state.first { !it.reading }

@@ -38,6 +38,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,6 +73,7 @@ import kotlin.math.max
 object CleanTags {
     const val CLOSE: String = "pb.clean.close"
     const val HDR_NOTICE: String = "pb.clean.hdr"
+    const val NAME_NOTICE: String = "pb.clean.name"
     const val LIST: String = "pb.clean.list"
     const val BAR: String = "pb.clean.bar"
     const val CLEAN: String = "pb.clean.clean"
@@ -80,6 +85,7 @@ object CleanTags {
     fun report(i: Int): String = "pb.clean.item.$i.report"
     fun state(i: Int): String = "pb.clean.item.$i.state"
     fun jpegCopy(i: Int): String = "pb.clean.item.$i.jpeg"
+    fun details(i: Int): String = "pb.clean.item.$i.details"
 }
 
 /**
@@ -146,7 +152,10 @@ private fun TopRow(count: Int, onClose: () -> Unit) {
 private fun ItemList(state: CleanUiState, previews: Map<Int, Preview>, viewModel: CleanViewModel, modifier: Modifier) {
     val listState = rememberLazyListState()
     // The notice arrives once a picture with a gain map has been read: keep it in view if the list is still at its top.
-    LaunchedEffect(state.anyGainMap) { if (state.anyGainMap && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0) }
+    // The same for the file-name notice (C-3).
+    LaunchedEffect(state.anyGainMap, state.anyRealName) {
+        if ((state.anyGainMap || state.anyRealName) && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
+    }
     LazyColumn(
         modifier.testTag(CleanTags.LIST),
         state = listState,
@@ -154,22 +163,29 @@ private fun ItemList(state: CleanUiState, previews: Map<Int, Preview>, viewModel
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (state.anyGainMap) {
-            item(key = "hdr") {
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().testTag(CleanTags.HDR_NOTICE)) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(BenchIcons.Info), contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Text(
-                            MetaWording.ULTRA_HDR,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(start = 12.dp),
-                        )
-                    }
-                }
-            }
+            item(key = "hdr") { Notice(MetaWording.ULTRA_HDR, CleanTags.HDR_NOTICE) }
+        }
+        if (state.anyRealName) {
+            item(key = "name") { Notice(MetaWording.NAME_KEPT, CleanTags.NAME_NOTICE) }
         }
         items(state.items, key = { it.index }) { item ->
             ItemCard(item, previews[item.index], enabled = !state.running, onJpegCopy = { viewModel.setJpegCopy(item.index, it) })
+        }
+    }
+}
+
+/** One line of the notice area at the top of the list. */
+@Composable
+private fun Notice(text: String, tag: String) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().testTag(tag)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(BenchIcons.Info), contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(start = 12.dp),
+            )
         }
     }
 }
@@ -187,8 +203,11 @@ private fun ItemCard(item: CleanItem, preview: Preview?, enabled: Boolean, onJpe
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
-                ReportLines(item, enabled, onJpegCopy)
-                RunLine(item)
+                // After a clean the card shows one short line; the report and the full result are behind Details (C-4).
+                var details by rememberSaveable(item.index) { mutableStateOf(false) }
+                val saved = item.run is RunState.Saved
+                if (!saved || details) ReportLines(item, enabled, onJpegCopy)
+                RunLine(item, details, onDetails = { details = !details })
             }
         }
     }
@@ -256,7 +275,7 @@ private fun ColumnScope.ReportLines(item: CleanItem, enabled: Boolean, onJpegCop
 }
 
 @Composable
-private fun RunLine(item: CleanItem) {
+private fun RunLine(item: CleanItem, details: Boolean, onDetails: () -> Unit) {
     val body = MaterialTheme.typography.bodyMedium
     val tag = Modifier.semantics(mergeDescendants = true) {}.testTag(CleanTags.state(item.index))
     when (val run = item.run) {
@@ -266,13 +285,23 @@ private fun RunLine(item: CleanItem) {
             Text(MetaWording.CLEANING, style = body)
             LinearProgressIndicator(progress = { run.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
         }
-        is RunState.Saved -> Row(tag.padding(top = 6.dp)) {
-            Icon(painterResource(BenchIcons.Check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Column(Modifier.padding(start = 8.dp)) {
-                val c = run.copy
-                Text(MetaWording.saved(c.name, c.bytesOut, c.bytesIn, Formats::bytes), style = body, color = MaterialTheme.colorScheme.onSurface)
-                val what = if (c.jpegCopy) MetaWording.JPEG_COPY_CLEAN else MetaWording.afterClean(item.info?.report?.kinds.orEmpty(), c.removed, c.orientationKept)
-                if (what != null) Text(what, style = body, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        is RunState.Saved -> Column(Modifier.padding(top = 6.dp)) {
+            val c = run.copy
+            val reported = item.info?.report?.kinds.orEmpty()
+            Row(tag) {
+                Icon(painterResource(BenchIcons.Check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Column(Modifier.padding(start = 8.dp)) {
+                    if (!details) {
+                        Text(MetaWording.savedSummary(c, reported, Formats::bytes), style = body, color = MaterialTheme.colorScheme.onSurface)
+                    } else {
+                        Text(MetaWording.saved(c.name, c.bytesOut, c.bytesIn, Formats::bytes), style = body, color = MaterialTheme.colorScheme.onSurface)
+                        val what = if (c.jpegCopy) MetaWording.JPEG_COPY_CLEAN else MetaWording.afterClean(reported, c.removed, c.orientationKept)
+                        if (what != null) Text(what, style = body, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            TextButton(onClick = onDetails, modifier = Modifier.testTag(CleanTags.details(item.index))) {
+                Text(if (details) MetaWording.HIDE_DETAILS else MetaWording.SHOW_DETAILS)
             }
         }
         is RunState.Failed -> Text(MetaWording.notSaved(run.reason), style = body, color = MaterialTheme.colorScheme.error, modifier = tag.padding(top = 4.dp))

@@ -123,9 +123,15 @@ class CleanFlowTest {
             assertEquals("card $i", MetaWording.carries(report), shown)
             for (k in expected) assertTrue("card $i lacks '${MetaWording.words(k)}'", shown.contains(MetaWording.words(k)))
         }
-        assertTrue(textOf(CleanTags.report(1)).contains("orientation (kept, so it opens the right way up)"))
+        // C-1: the kept orientation is on its own line, not in the "Carries" sentence.
+        val sideways = textOf(CleanTags.report(1)).split("\n")
+        assertEquals(MetaWording.KEPT_ORIENTATION, sideways.last())
+        assertTrue(sideways.first(), sideways.first().startsWith("Carries: ") && !sideways.first().contains("orientation"))
         compose.onNodeWithTag(CleanTags.LIST).performScrollToNode(hasTestTag(CleanTags.HDR_NOTICE))
         compose.onNodeWithTag(CleanTags.HDR_NOTICE).assertIsDisplayed()
+        // C-3: the copies keep these real names, and the notice area says so.
+        compose.onNodeWithTag(CleanTags.LIST).performScrollToNode(hasTestTag(CleanTags.NAME_NOTICE))
+        compose.onNodeWithTag(CleanTags.NAME_NOTICE).assertIsDisplayed()
 
         cleanAndWait(4)
         val copies = vm.state.value.copies
@@ -157,7 +163,14 @@ class CleanFlowTest {
         }
         // The sideways copy keeps its orientation field (D-19), and says so.
         assertEquals(6, copies[1].orientationKept)
+        // C-4: one short line per copy, the report hidden; Details shows the report and the full result again.
+        assertTrue(textOf(CleanTags.state(1)), textOf(CleanTags.state(1)).endsWith(MetaWording.ALL_LISTED_BUT_ORIENTATION))
+        compose.onNodeWithTag(CleanTags.report(1)).assertDoesNotExist()
+        compose.onNodeWithTag(CleanTags.LIST).performScrollToNode(hasTestTag(CleanTags.details(1)))
+        compose.onNodeWithTag(CleanTags.details(1)).performClick()
+        compose.waitForIdle()
         assertTrue(textOf(CleanTags.state(1)).contains(MetaWording.ALL_BUT_ORIENTATION))
+        assertTrue(textOf(CleanTags.report(1)).endsWith(MetaWording.KEPT_ORIENTATION))
 
         // Originals and session copies untouched.
         val after = served.map { sha(context.contentResolver.openInputStream(it.uri)!!.use { s -> s.readBytes() }) }

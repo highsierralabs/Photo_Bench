@@ -37,7 +37,14 @@ internal sealed interface RunState {
 
 /** One card. [info] is null while the picture is being read. */
 internal data class CleanItem(val index: Int, val fallbackName: String, val info: ItemInfo?, val jpegCopy: Boolean, val run: RunState) {
-    val name: String get() = info?.name ?: info?.ref?.displayName ?: fallbackName
+    /** The name the system gave, if any. */
+    private val givenName: String? get() = info?.name ?: info?.ref?.displayName
+
+    /** The system gave a real name (not none, not a bare number such as the Photo Picker's `277.jpg`). */
+    val hasRealName: Boolean get() = !CleanFileName.isBare(givenName)
+
+    /** The card's title: the real name, else "Picture N" by its place in the list (the thumbnail tells which, C-2). */
+    val name: String get() = givenName?.takeIf { hasRealName } ?: fallbackName
 
     /** A copy will be written for it by Clean. */
     val writes: Boolean get() = info?.kind == ItemKind.LOSSLESS || (info?.kind == ItemKind.HEIC && jpegCopy)
@@ -60,6 +67,9 @@ internal data class CleanUiState(
 
     /** An item that will be cleaned losslessly carries a gain map (a skipped one does not count). */
     val anyGainMap: Boolean get() = items.any { it.info?.kind == ItemKind.LOSSLESS && it.info.report?.kinds?.contains(MetaKind.HDR_GAIN_MAP) == true }
+
+    /** A picture that can be copied has a real name, which the copy keeps (C-3: the notice says so). */
+    val anyRealName: Boolean get() = items.any { (it.info?.kind == ItemKind.LOSSLESS || it.info?.kind == ItemKind.HEIC) && it.hasRealName }
 }
 
 /**
@@ -172,6 +182,7 @@ class CleanViewModel internal constructor(
         if (runJob?.isActive == true) return
         val indices = _state.value.toClean
         if (indices.isEmpty()) return
+        engine.startRun()
         _state.update { s ->
             s.copy(
                 running = true, stopping = false, runPosition = 0, runTotal = indices.size,

@@ -196,6 +196,9 @@ internal interface CleanEngine {
 
     /** One copy. Never throws but CancellationException. */
     suspend fun clean(info: ItemInfo, jpegCopy: Boolean, onProgress: (Float) -> Unit): CleanOutcome
+
+    /** A run of cleans starts: pictures with no real name are numbered within it (C-2). */
+    fun startRun() {}
 }
 
 /**
@@ -210,6 +213,9 @@ internal class RealCleanEngine(
     private val nameOf: (Uri) -> String? = { null },
     private val now: () -> Long = System::currentTimeMillis,
 ) : CleanEngine {
+    private val names = RunNamer(now)
+
+    override fun startRun() = names.startRun()
 
     override suspend fun prepare(input: CleanInput): ItemInfo = when (input) {
         is CleanInput.FromSession -> report(input.ref, input.ref.displayName)
@@ -276,7 +282,7 @@ internal class RealCleanEngine(
         return try {
             when (info.kind) {
                 ItemKind.LOSSLESS -> {
-                    val name = CleanFileName.of(ref.displayName ?: info.name, ref.format, now())
+                    val name = names.name(ref.displayName ?: info.name, ref.format)
                     // A turned picture's stored pixels are not its upright size: let MediaStore read them.
                     val size = if (ref.orientation == 1) ref.size else null
                     val copy = LosslessClean.run(ByteSource { imaging.openInput(ref) }, info.bytes, saver, name, ref.mimeType, size, onProgress)
@@ -297,7 +303,7 @@ internal class RealCleanEngine(
 
     /** The HEIC fallback: a re-encode at Limits.HEIC_COPY_QUALITY through imaging's export (upright, stripped under EXPORT). */
     private suspend fun heicCopy(ref: SourceRef.File, info: ItemInfo, onProgress: (Float) -> Unit): CleanOutcome {
-        val name = CleanFileName.of(ref.displayName ?: info.name, PictureFormat.JPEG, now())
+        val name = names.name(ref.displayName ?: info.name, PictureFormat.JPEG)
         val result = imaging.export(EditDoc.unedited(ref), ExportRequest.Quality(OutputFormat.JPEG, Limits.HEIC_COPY_QUALITY)) { p ->
             onProgress((p.fraction * 0.9f).coerceIn(0f, 0.9f))
         }

@@ -249,6 +249,44 @@ Planted faults (each seen to fail once, then undone):
 
 Failed repairs: none
 
+Fixes before review (2026-12-17, `.tmp/design/pre-review-fixes.md` C-1 to C-4):
+- [x] C-1, what is kept is not in "Carries": `MetaWording.carriesLines` lists only what the copy loses ("Carries:
+  location, ... other embedded images.") and puts "Kept: the orientation, so it opens the right way up." on its own line
+  (only the orientation kept: "Carries nothing to remove. ..."); the after-clean "Kept:" line uses the same sentence.
+  Checks: `MetaWordingTest.orientationKeptAndRemoved` (changed) and, on the device, `CleanFlowTest.cleansJpegPngWebpAndShares`
+  now reads the sideways card's lines (first starts "Carries: " without "orientation", last is the Kept line). With the
+  old wording planted the JVM case failed and the device case failed at `CleanFlowTest.kt:128` (expected the Kept line,
+  was "... orientation (kept, so it opens the right way up)").
+- [x] C-2, names for pictures that arrive as bare numbers: `CleanFileName.isBare` (no name, nothing usable, or a base of
+  digits only); such a card is titled "Picture N" (its place in the list, `CleanItem.name`) and its copy is
+  `Photo_<yyyyMMdd>_<HHmmss>_clean.<ext>` from the run's start (local time, the engine's injected clock), then
+  `..._clean_2`, `_3` within one run (`RunNamer`, reset by `CleanEngine.startRun()`, which `CleanViewModel.clean()`
+  calls). A real name is kept as before (OUT-5). Checks: `CleanFileNameTest.bareNumberFromThePhotoPicker`,
+  `CleanFileNameTest.oneRunNumbersItsUnnamedPictures`, `CleanItemTest.aBareNumberIsShownAsPictureN`; each failed with
+  `isBare` reduced to "no name".
+- [x] C-3, the file name travels with the copy: a second notice, "The file name is kept. Rename the copy if the name
+  itself gives something away.", under the Ultra HDR one when a picture that will be copied has a real name
+  (`CleanUiState.anyRealName`). Checks: `CleanItemTest.theNameNoticeShowsWhenACopyKeepsARealName`; device case 1 scrolls
+  to and sees `CleanTags.NAME_NOTICE`. With `anyRealName` planted false both failed (the device case at its scroll to
+  `pb.clean.name`).
+- [x] C-4, one short line per picture after a clean: a saved card hides its report and shows "Saved as X_clean.jpg, 8.06
+  KB smaller. Everything listed was removed." (or "... but the orientation.", "Some of it is still in the copy: see the
+  details.", "A JPEG copy with no metadata."), with a Details button (`CleanTags.details(i)`) that shows the report, the
+  full saved line and the full removal sentence again. Checks: `MetaWordingTest.oneShortLinePerSavedPicture` (failed
+  with the old two-sentence form planted); device case 1 reads the short line, sees the report hidden, taps Details and
+  reads `ALL_BUT_ORIENTATION` and the Kept line (not run against a planted fault: the JVM case covers the wording).
+- Runs: with the four faults planted `check-task T09`: `JVM 23/29 passed` (the six new or changed cases failing);
+  restored: `node scripts/check-task.mjs T09 --device --on phone3`: `JVM 29/29 passed`, `device 2/2 passed`, one QUALIFY
+  (the HEIC fixture's EXIF), `CHECK PASS T09` (18 s).
+- Seen on phone3 (`.tmp/T09/fix-*.png`): `fix-bare-portrait.png` (host `pb.bare=2`: the first two pictures given bare
+  numbers): "Picture 1", "Picture 2", then `pbtest_everything.png`; the two notices; the sideways card's Carries line
+  without orientation and "Kept: the orientation, ..." below it. `fix-six-done-portrait.png`: after a six-item clean each
+  card has its name, one check-marked line and Details; `fix-six-details-portrait.png`: Details on the sideways card shows
+  the Carries and Kept lines, "Saved as ..., 42.1 KB (8.02 KB smaller)." and "All of it was removed but the orientation,
+  ...", with Hide details. `fix-six-done-landscape.png`: the beside layout, both notices on one line each, the short line
+  across the card, Share 4 copies and Done on the right. The bare-name host was looked at only, not cleaned (its copies
+  would not carry the test prefix).
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. `Fixtures.webpWithEverything()` carries no ICCP chunk (`Fixtures.withMeta` calls `WebpFixtures.container`
@@ -297,6 +335,16 @@ Numbers are starting values the executor may move with an entry here.
   fields, which the release build's shrinker may remove.
 - 2026-12-17 (executor). Thumbnails: `loadPreview(ref, 288)` (96 dp at up to 3x), shown at 72 dp, held by the view model
   and released in `onCleared`; none for items that will be skipped.
+
+- 2026-12-17 (fixes before review). A name is "bare" when its base, without a picture extension, is empty or only digits
+  (the Photo Picker's `277.jpg`); the same rule as feature/save's S-2, and the same base form `Photo_<yyyyMMdd>_<HHmmss>`.
+  One stamp per run (taken when Clean starts), numbered `_clean_2`, `_clean_3` after the first, placed after `_clean` as
+  MediaSaver places its own clash numbers. The list says "Picture N" by the card's place, the same fallback a picture that
+  could not be read already had.
+- 2026-12-17 (fixes before review). The file-name notice shows only when a picture that will be copied (lossless or
+  HEIC) has a real name: a skipped picture's name goes nowhere.
+- 2026-12-17 (fixes before review). After a clean a card collapses to one line with "Details"; there is no chevron icon
+  in `ui/common`'s set, so the toggle is a text button. `CleanTags.details(i)` is added to the public tags.
 
 ## 11. Contract change requests
 
