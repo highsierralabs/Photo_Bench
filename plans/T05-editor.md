@@ -1,7 +1,7 @@
 ---
 id: T05-editor
 title: The editor screen
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done         # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T00, T01, T04, T13]
 owns:
   - plans/T05-editor.md
@@ -100,6 +100,16 @@ For T10, and for T06 only through `contracts`:
 - The editor's own `ToolHost` follows `contracts`' rules (T00 §4.4.7's KDoc) exactly as `testing-ui`'s `ToolTestHost` does (T13 §4; both are built on `EditSession`), so a tool that works in the stand-in works here.
 - **Debug host** (`feature/editor/src/androidTest/kotlin/.../feature/editor/DebugHostActivity.kt`, extending `testing`'s `HostActivity`, declared exported in the androidTest manifest; launched by `node scripts/device.mjs host T05 --on phone --extra key=value ...`). Its `Content(extras)` wraps the editor in `PhotoBenchTheme` (dark from `extras.theme`) and builds real `Services` from T04's `ImagingFactory.create(context, FakeMarkPainter, PassThroughStripper)` with a session it creates. Extras, read with `extras.string(...)`: `pb.picture` = `card` (default) | `neutral` | `file:<device path>`; `pb.size` = `WxH` (default `3000x2000`); `pb.tool` = a tool id; `pb.probe` = `true` logs one `PB_PROBE {json}` line per layout with the screen coordinates of the eight crop handles, the dial's centre and the viewport's rectangle. `pb.theme` (`light` | `dark` | `system`) and `pb.orientation` (`portrait` | `landscape`) are handled by the base, which also draws the "Recreate" button (`pb.host.recreate`) that calls `Activity.recreate()`.
 - **Phone benchmark** (androidTest, `@PhoneSuite`, excluded from the gate and from `check-task --device`): `Pf3EditorBench` with `cropHandleDrag` and `straightenDrag`, run by the orchestrator through `node scripts/device-suite.mjs --phone` (§6).
+
+**As built (2026-12-17), where it differs from or adds to the above:**
+
+- `EditorScreen(viewModel, tools, onEvent, modifier = Modifier, probe: EditorProbe? = null)`: `probe` is for the debug host and the bench (where the dial is); the app leaves it out.
+- `EditorViewModel` is constructible directly (`EditorViewModel(services, initial)`) as well as through `factory`. Public besides `snapshot`: `host` (its `ToolHost`), `session`, `shown`, `committed`, `toolId`, `frame`, `preview`, `previewError`, `imaging`, `viewport` (a `ViewportState` kept in the view model, so rotation keeps zoom and centre), `viewportInWindow`, `removeMetadataSource`, `requestPreview(windowLongSidePx)` (the screen calls it), `undo()`, `redo()`, `selectTool(id)`, `prepareSave()`, `back()`.
+- `editorOwnTools()` returns the objects `GeometryTool` (`ID = "geometry"`) and `ResizeTool` (`ID = "resize"`); labels are this module's strings "Crop" and "Resize".
+- `EditorTags` holds the `pb.editor.*` tags (`tool(id)` for the rail). Extra tags beyond §4's list: `pb.resize.percent.<25|50|75|100>` (the percentage chips).
+- `EditorEvent.Back` is a `data object`.
+- The pure helpers are public for tests: `CropHitTest`, `CropDragSession`, `StraightenDial`, `ViewMatrices`, `ResizeForm`, `ResizeField`, `EditorStateHolder`.
+- Debug host extras as in §4, plus `pb.scene = straightened | cropped | turned` (one committed edit to start from). `EditorHostProbe` (androidTest) gives device cases the view model, the handle positions and the dial in window px.
 
 ## 5. Plan of work
 
@@ -216,18 +226,45 @@ Proof: the dry run printed two `PF3` lines; every item of §6 has its evidence i
 
 ## 8. Progress
 
-- [ ] M1 Gestures on the viewport
-- [ ] M2 The editor shell and its state
-- [ ] M3 The geometry tool's controls
-- [ ] M4 The resize tool
-- [ ] M5 What you see is what you save; undo across a session
-- [ ] M6 The phone benchmark and acceptance
+- 2026-12-17 19:45 started (status in-progress). The main sources were written in one pass (state holder, view model, screen, geometry tool, resize tool, and the pure `CropHitTest`, `CropDragSession`, `StraightenDial`, `ViewMatrices`, `ResizeForm`), then the debug host; the first `check-task T05` compiled clean.
+- [x] M1 Gestures on the viewport (2026-12-17). By hand on the phone emulator through `device.mjs input` and `shell -- input motionevent`, with `pb.probe=true` lines (window px) and screenshots in `.tmp/T05/m1/`: a tap on the bottom-right handle changed nothing (history 1); a slow 2 s drag of that corner to (700, 1000) left it at (700.9, 1001.2), one entry; a reversal (out to (400, 800), back to (900, 1150)) ended at (900.6, 1150.9); a drag past the picture's corner to (1075, 1600) and back ended under the finger at (950.5, 1200.9); a drag on empty space at fit moved nothing; a box move from the centre moved the box. From the screen edge: a start at x = 10 px on the left edge 38 dp from its middle was first taken by the back gesture (Surprises 1); after the fix, starts at x = 8 to 10 px on the left edge's middle and on the top-left corner moved them with the finger (63 -> 351 px for a 290 px drag). The second finger, the pinch and the zoomed pan need two pointers, which `adb input` cannot make: they are `GestureArbitrationTest`'s (below). `CropDragSessionTest` (8) and `CropHitTestTest` (5) pass; `GestureArbitrationTest` passes: a pinch whose first finger lands by the box's corner zoomed to 2.2 with no entry and no proposal; at that zoom a top-left drag added one entry and ended 0.4 px from the target; a drag cut off by a second finger added none, left no proposal, and the box line was on screen at the committed crop's edge; one finger outside the box panned (tx -338 -> -498) with no entry.
+- [x] M2 The editor shell and its state (2026-12-17). `EditorStateHolderTest` (9) and `ViewMatricesTest` (4) pass; `ToolsBesideOrUnderTest` passes (411 x 914: controls at y 1610..1986 under the picture's 170..1472, the dial inside them; 914 x 411: controls from x 621 right of the picture's 620; 15,100 and 4,434 card-colour pixels in the picture slot). `recreate()` with the geometry tool active, zoom 2.44 and a pending proposal kept all four (`GestureArbitrationTest`'s last part: "tool=geometry zoom 2.4392827 -> 2.4392827 proposal kept=true", history equal). A gesture in progress at `recreate()` is cancelled by the system's pointer cancel, so its proposal goes, by design (PL-4 does not restore a gesture). Screenshots looked at: see "What was seen" below.
+- [x] M3 The geometry tool's controls (2026-12-17). `StraightenDialTest` (5) passes. `CropDragExportTest` passes (1:1, the corner 220 x 140 px inward: committed crop (500, 0, 1933, 1433) equal to `snap(dragCrop(...))`, export 1433 x 1433, the dots within 1% of the width; a box drag 900 px left stopped at x = 0 with the red corner at the export's top left). `TurnsAndFlipsExportTest` passes (six cases, corners and sizes as listed in the test's report lines). `StraightenExportTest` passes (dial to tenths = 100, 11,167 grid pixels in the box while the finger was down, 0 after; nudges to +9.3, ten more nudges ten entries, the angle exactly 10.3 and the label "+10.3 deg"; export 2771 x 1529 against `Inscribed.largestArea` 2771.2 x 1529.1; the four corner pixels and those 2 px in opaque and not white).
+- [x] M4 The resize tool (2026-12-17). `ResizeFormTest` (7) passes. `ResizeExportTest` passes (width 1000: height field "667", "Result: 1,000 x 667 px" before Apply, history unchanged until Apply, export 1000 x 667; 50%: 1500 x 1000; unlocked 800 x 800: 800 x 800; 400% (from the cap: at least 1.5 times over it): the notice "This picture is 12,000 x 8,000 (96 MP). It will be saved at 9,797 x 6,531 to stay under the 64 MP limit." and the committed size 9,797 x 6,531). A screenshot with the cap notice was opened (below).
+- [x] M5 What you see is what you save; undo across a session (2026-12-17). `EditorSnapshotCodecTest` passes. `ScreenMatchesExportTest` passes (a turn, +7.5 degrees, a hand crop, 60%; no tool: mean absolute difference 0.80 of 255; every visible dot within 1% of the width on screen and in the file). `UndoRedoSessionTest` passes (crop drag, 4:3, turn, flip, dial drag, nudge, 50%: one entry each, 1 -> 8; undo to the start: the start document and the plain card's pixels, mean difference 0.0; redo to the end: the end document and `sameAs` the first export).
+- [x] M6 The phone benchmark and acceptance (2026-12-17). `Pf3EditorBench` (`@PhoneSuite`) dry run on the emulator, 12 MP fixture, printed two PF3 lines (Surprises 3 has the numbers). Every device case was seen to fail on its planted fault (table below), each fault undone and the sources checked byte-equal to before (md5).
+- Final checks (2026-12-17 20:29): `node scripts/check-task.mjs T05 --device --on phone`: JVM 39/39, device 8/8, CHECK PASS, 84 s with the build. `node scripts/check-task.mjs T05 --device --on phone --phone-suite-dry-run`: 2/2, two PF3 lines, CHECK PASS. `node scripts/deps-check.mjs`: OK. `node scripts/plans-check.mjs --unowned`: OK.
 
-Failed repairs: none
+Planted faults (each run alone with `--class`; the case failed, then the fault was undone):
+
+| Case | Fault planted | How it failed |
+|---|---|---|
+| `ResizeExportTest` | typing the width keeps the old height text (in `ResizeTool`; planted first in `ResizeForm`, where `ResizeFormTest` caught it and check-task skipped the device run) | failure on the height field |
+| `CropDragExportTest` | `CropDragSession` built with `AspectPreset.FREE` | "the committed crop differs from the maths expected:<1933.0> but was:<1808.0>" |
+| `GestureArbitrationTest` | `cancelDrag` commits `host.shown` | "a drag cut off by a second finger added an entry expected:<3> but was:<4>" |
+| `TurnsAndFlipsExportTest` | Rotate left turns clockwise | "left x1: corner 0 is ffffff00, not ff00ff00" |
+| `StraightenExportTest` | the dial keeps the crop (angle only) | "expected:<2771.245401095187> but was:<2395.0>" |
+| `UndoRedoSessionTest` | a crop drag commits on every move | "crop drag did not add exactly one entry expected:<2> but was:<31>" |
+| `ScreenMatchesExportTest` | the screen paints with the angle set to 0 | "screen: dot 0 x expected:<834.55> but was:<795.5>" (the mean difference alone did not catch it: the card is mostly grey) |
+| `ToolsBesideOrUnderTest` | the tool's controls laid out in a column under the scaffold, the slot left empty | "411x914: the controls are not under the picture" (empty slot bounds) |
+| `Pf3EditorBench.straightenDrag` (dry run) | `Thread.sleep(30)` in the dial's drag callback | median 38 -> 61 ms, p95 57 -> 101 ms (both already above one and two frames on the emulator, see Surprises 3) |
+
+What was seen (screenshots opened, `.tmp/T05/shots/` and `.tmp/T05/m1/`):
+- `notool-light-portrait.png`, `notool-light-landscape.png`, `notool-dark-portrait-edited.png`: no tool; the hint, and "Remove metadata" with its line only on the unedited picture (gone on the turned and straightened one); beside the picture in landscape. Undo enabled after an edit.
+- `m1/first.png`, `handle-drag-dark-portrait.png`: the geometry tool, dark; mid handle drag the thirds grid shows in the box, the box line white with a dark edge, L-marks and edge bars, the outside dimmed.
+- `geometry-dark-landscape.png`: +7.5 degrees with the automatic crop, controls in the side panel, "+7.5 deg".
+- `dial-drag-light-portrait.png` then `-2.png`: mid dial drag, fine grid over a hand-made crop kept as made at +6.7 (D-18). The first version dimmed the whole viewport, the light backdrop included, with seams at the box's edges; fixed so the scrim covers only the picture outside the box (`-2`).
+- `resize-dark-portrait.png`, `resize-cap-dark.png`, `resize-cap-ime-dark.png`, `resize-cap-ime-light.png`, `resize-light-landscape.png` then `-2.png`: the resize form; the cap notice; with the keyboard up. Fixed: Apply was enabled with nothing to apply, the 100% chip was not shown selected at 100, and in landscape the 100% chip was squeezed into a column of letters (the chips now scroll). With the keyboard up the debug host panned the whole window until its manifest asked for `adjustResize` (Polish notes for T10).
+
+Failed repairs: none.
 
 ## 9. Surprises and discoveries
 
-None yet.
+1. 2026-12-17 `[O]`. Handle exclusion boxes only at the eight handle points were not enough: a left-edge drag started on the left edge 38 dp from its midpoint was taken by the back gesture (the editor's BackHandler then closed the tool). The whole side edge is a target, so the exclusion now covers each side edge's target strip in three rects (all of it when the strip is at most 180 dp tall; else both corners and the middle 84 dp), inside the system's 200 dp per edge. A start outside a handle at the screen edge still goes to the back gesture, as it should.
+2. 2026-12-17 `[O]`. The last position a tool sees can overshoot where the finger stopped. Android resamples batched moves to the frame time and extrapolates by the velocity; `toolPointerInput` ends a drag on the release without a move to the release position, so after a fast constant-speed lift the last `onDrag` was seen 3 px past the finger (logged: the finger stopped at (638.0, 944.5), the last `onDrag` was (634.9, 942.6)); the crop then committed 7 source px smaller than the maths for the delta, in 4 of 9 runs. A finger that slows to a stop before lifting (how people lift) gave the exact position in every run since (5 of 5 when this was written). For a user this is at most a few screen px and the box does not jump; a later task that wants the lift point exactly would need `ui/common` to report it (a possible request to T13: `onDragEnd(at)`, or a last `onDrag` at the release position when it differs).
+3. 2026-12-17 `[O]`. The PF-3 dry run on the phone emulator (60 Hz, 12 MP fixture 4000 x 3000): first `cropHandleDrag` median 85 ms, p95 150, max 200; `straightenDrag` median 46, p95 69, max 81. The crop drag was the slower because each frame recomposed the whole geometry controls (they read the shown angle in composition) and moved the six back-gesture exclusion rects (one window-manager call a frame). After reading the angle through `derivedStateOf` in two small scopes (the label and the ruler's draw) and freezing the exclusion rects while a finger is down: `cropHandleDrag` median 31, p95 44, max 48, settle 6 ms; `straightenDrag` median 38, p95 57, max 65, settle 0 ms (the commit landed before the bench's first poll). The emulator says nothing about the phone; the dry run proves the bench runs and prints what `device-suite.mjs --phone` judges.
+4. 2026-12-17 `[O]`. With the number keyboard up, a host activity without `windowSoftInputMode="adjustResize"` panned the whole window: the top bar and the picture went off screen above the resize fields. With `adjustResize` (set in this module's androidTest manifest for the debug host) the picture shrinks and stays in view, the fields above the keyboard. The app's activity is T10's: it needs the same (Polish notes).
+5. 2026-12-17 `[O]`. The whole device suite (8 cases) runs in about 80 s on the phone emulator, inside the 90 s starting value (`check-task T05 --device` took 84 s in all, the build up to date).
 
 Known when planning (2026-12-17): `material3-android-1.4.0.pom` in the Gradle cache lists no `material-icons-core` dependency `[O]`, so `Icons.Default.*` is not available; the icons are `ui/common`'s one hand-drawn set (`architecture.md` D-24), none in this module.
 
@@ -248,6 +285,24 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-17. The PF-3 bench runs the debug host under `ActivityScenario` with input injected through `UiAutomation`, not a Compose test rule. Why: the Compose test clock drives recomposition, which would make frame times meaningless `[M]`.
 - 2026-12-17. Device pictures 3000 x 2000 (12 MP only in the bench's dry run). Why: the gate's ten minutes; the full-size path is PF-1's, owned by T04 and T10.
 - 2026-12-17 (plan aligned with T00's contracts and T13's plan). T01's real names (`GeometryOps.*`, `Resize`, `Inscribed`) replace the assumed ones, and a committed crop or straighten goes through `GeometryOps.snap`; `ToolFrame.OUTPUT`/`TURNED`; `BenchScaffold` replaces `EditorScaffold`; `ui/common`'s `pb_ic_*` icons replace this module's own; `EditorSnapshot.start(source)` takes no size (it is `source.size`); the PF-3 bench reads `photoDir` through `PhonePhotos.largest` and prints the `PF3` line with `refreshHz` and `median`, judged by the restated target (median one frame, p95 two, none over 50 ms); the debug host extends `HostActivity` and gets real services from `ImagingFactory`. ED-2 stays at two cases here (T13 holds the third, the bare pinch).
+
+Executor's entries (2026-12-17, while building):
+
+- The ruler follows the finger: a drag to the left turns the picture clockwise (+). 8 dp a degree kept. Why: the value under the centre mark is the one shown, as on a physical ruler; the direction is a human check on the phone.
+- Hit targets: each handle's target reaches 24 dp outward and, inward, 24 dp but never more than a quarter of the box's shorter side (the plan's "edge targets shrink under 96 dp", applied to corners too, so a small box keeps a middle to move it by). Corners nearest-first, then edges.
+- Back-gesture exclusion covers each side edge's whole target strip, in three rects within 180 dp a side (Surprises 1), not only the 48 dp around the eight handle points.
+- Reset (`pb.geometry.reset`) commits `Geometry.identity` and sets the preset chip back to Free, so the chip never claims an aspect the crop no longer has. "Reset angle" is a text button "0 deg", disabled at 0.
+- The preset chip is the geometry session's saveable state: it survives rotation and `recreate()`, and is Free again when the tool is closed and reopened. Why: `rememberSession` is the only state a tool owns; keeping it longer needs the screen to know about presets.
+- Choosing a preset commits `snap(applyPreset(...))` (whole pixels, like every other crop commit); turns and flips commit `turn`/`flip` unsnapped (they carry whole pixels to whole pixels at 0 degrees, and `ensureInside` at other angles).
+- A crop drag's commit is `snap` of the last proposal the tool showed, not of the lift position: nothing jumps when the finger lifts (Surprises 2 says why the two can differ by a few px).
+- A dial drag or a nudge that ends at the angle it started from commits nothing (cancel).
+- Selecting a tool (or closing one) drops a leftover proposal after `finishPending()`: a proposal belongs to the tool's gesture.
+- The top bar's Back behaves as the system Back: with a tool active it closes the tool, with none it raises `Back`.
+- Resize: `finishPending()` applies nothing; typed numbers wait for Apply, the step ED-1 shows the result for. A typed side is accepted from 1 to 1,000,000 (above the cap it is capped, with the notice); empty, zero, letters or more than that disable Apply with "Enter a width from 1 to M" (M = `Resize.maxAtAspect`'s width); a percentage from 1 to 1000. The lock is a switch with the words "Keep aspect ratio" (the icon set has no lock, and words read better than an icon here). The form is `rememberSaveable`, so typed text survives rotation; it starts again from the document when the crop or the scale changes. With the lock on, the percent field shows the percentage the typed side makes.
+- The preview's long side is `max(Limits.PREVIEW_LONG_SIDE, the window's long side)`, read once at first composition.
+- `EditorScreen` takes one more, optional parameter, `probe: EditorProbe? = null` (where the dial is, for the debug host and the bench); `EditorViewModel` exposes `viewport` and `viewportInWindow` for the same reason.
+- Device pictures: 3000 x 2000 for the crop, straighten, resize and screen cases; 1200 x 800 for turns and flips and the undo session, which export six and three times. Why: the 90 s budget; those two cases read corners, sizes and equality, which do not need the larger card.
+- Device drags are driven with an eased-out finger and a 120 ms hold before the lift (`EditorRig.drag`, `Finger`), as a finger slows before it lifts; a constant-speed lift made the crop check flaky (Surprises 2).
 
 ## 11. Contract change requests
 
@@ -290,4 +345,18 @@ Filed at planning (shared with T06); T00's plan and T13's plan settled all twelv
 
 ## 12. Outcomes and retrospective
 
-Not started.
+Done 2026-12-17. The editor screen, its state holder and view model, the geometry tool (crop handles and box, presets, rotate, flip, the straighten dial with nudges and the fine grid) and the resize tool are in `feature/editor/src/main`; 39 JVM tests, 8 device cases (each seen to fail on its planted fault) and the PF-3 bench (dry run on the emulator) in `src/test` and `src/androidTest`, with a debug host. No contract change was needed; no file outside this module's `src/**`, this plan and `.tmp/T05/` was written.
+
+What went as planned: T01's solver did all the crop and straighten maths, called every frame, and T13's `toolPointerInput` and viewport shared pointers as their plans say (pinch over the box, a second finger mid-drag, pan outside the box). The screen matches the export to under 1 of 255 on average.
+
+What changed on the way: the back-gesture exclusion had to cover the side edges' whole strips (Surprises 1); device drags slow to a stop before the lift (Surprises 2); the controls were recomposing on every crop-drag frame and the exclusion rects moved every frame until both were fixed (Surprises 3); the crop scrim now covers only the picture.
+
+Not verified, and why:
+- How handles, box and dial feel under a real finger, and whether 8 dp a degree is right: needs the phone (operator's checklist).
+- PF-3 on the phone: the bench ran only as a dry run on the emulator; `device-suite.mjs --phone` is the orchestrator's.
+- Two-finger cases by hand: `adb input` makes one pointer; the pinch, the second finger and the zoomed pan were checked only by `GestureArbitrationTest`'s injected events.
+- The right screen edge by hand: only the left edge was tried after the fix (the code is the same for both sides).
+- The tablet, wide windows other than the 914 x 411 dp box, and Android 10: not run (release checks).
+- A `recreate()` while a finger is down: the system cancels the gesture and its proposal goes; checked only that a proposal with no gesture survives.
+- Sharpness at high zoom on a 50 MP photo (no region decode, §10): a human check.
+- Marks in the editor: `FakeMarkPainter` in the debug host draws none; ED-7 with marks is T06's and T10's.

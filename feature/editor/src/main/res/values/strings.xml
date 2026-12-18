@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The editor's own wording (T05). Shared words (Undo, Redo, Back, Save, Reset, Fit, Apply) are ui/common's pb_* strings. -->
+<resources>
+    <string name="pb_editor_tool_geometry">Crop</string>
+    <string name="pb_editor_tool_resize">Resize</string>
+    <string name="pb_editor_hint">Choose a tool to edit the picture.</string>
+    <string name="pb_editor_remove_metadata">Remove metadata</string>
+    <string name="pb_editor_remove_metadata_hint">Save a clean copy without editing it.</string>
+    <string name="pb_editor_loading">Opening the picture</string>
+    <string name="pb_geometry_rotate_left">Rotate left</string>
+    <string name="pb_geometry_rotate_right">Rotate right</string>
+    <string name="pb_geometry_flip_h">Flip horizontally</string>
+    <string name="pb_geometry_flip_v">Flip vertically</string>
+    <string name="pb_geometry_straighten">Straighten</string>
+    <string name="pb_geometry_reset_angle">Reset angle</string>
+    <string name="pb_geometry_reset_all">Reset crop and rotation</string>
+    <string name="pb_geometry_nudge_minus">Turn 0.1 degree anticlockwise</string>
+    <string name="pb_geometry_nudge_plus">Turn 0.1 degree clockwise</string>
+    <string name="pb_geometry_aspect">Aspect</string>
+    <string name="pb_resize_width">Width</string>
+    <string name="pb_resize_height">Height</string>
+    <string name="pb_resize_percent">Percent</string>
+    <string name="pb_resize_lock">Keep aspect ratio</string>
+    <string name="pb_resize_reset">Original size</string>
+</resources>

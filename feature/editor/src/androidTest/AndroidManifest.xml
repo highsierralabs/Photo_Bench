@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- T05's debug host, started by scripts/device.mjs host T05 (see DebugHostActivity for its extras). -->
+        <activity
+            android:name="com.highsierralabs.photobench.feature.editor.DebugHostActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.PhotoBench" />
+    </application>
+
+</manifest>

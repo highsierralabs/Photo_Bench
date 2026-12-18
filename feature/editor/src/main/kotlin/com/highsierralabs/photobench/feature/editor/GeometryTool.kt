@@ -1,0 +1,574 @@
+package com.highsierralabs.photobench.feature.editor
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.highsierralabs.photobench.contracts.EditorTool
+import com.highsierralabs.photobench.contracts.ToolFrame
+import com.highsierralabs.photobench.contracts.ToolHost
+import com.highsierralabs.photobench.contracts.ToolSession
+import com.highsierralabs.photobench.core.geometry.AspectPreset
+import com.highsierralabs.photobench.core.geometry.CropHandle
+import com.highsierralabs.photobench.core.geometry.GeometryOps
+import com.highsierralabs.photobench.core.model.EditDoc
+import com.highsierralabs.photobench.core.model.Geometry
+import com.highsierralabs.photobench.core.model.RectD
+import com.highsierralabs.photobench.core.model.Vec2
+import com.highsierralabs.photobench.ui.common.BenchIcons
+import com.highsierralabs.photobench.ui.common.R as CommonR
+import com.highsierralabs.photobench.ui.common.toolPointerInput
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/** The crop, rotate, flip and straighten tool (ED-2, ED-3, ED-4), in the TURNED frame. */
+object GeometryTool : EditorTool {
+    const val ID: String = "geometry"
+    override val id: String = ID
+    override val icon: Int = BenchIcons.Crop
+    override val label: Int = R.string.pb_editor_tool_geometry
+    override val frame: ToolFrame = ToolFrame.TURNED
+
+    @Composable
+    override fun rememberSession(host: ToolHost): ToolSession {
+        val preset = rememberSaveable { mutableStateOf(AspectPreset.FREE.name) }
+        return remember(host) { GeometrySession(host, preset) }
+    }
+
+    /** The chip's test-tag suffix for each preset. */
+    fun tagOf(p: AspectPreset): String = when (p) {
+        AspectPreset.FREE -> "free"
+        AspectPreset.ORIGINAL -> "original"
+        AspectPreset.R1_1 -> "1x1"
+        AspectPreset.R4_3 -> "4x3"
+        AspectPreset.R3_4 -> "3x4"
+        AspectPreset.R3_2 -> "3x2"
+        AspectPreset.R2_3 -> "2x3"
+        AspectPreset.R16_9 -> "16x9"
+        AspectPreset.R9_16 -> "9x16"
+    }
+
+    fun labelOf(p: AspectPreset): String = when (p) {
+        AspectPreset.FREE -> "Free"
+        AspectPreset.ORIGINAL -> "Original"
+        AspectPreset.R1_1 -> "1:1"
+        AspectPreset.R4_3 -> "4:3"
+        AspectPreset.R3_4 -> "3:4"
+        AspectPreset.R3_2 -> "3:2"
+        AspectPreset.R2_3 -> "2:3"
+        AspectPreset.R16_9 -> "16:9"
+        AspectPreset.R9_16 -> "9:16"
+    }
+}
+
+/** Handle targets are 48 dp (plan §10). */
+internal val HANDLE_TARGET = 48.dp
+
+internal class GeometrySession(private val host: ToolHost, private val presetName: MutableState<String>) : ToolSession {
+    var preset: AspectPreset
+        get() = AspectPreset.valueOf(presetName.value)
+        set(v) { presetName.value = v.name }
+
+    /** A crop drag is live: the thirds grid shows. */
+    var dragging by mutableStateOf(false)
+        private set
+
+    /** The dial or a nudge is live: the fine grid shows. */
+    var straightening by mutableStateOf(false)
+        private set
+
+    private var drag: CropDragSession? = null
+
+    /** The box when the drag began: the back-gesture exclusion stays there while a finger is down (no per-frame update). */
+    private var dragStartBox = RectD(0.0, 0.0, 0.0, 0.0)
+
+    private fun exclusionBox(): RectD = if (dragging) dragStartBox else boxOnScreen()
+    private var dragDoc: EditDoc? = null
+
+    private var turnStart: EditDoc? = null
+    private var turnStartTenths = 0
+    private var turnTenths = 0
+
+    private val src get() = host.sourceSize
+
+    /** The crop box on screen (viewport px). */
+    fun boxOnScreen(): RectD = host.frameToScreen.mapRect(host.shown.geometry.crop)
+
+    // ---- crop drags ----
+
+    fun hitAt(p: Offset, targetPx: Double): CropHandle? = CropHitTest.hit(Vec2(p.x.toDouble(), p.y.toDouble()), boxOnScreen(), targetPx)
+
+    fun beginDrag(p: Offset, targetPx: Double) {
+        val handle = hitAt(p, targetPx) ?: return
+        val inv = host.frameToScreen.inverse() ?: return
+        val doc = host.shown
+        dragDoc = doc
+        dragStartBox = boxOnScreen()
+        drag = CropDragSession(doc.geometry, src, handle, Vec2(p.x.toDouble(), p.y.toDouble()), inv, preset)
+        dragging = true
+    }
+
+    fun dragTo(p: Offset) {
+        val d = drag ?: return
+        val doc = dragDoc ?: return
+        host.propose(doc.copy(geometry = d.move(Vec2(p.x.toDouble(), p.y.toDouble()))))
+    }
+
+    fun endDrag() {
+        val d = drag
+        val doc = dragDoc
+        drag = null
+        dragDoc = null
+        dragging = false
+        if (d == null || doc == null) return
+        host.commit(doc.copy(geometry = d.release()))
+    }
+
+    fun cancelDrag() {
+        val had = drag != null
+        drag = null
+        dragDoc = null
+        dragging = false
+        if (had) host.cancel()
+    }
+
+    // ---- straighten ----
+
+    /** The shown angle in tenths; notifies readers only when it changes (not on every crop-drag frame). */
+    private val tenthsState = derivedStateOf { StraightenDial.tenthsOf(host.shown.geometry.angleDeg) }
+    val shownTenths: Int get() = tenthsState.value
+    private val atZeroState = derivedStateOf { tenthsState.value == 0 }
+
+    fun beginTurn() {
+        val doc = host.shown
+        turnStart = doc
+        turnStartTenths = StraightenDial.tenthsOf(doc.geometry.angleDeg)
+        turnTenths = turnStartTenths
+        straightening = true
+    }
+
+    fun dialTo(dxPx: Float, pxPerDegree: Float) = turnTo(StraightenDial.dragToTenths(turnStartTenths, dxPx, pxPerDegree))
+
+    fun nudgeStep(steps: Int) = turnTo(StraightenDial.nudge(turnTenths, steps))
+
+    private fun turnTo(tenths: Int) {
+        val doc = turnStart ?: return
+        turnTenths = tenths
+        host.propose(doc.copy(geometry = straightened(doc.geometry, tenths)))
+    }
+
+    fun endTurn() {
+        val doc = turnStart
+        turnStart = null
+        straightening = false
+        if (doc == null) return
+        if (turnTenths == turnStartTenths) {
+            host.cancel()
+            return
+        }
+        host.commit(doc.copy(geometry = GeometryOps.snap(straightened(doc.geometry, turnTenths), src)))
+    }
+
+    fun cancelTurn() {
+        val had = turnStart != null
+        turnStart = null
+        straightening = false
+        if (had) host.cancel()
+    }
+
+    private fun straightened(start: Geometry, tenths: Int): Geometry = GeometryOps.straighten(start, src, StraightenDial.degrees(tenths), preset)
+
+    fun resetAngle() {
+        val doc = host.committed
+        if (doc.geometry.angleDeg == 0.0) return
+        host.commit(doc.copy(geometry = GeometryOps.snap(straightened(doc.geometry, 0), src)))
+    }
+
+    // ---- one-step actions ----
+
+    fun choosePreset(p: AspectPreset) {
+        preset = p
+        val doc = host.committed
+        host.commit(doc.copy(geometry = GeometryOps.snap(GeometryOps.applyPreset(doc.geometry, src, p), src)))
+    }
+
+    fun turn(clockwise: Boolean) {
+        val doc = host.committed
+        preset = preset.turned()
+        host.commit(doc.copy(geometry = GeometryOps.turn(doc.geometry, src, clockwise)))
+    }
+
+    fun flip(horizontal: Boolean) {
+        val doc = host.committed
+        host.commit(doc.copy(geometry = GeometryOps.flip(doc.geometry, src, horizontal)))
+    }
+
+    fun resetAll() {
+        preset = AspectPreset.FREE
+        val doc = host.committed
+        host.commit(doc.copy(geometry = Geometry.identity(src)))
+    }
+
+    override fun finishPending() = Unit
+
+    // ---- UI ----
+
+    @Composable
+    override fun Overlay(modifier: Modifier) {
+        val density = LocalDensity.current
+        val targetPx = with(density) { HANDLE_TARGET.toPx() }.toDouble()
+        Box(
+            modifier
+                .fillMaxSize()
+                .toolPointerInput(
+                    key = this,
+                    claim = { p -> hitAt(p, targetPx) != null },
+                    onTap = { },
+                    onDragStart = { p -> beginDrag(p, targetPx) },
+                    onDrag = { p, _ -> dragTo(p) },
+                    onDragEnd = { endDrag() },
+                    onCancel = { cancelDrag() },
+                ),
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val m = host.sourceToScreen
+                val sz = host.sourceSize
+                val w = sz.width.toDouble()
+                val h = sz.height.toDouble()
+                val quad = Path().apply {
+                    moveTo(m.mapX(0.0, 0.0).toFloat(), m.mapY(0.0, 0.0).toFloat())
+                    lineTo(m.mapX(w, 0.0).toFloat(), m.mapY(w, 0.0).toFloat())
+                    lineTo(m.mapX(w, h).toFloat(), m.mapY(w, h).toFloat())
+                    lineTo(m.mapX(0.0, h).toFloat(), m.mapY(0.0, h).toFloat())
+                    close()
+                }
+                drawCropOverlay(boxOnScreen(), quad, dragging, straightening)
+            }
+            // The left and right screen edges belong to the back gesture: the box's side edges (the corner and edge targets)
+            // are excluded from it, three rects a side within the system's 200 dp per edge.
+            for (h in EDGE_PARTS) {
+                Box(
+                    Modifier
+                        .layout { measurable, _ ->
+                            val r = exclusionRect(exclusionBox(), h, HANDLE_TARGET.toPx() / 2.0, EXCLUSION_CAP.toPx().toDouble())
+                            val w = r.width.roundToInt().coerceAtLeast(0)
+                            val ht = r.height.roundToInt().coerceAtLeast(0)
+                            val p = measurable.measure(Constraints.fixed(w, ht))
+                            layout(w, ht) { p.place(0, 0) }
+                        }
+                        .offset {
+                            val r = exclusionRect(exclusionBox(), h, HANDLE_TARGET.toPx() / 2.0, EXCLUSION_CAP.toPx().toDouble())
+                            IntOffset(r.left.roundToInt(), r.top.roundToInt())
+                        }
+                        .systemGestureExclusion(),
+                )
+            }
+        }
+    }
+
+    @Composable
+    override fun Controls(modifier: Modifier) {
+        val probe = LocalEditorProbe.current
+        Column(modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val current = preset
+                for (p in AspectPreset.entries) {
+                    FilterChip(
+                        selected = p == current,
+                        onClick = { choosePreset(p) },
+                        label = { Text(GeometryTool.labelOf(p)) },
+                        modifier = Modifier.testTag("pb.geometry.preset.${GeometryTool.tagOf(p)}"),
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                NudgeButton("-0.1", stringResource(R.string.pb_geometry_nudge_minus), "pb.geometry.nudgeMinus", -1)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    AngleLabel()
+                    StraightenRuler(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .testTag("pb.geometry.dial")
+                            .onGloballyPositioned { if (probe != null) probe.dialInWindow = it.boundsInWindow() },
+                    )
+                }
+                NudgeButton("+0.1", stringResource(R.string.pb_geometry_nudge_plus), "pb.geometry.nudgePlus", 1)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                ActionIcon(BenchIcons.RotateLeft, stringResource(R.string.pb_geometry_rotate_left), "pb.geometry.rotateLeft") { turn(false) }
+                ActionIcon(BenchIcons.RotateRight, stringResource(R.string.pb_geometry_rotate_right), "pb.geometry.rotateRight") { turn(true) }
+                ActionIcon(BenchIcons.FlipHorizontal, stringResource(R.string.pb_geometry_flip_h), "pb.geometry.flipH") { flip(true) }
+                ActionIcon(BenchIcons.FlipVertical, stringResource(R.string.pb_geometry_flip_v), "pb.geometry.flipV") { flip(false) }
+                TextButton(onClick = { resetAngle() }, enabled = !atZeroState.value, modifier = Modifier.testTag("pb.geometry.resetAngle")) {
+                    Text("0 deg")
+                }
+                TextButton(onClick = { resetAll() }, modifier = Modifier.testTag("pb.geometry.reset")) {
+                    Icon(painterResource(BenchIcons.Reset), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(CommonR.string.pb_reset))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ActionIcon(icon: Int, description: String, tag: String, onClick: () -> Unit) {
+        IconButton(onClick = onClick, modifier = Modifier.testTag(tag)) {
+            Icon(painterResource(icon), description)
+        }
+    }
+
+    /** One step on press, then repeats every 80 ms after 400 ms; one commit on release. */
+    @Composable
+    private fun NudgeButton(text: String, description: String, tag: String, step: Int) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .size(width = 56.dp, height = 40.dp)
+                .testTag(tag)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = description
+                    onClick { beginTurn(); nudgeStep(step); endTurn(); true }
+                }
+                .pointerInput(step) {
+                    detectTapGestures(onPress = {
+                        beginTurn()
+                        nudgeStep(step)
+                        coroutineScope {
+                            val repeat = launch {
+                                delay(400)
+                                while (true) {
+                                    nudgeStep(step)
+                                    delay(80)
+                                }
+                            }
+                            tryAwaitRelease()
+                            repeat.cancel()
+                        }
+                        endTurn()
+                    })
+                },
+        ) {
+            Box(contentAlignment = Alignment.Center) { Text(text, style = MaterialTheme.typography.labelLarge) }
+        }
+    }
+
+    @Composable
+    private fun AngleLabel() {
+        // Its own scope: a dial drag recomposes this text only.
+        Text(StraightenDial.label(shownTenths), style = MaterialTheme.typography.labelLarge, modifier = Modifier.testTag("pb.geometry.angle"))
+    }
+
+    /** The ruler: one tick a degree, a longer one every 5, labels every 15; it follows the finger. Reads the angle in draw. */
+    @Composable
+    private fun StraightenRuler(modifier: Modifier) {
+        val density = LocalDensity.current
+        val pxPerDegree = with(density) { StraightenDial.DP_PER_DEGREE.dp.toPx() }
+        val measurer = rememberTextMeasurer()
+        val tickColour = MaterialTheme.colorScheme.onSurfaceVariant
+        val accent = MaterialTheme.colorScheme.primary
+        val labelStyle = TextStyle(color = tickColour, fontSize = 10.sp)
+        var startX by remember { mutableStateOf(0f) }
+        Canvas(
+            modifier
+                .toolPointerInput(
+                    key = this,
+                    claim = { true },
+                    onTap = { },
+                    onDragStart = { p -> startX = p.x; beginTurn() },
+                    onDrag = { p, _ -> dialTo(p.x - startX, pxPerDegree) },
+                    onDragEnd = { endTurn() },
+                    onCancel = { cancelTurn() },
+                ),
+        ) {
+            val cx = size.width / 2f
+            val value = shownTenths / 10f
+            val small = 8.dp.toPx()
+            val long = 14.dp.toPx()
+            val base = size.height
+            for (d in -45..45) {
+                val x = cx + (d - value) * pxPerDegree
+                if (x < -20f || x > size.width + 20f) continue
+                val isLong = d % 5 == 0
+                drawLine(
+                    color = tickColour.copy(alpha = if (isLong) 0.9f else 0.5f),
+                    start = Offset(x, base - (if (isLong) long else small)),
+                    end = Offset(x, base),
+                    strokeWidth = if (isLong) 1.5.dp.toPx() else 1.dp.toPx(),
+                )
+                if (d % 15 == 0) {
+                    val layout = measurer.measure(if (d > 0) "+$d" else "$d", labelStyle)
+                    drawText(layout, topLeft = Offset(x - layout.size.width / 2f, 0f))
+                }
+            }
+            drawLine(accent, Offset(cx, base - 22.dp.toPx()), Offset(cx, base), strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
+        }
+    }
+
+    companion object {
+        /** Left and right side, parts 0 (top), 1 (middle), 2 (bottom). */
+        private val EDGE_PARTS = listOf(0, 1, 2, 3, 4, 5)
+        private val EXCLUSION_CAP = 180.dp
+
+        /**
+         * Part [part] of the exclusion along one side edge of [b]: the side's targets span top - half .. bottom + half; within
+         * [cap] that span is cut in three; beyond it, the two corner targets and the middle of what the cap leaves.
+         */
+        fun exclusionRect(b: RectD, part: Int, half: Double, cap: Double): RectD {
+            val x = if (part < 3) b.left else b.right
+            val top = b.top - half
+            val bottom = b.bottom + half
+            val span = bottom - top
+            val i = part % 3
+            val (y0, y1) = if (span <= cap) {
+                (top + span * i / 3.0) to (top + span * (i + 1) / 3.0)
+            } else {
+                when (i) {
+                    0 -> top to (top + 2 * half)
+                    2 -> (bottom - 2 * half) to bottom
+                    else -> {
+                        val m = (cap - 4 * half).coerceAtLeast(0.0) / 2.0
+                        (b.centerY - m) to (b.centerY + m)
+                    }
+                }
+            }
+            return RectD(x - half, y0, x + half, y1)
+        }
+    }
+}
+
+private val Light = Color(0xFFFFFFFF)
+private val Shade = Color(0x99000000)
+private val Scrim = Color(0x80000000)
+
+/** The dimmed outside, the box, the corner marks and edge bars, and the thirds or fine grid. */
+internal fun DrawScope.drawCropOverlay(b: RectD, picture: Path, thirds: Boolean, fine: Boolean) {
+    if (b.isEmpty) return
+    val l = b.left.toFloat()
+    val t = b.top.toFloat()
+    val r = b.right.toFloat()
+    val btm = b.bottom.toFloat()
+    // A 50% scrim over the picture outside the box (the backdrop around the picture is left as it is).
+    clipRect(l, t, r, btm, ClipOp.Difference) { drawPath(picture, Scrim) }
+
+    val hair = 1.dp.toPx()
+    if (thirds || fine) {
+        val lines = if (fine) {
+            // Every 1/8 of the shorter side, upright.
+            val step = minOf(r - l, btm - t) / 8f
+            val xs = generateSequence(l + step) { it + step }.takeWhile { it < r - 0.5f }.toList()
+            val ys = generateSequence(t + step) { it + step }.takeWhile { it < btm - 0.5f }.toList()
+            xs to ys
+        } else {
+            listOf(l + (r - l) / 3f, l + 2f * (r - l) / 3f) to listOf(t + (btm - t) / 3f, t + 2f * (btm - t) / 3f)
+        }
+        val gridColour = Light.copy(alpha = if (fine) 0.55f else 0.7f)
+        for (x in lines.first) {
+            drawLine(Shade.copy(alpha = 0.35f), Offset(x + hair, t), Offset(x + hair, btm), hair)
+            drawLine(gridColour, Offset(x, t), Offset(x, btm), hair)
+        }
+        for (y in lines.second) {
+            drawLine(Shade.copy(alpha = 0.35f), Offset(l, y + hair), Offset(r, y + hair), hair)
+            drawLine(gridColour, Offset(l, y), Offset(r, y), hair)
+        }
+    }
+
+    // The box: 2 dp white with a 1 dp dark outline on each side.
+    drawRect(Shade, Offset(l, t), Size(r - l, btm - t), style = Stroke(4.dp.toPx()))
+    drawRect(Light, Offset(l, t), Size(r - l, btm - t), style = Stroke(2.dp.toPx()))
+
+    // Corner L-marks (24 dp, 4 dp thick) and edge bars, just outside the box line.
+    val arm = minOf(24.dp.toPx(), (r - l) / 2.5f, (btm - t) / 2.5f)
+    val thick = 4.dp.toPx()
+    val o = thick / 2f - hair
+    fun mark(a: Offset, bb: Offset) {
+        drawLine(Shade, a, bb, thick + 2 * hair, cap = StrokeCap.Square)
+        drawLine(Light, a, bb, thick, cap = StrokeCap.Square)
+    }
+    mark(Offset(l - o, t - o), Offset(l - o + arm, t - o)); mark(Offset(l - o, t - o), Offset(l - o, t - o + arm))
+    mark(Offset(r + o, t - o), Offset(r + o - arm, t - o)); mark(Offset(r + o, t - o), Offset(r + o, t - o + arm))
+    mark(Offset(r + o, btm + o), Offset(r + o - arm, btm + o)); mark(Offset(r + o, btm + o), Offset(r + o, btm + o - arm))
+    mark(Offset(l - o, btm + o), Offset(l - o + arm, btm + o)); mark(Offset(l - o, btm + o), Offset(l - o, btm + o - arm))
+    val bar = minOf(24.dp.toPx(), (r - l) / 4f, (btm - t) / 4f) / 2f
+    val mx = (l + r) / 2f
+    val my = (t + btm) / 2f
+    mark(Offset(mx - bar, t - o), Offset(mx + bar, t - o))
+    mark(Offset(mx - bar, btm + o), Offset(mx + bar, btm + o))
+    mark(Offset(l - o, my - bar), Offset(l - o, my + bar))
+    mark(Offset(r + o, my - bar), Offset(r + o, my + bar))
+}
