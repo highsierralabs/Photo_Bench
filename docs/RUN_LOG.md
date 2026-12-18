@@ -207,6 +207,15 @@ the whole run stood idle in the waits below.
   the checks, on a copy of the committed tree outside the repository, emulators `phone`
   and `phone2`): one fault for each of twelve output paths. 356 active minutes
 
+- 23:04, the stranger's-eyes pass reported (47 minutes of use, 156 screenshots). Its
+  verdict: the privacy promises hold (saved files carry only a colour profile; clean
+  copies are byte-identical in their image data, by its own comparison), the editing
+  surface has rough edges. Triage in the Reviews table. It could not try two-finger
+  gestures, location wording (my samples carried no GPS block), HEIC, or a real recipient
+- 23:12, three Opus agents started on the fixes before review (markup and editor; join and
+  imaging; save, clean and app). The planted-fault pass is still running on its copy.
+  396 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
@@ -246,6 +255,7 @@ testing.
 
 | Round | When | What was reviewed | Reviewer | Model as reported | Findings | Confirmed | Fixed in |
 |---|---|---|---|---|---|---|---|
+| Testing, not a round: the stranger's-eyes pass | 2026-12-17 22:18 to 23:04 | The signed release APK (built from `0c8499e` by the gate) on an emulator, with ten generated pictures; the tester was given what §1 promises as text and worked in a folder outside the repository | A Claude subagent (Opus) driving the emulator through adb | n/a | 9 things it called broken, 14 confusions, 8 looks, by its own count. It saw no source or design; it did see test package names in the emulator's share sheet (left by earlier test runs) | Reproduced by the orchestrator on the release build: 2 of the 9 dismissed (the straighten grid does show during a real drag; an unlocked resize is shown after Apply). 28 items went to their owners as fixes before review (the list is in the review folder), the look-and-layout items to the polish list | The "fixes before review" commits of T04 to T10 |
 
 ## Decisions made for the operator
 
