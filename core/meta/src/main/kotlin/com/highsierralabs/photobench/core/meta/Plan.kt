@@ -49,8 +49,11 @@ internal class OpList {
 /** EXIF state of a walk: none, read (orientation known), or present but unreadable. */
 internal enum class ExifState { NONE, READ, UNREADABLE }
 
-/** What a walk found so far; kept even when the walk fails, so a report can say what it saw before the fault. */
-internal class Found(val format: PictureFormat) {
+/**
+ * What a walk found so far; kept even when the walk fails, so a report can say what it saw before the fault. [sink] is set
+ * only by [MetaLister] (v1.1, M7): the walkers hand it the segments and chunks they hold; with no sink they behave as before.
+ */
+internal class Found(val format: PictureFormat, val sink: ListingSink? = null) {
     val kinds = HashSet<MetaKind>()
     var orientation = 1
     var exif = ExifState.NONE

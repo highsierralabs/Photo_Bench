@@ -1,5 +1,6 @@
 package com.highsierralabs.photobench.core.meta
 
+import com.highsierralabs.photobench.core.model.BlockKind
 import com.highsierralabs.photobench.core.model.MetaKind
 import java.util.zip.CRC32
 import java.util.zip.Inflater
@@ -79,12 +80,22 @@ internal object Png {
 
     private fun classify(r: Reader, name: String, len: Long, found: Found, scratch: ByteArray) {
         val kinds = found.kinds
+        val sink = found.sink
         when (name) {
-            "tIME" -> { kinds += MetaKind.DATES; r.skip(len); return }
-            "caBX" -> { kinds += MetaKind.CONTENT_CREDENTIALS; r.skip(len); return }
-            "gmAP", "gdAT" -> { kinds += MetaKind.HDR_GAIN_MAP; r.skip(len); return }
+            "tIME" -> {
+                kinds += MetaKind.DATES
+                if (sink != null && len == 7L) {
+                    r.read(scratch, 0, 7)
+                    sink.pngTime(scratch)
+                } else {
+                    r.skip(len)
+                }
+                return
+            }
+            "caBX" -> { kinds += MetaKind.CONTENT_CREDENTIALS; sink?.pngChunk(name, 12 + len); r.skip(len); return }
+            "gmAP", "gdAT" -> { kinds += MetaKind.HDR_GAIN_MAP; sink?.pngChunk(name, 12 + len); r.skip(len); return }
             "tEXt", "zTXt", "iTXt", "eXIf" -> Unit
-            else -> { kinds += MetaKind.OTHER; r.skip(len); return }
+            else -> { kinds += MetaKind.OTHER; sink?.pngChunk(name, 12 + len); r.skip(len); return }
         }
         if (len > READ_CAP) {
             // Too large to read for classification: the keyword (at most 79 bytes and a NUL) is enough for text.
@@ -92,11 +103,20 @@ internal object Png {
             r.read(scratch, 0, head)
             r.skip(len - head)
             if (name == "eXIf") found.exif(null) else kinds += textKind(keyword(scratch, head))
+            sink?.block(BlockKind.UNKNOWN, "$name chunk too large to read", 12 + len)
             return
         }
         val n = len.toInt()
         val d = if (n <= scratch.size) scratch else ByteArray(n)
         r.read(d, 0, n)
+        if (sink != null) {
+            if (name == "eXIf") {
+                val off = if (Hints.startsWith(d, 0, n, "Exif\u0000\u0000")) 6 else 0
+                sink.exif(d, off, n - off)
+            } else {
+                sink.pngText(name, d, n, 12 + len)
+            }
+        }
         when (name) {
             "eXIf" -> {
                 val off = if (Hints.startsWith(d, 0, n, "Exif\u0000\u0000")) 6 else 0
@@ -153,7 +173,7 @@ internal object Png {
     }
 
     /** Inflates at most [READ_CAP] bytes; null when the data is not a valid zlib stream. */
-    private fun inflate(d: ByteArray, off: Int, len: Int): ByteArray? {
+    internal fun inflate(d: ByteArray, off: Int, len: Int): ByteArray? {
         val inf = Inflater()
         return try {
             inf.setInput(d, off, len)

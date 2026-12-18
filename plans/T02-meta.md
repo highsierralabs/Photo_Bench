@@ -132,6 +132,16 @@ Proof: `WebpStripTest` (simple lossy, simple lossless, extended with ICCP+EXIF+X
 
 **M6. Streaming proof and the public surface.** Goal: 15 MB and larger inputs stay cheap, and the API is what T04 (through the seam) and T09 will call. Work: `ByteSource.of(File)` and `of(ByteArray)`; the one-buffer copy; `FileStripper` (§4) over `Meta.strip`; KDoc on every public declaration. `FileStripperTest`: for a fixture of each format under `EXPORT` and `CLEAN_COPY`, the output file equals `Meta.strip`'s bytes and `Stripped` carries the same summary; a truncated input gives `Refused(TRUNCATED, ...)` and no output file left; an `OTHER` input gives `Refused(NOT_LOSSLESS, ...)`; a source that changes between the passes gives `Refused(MALFORMED, "source changed")`. Proof: `StreamingTest` — a synthetic JPEG of 400 MB, produced on the fly by a test `InputStream` (headers, then a repeated 64 KiB block of scan data with stuffed `FF 00` and RSTn markers, then EOI and a 1 MB trailer), stripped into a counting `OutputStream`: `Ok`, output length equals input minus trailer and dropped segments, in under 10 s on this PC, with the module's test heap held to 256 MB (CCR-2.3), so a design that buffered the file would fail. `ExportModeTest`: for 500 seeded fixtures of all three formats, `EXPORT` output length <= input length. Forbidden imports in the main source are covered by the acceptance search of §6.
 
+**M7. Version 1.1 (DC-01): the metadata lister (OUT-8, `architecture.md` §11.1).** Goal: `object MetaLister : MetadataLister` in `com.highsierralabs.photobench.core.meta`, `override fun list(open: () -> InputStream, format: PictureFormat): MetaListing`, exactly T00 M9's signature, following the key, label and group rules in the KDoc of `core/model/.../MetaListing.kt`. Work:
+- **Reuse the walks.** `Found` gets an optional `ListingSink`; the JPEG, PNG and WebP walkers of M1, M4 and M5 call it where they already hold a segment or chunk (with no sink they behave byte for byte as before; the COM segment is read instead of skipped only when a sink is present). `MetaLister` runs the same walk (one stream, one 64 KiB buffer plus one segment) and turns the sink into a `MetaListing`. A walk that stops (`MetaException`, any other `RuntimeException`) gives what was listed with `complete = false`; an `IOException` passes out, as the contract says; `CancellationException` passes out. HEIF and OTHER give `MetaListing.empty(format)`; a stream whose sniff disagrees with `format` gives an empty listing with `complete = false`.
+- **EXIF** (`ExifLister`, a new bounded TIFF walk, separate from M3's kinds-only `Tiff`): IFD0, Exif IFD, GPS IFD, Interop IFD, IFD1; each IFD visited once, at most `Tiff.MAX_ENTRIES` entries per block, offsets and `count x size` checked in `Long`, at most 64 elements of one value read. A table of known tags gives key (ExifInterface's TAG_ spelling), label, group and formatter; an unknown tag is `0xNNNN` in EXIF_OTHER (LOCATION in the GPS IFD) with its raw value. MakerNote is a MAKER_NOTES block of `count` bytes; IFD1's JPEGInterchangeFormatLength (or the sum of its StripByteCounts) a THUMBNAIL block. GPSLatitude, GPSLongitude (and the Dest pair) fold their Ref in as signed decimal degrees; GPSAltitude folds GPSAltitudeRef in, in metres, with "above sea level" or "below sea level".
+- **Formatting:** rationals as plain decimals (at most 6 places, trailing zeros dropped); ExposureTime as `1/n s` when it reduces to one over an integer, else seconds; FNumber `f/2.8`; lengths in mm; bias in EV; enums by name (Orientation, ResolutionUnit, ExposureProgram, MeteringMode, LightSource, Flash bits, ColorSpace, SensingMethod, WhiteBalance, ExposureMode, SceneCaptureType, CustomRendered, GainControl, Contrast, Saturation, Sharpness, SubjectDistanceRange, SensitivityType, YCbCrPositioning, the GPS refs and modes), unknown codes as `Unknown (n)`; versions `0232` -> `2.32`; dates as written; UserComment by its charset code; XP tags UTF-16LE; strings UTF-8 (Latin-1 when not valid UTF-8), NUL runs to a space and trimmed, control characters dropped. Every value cut at 500 characters with ` ... (cut)`; an XMP packet at 20,000 (it is the one long text the viewer shows on purpose), its `<?xpacket ...?>` wrappers and padding removed.
+- **JPEG:** APP1 Exif -> EXIF fields; APP1 XMP -> field `XMP`; extended XMP segments' data (after GUID, length, offset) joined into one field `XMP:extended`; APP13 Photoshop 3.0 -> 8BIM resources -> 0x0404 IPTC-IIM datasets as `IPTC:r:d` with their names (record 2 per IIM 4.2; a dataset with an extended length is read; trailing zero padding ends the list quietly), an APP13 without IPTC an UNKNOWN block; COM -> field `COM`; APP11 `JP` segments summed into one CONTENT_CREDENTIALS block (UNKNOWN when no `c2pa` label); APP2 MPF and ISO 21496-1 and the bytes after the primary EOI as GAIN_MAP blocks when a gain-map signal is present (ISO 21496-1 segment, `hdrgm:`/`GainMap` in XMP, or MPF together with trailing data), otherwise UNKNOWN; JFIF with a thumbnail and JFXX as THUMBNAIL blocks; every other APPn but JFIF, ICC_PROFILE and Adobe an UNKNOWN block named by marker. Blocks with the same kind and name are summed.
+- **PNG:** tEXt, zTXt (inflated with `java.util.zip`, output capped at 1 MiB as M4 already does), iTXt (compressed or not) -> `PNG:<type>:<keyword>` in COMMENTS; keyword `XML:com.adobe.xmp` -> `XMP`; `Raw profile type exif|iptc|xmp|APP1` decoded from hex (bounded) to EXIF, IPTC or XMP fields, other raw profiles an UNKNOWN block; eXIf -> EXIF; tIME -> `PNG:tIME` (`yyyy-MM-dd HH:mm:ss UTC`); caBX CONTENT_CREDENTIALS; gmAP/gdAT GAIN_MAP; every other dropped ancillary chunk an UNKNOWN block named by its type.
+- **WebP:** EXIF (with or without `Exif\0\0`) and `XMP ` chunks, at top level and inside ANMF frames, simple files included; `C2PA` CONTENT_CREDENTIALS; other unknown chunks UNKNOWN blocks.
+- **Bounds:** at most 2,000 fields and 200 blocks (beyond: not listed, `complete = false`); every read already bounded by the walks (64 KiB segment, 1 MiB chunk, 1 MiB inflate); IIM and 8BIM walks check every length against their buffer. No `println`, no logging, no value in any exception message or `toString`.
+Proof (`ListerTests.kt`): `ViewerListingTest` - for `ViewerFixtures.jpeg` (ImageIO base, with and without a real thumbnail JPEG), `.png` and `.webp`, `missingFrom(listing)` is empty, `complete` is true, the GPS fields read `12.5`, `-140.25` and `1234.5 m above sea level`, ExposureTime `1/250 s`, the IPTC names, every field in its KDoc group, and no planted value in `listing.toString()`. `ListerRobustnessTest` - every prefix of each viewer fixture and 2,000 seeded mutations each: never throws, a prefix ending before the walk's end says `complete = false`; a cyclic IFD, a count of 0x7FFFFFFF, an IFD offset past the end, a zTXt bomb (64 MiB of zeros deflated) and an IPTC dataset longer than its resource finish fast with `complete = false` or a bounded value. `ListerEmptyTest` - an ImageIO JPEG and PNG and a simple WebP with no metadata give an empty listing, complete; HEIF and OTHER give `MetaListing.empty`; an `IOException` from the stream passes out. The 41 earlier tests still pass. One new case seen to fail on a broken copy (the GPS ref sign ignored), then pass.
+
 ## 6. Validation and acceptance
 
 Commands (each Gradle call preceded, in the same shell call, by `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
@@ -186,6 +196,30 @@ Failed repairs: none (the three first-run failures were faults in tests, each fi
     `core/meta/src/test/kotlin/.../Robustness.kt`, `core/meta/src/test/kotlin/.../testkit/TestWebpWalker.kt`, this plan.
   - Failed repairs to this behaviour: none.
 
+### Version 1.1 (DC-01), M7 (2026-12-18)
+
+- [x] M7 written into §5 before code (2026-12-18).
+- [x] MetaLister and its hooks in the walkers (2026-12-18). New: `MetaLister.kt` (the public object), `Listing.kt`
+  (`Text`, `ListingSink`, `Iptc`), `ExifLister.kt`. Changed: `Plan.kt` (`Found.sink`), `Jpeg.kt` (one call per APPn, COM
+  read instead of skipped when a sink is present, the trailing count), `Png.kt` (calls in `classify`; `inflate` internal),
+  `Webp.kt` (calls in `classify`, which now takes the chunk's total size). One compile error on the first run (a Long
+  compared with an Int), fixed.
+- [x] Acceptance (2026-12-18): `node scripts/check-task.mjs T02` -> "core/meta: JVM 56/56 passed", "CHECK PASS T02" (21 s):
+  the 41 earlier tests and 15 new in `ListerTests.kt` (JUnit XML, 0 failures, 0 errors): `ViewerListingTest` (5:
+  `everyPlantedValueIsFoundInItsGroup`, `valuesAreFormattedForReading`, `jpegBlocks`, `pngAndWebpBlocksAndProfiles`,
+  `theEarlierFixturesListWithoutFault`), `ListerEmptyTest` (4), `ListerRobustnessTest` (6; slowest `mutationsNeverThrow`
+  1.1 s for 4 x 2,000 mutations, the 64 MiB deflate bomb 0.38 s with the inflate held to 1 MiB). `missingFrom` is empty
+  for `ViewerFixtures.jpeg` (structural and real thumbnail), `.png` and `.webp`, all complete; GPS reads `12.5°`,
+  `-140.25°`, `1234.5 m above sea level`; ExposureTime `1/250 s`; FNumber `f/2.8`; no planted string in any `toString`
+  or block name. Search of `core/meta/src/main` for `java.awt`, `javax.`, `java.nio.file`, `println`, `Log.`: no match.
+  The gate's API lint (`runLintCore('T02')`, NewApi at minSdk 29 over every `core/*/src/main`): code 0, no errors.
+- [x] Seen to fail once (2026-12-18): the GPS Ref's sign ignored in `ExifLister.coordinate` (planted, then undone) ->
+  `JVM FAIL ...ViewerListingTest#everyPlantedValueIsFoundInItsGroup` ("jpeg: missing ... [field LOCATION GPSLongitude]"),
+  `#valuesAreFormattedForReading` and `#pngAndWebpBlocksAndProfiles` ("value of GPSLongitude is not formatted as
+  expected"), "core/meta: JVM 53/56 passed", "CHECK FAIL T02". Restored: 56/56, CHECK PASS.
+
+Failed repairs (M7): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17: **A defect in T00's test fixtures (not fixed here, reported).** `FabricatedMeta.expectedKindsFor(WEBP)` removes `HDR_GAIN_MAP` (`core/model/src/testFixtures/.../FabricatedMeta.kt` line 63), but for a `gainMapMetadata = true` meta `WebpFixtures.container` writes `Payloads.xmpPacket(meta)` (`WebpFixtures.kt` line 28), and that packet carries the `hdrgm:` namespace and `hdrgm:Version` (`Bytes.kt` line 144), which this plan's XMP hints report as `HDR_GAIN_MAP`. So `Meta.report` of `WebpFixtures.container(..., FabricatedMeta.FULL)` says `expectedKindsFor(WEBP) + HDR_GAIN_MAP`. A device case in T04 or T09 that compares a WebP report with `expectedKindsFor(WEBP)` for FULL will see one kind more. Suggested fix (T00's): subtract `HDR_GAIN_MAP` for WebP only when the XMP packet is not written or `gainMapMetadata` is false. This task's table adds the kind and says why (`Samples.webpFixtures`).
@@ -228,6 +262,34 @@ Failed repairs: none (the three first-run failures were faults in tests, each fi
   not ask for it). The rewritten ANMF gets a pad byte when its new size is odd, except an unchanged frame that had none
   (the RIFF's last chunk), so an EXPORT never grows. The original ANMF pad byte is not copied (a 0 is written).
 
+- 2026-12-18 (M7): The lister rides on the stripper's walks (`Found.sink`) rather than a second set of walkers, so the
+  viewer and the cleaner can never disagree about what a file holds. Cost: a walk refusal (an unknown JPEG marker, a bad
+  CRC on a kept PNG chunk, a hierarchical frame) ends the listing there, with `complete = false`. With no sink the
+  walkers run exactly as before (the 41 earlier tests unchanged).
+- 2026-12-18 (M7): `complete = false` also when the walk reached its end but a block inside it could not be read whole (a
+  damaged IFD, an IIM dataset past its resource, a bad zTXt stream) or a cap was reached (2,000 fields, 200 blocks): the
+  viewer should say "not everything could be read" in all of these.
+- 2026-12-18 (M7): Values are cut at 500 characters with " ... (cut)"; an XMP packet at 20,000 (the one long text OUT-8
+  asks to show), with its `<?xpacket ...?>` wrappers and padding removed.
+- 2026-12-18 (M7): Groups follow `MetaListing`'s KDoc literally: every PNG text chunk but XMP and raw profiles is in
+  COMMENTS, also the keywords `Author`, `Software` and `Creation Time` (the report kinds them AUTHOR, SOFTWARE, DATES);
+  an unknown GPS tag is in LOCATION (every GPS tag is). EXIF's own IPTC (0x83BB) and XMP (0x02BC) tags are listed in the
+  IPTC and XMP groups.
+- 2026-12-18 (M7): Blocks beyond the KDoc's examples: a JFIF APP0 with thumbnail fields and a JFXX APP0 are THUMBNAIL
+  blocks (OUT-4 counts them as thumbnails); APP2 MPF, ISO 21496-1 and the bytes after the primary EOI are GAIN_MAP when
+  a gain-map signal is present (ISO 21496-1, `hdrgm:`/`GainMap` in XMP, or MPF with trailing data), otherwise UNKNOWN
+  ("Data after the image"); several APP11 `JP` segments are one CONTENT_CREDENTIALS block (UNKNOWN without a `c2pa`
+  label); an APP13 without IPTC is an UNKNOWN block. Block names say what a block is and may name its marker or chunk
+  type ("APP3 segment", "PNG chunk prVt"), never content read from it. Same kind and name: summed.
+- 2026-12-18 (M7): A simple WebP's stray EXIF or XMP chunk, and one inside an ANMF frame, is listed (the report ignores it
+  and the stripper drops it): the viewer shows what the file holds.
+- 2026-12-18 (M7): A stream whose sniff is not the `format` passed gives an empty listing with `complete = false` (the
+  session copy changed under the caller); HEIF and OTHER are not opened.
+- 2026-12-18 (M7): Formatting choices: APEX values (ShutterSpeedValue, ApertureValue, BrightnessValue, MaxApertureValue)
+  as plain numbers; ExposureBiasValue signed in EV; GPS degrees with a degree sign; altitude below sea level written
+  negative and "below sea level"; PNG tIME as `yyyy-MM-dd HH:mm:ss UTC`; an empty value as "(empty)"; enum codes not known
+  as "Unknown (n)". `ImageMagick` raw profiles (`Raw profile type exif|app1|iptc|xmp`) are decoded from hex, at most 1 MiB.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan settled all four (2026-12-17). Each request's fate is at its start. None open.
@@ -250,3 +312,14 @@ Not verified here, and why:
 - Behaviour on Android 10 itself: the API lint found no call newer than API 29, which is not a run there; the Android 10 smoke pass (T10) runs strip on it.
 - Rare carriers: JPEG APPn or COM between progressive scans, arithmetic-coded (SOF9..11) and lossless (SOF3) files are kept by rule but no fixture of them was decoded (ImageIO writes neither).
 - The 10 s streaming bound was measured on this PC only; the phone's speed is T04's.
+
+### Version 1.1 (DC-01), M7: outcomes (2026-12-18)
+
+Done. `MetaLister` implements T00 M9's `MetadataLister` exactly (`object MetaLister`, `list(open, format)`), over the
+same walks as the report and the stripper. 15 new JVM cases (56 in all, 21 s for the check) prove every planted value of
+`ViewerFixtures` in its group and formatted, for JPEG, PNG and WebP; the blocks with their sizes; empty files empty;
+every prefix and 8,000 mutations without a throw; hostile EXIF, IIM, field counts and a deflate bomb bounded; one case
+seen to fail on a broken copy. Not verified: real photos (none read here; the phone suite's counts-only run is T09's and
+the orchestrator's); Shift_JIS UserComment and big-endian UNICODE UserComment (no fixture); the lister on Android 10
+itself (the API lint passes; T10's smoke runs it); T09's binding to `MetaLister` (T09's or T10's). Defects outside my
+paths: none found.

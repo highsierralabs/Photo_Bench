@@ -71,6 +71,7 @@ internal object Jpeg {
                 in 0xE0..0xEF -> {
                     r.read(scratch, 0, n)
                     val id = Hints.ident(scratch, 0, n)
+                    found.sink?.jpegApp(m, id, scratch, n, r.pos - segAt)
                     val kinds = found.kinds
                     var keep = false
                     when (m) {
@@ -114,7 +115,13 @@ internal object Jpeg {
                     if (keep) ops.copy(segAt, r.pos - segAt) else found.dropped += r.pos - segAt
                 }
                 0xFE -> {
-                    r.skip(n.toLong())
+                    val sink = found.sink
+                    if (sink != null) {
+                        r.read(scratch, 0, n)
+                        sink.jpegComment(scratch, n)
+                    } else {
+                        r.skip(n.toLong())
+                    }
                     found.kinds += MetaKind.COMMENTS
                     found.dropped += r.pos - segAt
                 }
@@ -151,6 +158,7 @@ internal object Jpeg {
         val walkEnd = r.pos
         val crc = r.crcValue()
         val trailing = r.countRest()
+        if (trailing > 0) found.sink?.jpegTrailing(trailing)
         val hdr = MetaKind.HDR_GAIN_MAP in found.kinds
         if (mpf) found.kinds += if (hdr) MetaKind.HDR_GAIN_MAP else MetaKind.OTHER_EMBEDDED
         if (trailing > 0) {

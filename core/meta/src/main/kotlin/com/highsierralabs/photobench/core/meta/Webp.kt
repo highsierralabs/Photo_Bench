@@ -1,5 +1,6 @@
 package com.highsierralabs.photobench.core.meta
 
+import com.highsierralabs.photobench.core.model.BlockKind
 import com.highsierralabs.photobench.core.model.MetaKind
 
 /**
@@ -74,7 +75,7 @@ internal object Webp {
                     "VP8 ", "VP8L", "ANMF" -> sawImage = true
                 }
             } else {
-                classify(r, name, size, extended, found, scratch)
+                classify(r, name, size, total, extended, found, scratch)
                 r.skip(pad.toLong())
                 found.dropped += total
             }
@@ -138,7 +139,7 @@ internal object Webp {
                 ops.copy(sub, total)
                 kept += total
             } else {
-                classify(r, name, n, false, found, scratch)
+                classify(r, name, n, total, false, found, scratch)
                 r.skip(subPad.toLong())
                 found.dropped += total
             }
@@ -150,26 +151,41 @@ internal object Webp {
         if (s % 2 == 1L && (pad == 1 || s < size)) ops.insert(byteArrayOf(0))
     }
 
-    private fun classify(r: Reader, name: String, size: Long, extended: Boolean, found: Found, scratch: ByteArray) {
+    private fun classify(r: Reader, name: String, size: Long, total: Long, extended: Boolean, found: Found, scratch: ByteArray) {
         val kinds = found.kinds
-        if (!extended || (name != "EXIF" && name != "XMP ")) {
-            // A simple file has no place for EXIF or XMP: a stray chunk there is not read (and its orientation not used).
+        val sink = found.sink
+        val meta = name == "EXIF" || name == "XMP "
+        if (!extended || !meta) {
+            // A simple file has no place for EXIF or XMP: a stray chunk there is not read for the report (and its orientation
+            // not used); the listing (v1.1) still shows its values.
             kinds += when {
                 name == "C2PA" -> MetaKind.CONTENT_CREDENTIALS
                 name == "EXIF" || name == "XMP " -> MetaKind.OTHER
                 else -> MetaKind.OTHER
             }
-            r.skip(size)
+            if (sink != null && meta && size <= Png.READ_CAP) {
+                val n = size.toInt()
+                val d = if (n <= scratch.size) scratch else ByteArray(n)
+                r.read(d, 0, n)
+                sink.webpMeta(name, d, n)
+            } else {
+                if (sink != null) {
+                    if (meta) sink.block(BlockKind.UNKNOWN, "${name.trimEnd()} chunk too large to read", total) else sink.webpChunk(name, total)
+                }
+                r.skip(size)
+            }
             return
         }
         if (size > Png.READ_CAP) {
             if (name == "EXIF") found.exif(null) else kinds += MetaKind.XMP
+            sink?.block(BlockKind.UNKNOWN, "${name.trimEnd()} chunk too large to read", total)
             r.skip(size)
             return
         }
         val n = size.toInt()
         val d = if (n <= scratch.size) scratch else ByteArray(n)
         r.read(d, 0, n)
+        sink?.webpMeta(name, d, n)
         if (name == "EXIF") {
             val off = if (Hints.startsWith(d, 0, n, "Exif\u0000\u0000")) 6 else 0
             found.exif(Tiff.read(d, off, n - off))
