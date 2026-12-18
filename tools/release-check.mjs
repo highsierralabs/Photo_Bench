@@ -1,26 +1,31 @@
-// release-check 1.0: proves an APK is Photo Bench's signed release (plans/T12-release.md §4, M1).
+// release-check 1.1: proves an APK is one of Photo Bench's signed releases (plans/T12-release.md §4, M1, M7).
 //
 // USAGE
-//   node tools/release-check.mjs <apk> [--on phone|phone2|phone3|phone4|tablet|api29] [--task <id>]
-//                                      [--keystore-properties <file>]
+//   node tools/release-check.mjs <apk> [--release 1.0.0|1.1.0] [--on phone|phone2|phone3|phone4|tablet|api29]
+//                                      [--task <id>] [--keystore-properties <file>]
 //   node tools/release-check.mjs --selftest [--recorded <dir>]
+//
+// Which release the APK must be: --release, else the version in a file name of the form photo-bench-<version>.apk,
+// else the latest in RELEASES. A version not in RELEASES is a usage error (exit 2).
 //
 // Checks, each printed as one line "PASS <name>" or "FAIL <name>: <why>":
 //   1 signed   apksigner verify --print-certs: exit 0, and Signer #1's certificate SHA-256 equals the release keystore's
 //              (keytool -list -v -alias <alias> -storepass:env PB_KS_PASS; the password goes to keytool through its
-//              environment only and is never printed). The keystore is found as the app's build file finds it: the file
-//              --keystore-properties names, else keystore.properties in a .keystores/photo-bench folder in the user's
-//              home (keys storeFile, storePassword, keyAlias), else the PHOTO_BENCH_KEYSTORE_FILE,
+//              environment only and is never printed) and equals RELEASE_CERT_SHA256, the certificate 1.0.0 was signed
+//              with (public; without it no release installs over another). The keystore is found as the app's build
+//              file finds it: the file --keystore-properties names, else keystore.properties in a .keystores/photo-bench
+//              folder in the user's home (keys storeFile, storePassword, keyAlias), else the PHOTO_BENCH_KEYSTORE_FILE,
 //              PHOTO_BENCH_KEYSTORE_PASSWORD and PHOTO_BENCH_KEY_ALIAS environment variables.
-//   2 version  aapt2 dump badging: package com.highsierralabs.photobench, versionName 1.0.0.
+//   2 version  aapt2 dump badging: package com.highsierralabs.photobench, the release's versionName and versionCode.
 //   3 manifest checkReleaseManifest(apk) from scripts/lib/manifest-check.mjs, called, not repeated: every failure and
 //              every QUALIFY line it gives is a FAIL here (the release has share targets and backup rules).
 //   5 install  on an emulator role (never real-phone), through node scripts/device.mjs only: an installed copy of the
-//              package with another signer is uninstalled (said so); install, install again (-r); am start -W of the
-//              launcher activity says "Status: ok"; pidof finds the process. Not tried when check 1, 2 or 3 failed
-//              (a "SKIP install" line): a wrong APK is not put on the emulator.
+//              package with another signer, or with a higher versionCode (Android refuses a downgrade), is
+//              uninstalled (said so); install, install again (-r); am start -W of the launcher activity says
+//              "Status: ok"; pidof finds the process. Not tried when check 1, 2 or 3 failed (a "SKIP install" line):
+//              a wrong APK is not put on the emulator.
 // Exit: 0 every check passed; 1 a check failed; 2 something it needs is missing (the APK, the keystore, java, keytool,
-// apksigner, aapt2, the device): it says which, never where.
+// apksigner, aapt2, the device) or the release is unknown: it says which, never where.
 //
 // --selftest feeds the parsing and judging functions with tool output recorded from a real run (default folder
 // .tmp/T12/selftest: apksigner.txt, keytool.txt, badging.txt; written by --record) and with edited copies of it, and
@@ -29,6 +34,9 @@
 //
 // VERSION HISTORY
 //   1.0 (2026-12-18, T12 M1) first version.
+//   1.1 (2026-12-18, T12 M7) releases 1.0.0 (versionCode 1) and 1.1.0 (versionCode 2), chosen by --release or the
+//       file name; versionCode checked; the signer pinned to 1.0.0's certificate as well as the keystore's; check 5
+//       uninstalls a newer installed version before installing an older release.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -39,7 +47,11 @@ import { ROOT, aapt2Path, compareVersions, javaHome, sdkDir } from '../scripts/l
 import { checkReleaseManifest } from '../scripts/lib/manifest-check.mjs';
 
 export const PACKAGE = 'com.highsierralabs.photobench';
-export const VERSION_NAME = '1.0.0';
+/** Every release: versionName -> versionCode. The last is the latest. */
+export const RELEASES = { '1.0.0': '1', '1.1.0': '2' };
+export const LATEST = Object.keys(RELEASES).at(-1);
+/** The certificate 1.0.0 was signed with (public). Every later release must carry the same one. */
+export const RELEASE_CERT_SHA256 = 'f474626d0fcb12b0079d0c9e685c5408d29953e38b13c97c7f5183efc1cd596b';
 const EMULATOR_ROLES = ['phone', 'phone2', 'phone3', 'phone4', 'tablet', 'api29'];
 
 class Missing extends Error {}
@@ -61,8 +73,20 @@ export function parseKeytoolDigest(text) {
   return m ? normHex(m[1]) : null;
 }
 
+/** The release an APK must be: the override, else photo-bench-<version>.apk in its name, else LATEST. null if unknown. */
+export function expectedRelease(apkPath, override) {
+  const name = override ?? /photo-bench-(\d+\.\d+\.\d+)\.apk$/i.exec(apkPath ?? '')?.[1] ?? LATEST;
+  return RELEASES[name] ? { name, code: RELEASES[name] } : null;
+}
+
+/** The installed package's versionCode from `dumpsys package <pkg>`, or null. */
+export function parseInstalledVersionCode(text) {
+  const m = /\bversionCode=(\d+)/.exec(text ?? '');
+  return m ? m[1] : null;
+}
+
 /** Check 1 from apksigner's { code, out } and keytool's output. { ok, line, digest }. */
-export function judgeSigned(apksigner, keytoolOut) {
+export function judgeSigned(apksigner, keytoolOut, pinned = RELEASE_CERT_SHA256) {
   const want = parseKeytoolDigest(keytoolOut);
   if (!want) return { ok: false, line: 'FAIL signed: no SHA-256 fingerprint in keytool\'s output' };
   if (apksigner.code !== 0) {
@@ -72,7 +96,8 @@ export function judgeSigned(apksigner, keytoolOut) {
   const got = parseApksignerDigest(apksigner.out);
   if (!got) return { ok: false, line: 'FAIL signed: no Signer #1 certificate SHA-256 in apksigner\'s output' };
   if (got !== want) return { ok: false, digest: got, line: `FAIL signed: signer SHA-256 ${got} is not the release key's ${want}` };
-  return { ok: true, digest: got, line: `PASS signed (signer certificate SHA-256 ${got})` };
+  if (got !== pinned) return { ok: false, digest: got, line: `FAIL signed: signer SHA-256 ${got} is the keystore's but not the certificate 1.0.0 was signed with (${pinned}): no update would install over 1.0.0` };
+  return { ok: true, digest: got, line: `PASS signed (signer certificate SHA-256 ${got}, the certificate of 1.0.0)` };
 }
 
 /** package name, versionName, versionCode and the launcher activity from `aapt2 dump badging`. */
@@ -87,12 +112,13 @@ export function parseBadging(text) {
   };
 }
 
-/** Check 2. { ok, line, facts }. */
-export function judgeVersion(badgingText) {
+/** Check 2 against a release { name, code } (default the latest). { ok, line, facts }. */
+export function judgeVersion(badgingText, release = expectedRelease(null)) {
   const f = parseBadging(badgingText);
   const why = [];
   if (f.package !== PACKAGE) why.push(`package is ${f.package ?? 'missing'}, not ${PACKAGE}`);
-  if (f.versionName !== VERSION_NAME) why.push(`versionName is ${f.versionName ?? 'missing'}, not ${VERSION_NAME}`);
+  if (f.versionName !== release.name) why.push(`versionName is ${f.versionName ?? 'missing'}, not ${release.name}`);
+  if (f.versionCode !== release.code) why.push(`versionCode is ${f.versionCode ?? 'missing'}, not ${release.code}`);
   if (why.length) return { ok: false, facts: f, line: `FAIL version: ${why.join('; ')}` };
   return { ok: true, facts: f, line: `PASS version (${f.package} ${f.versionName}, versionCode ${f.versionCode})` };
 }
@@ -197,7 +223,7 @@ function device(args) {
   return { code: r.status ?? 1, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
-async function checkInstall(apk, { role, task, releaseDigest, launcher, log }) {
+async function checkInstall(apk, { role, task, releaseDigest, launcher, versionCode, log }) {
   const list = device(['list']);
   if (!new RegExp(`^${role}\\s.*\\sdevice\\s*$`, 'm').test(list.out)) throw new Missing(`no ${role} emulator attached and answering`);
   const on = ['--on', role, '--task', task];
@@ -215,11 +241,17 @@ async function checkInstall(apk, { role, task, releaseDigest, launcher, log }) {
     const pulled = cp.code === 0 && device(['pull', ...on, `${remoteDir}/installed.apk`, local]).code === 0;
     device(['rm', ...on, remoteDir]);
     const installed = pulled ? parseApksignerDigest(apksignerOutput(local).out) : null;
+    const installedCode = parseInstalledVersionCode(sh('dumpsys', 'package', PACKAGE).out);
+    const newer = installedCode !== null && Number(installedCode) > Number(versionCode);
     if (installed !== releaseDigest) {
       const u = device(['uninstall', ...on, PACKAGE]);
       if (u.code !== 0) return `FAIL install: the installed ${PACKAGE} has ${installed ? 'another signer' : 'an unreadable signer'} and could not be uninstalled`;
       log(`  the installed ${PACKAGE} had ${installed ? `another signer (${installed})` : 'a signer that could not be read'}: uninstalled`);
-    } else log(`  the installed ${PACKAGE} has the release signer: installing over it`);
+    } else if (newer) {
+      const u = device(['uninstall', ...on, PACKAGE]);
+      if (u.code !== 0) return `FAIL install: the installed ${PACKAGE} is newer (versionCode ${installedCode}) and could not be uninstalled`;
+      log(`  the installed ${PACKAGE} is newer (versionCode ${installedCode} over ${versionCode}; Android refuses a downgrade): uninstalled`);
+    } else log(`  the installed ${PACKAGE} has the release signer${installedCode ? ` (versionCode ${installedCode})` : ''}: installing over it`);
   }
   for (const n of ['first', 'second (-r)']) {
     const r = device(['install', ...on, apk]);
@@ -240,9 +272,12 @@ async function checkInstall(apk, { role, task, releaseDigest, launcher, log }) {
 
 // ---------------------------------------------------------------- main
 
-export async function check(apk, { role = 'phone', task = 'T12', propsPath, log = console.log, record = null } = {}) {
+export async function check(apk, { role = 'phone', task = 'T12', propsPath, release: releaseName, log = console.log, record = null } = {}) {
   if (!existsSync(apk)) throw new Missing('the APK does not exist');
   if (!EMULATOR_ROLES.includes(role)) throw new Missing(`--on must be an emulator role (${EMULATOR_ROLES.join(', ')})`);
+  const release = expectedRelease(apk, releaseName);
+  if (!release) throw new Missing(`no such release is known to this check (known: ${Object.keys(RELEASES).join(', ')})`);
+  log(`release ${release.name} (versionCode ${release.code})`);
   let failed = false;
   const ks = findKeystore({ propsPath });
   const kt = keytoolOutput(ks);
@@ -251,7 +286,7 @@ export async function check(apk, { role = 'phone', task = 'T12', propsPath, log 
   log(s.line);
   failed ||= !s.ok;
   const badging = badgingOutput(apk);
-  const v = judgeVersion(badging);
+  const v = judgeVersion(badging, release);
   log(v.line);
   failed ||= !v.ok;
   if (record) {
@@ -270,7 +305,7 @@ export async function check(apk, { role = 'phone', task = 'T12', propsPath, log 
     log('SKIP install: not tried, an earlier check failed');
     return 1;
   }
-  const i = await checkInstall(apk, { role, task, releaseDigest: s.digest, launcher: v.facts.launcher, log });
+  const i = await checkInstall(apk, { role, task, releaseDigest: s.digest, launcher: v.facts.launcher, versionCode: release.code, log });
   log(i);
   return i.startsWith('PASS') ? 0 : 1;
 }
@@ -284,15 +319,34 @@ export function selftest(dir, log = console.log) {
   const real = parseApksignerDigest(as);
   const other = real ? (real[0] === '0' ? '1' : '0') + real.slice(1) : null;
   const otherColons = other ? other.match(/../g).join(':').toUpperCase() : '';
+  // The recorded badging is 1.0.0's (versionCode 1); an edited copy stands for 1.1.0.
+  const r100 = expectedRelease('docs/release/photo-bench-1.0.0.apk');
+  const r110 = expectedRelease('docs/release/photo-bench-1.1.0.apk');
+  const recordedName = parseBadging(bd).versionName;
+  const recordedRelease = expectedRelease(null, recordedName) ?? r100;
+  const as1 = (name, code) => bd.replace(/versionName='[^']*'/, `versionName='${name}'`).replace(/versionCode='[^']*'/, `versionCode='${code}'`);
+  const bd100 = as1('1.0.0', '1');
+  const bd110 = as1('1.1.0', '2');
+  const both = (a, k) => judgeSigned({ code: 0, out: a }, k).line;
   const cases = [
     ['recorded outputs: check 1 passes', judgeSigned({ code: 0, out: as }, kt).line, /^PASS signed/],
-    ['recorded outputs: check 2 passes', judgeVersion(bd).line, /^PASS version/],
+    [`recorded outputs: check 2 passes for ${recordedRelease.name}`, judgeVersion(bd, recordedRelease).line, /^PASS version/],
+    ['1.0.0 badging passes for 1.0.0', judgeVersion(bd100, r100).line, /^PASS version \(\S+ 1\.0\.0, versionCode 1\)/],
+    ['1.1.0 badging (versionCode 2) passes for 1.1.0', judgeVersion(bd110, r110).line, /^PASS version \(\S+ 1\.1\.0, versionCode 2\)/],
+    ['1.0.0 badging fails for 1.1.0', judgeVersion(bd100, r110).line, /^FAIL version: versionName is 1\.0\.0, not 1\.1\.0; versionCode is 1, not 2/],
+    ['1.1.0 with versionCode 1 fails for 1.1.0', judgeVersion(as1('1.1.0', '1'), r110).line, /^FAIL version: versionCode is 1, not 2$/],
+    ['a release picked by file name: 1.0.0, 1.1.0, none (latest), unknown', [
+      expectedRelease('x/photo-bench-1.0.0.apk')?.code, expectedRelease('x/photo-bench-1.1.0.apk')?.code,
+      expectedRelease('x/app-release.apk')?.name, String(expectedRelease('x/photo-bench-9.9.9.apk')),
+      expectedRelease('x/app-release.apk', '1.0.0')?.code].join(' '), /^1 2 1\.1\.0 null 1$/],
+    ['installed versionCode read from dumpsys', [parseInstalledVersionCode('  Packages:\n    versionCode=2 minSdk=29 targetSdk=36\n'), String(parseInstalledVersionCode('Unable to find package'))].join(' '), /^2 null$/],
+    ['keystore and signer agree but are not 1.0.0\'s certificate', both(as.replace(/(Signer #1 certificate SHA-256 digest:\s*)\S+/, `$1${other}`), kt.replace(/(SHA-?256:\s*)\S+/, `$1${otherColons}`)), /^FAIL signed: signer SHA-256 \S+ is the keystore's but not the certificate 1\.0\.0 was signed with/],
     ['a signer digest that differs from the keystore\'s', judgeSigned({ code: 0, out: as.replace(/(Signer #1 certificate SHA-256 digest:\s*)\S+/, `$1${other}`) }, kt).line, /^FAIL signed: signer SHA-256 /],
     ['a keystore digest that differs from the signer\'s', judgeSigned({ code: 0, out: as }, kt.replace(/(SHA-?256:\s*)\S+/, `$1${otherColons}`)).line, /^FAIL signed: signer SHA-256 /],
     ['apksigner says DOES NOT VERIFY (an unsigned APK)', judgeSigned({ code: 1, out: 'DOES NOT VERIFY\nERROR: Missing META-INF/MANIFEST.MF\n' }, kt).line, /^FAIL signed: apksigner verify failed/],
     ['no Signer #1 line', judgeSigned({ code: 0, out: 'Verifies\n' }, kt).line, /^FAIL signed: no Signer #1/],
-    ["versionName='1.0.1'", judgeVersion(bd.replace(/versionName='[^']*'/, "versionName='1.0.1'")).line, /^FAIL version: versionName is 1\.0\.1/],
-    ['a package name that differs', judgeVersion(bd.replace(/(^package: name=')[^']*'/m, "$1com.example.other'")).line, /^FAIL version: package is com\.example\.other/],
+    ["versionName='1.0.1'", judgeVersion(bd100.replace(/versionName='[^']*'/, "versionName='1.0.1'"), r100).line, /^FAIL version: versionName is 1\.0\.1/],
+    ['a package name that differs', judgeVersion(bd100.replace(/(^package: name=')[^']*'/m, "$1com.example.other'"), r100).line, /^FAIL version: package is com\.example\.other/],
     ['a manifest failure from checkReleaseManifest (stub)', judgeManifest({ failures: ['uses-permission android.permission.INTERNET'], qualify: [], facts: { permissions: ['android.permission.INTERNET'] } }).lines.join('\n'), /^FAIL manifest: uses-permission android\.permission\.INTERNET$/m],
     ['a QUALIFY line from checkReleaseManifest (stub)', judgeManifest({ failures: [], qualify: ['QUALIFY manifest: no share targets yet (no component has a SEND filter)'], facts: { permissions: [] } }).lines.join('\n'), /^FAIL manifest: QUALIFY: manifest: no share targets yet/m],
     ['a clean result from checkReleaseManifest (stub)', judgeManifest({ failures: [], qualify: [], facts: { permissions: [], min: '29', target: '36', shareTargets: 2 } }).lines.join('\n'), /^PASS manifest/m],
@@ -313,7 +367,7 @@ function parse(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--selftest' || a === '--record') o[a.slice(2)] = true;
-    else if (['--on', '--task', '--keystore-properties', '--recorded'].includes(a)) o[a.slice(2)] = argv[++i];
+    else if (['--on', '--task', '--keystore-properties', '--recorded', '--release'].includes(a)) o[a.slice(2)] = argv[++i];
     else o._.push(a);
   }
   return o;
@@ -325,11 +379,11 @@ export async function main(argv) {
   try {
     if (o.selftest) return selftest(recorded);
     if (o._.length !== 1) {
-      console.error('usage: node tools/release-check.mjs <apk> [--on <emulator role>] [--task <id>] [--keystore-properties <file>] | --selftest');
+      console.error('usage: node tools/release-check.mjs <apk> [--release <version>] [--on <emulator role>] [--task <id>] [--keystore-properties <file>] | --selftest');
       return 2;
     }
     return await check(resolve(o._[0]), {
-      role: o.on ?? 'phone', task: o.task ?? process.env.PB_TASK ?? 'T12', propsPath: o['keystore-properties'], record: o.record ? recorded : null,
+      role: o.on ?? 'phone', task: o.task ?? process.env.PB_TASK ?? 'T12', propsPath: o['keystore-properties'], release: o.release, record: o.record ? recorded : null,
     });
   } catch (e) {
     if (e instanceof Missing) {

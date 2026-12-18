@@ -85,6 +85,22 @@ Proof: `docs-check` exits 0; every picture referenced and looked at; the two "Bu
 **M6. Acceptance and hand-off.** Goal: everything green on the final tree. Work: `node scripts/plans-check.mjs --unowned` (every new file has an owner); `node tools/release-check.mjs docs/release/photo-bench-1.0.0.apk` again; `node tools/notices.mjs --check`; `node tools/docs-check.mjs`; the `pre-push` scan, as in M1, over every file this task added; and the pictures' own metadata, read by a scratch Node script that walks the JPEG segments (no `Exif` or XMP APP1, no COM) and the GIF blocks (no comment extension; the `NETSCAPE2.0` loop block is expected). The report to the orchestrator lists the commit the APK was built from (to tag), the files to commit, the release-check output, and **the reminder for the closeout: back up the keystore folder**.
 Proof: the outputs in Progress.
 
+**M7. Version 1.1.0 (DC-01, `architecture.md` §11).** Goal: the 1.1.0 release beside 1.0.0, proven, shown and
+described; the product is not changed. Work: the orchestrator's gate run 3 builds the signed APK from `9883c17`
+(`.tmp/gate/b/app/outputs/apk/release/app-release.apk`); it is copied to `docs/release/photo-bench-1.1.0.apk`
+(1.0.0's file stays), its size, SHA-256 and commit recorded. `tools/release-check.mjs` 1.1 knows both releases
+(versionName and versionCode: 1.0.0 is 1, 1.1.0 is 2), picks one by `--release` or the file name, pins the signer to
+1.0.0's certificate as well as the keystore's, and before installing an older release over a newer one uninstalls
+it; its self-test gains the cases for these. The notices are checked again (`--check`). One still from phone4 for each
+addition (a circle outline and filled, the editor's top bar with Reset, a join with end handles, the save sheet with a
+typed name, the metadata viewer on a public-domain photo's own published metadata), one tablet still of an addition,
+1.0 stills retaken only where they show something out of date. README and `docs/BUILD.md` updated: the additions as
+part of the product, "What's new in 1.1" near the end of the README, BUILD.md's "What was checked, and what was not"
+and "Known limits" from the run log and the plans' v1.1 Outcomes; both "Build cost" sections exactly "Filled in at
+the closeout." (the orchestrator rewrites them).
+Proof: `release-check` on both APKs (four PASS lines each), the self-test, `notices --check`, `docs-check`, the byte
+scan over the new files, the pictures' own metadata, each still looked at.
+
 ## 6. Validation and acceptance
 
 - `node tools/release-check.mjs docs/release/photo-bench-1.0.0.apk` prints four `PASS` lines (signature, version, manifest, install) and exits 0 with the phone AVD up; `node tools/release-check.mjs --selftest` exits 0 with each planted output caught (M1); the debug APK fails check 1.
@@ -252,6 +268,50 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   `/data/local/tmp/photobench-t12*` scratch removed; the tablet emulator stopped (`emu.mjs down tablet`, 3 s);
   leases released. phone4 keeps the release build of `docs/release/photo-bench-1.0.0.apk` installed.
 
+- [x] M7 Version 1.1.0 (2026-12-18, from 10:2x).
+  - `tools/release-check.mjs` 1.1 (header's version history): releases 1.0.0 (versionCode 1) and 1.1.0 (versionCode
+    2), chosen by `--release` or the file name; versionCode checked; signer pinned to 1.0.0's certificate as well as
+    the keystore's; check 5 uninstalls a newer installed version before an older release. `--selftest`: 18 of 18,
+    exit 0. Checks 1-2 alone (`--record`) on `photo-bench-1.0.0.apk`: PASS signed, PASS version (1.0.0, versionCode
+    1); with `--release 1.1.0`: `FAIL version: versionName is 1.0.0, not 1.1.0; versionCode is 1, not 2`, exit 1.
+  - Notices: `git diff photo-bench-v1.0.0 9883c17` over the build files changes only versionCode and versionName;
+    `node tools/notices.mjs --check`: "is current, 110 modules (Apache-2.0 110)", exit 0 (7 s, between gates 3 and 4).
+  - Update path on phone4 with gate 3's APK (`.tmp/RUN/app-release-gate3-9883c17.apk`, 3,180,431 bytes, SHA-256
+    `4da726f2...95594`, built from `9883c17`): `release-check docs/release/photo-bench-1.0.0.apk --on phone4`: four PASS
+    lines, "the installed ... is newer (versionCode 2 over 1; Android refuses a downgrade): uninstalled"; then
+    `release-check <gate 3 APK> --release 1.1.0 --on phone4`: four PASS lines, "has the release signer (versionCode
+    1): installing over it"; `dumpsys`: versionName 1.1.0, firstInstallTime 10:37:13 kept, lastUpdateTime 10:37:28.
+    The same on the tablet: four PASS lines (the debug app there, another signer, was uninstalled first).
+  - Stills, all from gate 3's build, each opened as PNG and again as JPEG (sizes in bytes): `circle-phone.jpg`
+    91,330; `rename-phone.jpg` 64,231 (replaces `save-size-phone.jpg`); `viewer-phone.jpg` 61,446;
+    `remove-metadata-phone.jpg` 75,243 (retaken: the card now has the (i)); `reset-phone.jpg` 78,663 (1086x645, two
+    phone screens side by side: edited with Reset lit, then after Reset); `join-ends-phone.jpg` 129,560;
+    `crop-phone.jpg` 61,548 (retaken: Reset in the top bar, "0°", "Reset crop"); `straighten-tablet.jpg` 124,525 (the
+    lead, retaken: the same labels); `join-ends-tablet.jpg` 107,397 (replaces `join-tablet.jpg`: a row of three with
+    end handles). Removed as out of date: `join-tablet.jpg`, `markup-phone.jpg` (no Circle kind), `save-size-phone.jpg`
+    (no name field). Kept: `home-dark-phone.jpg` (the home screen did not change). The viewer and clean stills use
+    `lake-mcdonald-sunrise.jpg`, the unscaled Commons original with its published Exif, IPTC and XMP (no GPS).
+  - GIF retaken (`.tmp/T12/movie11.mjs`): MP4 25.9 s, 4,221,727 bytes; GIF from 2.0 s (before that: another task's
+    debug host, then black) plus 2.5 s of the saved sheet shot right after in the same session (the recording again
+    stopped delivering frames during the write): **26.3 s, 1,369,438 bytes**, 360x800, 263 frames; a sheet of seven
+    frames looked at (splash, crop, straighten, text typed, text placed, size search, saved).
+  - `.tmp/T12/picmeta.mjs`: every JPEG "(no APP or COM)" after `--fix`; the GIF one NETSCAPE2.0 block, no comment.
+    Byte scan (`.tmp/T12/scan.mjs`) over README, BUILD.md, this plan, the notices, the three tools and the 11 pictures:
+    `CLEAN 18 buffers (18 files)`. `docs-check`: only the two links to the 1.1.0 APK, which is not copied yet.
+  - **The shipped APK** (gate run 4, GATE PASS on `0c33325` in 10 min 44 s): `.tmp/RUN/app-release-gate4-0c33325.apk`
+    copied to `docs/release/photo-bench-1.1.0.apk`: **3,180,431 bytes, SHA-256
+    `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8`, built from
+    `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`** (`git diff --stat 9883c17 0c33325`: product change only in
+    `feature/clean`'s `HeicListing.kt`, plus tests, T09's plan and the run log; HEAD is `179412a`, run log only since).
+    On phone4: `release-check docs/release/photo-bench-1.1.0.apk`: PASS signed (f474626d...cd596b, the certificate of
+    1.0.0), PASS version (1.1.0, versionCode 2), PASS manifest, PASS install, exit 0; then 1.0.0's: the four PASS
+    lines ("newer (versionCode 2 over 1 ...): uninstalled"), exit 0; then 1.1.0's again over it ("has the release
+    signer (versionCode 1): installing over it"), four PASS, exit 0; `dumpsys`: 1.1.0, firstInstallTime 11:03:15,
+    lastUpdateTime 11:03:32. `--selftest` 18 of 18. Byte scan of both APKs (133 and 130 entries inflated):
+    `CLEAN 265 buffers (2 files)`. `docs-check`: 30 links, 11 pictures, all resolve, exit 0. `plans-check --unowned`: OK.
+  - Smoke on `0c33325` (the orchestrator's, 11:03 to 11:10): tablet SMOKE PASS, 14 cases; api29 SMOKE PASS, 14 cases, one
+    QUALIFY skip (ThemeTest#followsTheSystemDarkSetting, API 31). Written into BUILD.md's "Devices for 1.1".
+
 Failed repairs: none
 
 ## 9. Surprises and discoveries
@@ -283,6 +343,14 @@ Failed repairs: none
 - 2026-12-18. `content delete` on `content://media/external/images/media` with an id list removes the rows and their
   files; `Pictures/Samples/` on phone4 and the tablet also holds earlier tasks' samples, so a cleanup must go by id,
   not by folder.
+- 2026-12-18 (v1.1). Demo mode does not hide the system's own notification icons on these emulators: a Safety
+  Center "Set a screen lock" notification showed a shield in the status bar. "Clear all" in the shade removed it on
+  phone4; on the tablet the row had to be swiped away first.
+- 2026-12-18 (v1.1). `device.mjs release T12` releases every role the task holds (it said "released tablet, phone4"),
+  and another task (T09) then used phone4 for a few minutes; this task's next command waited for that lease, and the
+  screen recording started on the other task's debug host. Release a role only when done with it.
+- 2026-12-18 (v1.1). The emulator's keyboard still offers word suggestions in the save sheet's name field ("entrance",
+  "entrances"), as the plans' limit says some keyboards may.
 - 2026-12-18. The MEDIA_SCANNER_SCAN_FILE broadcast still indexes a file copied into `/sdcard/Pictures/` on API 36:
   each copy appeared as a MediaStore row at once.
 
@@ -327,6 +395,16 @@ All numbers are starting values the executor may move with an entry here.
   same session, because the recording stopped delivering frames before it (Surprises); the caption says so.
 - 2026-12-18. The screenshots' COM segment (ffmpeg's encoder name) is removed so the pictures carry no comment at
   all (M6's rule), by a segment walker that drops only COM.
+- 2026-12-18 (v1.1). The stills come from gate 3's release build (`9883c17`), by the orchestrator's direction: the
+  shipped APK comes from a later gate whose only change (`feature/clean`) is how a HEIC's hidden GPS is listed,
+  which no still shows. BUILD.md says so.
+- 2026-12-18 (v1.1). The viewer still shows a public-domain photo's own published metadata (the Commons original of
+  Lake McDonald: Exif, IPTC, XMP, no GPS), not planted values: it is real "much metadata" and no one's location.
+- 2026-12-18 (v1.1). Reset is shown as two phone screens side by side (edited, then after Reset), because a single
+  screen shows only a lit or greyed icon.
+- 2026-12-18 (v1.1). 1.0 stills replaced where they now show something out of date: the lead and the crop still
+  (no Reset in the top bar, "Level" and "Reset" labels), the 2x2 join (no end handles), the markup still (no Circle
+  kind), the save-size still (no name field), the clean still (no (i)); the GIF (old top bar). The home still stays.
 - 2026-12-18. No trim-empty-space still: the release brief's list is covered by seven stills and the GIF, and the
   time went to the GIF's second take.
 
@@ -366,3 +444,23 @@ agent and matched against what the screens showed; the pinch, long-press reorder
 Retrospective: the first take of the GIF lost time to UI dumps inside the recording and to a text placed by its
 centre; known coordinates and a shorter label fixed both. Reading HEAD after the build caught a commit made during
 it.
+
+**Version 1.1.0 (M7), 2026-12-18.** What ships: `docs/release/photo-bench-1.1.0.apk` (3,180,431 bytes, SHA-256
+`85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8`, built by gate run 4 from
+`0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, the same certificate as 1.0.0) beside the unchanged 1.0.0 file;
+`tools/release-check.mjs` 1.1, which knows both releases and passes both on phone4, and showed 1.1.0 installing over
+1.0.0 as an update; README and BUILD.md with the five additions, the 1.1 checks, reviews and limits; nine new or
+retaken stills and a new GIF (26.3 s, 1,369,438 bytes). The notices did not change (110 modules, Apache-2.0).
+
+**For the closeout:** tag `0c33325` as `photo-bench-v1.1.0` (the commit the APK was built from); commit README.md,
+docs/BUILD.md, docs/release/photo-bench-1.1.0.apk, docs/screenshots/ (six new files, five changed, three deleted:
+`join-tablet.jpg`, `markup-phone.jpg`, `save-size-phone.jpg`), tools/release-check.mjs and this plan; fill both
+"Build cost" sections; the keystore folder still needs its backup.
+
+Not verified by this task for 1.1: the stills and the GIF are of gate 3's build, not the shipped file (the only
+product difference is how a HEIC's hidden GPS is listed); the shipped file was checked by release-check and installed
+and started, not looked at screen by screen. Nothing ran on a real phone or tablet. Everything BUILD.md says about
+the additions' checks, the reviews and the limits is taken from the run log, the plans' 1.1 sections (read by a
+sub-agent with file and line references, which I spot-checked against the strings in the code for the labels used)
+and triage-5, not re-run here. The update path was shown by `adb install -r` on an emulator, not by opening the file
+on a phone.
