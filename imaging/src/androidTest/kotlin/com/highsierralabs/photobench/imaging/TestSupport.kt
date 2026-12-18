@@ -32,7 +32,8 @@ import kotlin.math.sin
 
 /**
  * Fills each mark's bounding box (mark-local units, placed by the mark's affine) with its colour, so where a mark lands
- * shows in pixels. Text: a box of 0.6 x size per character and size per line, centred on the local origin.
+ * shows in pixels. Text: a box of 0.6 x size per character and size per line, centred on the local origin. A circle
+ * (v1.1) is drawn as a circle, a ring or a filled disc as its KDoc says; its box is the ring's outer edge.
  */
 object BoxMarkPainter : MarkPainter {
     fun localBox(m: Mark): RectD {
@@ -47,6 +48,8 @@ object BoxMarkPainter : MarkPainter {
                 val hh = lines.size * m.size
                 RectD(-w / 2, -hh / 2, w / 2, hh / 2)
             }
+            // Mark.Circle's KDoc: the ring lies on radius with strokeWidth, so its outer edge is radius + strokeWidth / 2.
+            is Mark.Circle -> (m.radius + h).let { e -> RectD(-e, -e, e, e) }
         }
     }
 
@@ -61,7 +64,15 @@ object BoxMarkPainter : MarkPainter {
             (mark.affine then sourceToCanvas).copyInto(m)
             canvas.concat(m)
             p.color = mark.colour
-            canvas.drawRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), p)
+            if (mark is Mark.Circle) {
+                // Drawn as the production painter draws it (ring, or disc out to the outer edge); centroid at the centre either way.
+                p.style = if (mark.filled) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
+                p.strokeWidth = mark.strokeWidth.toFloat()
+                canvas.drawCircle(0f, 0f, mark.radius.toFloat(), p)
+                p.style = Paint.Style.FILL
+            } else {
+                canvas.drawRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), p)
+            }
             canvas.restore()
         }
     }

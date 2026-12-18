@@ -1,8 +1,10 @@
 package com.highsierralabs.photobench.imaging
 
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.highsierralabs.photobench.contracts.ExportRequest
 import com.highsierralabs.photobench.contracts.OpenResult
 import com.highsierralabs.photobench.contracts.OutputFormat
@@ -132,5 +134,86 @@ class MediaSaverTest {
         } finally {
             parts.sessions.delete(session)
         }
+    }
+
+    /**
+     * Runs a shell script as the shell user (the test's own UiAutomation, not adb). executeShellCommand splits on whitespace
+     * and has no quoting, so the script has none: ${IFS} stands for a space and Photo?Bench globs the save folder's name.
+     */
+    private fun shell(script: String): String {
+        require(script.none { it.isWhitespace() })
+        val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("sh -c $script")
+        return ParcelFileDescriptor.AutoCloseInputStream(pfd).use { String(it.readBytes()) }.trim()
+    }
+
+    private val inSaveFolder = "cd\${IFS}/sdcard/Pictures/Photo?Bench&&"
+
+    private fun removeGhost() {
+        runCatching { shell(inSaveFolder + "rm\${IFS}-f\${IFS}$GHOST") }
+    }
+
+    /** The row's DISPLAY_NAME and the name of its file (DATA), as MediaStore holds them. */
+    @Suppress("DEPRECATION")
+    private fun stored(uri: Uri): Pair<String, String?> =
+        ctx.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATA), null, null, null)!!.use { c ->
+            assertTrue("no row for $uri", c.moveToFirst()); c.getString(0) to c.getString(1)?.substringAfterLast('/')
+        }
+
+    private fun assertReportedAsStored(what: String, s: com.highsierralabs.photobench.contracts.SavedPicture) {
+        val (row, file) = stored(s.uri)
+        assertEquals("$what: the returned name is the row's DISPLAY_NAME", row, s.displayName)
+        if (file != null) assertEquals("$what: the row's DISPLAY_NAME is its file's name", file, row)
+    }
+
+    private fun bytesOf(uri: Uri): ByteArray = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+
+    /**
+     * OUT-7 (v1.1; 1 of 3 with T08's and T10's): a typed name is stored as typed; the same name again is numbered, never
+     * overwritten; the returned name is the one stored, also when MediaStore rewrites characters or numbers a name taken by
+     * a file this app cannot see. Planted fault: the saver returns the name it asked for instead of the row's.
+     */
+    @Smoke
+    @Test
+    fun aTakenNameIsNumberedAndReportedAsStored() = runBlocking {
+        removeGhost()
+        val saver = T04.parts().mediaSaver
+        val one = Fixtures.orientedJpeg(1)
+        val two = Fixtures.orientedJpeg(6)
+        assertTrue(!one.contentEquals(two))
+        try {
+            val typed = Limits.TEST_NAME_PREFIX + "Holiday"
+            val s1 = saver.saveStream(typed, "image/jpeg", null) { it.write(one) }
+            assertEquals("a typed name is stored as typed, with the format's suffix", "$typed.jpg", s1.displayName)
+            assertReportedAsStored("first", s1)
+
+            val s2 = saver.saveStream("$typed.jpg", "image/jpeg", null) { it.write(two) }
+            assertNotEquals("the second save of a taken name got the same name", s1.displayName, s2.displayName)
+            assertEquals("$typed (1).jpg", s2.displayName)
+            assertReportedAsStored("second", s2)
+            assertTrue("the first file's bytes changed", one.contentEquals(bytesOf(s1.uri)))
+            assertTrue("the second file's bytes are not its own", two.contentEquals(bytesOf(s2.uri)))
+            assertEquals("both rows exist", 2, MediaStoreFixtures.rowsWithPrefix(ctx).size)
+
+            val s3 = saver.saveStream(Limits.TEST_NAME_PREFIX + "a:b?c", "image/jpeg", null) { it.write(one) }
+            assertReportedAsStored("rewritten characters", s3)
+            assertEquals(Limits.TEST_NAME_PREFIX + "a_b_c.jpg", s3.displayName)
+
+            // A file this app cannot see, made by the shell, takes the name: MediaStore must number it, and the result say so.
+            val made = shell(inSaveFolder + "echo\${IFS}ghostbytes>$GHOST&&cat\${IFS}$GHOST")
+            assertEquals("the shell could not make the hidden file", "ghostbytes", made)
+            val s4 = saver.saveStream(GHOST, "image/jpeg", null) { it.write(two) }
+            assertNotEquals("a name taken by a file the app cannot see was reported as free", GHOST, s4.displayName)
+            assertReportedAsStored("taken by a hidden file", s4)
+            assertEquals("the hidden file changed", "ghostbytes", shell(inSaveFolder + "cat\${IFS}$GHOST"))
+            assertTrue(two.contentEquals(bytesOf(s4.uri)))
+            TestReport.line("OUT7 sdk=${android.os.Build.VERSION.SDK_INT} stored ${s1.displayName}, then ${s2.displayName}; " +
+                "a:b?c as ${s3.displayName}; a name held by a hidden file as ${s4.displayName}")
+        } finally {
+            removeGhost()
+        }
+    }
+
+    private companion object {
+        val GHOST = Limits.TEST_NAME_PREFIX + "ghost.jpg"
     }
 }
