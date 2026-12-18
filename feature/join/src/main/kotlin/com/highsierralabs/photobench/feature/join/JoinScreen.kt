@@ -133,6 +133,9 @@ fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -
     val add = { if (JoinReducer.canAdd(vm.committed)) addLauncher.launch() }
     BenchScaffold(
         modifier = modifier,
+        // The join's states (a cell selected, the trim panel) reach the controls' whole share: take it from the start, so
+        // the preview does not move when one opens (T11).
+        reserveControls = true,
         topBar = {
             TopBar(
                 count = doc.cells.size,
@@ -279,7 +282,25 @@ internal fun gapText(gap: Int, shortSide: Int): String {
 private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement: ToolPlacement, onAdd: () -> Unit) {
     val committed = vm.committed
     val pad = Modifier.padding(horizontal = 16.dp)
-    Spacer(Modifier.height(6.dp))
+    // Add and Trim first (T11): with a cell selected its actions sit above, and these stayed out of sight below the fold.
+    Row(pad.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = onAdd, enabled = JoinReducer.canAdd(committed), modifier = Modifier.testTag(JoinTags.ADD)) {
+            Icon(painterResource(BenchIcons.Add), null)
+            Text("Add", Modifier.padding(start = 6.dp))
+        }
+        OutlinedButton(onClick = vm::openPanel, modifier = Modifier.testTag(JoinTags.TRIM)) {
+            Icon(painterResource(BenchIcons.Trim), null)
+            Text("Trim empty space", Modifier.padding(start = 6.dp))
+        }
+    }
+    JoinReducer.addLimitNote(committed)?.let { note ->
+        Text(
+            note,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = pad.padding(bottom = 4.dp).testTag(JoinTags.ADD_NOTE),
+        )
+    }
     FlowRow(pad.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (g in layoutsFor(committed.cells.size)) LayoutDiagram(g, g == committed.grid) { vm.setLayout(g) }
     }
@@ -311,24 +332,7 @@ private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement:
     }
     Text("Background", style = MaterialTheme.typography.bodyMedium, modifier = pad.padding(top = 4.dp))
     ColourRow(BackgroundPalette, committed.background, vm::setBackground, modifier = pad.fillMaxWidth(), tagPrefix = JoinTags.BACKGROUND)
-    Row(pad.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = onAdd, enabled = JoinReducer.canAdd(committed), modifier = Modifier.testTag(JoinTags.ADD)) {
-            Icon(painterResource(BenchIcons.Add), null)
-            Text("Add", Modifier.padding(start = 6.dp))
-        }
-        OutlinedButton(onClick = vm::openPanel, modifier = Modifier.testTag(JoinTags.TRIM)) {
-            Icon(painterResource(BenchIcons.Trim), null)
-            Text("Trim empty space", Modifier.padding(start = 6.dp))
-        }
-    }
-    JoinReducer.addLimitNote(committed)?.let { note ->
-        Text(
-            note,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = pad.padding(bottom = 4.dp).testTag(JoinTags.ADD_NOTE),
-        )
-    }
+    Spacer(Modifier.height(8.dp))
     if (placement == ToolPlacement.BESIDE) Spacer(Modifier.height(8.dp))
 }
 

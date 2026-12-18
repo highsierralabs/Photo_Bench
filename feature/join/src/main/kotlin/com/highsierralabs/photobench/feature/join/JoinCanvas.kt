@@ -88,6 +88,8 @@ internal fun JoinViewport(
             vm.lastContentToScreen = m
             drawJoin(vm, vm.display, m, density, primary, onPrimary)
         },
+        // A commit (a gap, a trim, a swap) changes the canvas: the zoomed view stays where the user was working (T11).
+        refitOnContentChange = false,
         overlay = {
             val controller = remember(vm, state) { GestureController(vm, state) }
             controller.density = density
@@ -381,6 +383,15 @@ private fun DrawScope.drawJoin(vm: JoinViewModel, d: Display, frameToScreen: Aff
     val toScreen = d.drawnToFrame then frameToScreen
     val canvasRect = toScreen.mapRect(RectD.of(d.drawn.canvas))
     drawRect(argbColor(doc.background), canvasRect.offset(), canvasRect.size())
+    // A hairline just outside the join (T11): a black gap or border on the dark backdrop, or a white one on the light, shows
+    // where the join ends. Outside the canvas, so nothing of it is in the picture.
+    run {
+        val hw = 1f * density
+        drawRect(
+            Color(0x99808080), Offset(canvasRect.left.toFloat() - hw / 2, canvasRect.top.toFloat() - hw / 2),
+            Size(canvasRect.width.toFloat() + hw, canvasRect.height.toFloat() + hw), style = Stroke(hw),
+        )
+    }
     val lift = vm.lift
     val byIndex = HashMap<Int, CellPlacement>()
     for (p in d.drawn.cells) {
