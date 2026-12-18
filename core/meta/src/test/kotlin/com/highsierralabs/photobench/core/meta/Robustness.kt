@@ -49,6 +49,7 @@ internal object Robustness {
                 w.trailing != 0 -> "trailing bytes"
                 w.riffSize != copy.size - 8L -> "RIFF size"
                 w.chunks.any { it.fourcc !in TestWebpWalker.ALLOWED_IN_CLEAN && !(kept != null && it.fourcc == "EXIF" && it.payload.size == 26) } -> "a dropped chunk type is left"
+                w.frameChunks.any { it.fourcc !in TestWebpWalker.ALLOWED_IN_FRAME } -> "a dropped frame sub-chunk is left"
                 else -> null
             }
         }

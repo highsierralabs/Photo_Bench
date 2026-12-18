@@ -17,7 +17,7 @@ reads:
   - plans/T00-foundation.md
   - plans/T04-imaging.md
   - plans/T09-clean.md
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # T02: Metadata report and lossless stripper
@@ -162,12 +162,41 @@ Pure functions and seeded fixtures: re-running gives the same bytes. Nothing is 
 
 Failed repairs: none (the three first-run failures were faults in tests, each fixed once; see M1 and M2).
 
+### Repairs after review round 1 (2026-12-18)
+
+- [x] **R1: WebP frames were copied whole (OUT-4, OUT-5).** Test: `WebpFrameSubChunkTest` in `WebpTests.kt`, a two-frame
+  WebP built in the test (VP8X, ANIM, frame 1 = header + VP8L + a private `ICMT` note, frame 2 = header + ALPH + VP8),
+  stripped in both modes: the note's bytes are not in the copy, the copy walks, RIFF size right, frame sub-chunks are
+  VP8L, ALPH, VP8 with payloads and both frame headers identical, frame 2 identical whole, `Robustness.cleanWalk` passes,
+  `removed` holds OTHER, and the report names OTHER with `metadataBytes` = the ICMT chunk (30 bytes); plus
+  `subChunkPastTheFrameIsMalformed` (the ICMT's size raised past its frame: MALFORMED). `TestWebpWalker` now parses each
+  ANMF (16-byte header, then sub-chunks; `frameChunks`, `ALLOWED_IN_FRAME`), and `Robustness.cleanWalk` and
+  `WebpStripTest.everyFixture` refuse a frame sub-chunk other than ALPH, VP8 or VP8L.
+  - Failing, on the code as it stood: `JVM FAIL ...WebpFrameSubChunkTest#privateSubChunkIsDropped` ("CLEAN: the note is
+    not in the copy"), `JVM FAIL ...WebpFrameSubChunkTest#subChunkPastTheFrameIsMalformed` (ClassCastException: the
+    malformed frame stripped Ok), and `JVM FAIL ...WebpFuzzTest#mutations` ("animated seed 302 mutation 80: copy walk:
+    [frame sub-chunk past the frame at 226]": the old stripper copied a broken frame); "core/meta: JVM 38/41 passed",
+    "CHECK FAIL T02".
+  - Repair: `Webp.kt`, a new `frame()` walks each kept ANMF: header copied, ALPH/VP8/VP8L copied byte for byte, any
+    other sub-chunk classified as an unknown chunk is (C2PA -> CONTENT_CREDENTIALS, everything else OTHER, EXIF or XMP
+    in a frame not read), counted in `dropped` and left out; the ANMF size is written anew (an 8-byte Insert), with a
+    pad byte when the new size is odd; a frame under 16 bytes or a sub-chunk past the frame's size is MALFORMED.
+  - Passing: "core/meta: JVM 41/41 passed", "CHECK PASS T02" (38 s).
+  - Files: `core/meta/src/main/kotlin/.../Webp.kt`, `core/meta/src/test/kotlin/.../WebpTests.kt`,
+    `core/meta/src/test/kotlin/.../Robustness.kt`, `core/meta/src/test/kotlin/.../testkit/TestWebpWalker.kt`, this plan.
+  - Failed repairs to this behaviour: none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17: **A defect in T00's test fixtures (not fixed here, reported).** `FabricatedMeta.expectedKindsFor(WEBP)` removes `HDR_GAIN_MAP` (`core/model/src/testFixtures/.../FabricatedMeta.kt` line 63), but for a `gainMapMetadata = true` meta `WebpFixtures.container` writes `Payloads.xmpPacket(meta)` (`WebpFixtures.kt` line 28), and that packet carries the `hdrgm:` namespace and `hdrgm:Version` (`Bytes.kt` line 144), which this plan's XMP hints report as `HDR_GAIN_MAP`. So `Meta.report` of `WebpFixtures.container(..., FabricatedMeta.FULL)` says `expectedKindsFor(WEBP) + HDR_GAIN_MAP`. A device case in T04 or T09 that compares a WebP report with `expectedKindsFor(WEBP)` for FULL will see one kind more. Suggested fix (T00's): subtract `HDR_GAIN_MAP` for WebP only when the XMP packet is not written or `gainMapMetadata` is false. This task's table adds the kind and says why (`Samples.webpFixtures`).
 - 2026-12-17: Everything else matched: the ImageIO JPEG reader accepted the fixture with a JFIF thumbnail, a JFXX extension, a split ICC profile and an Adobe APP14 (and decodes original and copy to identical pixels); the JDK PNG reader lists the kept orientation `eXIf` as an `UnknownChunk`.
 - 2026-12-17: The 400 MB streaming strip takes 0.2 to 0.3 s on this PC (both passes, CRC-32 included): reading a file twice costs nothing that matters next to an encode.
 - 2026-12-17 (for T04 and T09): `ContainerWalker.imageDataHash` of an original and its copy are equal for every fixture: the stripper keeps everything from the first SOS to the primary EOI, the tables between progressive scans included, and FF fill bytes before a kept marker. A segment between scans that is dropped (an APPn or COM there, never seen in a real file) would make the hashes differ while the scans stay identical.
+
+- 2026-12-18 (R1, reported, not fixed here): T00's `ContainerWalker` (`core/model/src/testFixtures/.../ContainerWalker.kt`,
+  `webp()` near line 334) does not look inside ANMF either: its `findings` cannot see a frame's unknown sub-chunk, and
+  `imageDataHash` of an animated WebP hashes no frame bitstream (only top-level VP8 and VP8L). This module's own walker
+  now covers frames; a device check that relies on `ContainerWalker` for an animated WebP proves less than it says.
 
 ## 10. Decision log
 
@@ -192,6 +221,12 @@ Failed repairs: none (the three first-run failures were faults in tests, each fi
 - 2026-12-17 (executor): In the truncation tests a prefix shorter than the format's signature (3, 8 or 12 bytes) is `UNRECOGNISED`, which the plan's "TRUNCATED or MALFORMED" did not foresee: the one sniff rule cannot tell a cut signature from another format.
 - 2026-12-17 (executor): The independent test readers (`TestJpegWalker`, `TestPngWalker`, `TestWebpWalker`, `TestTiff`) and the fixture builders (`Samples`) live in the test package `...core.meta.testkit`, so any use of main code would need an import, which the acceptance search looks for. `FileStripper` has an `internal fun stripFrom(ByteSource, File, StripPolicy)` so `FileStripperTest` can feed a source that changes between the passes; the public surface is as §4.
 - 2026-12-17 (executor): Starting values kept: 64 KiB buffer (plus one 64 KiB segment scratch, so about 192 KiB a call), 1 MiB cap, 1,000 IFD entries, 400 MB stream (0.3 s against the 10 s bound), 3,000 mutations per fixture.
+
+- 2026-12-18 (R1): Inside an ANMF only the 16-byte frame header and ALPH, VP8 and VP8L are kept; the frame's
+  sub-chunks are walked like the top level (a missing pad on the last one is tolerated, a sub-chunk past the frame's
+  size is MALFORMED). A frame with no image sub-chunk is not refused (as before; the spec requires one, the review did
+  not ask for it). The rewritten ANMF gets a pad byte when its new size is odd, except an unchanged frame that had none
+  (the RIFF's last chunk), so an EXPORT never grows. The original ANMF pad byte is not copied (a 0 is written).
 
 ## 11. Contract change requests
 

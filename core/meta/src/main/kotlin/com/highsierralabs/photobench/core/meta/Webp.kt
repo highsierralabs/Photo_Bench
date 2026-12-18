@@ -5,11 +5,15 @@ import com.highsierralabs.photobench.core.model.MetaKind
 /**
  * Pass 1 for WebP (T02 M5): RIFF, a little-endian size, WEBP, then chunks (FourCC, little-endian size, payload, one pad
  * byte when the size is odd). A simple file keeps its one image chunk; an extended file keeps VP8X (EXIF and XMP flags
- * cleared), ICCP, ANIM, ANMF, ALPH, VP8 and VP8L, and drops EXIF, XMP and every unknown chunk. The RIFF size is
- * recomputed; bytes past the declared size are dropped.
+ * cleared), ICCP, ANIM, ANMF, ALPH, VP8 and VP8L, and drops EXIF, XMP and every unknown chunk. Inside an ANMF only the
+ * frame header and its ALPH, VP8 and VP8L sub-chunks are kept (R1). The RIFF size and each ANMF size are recomputed;
+ * bytes past the declared size are dropped.
  */
 internal object Webp {
     private val KEEP_EXTENDED: Set<String> = setOf("ICCP", "ANIM", "ANMF", "ALPH", "VP8 ", "VP8L")
+
+    /** What an ANMF keeps after its frame header (R1). */
+    private val KEEP_FRAME: Set<String> = setOf("ALPH", "VP8 ", "VP8L")
 
     private const val FLAG_EXIF = 0x08
     private const val FLAG_XMP = 0x04
@@ -59,7 +63,10 @@ internal object Webp {
             }
             val keep = if (extended) name in KEEP_EXTENDED else first
             first = false
-            if (keep) {
+            if (keep && name == "ANMF") {
+                frame(r, at, size, pad, ops, found, scratch)
+                sawImage = true
+            } else if (keep) {
                 r.skip(size + pad)
                 ops.copy(at, total)
                 when (name) {
@@ -99,6 +106,48 @@ internal object Webp {
             list.add(headerAt, Op.Insert(byteArrayOf(0x52, 0x49, 0x46, 0x46, body.toByte(), (body ushr 8).toByte(), (body ushr 16).toByte(), (body ushr 24).toByte(), 0x57, 0x45, 0x42, 0x50)))
             list
         }
+    }
+
+    /**
+     * An ANMF (R1): its 16-byte frame header, then sub-chunks filling the frame (the last one's pad byte may be absent).
+     * The header and the ALPH, VP8 and VP8L sub-chunks are copied byte for byte; every other sub-chunk is dropped,
+     * counted and reported as an unknown chunk is. The frame's size is written anew, with a pad byte when it is odd.
+     * The reader is left after the frame and its own pad.
+     */
+    private fun frame(r: Reader, at: Long, size: Long, pad: Int, ops: OpList, found: Found, scratch: ByteArray) {
+        if (size < 16) fail(MetaFailure.MALFORMED, "ANMF shorter than its frame header at $at")
+        val end = at + 8 + size
+        val sizeAt = ops.ops.size
+        ops.insert(ByteArray(0)) // placeholder for the ANMF header, replaced below
+        r.skip(16)
+        ops.copy(at + 8, 16)
+        var kept = 16L
+        val fourcc = ByteArray(4)
+        while (r.pos < end) {
+            val sub = r.pos
+            if (end - sub < 8) fail(MetaFailure.MALFORMED, "frame sub-chunk header past the ANMF size at $sub")
+            r.read(fourcc, 0, 4)
+            val n = r.le32()
+            val name = String(fourcc, Charsets.ISO_8859_1)
+            val printable = name.all { it in ' '..'~' }
+            if (sub + 8 + n > end) fail(MetaFailure.MALFORMED, "frame sub-chunk ${if (printable) name.trimEnd() else "(unnamed)"} runs past the ANMF size at $sub")
+            val subPad = if (n % 2 == 1L && sub + 8 + n < end) 1 else 0
+            val total = 8 + n + subPad
+            if (name in KEEP_FRAME) {
+                r.skip(n + subPad)
+                ops.copy(sub, total)
+                kept += total
+            } else {
+                classify(r, name, n, false, found, scratch)
+                r.skip(subPad.toLong())
+                found.dropped += total
+            }
+        }
+        r.skip(pad.toLong())
+        val s = kept
+        ops.ops[sizeAt] = Op.Insert(byteArrayOf(0x41, 0x4E, 0x4D, 0x46, s.toByte(), (s ushr 8).toByte(), (s ushr 16).toByte(), (s ushr 24).toByte()))
+        // An odd frame gets its pad byte; an unchanged frame that had none (the RIFF's last chunk) stays as it was.
+        if (s % 2 == 1L && (pad == 1 || s < size)) ops.insert(byteArrayOf(0))
     }
 
     private fun classify(r: Reader, name: String, size: Long, extended: Boolean, found: Found, scratch: ByteArray) {
