@@ -100,7 +100,8 @@ installs over itself and starts. It printed four PASS lines on the file above.
 - **Phone emulators** (four, Android 16, 1080x2400): every device case, in the gate.
 - **Tablet emulator** (Pixel Tablet profile, Android 16) and **Android 10 emulator**: a smoke
   pass of 12 cases each (on Android 10, one case skipped: per-app dark mode needs Android
-  12), during integration. The last release smoke runs: Filled in at the closeout.
+  12), during integration, and again on the released tree on 2026-12-18: both passed, 12 cases
+  each (the same one skipped on Android 10).
 - **The operator's Pixel 9 Pro XL** (Android 17, 120 Hz), with nine real photos, in the phone
   suite (test builds, not the release APK): every saved file clean by both readers, for all
   nine photos unedited and edited; all nine cleaned losslessly with identical image data;
@@ -270,4 +271,99 @@ What to try by hand on the real phone and tablet is in
 
 ## Build cost
 
-Filled in at the closeout.
+Figures as of 2026-12-18 03:26, when this section was written: the last gate run over the
+closeout commit, the tag and the push are not in them.
+
+| | |
+|---|---|
+| Started | 2026-12-17 16:36, from the run log |
+| Elapsed | 10 h 50 min from the brief to this section |
+| Active time | 650 minutes: the operator's one wait (the design approval, four minutes) was worked through, so nothing comes out. No ceiling was set |
+| The operator's part | The brief; no opening question (the brief settled them); the design approved at 17:12 after four minutes; nothing after it |
+| Models | `claude-fable-5-2` orchestrating (the design, the briefs, every check of a report, the commits, the triage of the review); `claude-opus-5-5` for the planners, the executors, the stranger's pass, the planted-fault pass, polish and the release task; `claude-sonnet-5-5` for two one-item repairs |
+| API responses | 3,949 |
+| Output tokens | 4,833,891 |
+| Input tokens | 8,178 uncached, 16,441,633 written to cache, 1,147,136,456 read from cache |
+| Metered cost | $431.50, read from Claude Code's session meter (its usage log) at 2026-12-18 03:26 |
+| What the meter covers | Not established: whether it holds the subagents' usage as well as the main session's was not determined |
+| Weekly meter | 53% at the start, 74% at the closeout |
+
+**By stage**, from the run log's progress lines, by the clock:
+
+| Stage | Minutes | What it covers |
+|---|---:|---|
+| Opening set and design | 36 | The machine and the stack looked at, a prototype on the phone, the design written and approved (16:36 to 17:12) |
+| Plans and reconciliation | 35 | Five planners writing the plan bodies; their contract requests folded into the foundation plan |
+| Foundation | 63 | The build files, the contracts, the test support, the scripts, up to the point the parallel tasks could start (its tail ran beside them) |
+| The parallel tasks | 129 | Two waves of five executors, each task checked and committed, the gate after each wave |
+| Integration and its checks | 79 | The app module, the first runs on the real phone, the frame-time benches rebuilt as non-debuggable builds, the gate |
+| The stranger's pass, the planted faults and their repairs | 122 | 47 minutes of use by a tester who saw no code; twelve planted faults; 28 items and four check gaps repaired; the gate split over two emulators |
+| Polish | 79 | One executor for 62 minutes, then the gate (one run lost to an emulator that stopped) |
+| Review rounds and repairs | 68 | Three requests to the reviewer (11, 7 and 2 minutes), nine repairs, two repaired again, three gate runs |
+| Release and closeout | 39 | The release tools' second part, the APK, pictures and documents, the smoke passes, three runs of the phone suite, the gate over the candidate, this page |
+
+**By agent**, from Claude Code's own transcripts, each API response counted once:
+
+| Agent | Model | API responses | Input (uncached) | Output | Cache writes | Cache reads | First to last response |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Main session | `claude-fable-5-2` | 425 | 992 | 475,320 | 1,254,818 | 190,334,151 | 648 min |
+| Subagent: PF-1 phone memory prototype | `claude-opus-5-5` | 40 | 82 | 68,844 | 167,968 | 4,584,524 | 17 min |
+| Subagent: Plan T01 T02 T03 core | `claude-opus-5-5` | 33 | 70 | 145,707 | 392,333 | 6,679,667 | 23 min |
+| Subagent: Plan T05 T06 editor markup | `claude-opus-5-5` | 20 | 40 | 102,230 | 307,262 | 2,758,349 | 17 min |
+| Subagent: Plan T07 T08 T09 screens | `claude-opus-5-5` | 17 | 34 | 78,785 | 269,735 | 2,133,395 | 13 min |
+| Subagent: Plan T00 foundation | `claude-opus-5-5` | 32 | 70 | 302,541 | 1,840,877 | 8,419,555 | 45 min |
+| Subagent: Plan T04 T10 T12 | `claude-opus-5-5` | 37 | 76 | 184,505 | 575,610 | 8,686,799 | 30 min |
+| Subagent: Execute T00 foundation | `claude-opus-5-5` | 177 | 362 | 342,844 | 562,144 | 65,303,588 | 74 min |
+| Subagent: Align plans with final contracts | `claude-opus-5-5` | 98 | 198 | 203,043 | 549,685 | 37,728,144 | 31 min |
+| Subagent: Execute T01 geometry | `claude-opus-5-5` | 46 | 92 | 137,757 | 251,046 | 8,851,438 | 25 min |
+| Subagent: Execute T02 meta | `claude-opus-5-5` | 57 | 114 | 144,507 | 287,023 | 12,608,045 | 24 min |
+| Subagent: Execute T03 join layout | `claude-opus-5-5` | 78 | 164 | 129,609 | 284,919 | 15,222,750 | 29 min |
+| Subagent: Execute T04 imaging | `claude-opus-5-5` | 113 | 226 | 167,388 | 375,694 | 29,991,871 | 37 min |
+| Subagent: Execute T13 shared UI | `claude-opus-5-5` | 141 | 282 | 178,988 | 435,569 | 41,009,327 | 45 min |
+| Subagent: T00 follow-up fixes | `claude-opus-5-5` | 84 | 170 | 72,627 | 300,624 | 17,866,614 | 17 min |
+| Subagent: Execute T05 editor | `claude-opus-5-5` | 133 | 268 | 182,856 | 487,207 | 46,053,741 | 46 min |
+| Subagent: Execute T06 markup | `claude-opus-5-5` | 133 | 266 | 170,388 | 449,206 | 43,814,933 | 43 min |
+| Subagent: Execute T07 join screen | `claude-opus-5-5` | 109 | 222 | 155,199 | 431,766 | 34,183,598 | 42 min |
+| Subagent: Execute T08 save sheet | `claude-opus-5-5` | 148 | 298 | 151,976 | 474,789 | 48,015,908 | 56 min |
+| Subagent: Execute T09 clean flow | `claude-opus-5-5` | 130 | 264 | 119,289 | 345,726 | 33,464,833 | 63 min |
+| Subagent: T13 follow-up: drag end position | `claude-opus-5-5` | 65 | 132 | 56,911 | 200,091 | 10,796,207 | 15 min |
+| Subagent: Execute T10 integration | `claude-opus-5-5` | 166 | 338 | 185,360 | 512,681 | 58,180,964 | 64 min |
+| Subagent: T00 follow-up: non-debuggable benches | `claude-opus-5-5` | 47 | 96 | 40,182 | 217,344 | 8,724,849 | 11 min |
+| Subagent: Stranger's-eyes pass on release build | `claude-opus-5-5` | 323 | 658 | 101,630 | 595,232 | 113,875,515 | 49 min |
+| Subagent: T00 follow-up: gate under budget | `claude-opus-5-5` | 47 | 98 | 40,329 | 182,708 | 6,688,318 | 14 min |
+| Subagent: Planted-fault pass on a copy | `claude-opus-5-5` | 160 | 322 | 84,929 | 326,465 | 39,654,017 | 61 min |
+| Subagent: Fixes: markup and editor | `claude-opus-5-5` | 127 | 260 | 97,070 | 361,320 | 32,075,746 | 31 min |
+| Subagent: Fixes: join and imaging | `claude-opus-5-5` | 115 | 234 | 81,279 | 359,105 | 28,614,790 | 25 min |
+| Subagent: Fixes: save, clean and app | `claude-opus-5-5` | 159 | 330 | 125,130 | 479,991 | 53,407,876 | 57 min |
+| Subagent: Execute T11 polish | `claude-opus-5-5` | 217 | 448 | 110,100 | 419,637 | 59,865,894 | 62 min |
+| Subagent: T12 part A: release tools | `claude-opus-5-5` | 55 | 110 | 65,243 | 229,600 | 9,121,351 | 16 min |
+| Subagent: T02 repair R1 WebP frames | `claude-opus-5-5` | 23 | 46 | 19,092 | 123,420 | 2,577,527 | 4 min |
+| Subagent: T06 repair R2 stale text draft | `claude-opus-5-5` | 36 | 74 | 27,040 | 282,164 | 4,299,801 | 36 min |
+| Subagent: T04 repairs R4 R11 imaging | `claude-opus-5-5` | 51 | 106 | 53,135 | 527,681 | 7,579,455 | 40 min |
+| Subagent: T05 repair R5 turn after resize | `claude-sonnet-5-5` | 22 | 46 | 18,029 | 298,210 | 2,461,623 | 14 min |
+| Subagent: T07 repairs R6 R7 join | `claude-opus-5-5` | 32 | 64 | 29,468 | 147,195 | 4,133,079 | 5 min |
+| Subagent: T09 repairs R8a R10 clean | `claude-opus-5-5` | 35 | 70 | 27,013 | 150,151 | 4,734,809 | 5 min |
+| Subagent: T10 repair R8b clean session | `claude-sonnet-5-5` | 27 | 54 | 40,247 | 196,370 | 4,040,255 | 7 min |
+| Subagent: T00 repair R4b exact output map | `claude-opus-5-5` | 23 | 46 | 18,919 | 127,405 | 2,518,241 | 4 min |
+| Subagent: T12 part B: APK, pictures, documents | `claude-opus-5-5` | 135 | 288 | 77,204 | 363,415 | 32,942,458 | 19 min |
+| Subagent: Extract limits from plans | `claude-opus-5-5` | 15 | 32 | 9,539 | 153,613 | 1,462,130 | 2 min |
+| Subagent: Read gestures from code | `claude-opus-5-5` | 17 | 36 | 11,639 | 143,834 | 1,670,321 | 2 min |
+| **All agents** | `claude-fable-5-2` | 425 | 992 | 475,320 | 1,254,818 | 190,334,151 | |
+| **All agents** | `claude-opus-5-5` | 3,474 | 7,086 | 4,300,295 | 14,692,235 | 950,300,427 | |
+| **All agents** | `claude-sonnet-5-5` | 49 | 100 | 58,276 | 494,580 | 6,501,878 | |
+| **The run** | all models | 3,949 | 8,178 | 4,833,891 | 16,441,633 | 1,147,136,456 | |
+
+**How to read these.**
+
+- The last column is each agent's first response to its last. Agents ran side by side, and
+  several were called back later (their rows span the gap), so the spans overlap and do
+  not add up to the build's time: the times above are the run log's.
+- "The run" counts the main session and every subagent. Two of the subagents (the last
+  two rows above the totals) were started by the release executor itself, to read the
+  plans and the code for the two documents.
+- The reviewer is not in these figures: Codex CLI is another service, and its three
+  requests ran on its own account (it reported 336,574 tokens for the first).
+- Not counted either: the machine's own work (the gate and check runs, four to six
+  emulators), and the operator's time writing the brief.
+- The metered cost is what Claude Code's meter showed at API prices. On a subscription it
+  is an estimate of what the same usage would cost through the API, not a charge.

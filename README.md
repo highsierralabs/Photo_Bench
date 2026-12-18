@@ -104,7 +104,8 @@ appear below its name.
 - In phone landscape, the keyboard covers most of the picture while you type a text.
 - Checked on Android emulators (a phone and a tablet on Android 16, a phone on Android 10)
   and, for saving, cleaning, 50 MP photos and the speed of dragging, on a Pixel 9 Pro XL
-  (Android 17). Not yet tried on a real tablet, on Android 11 to 15, or on phones from
+  (Android 17), where straightening a 50 MP photo ran a little slower than the build's
+  own speed target. Not yet tried on a real tablet, on Android 11 to 15, or on phones from
   other makers. The things to try first on your own phone and tablet are in
   [the checklist](docs/RUN_LOG.md#closeout).
 - Every known limit is listed in [docs/BUILD.md](docs/BUILD.md#known-limits).
@@ -122,7 +123,18 @@ The stack, the build commands, what was checked and by whom, and the design are 
 
 ## Build cost
 
-Filled in at the closeout.
+Built on 2026-12-17 and 18 by an autonomous run of the go-claude-go skill in Claude Code.
+
+| | |
+|---|---|
+| Time | 10 h 50 min from the brief to the closeout, all of it active |
+| The operator's part | The brief, and the design approved in one answer; nothing after that |
+| Agents | Claude Fable 5.2 orchestrating, with 41 subagents (39 on Claude Opus 5.5, 2 on Claude Sonnet 5.5); reviewed by Codex CLI on `gpt-6.3-astra` in 3 requests |
+| Output | 4.8 million output tokens over 3,949 API responses |
+| Metered cost | $431.50 at API prices as Claude Code's session meter read it: an estimate on a subscription, not a bill, and what it covers is not established |
+
+The breakdown by agent and by stage, and how to read these figures, is in
+[docs/BUILD.md](docs/BUILD.md#build-cost).
 
 ## License
 
