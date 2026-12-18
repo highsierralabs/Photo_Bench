@@ -43,6 +43,17 @@ object BenchIcons {
     @DrawableRes val Palette: Int = R.drawable.pb_ic_palette
     @DrawableRes val Clean: Int = R.drawable.pb_ic_clean
 
+    // Version 1.1 (DC-01, T13 M7).
+    /** An outline ring: the markup tool chip for a circle mark (ED-8). */
+    @DrawableRes val Circle: Int = R.drawable.pb_ic_circle
+    /** A filled disc, the ring's size: the fill toggle of a circle mark (ED-8). */
+    @DrawableRes val CircleFilled: Int = R.drawable.pb_ic_circle_filled
+    /**
+     * Reset (ED-9): back to the picture as opened, one undoable step; sits beside Undo and Redo. A counter-clockwise ring with its gap at
+     * the top and a dot at the centre. Not [Reset], which the crop tool keeps for "reset crop".
+     */
+    @DrawableRes val ResetAll: Int = R.drawable.pb_ic_reset_all
+
     /** Every icon with its name, in the order above (the debug host's icons scene). */
     val all: List<Pair<String, Int>> by lazy {
         listOf(
@@ -52,7 +63,7 @@ object BenchIcons {
             "Markup" to Markup, "Text" to Text, "Arrow" to Arrow, "Line" to Line, "Freehand" to Freehand, "Delete" to Delete,
             "Share" to Share, "Save" to Save, "Add" to Add, "Remove" to Remove, "Replace" to Replace, "Swap" to Swap,
             "LayoutRow" to LayoutRow, "LayoutColumn" to LayoutColumn, "LayoutGrid" to LayoutGrid, "Trim" to Trim,
-            "Palette" to Palette, "Clean" to Clean,
+            "Palette" to Palette, "Clean" to Clean, "Circle" to Circle, "CircleFilled" to CircleFilled, "ResetAll" to ResetAll,
         )
     }
 }
