@@ -259,6 +259,11 @@ the whole run stood idle in the waits below.
   over two emulators, the external check; **7 min 40 s, inside the budget** (queues 6 min
   56 s and 6 min 33 s after the reweigh). Same two qualifications as at 00:18. Polish
   committed by owner. 542 active minutes
+- 01:42, review round 1 of 2 sent to Codex on a packet copy of `56b0349` (row under
+  "Reviews"). While it reads: one Opus executor started on the parts of T12 that do not
+  depend on the final product (the release check, the notices, the documents' link
+  check, public-domain pictures for the screenshots); the APK, the screenshots and the
+  two documents wait for the confirmation round. Weekly meter and cost read next
 
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
