@@ -1,6 +1,6 @@
 // device-suite 1.0: the release checks outside the gate (architecture.md §6, plans/T00-foundation.md M8).
 //
-// USAGE: node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone
+// USAGE: node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone [--release-like]
 //        (--smoke also takes --module <dir>, repeatable: only those modules are built and run)
 //   --avd <role> --smoke  starts the emulator if needed, builds the test APK of every Android module whose androidTest
 //                         sources hold an @Smoke case (the others are named as not built) in .tmp/suite/b, runs each one's
@@ -15,6 +15,9 @@
 //                         each PF3 line is judged. In a finally (Ctrl-C too) the folder is removed and checked gone, the
 //                         test packages the suite installed are uninstalled, and "photos removed from the phone: yes" is
 //                         printed. Never a pull, never a screenshot on the phone.
+//   --phone --release-like (1.2, T00 Follow-up 2) the same, with the libraries' test APKs built non-debuggable
+//                         (-Ppb.benchRelease=true, :m:assembleReleaseAndroidTest) in .tmp/suite/r, after the line
+//                         "release-like: non-debuggable test APKs"; PF3 lines judged as before.
 // Exit 0 pass, 1 fail, 2 bad usage, 3 skipped (saying why).
 
 import { existsSync, openSync, readFileSync, readSync, closeSync, readdirSync, statSync } from 'node:fs';
@@ -25,7 +28,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ROOT } from './lib/paths.mjs';
 import { readModules } from './lib/modules.mjs';
-import { androidTestApk, apksIn, moduleBuildDir, runGradle } from './lib/gradle.mjs';
+import { DEBUG, RELEASE_LIKE, RELEASE_LIKE_LINE, androidTestApk, androidTestTask, apksIn, buildRootOf, moduleBuildDir, runGradle } from './lib/gradle.mjs';
 import { ANN } from './lib/instrument.mjs';
 import { EMULATOR_ROLES, acquireLease, adbSync, deviceFor, keepLease, releaseLeases } from './lib/devices.mjs';
 import { deviceShell, runModuleTests } from './device.mjs';
@@ -97,7 +100,7 @@ export function failedModules(out, modules) {
   return [...dirs];
 }
 
-async function buildAll(log, only = null, { smokeOnly = false } = {}) {
+async function buildAll(log, only = null, { smokeOnly = false, flavour = DEBUG } = {}) {
   let modules = readModules().filter((m) => !m.lintOnly && (m.kind === 'library' || m.kind === 'application') && (!only || only.includes(m.dir)));
   if (only && modules.length !== only.length) throw new Error(`--module: no Android module ${only.filter((d) => !modules.some((m) => m.dir === d)).join(', ')}`);
   if (smokeOnly) {
@@ -106,9 +109,10 @@ async function buildAll(log, only = null, { smokeOnly = false } = {}) {
     if (left.length) log(`not built (no @Smoke case in src/androidTest): ${left.map((m) => m.dir).join(', ')}`);
     if (modules.length === 0) return [];
   }
-  const tasks = [...modules.map((m) => `${m.path}:assembleDebugAndroidTest`), ...(modules.some((m) => m.kind === 'application') ? [':app:assembleDebug'] : [])];
-  log(`building ${modules.length} test APKs in .tmp/${ID}/b: ${modules.map((m) => m.dir).join(', ')}`);
-  const g = await runGradle(ID, tasks, { quiet: true, extra: ['--continue'] });
+  const tasks = [...modules.map((m) => androidTestTask(m, flavour)), ...(modules.some((m) => m.kind === 'application') ? [':app:assembleDebug'] : [])];
+  log(`building ${modules.length} test APKs in ${buildRootOf(ID, flavour)}: ${modules.map((m) => m.dir).join(', ')}`);
+  if (flavour === RELEASE_LIKE && modules.some((m) => m.kind === 'application')) log('QUALIFY release-like: the app\'s own test APK stays debug (only libraries switch)');
+  const g = await runGradle(ID, tasks, { quiet: true, extra: ['--continue'], flavour });
   if (g.code !== 0) {
     for (const l of g.out.split(/\r?\n/).filter((l) => /^e: |FAILED|What went wrong/.test(l)).slice(0, 20)) log(`  gradle| ${l}`);
     const bad = failedModules(g.out, modules);
@@ -117,10 +121,10 @@ async function buildAll(log, only = null, { smokeOnly = false } = {}) {
   return modules.filter((m) => existsSync(join(ROOT, m.dir, 'src', 'androidTest')));
 }
 
-function testApks(m) {
+function testApks(m, flavour = DEBUG) {
   return {
-    apk: androidTestApk(ID, m.dir),
-    appApk: m.kind === 'application' ? apksIn(join(moduleBuildDir(ID, m.dir), 'outputs', 'apk', 'debug'))[0] : null,
+    apk: androidTestApk(ID, m.dir, flavour, m.kind),
+    appApk: m.kind === 'application' ? apksIn(join(moduleBuildDir(ID, m.dir, flavour), 'outputs', 'apk', 'debug'))[0] : null,
   };
 }
 
@@ -165,7 +169,8 @@ export async function smoke(role, log = console.log, only = null) {
  * The phone suite. deps are injectable for the unit tests: findPhone() returns the device or throws; the rest default to
  * the real ones.
  */
-export async function phone({ log = console.log, env = process.env, findPhone = () => deviceFor('real-phone'), build = buildAll, run = runModuleTests, shell = deviceShell, adb = adbSync } = {}) {
+export async function phone({ log = console.log, env = process.env, findPhone = () => deviceFor('real-phone'), build = buildAll, run = runModuleTests, shell = deviceShell, adb = adbSync, releaseLike = false } = {}) {
+  const flavour = releaseLike ? RELEASE_LIKE : DEBUG;
   let dev;
   try {
     dev = findPhone();
@@ -209,9 +214,10 @@ export async function phone({ log = console.log, env = process.env, findPhone = 
         }
         args = { photoDir: REMOTE_PHOTOS };
       }
-      const modules = await build(log);
+      if (releaseLike) log(RELEASE_LIKE_LINE);
+      const modules = await build(log, null, { flavour });
       for (const m of modules) {
-        const { apk, appApk } = testApks(m);
+        const { apk, appApk } = testApks(m, flavour);
         log(`${m.dir} on real-phone:`);
         const judged = [];
         const p = await run(dev, {
@@ -243,10 +249,11 @@ export async function phone({ log = console.log, env = process.env, findPhone = 
 
 async function main(argv) {
   if (argv.length === 1 && argv[0] === '--phone') return phone();
+  if (argv.length === 2 && argv.includes('--phone') && argv.includes('--release-like')) return phone({ releaseLike: true });
   const only = [];
   for (let i = 3; i < argv.length; i += 2) if (argv[i] === '--module' && argv[i + 1]) only.push(argv[i + 1]); else only.push(null);
   if (argv.length >= 3 && argv[0] === '--avd' && ['tablet', 'api29'].includes(argv[1]) && argv[2] === '--smoke' && !only.includes(null)) return smoke(argv[1], console.log, only.length ? only : null);
-  console.error('usage: node scripts/device-suite.mjs --avd tablet|api29 --smoke [--module <dir> ...] | --phone');
+  console.error('usage: node scripts/device-suite.mjs --avd tablet|api29 --smoke [--module <dir> ...] | --phone [--release-like]');
   return 2;
 }
 

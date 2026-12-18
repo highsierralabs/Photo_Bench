@@ -7,30 +7,50 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node
 import { join, relative } from 'node:path';
 import { ROOT, gradleCommand, gradleEnv } from './paths.mjs';
 
+// (1.1, T00 Follow-up 2: a flavour. DEBUG is every run so far; RELEASE_LIKE passes -Ppb.benchRelease=true, so the
+// libraries' instrumented tests build against their release build type (not debuggable), in a build root, project cache
+// and Kotlin folder of its own, .tmp/<id>/r, gc-r and kotlin-r, so it never mixes with the debug outputs.)
+
+/** How a run builds: the build root's last folder, the libraries' test variant, the extra Gradle properties. */
+export const DEBUG = Object.freeze({ name: 'debug', dir: 'b', suffix: '', testVariant: 'debug', props: [] });
+export const RELEASE_LIKE = Object.freeze({ name: 'release-like', dir: 'r', suffix: '-r', testVariant: 'release', props: ['-Ppb.benchRelease=true'] });
+/** The line a release-like run prints. */
+export const RELEASE_LIKE_LINE = 'release-like: non-debuggable test APKs';
+
 /** The build root of an isolated run, relative to ROOT. */
-export const buildRootOf = (id) => `.tmp/${id}/b`;
+export const buildRootOf = (id, flavour = DEBUG) => `.tmp/${id}/${flavour.dir}`;
 
 /** The arguments that make a run isolated for id. */
-export function isolatedArgs(id) {
+export function isolatedArgs(id, flavour = DEBUG) {
   return [
-    `-Ppb.buildRoot=${buildRootOf(id)}`,
-    '--project-cache-dir', `.tmp/${id}/gc`,
-    `-Pkotlin.project.persistent.dir=.tmp/${id}/kotlin`,
+    `-Ppb.buildRoot=${buildRootOf(id, flavour)}`,
+    '--project-cache-dir', `.tmp/${id}/gc${flavour.suffix}`,
+    `-Pkotlin.project.persistent.dir=.tmp/${id}/kotlin${flavour.suffix}`,
     '-Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8',
     '-Dorg.gradle.daemon.idletimeout=600000',
     '-Pkotlin.compiler.execution.strategy=in-process',
     '--max-workers=4',
     '--console=plain',
+    ...flavour.props,
   ];
+}
+
+/** The variant a module's instrumented tests build against: the flavour's for a library; the app keeps debug. */
+export const testVariantOf = (kind, flavour = DEBUG) => (kind === 'library' ? flavour.testVariant : 'debug');
+
+/** The Gradle task that builds a module's test APK (":feature:editor:assembleReleaseAndroidTest" when release-like). */
+export function androidTestTask(module, flavour = DEBUG) {
+  const v = testVariantOf(module.kind, flavour);
+  return `${module.path}:assemble${v[0].toUpperCase()}${v.slice(1)}AndroidTest`;
 }
 
 /**
  * Runs Gradle for id with tasks. Lines go to onLine (default: printed, with progress noise left out). Resolves
- * { code, out, secs }. extra: more arguments (e.g. --continue).
+ * { code, out, secs }. extra: more arguments (e.g. --continue); flavour: DEBUG (default) or RELEASE_LIKE.
  */
-export function runGradle(id, tasks, { extra = [], onLine, quiet = false } = {}) {
+export function runGradle(id, tasks, { extra = [], onLine, quiet = false, flavour = DEBUG } = {}) {
   mkdirSync(join(ROOT, '.tmp', id), { recursive: true });
-  const { cmd, args, verbatim } = gradleCommand([...isolatedArgs(id), ...extra, ...tasks]);
+  const { cmd, args, verbatim } = gradleCommand([...isolatedArgs(id, flavour), ...extra, ...tasks]);
   const t0 = Date.now();
   return new Promise((res) => {
     const child = spawn(cmd, args, { cwd: ROOT, env: gradleEnv(), windowsVerbatimArguments: verbatim });
@@ -61,8 +81,8 @@ export function runGradle(id, tasks, { extra = [], onLine, quiet = false } = {})
 }
 
 /** The module's output folder inside id's build root. */
-export function moduleBuildDir(id, moduleDir) {
-  return join(ROOT, buildRootOf(id), moduleDir);
+export function moduleBuildDir(id, moduleDir, flavour = DEBUG) {
+  return join(ROOT, buildRootOf(id, flavour), moduleDir);
 }
 
 /** The APKs under dir (non-recursive into subfolders other than the given one). */
@@ -71,8 +91,9 @@ export function apksIn(dir) {
   return readdirSync(dir).filter((f) => f.endsWith('.apk')).map((f) => join(dir, f));
 }
 
-export function androidTestApk(id, moduleDir) {
-  return apksIn(join(moduleBuildDir(id, moduleDir), 'outputs', 'apk', 'androidTest', 'debug'))[0] ?? null;
+/** The module's test APK in id's build root; kind decides the variant under a flavour (the app's stays debug). */
+export function androidTestApk(id, moduleDir, flavour = DEBUG, kind = 'library') {
+  return apksIn(join(moduleBuildDir(id, moduleDir, flavour), 'outputs', 'apk', 'androidTest', testVariantOf(kind, flavour)))[0] ?? null;
 }
 
 /** JUnit XML results of a module's JVM tests: { tests, failures, errors, skipped, failed: [names] }. */

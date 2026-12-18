@@ -18,6 +18,12 @@ plugins {
 // outputs then land in <pb.buildRoot>/<module dir>, the root project's in <pb.buildRoot>/_root.
 val pbBuildRoot: String? = providers.gradleProperty("pb.buildRoot").orNull
 
+// -Ppb.benchRelease=true (the scripts' --release-like, plans/T00-foundation.md Follow-up 2, D-T00-46):
+// every Android library's instrumented tests build against its release build type, so the test APK,
+// which holds the library's own code, is not debuggable; signed with the debug key so it installs.
+// Without the property nothing here changes.
+val pbBenchRelease: Boolean = providers.gradleProperty("pb.benchRelease").orNull == "true"
+
 allprojects {
     val moduleDir = if (path == ":") "_root" else path.removePrefix(":").replace(':', '/')
     if (pbBuildRoot != null) {
@@ -44,6 +50,12 @@ subprojects {
             compileOptions {
                 sourceCompatibility = JavaVersion.VERSION_17
                 targetCompatibility = JavaVersion.VERSION_17
+            }
+            if (pbBenchRelease) {
+                testBuildType = "release"
+                buildTypes.getByName("release") {
+                    signingConfig = signingConfigs.getByName("debug")
+                }
             }
         }
     }

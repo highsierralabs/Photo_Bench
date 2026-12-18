@@ -35,7 +35,7 @@ export class Usage extends Error {}
 /** Parses "--flag value", repeated "--extra/--arg k=v", boolean flags, and "--" rest. */
 export function parseArgs(argv) {
   const o = { _: [], extra: [], arg: [], rest: null };
-  const bools = new Set(['--no-restart', '--no-build', '--window', '--device', '--phone-suite-dry-run', '--no-device', '--smoke', '--phone', '--selftest']);
+  const bools = new Set(['--no-restart', '--no-build', '--window', '--device', '--phone-suite-dry-run', '--no-device', '--smoke', '--phone', '--selftest', '--release-like']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { o.rest = argv.slice(i + 1); break; }

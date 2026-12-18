@@ -9,6 +9,10 @@
 //   --arg pairs; for a plan that owns checks/** (T10), then every checks/*.mjs with --build-root .tmp/<id>/b under the
 //   same lease (scripts/lib/external-checks.mjs; not with --class or --phone-suite-dry-run); (5) for T00 also the scripts'
 //   own tests (node --test "scripts/test/*.test.mjs"); (6) a summary with every QUALIFY line again.
+//        node scripts/check-task.mjs <id> --device --phone-suite-dry-run --release-like [--arg key=value ...] [--on <role>]
+//   (1.1, T00 Follow-up 2) the dry run on non-debuggable code: Gradle gets -Ppb.benchRelease=true in its own build root
+//   .tmp/<id>/r, builds only the test APKs (libraries :m:assembleReleaseAndroidTest; the app keeps debug), runs no JVM
+//   tests, and prints "release-like: non-debuggable test APKs". The PF3 lines are printed as in a normal dry run.
 // Exit 0 only when nothing failed; 2 bad usage.
 
 import { spawnSync } from 'node:child_process';
@@ -20,7 +24,7 @@ import { ROOT } from './lib/paths.mjs';
 import { checkPlans, ownsMatcher, readRun } from './plans-check.mjs';
 import { checkTree } from './deps-check.mjs';
 import { planModules } from './lib/modules.mjs';
-import { androidTestApk, apksIn, buildRootOf, junitResults, moduleBuildDir, runGradle } from './lib/gradle.mjs';
+import { DEBUG, RELEASE_LIKE, RELEASE_LIKE_LINE, androidTestApk, androidTestTask, apksIn, buildRootOf, junitResults, moduleBuildDir, rel, runGradle } from './lib/gradle.mjs';
 import { runChecks } from './lib/external-checks.mjs';
 import { ANN } from './lib/instrument.mjs';
 import { Usage, claim, parseArgs, runModuleTests, runTwoPhase, twoPhaseClasses } from './device.mjs';
@@ -39,6 +43,14 @@ export function runScriptTests(log = console.log) {
   const counts = Object.fromEntries([...out.matchAll(/^ℹ (tests|pass|fail) (\d+)/gm)].map((m) => [m[1], Number(m[2])]));
   if (r.status !== 0) for (const l of out.split(/\r?\n/).filter((l) => /^not ok|✖|AssertionError|Error:/.test(l)).slice(0, 30)) log(`  node| ${l}`);
   return { ok: r.status === 0, summary: `${counts.pass ?? 0}/${counts.tests ?? 0} script tests passed (${files.map((f) => f.split(/[\\/]/).pop().replace('.test.mjs', '')).join(', ')})` };
+}
+
+/** The Gradle tasks of a check: JVM tests, builds and test APKs (DEBUG); only the test APKs (RELEASE_LIKE). Pure. */
+export function gradleTasks(modules, fl = DEBUG) {
+  if (fl === RELEASE_LIKE) {
+    return modules.filter((m) => m.kind !== 'jvm').flatMap((m) => [androidTestTask(m, fl), ...(m.kind === 'application' ? [`${m.path}:assembleDebug`] : [])]);
+  }
+  return modules.flatMap((m) => (m.kind === 'jvm' ? [`${m.path}:test`] : [`${m.path}:testDebugUnitTest`, `${m.path}:assembleDebug`, `${m.path}:assembleDebugAndroidTest`]));
 }
 
 export async function checkTask(task, o, log = console.log) {
@@ -73,14 +85,19 @@ export async function checkTask(task, o, log = console.log) {
   } else {
     say(`modules: ${modules.map((m) => `${m.dir} (${m.kind})`).join(', ')}`);
     // (3) one Gradle run
-    const tasks = modules.flatMap((m) => (m.kind === 'jvm' ? [`${m.path}:test`] : [`${m.path}:testDebugUnitTest`, `${m.path}:assembleDebug`, `${m.path}:assembleDebugAndroidTest`]));
-    say(`gradle (.tmp/${task}/b): ${tasks.join(' ')}`);
+    const fl = o['release-like'] ? RELEASE_LIKE : DEBUG;
+    const tasks = gradleTasks(modules, fl);
+    if (fl === RELEASE_LIKE) {
+      say(RELEASE_LIKE_LINE);
+      say('QUALIFY release-like: no JVM tests run; only the test APKs are built');
+    }
+    say(`gradle (${buildRootOf(task, fl)}): ${tasks.join(' ')}`);
     // Old results would be counted if a compile failed: clear them first.
-    for (const m of modules) rmSync(join(moduleBuildDir(task, m.dir), 'test-results'), { recursive: true, force: true });
-    const g = await runGradle(task, tasks, { extra: ['--continue'] });
+    for (const m of modules) rmSync(join(moduleBuildDir(task, m.dir, fl), 'test-results'), { recursive: true, force: true });
+    const g = await runGradle(task, tasks, { extra: ['--continue'], flavour: fl });
     say(`gradle: ${g.code === 0 ? 'BUILD SUCCESSFUL' : 'BUILD FAILED'} in ${Math.round(g.secs)} s`);
-    if (g.code !== 0) failures.push('gradle build or JVM tests failed');
-    for (const m of modules) {
+    if (g.code !== 0) failures.push(fl === RELEASE_LIKE ? 'gradle build failed' : 'gradle build or JVM tests failed');
+    for (const m of fl === RELEASE_LIKE ? [] : modules) {
       const r = junitResults(task, m.dir);
       if (r.files === 0 || r.tests === 0) say(`QUALIFY no JVM tests in ${m.path}`);
       const line = `${m.dir}: JVM ${r.tests - r.failures - r.errors - r.skipped}/${r.tests} passed${r.skipped ? `, ${r.skipped} skipped` : ''}`;
@@ -106,8 +123,8 @@ export async function checkTask(task, o, log = console.log) {
         const { dev, stop } = await claim(role, task);
         try {
           for (const m of android) {
-            const apk = androidTestApk(task, m.dir);
-            const appApk = m.kind === 'application' ? apksIn(join(moduleBuildDir(task, m.dir), 'outputs', 'apk', 'debug'))[0] : null;
+            const apk = androidTestApk(task, m.dir, fl, m.kind);
+            const appApk = m.kind === 'application' ? apksIn(join(moduleBuildDir(task, m.dir, fl), 'outputs', 'apk', 'debug'))[0] : null;
             if (!existsSync(join(ROOT, m.dir, 'src', 'androidTest'))) {
               // A test APK with no androidTest sources may hold no test runner at all (contracts does not): nothing to run.
               say(`QUALIFY no device tests in ${m.path} (no src/androidTest)`);
@@ -119,7 +136,7 @@ export async function checkTask(task, o, log = console.log) {
               continue;
             }
             const args = Object.fromEntries(o.arg ?? []);
-            say(`device ${m.dir} on ${role}${o['phone-suite-dry-run'] ? ' (@PhoneSuite dry run)' : ''}:`);
+            say(`device ${m.dir} on ${role}${o['phone-suite-dry-run'] ? ' (@PhoneSuite dry run)' : ''}${fl === RELEASE_LIKE ? ` (release-like: ${rel(apk)})` : ''}:`);
             const p = await runModuleTests(dev, {
               task, module: m, apk, appApk, className: o.class, args,
               annotation: o['phone-suite-dry-run'] ? ANN.PhoneSuite : undefined,
@@ -170,8 +187,9 @@ async function main(argv) {
   try {
     const o = parseArgs(argv);
     const task = o._[0];
-    if (!task || !/^T\d\d/.test(task)) throw new Usage('node scripts/check-task.mjs <id> [--device] [--class <Class[#method]>] [--on <role>] [--phone-suite-dry-run] [--arg key=value ...]');
+    if (!task || !/^T\d\d/.test(task)) throw new Usage('node scripts/check-task.mjs <id> [--device] [--class <Class[#method]>] [--on <role>] [--phone-suite-dry-run [--release-like]] [--arg key=value ...]');
     if (o['phone-suite-dry-run'] && !o.device) throw new Usage('--phone-suite-dry-run needs --device');
+    if (o['release-like'] && !o['phone-suite-dry-run']) throw new Usage('--release-like goes with --device --phone-suite-dry-run');
     if (o.on === 'real-phone') throw new Usage('check-task runs on emulators; the real phone is device-suite.mjs --phone');
     return await checkTask(task, o);
   } catch (e) {
