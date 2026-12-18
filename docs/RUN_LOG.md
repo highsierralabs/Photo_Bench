@@ -173,6 +173,17 @@ the whole run stood idle in the waits below.
     unminified builds inside the modules' debug hosts. What is done about it is in the
     decision log (D-29) and on the polish list. 283 active minutes
 
+- 21:32, a second T00 follow-up landed (`a2a8167`): the phone benches can be built as
+  non-debuggable test APKs (`--release-like`); a probe prints which kind ran
+- 21:37, **PF-3 on the operator's phone with non-debuggable test APKs** (probe:
+  `debuggable=false`; 120 Hz; a 6144x8160 photo): crop handle drag median 7 ms, 95th
+  percentile 10, max 18; straighten median 8, 95th percentile 11, max 34; freehand median
+  8, 95th percentile 10, max 28. All three inside the target of §5 (D-30). The same run's
+  PF-1, OUT-4 and OUT-5 classes passed again. The suite as a whole printed FAIL because it
+  also built and ran T10's unfinished phone case in `app`, which could not open a photo
+  from the shell-only folder; T10 was told. The half-built debug app the suite left on the
+  phone was uninstalled. 301 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
