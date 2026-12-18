@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared wording (T13). A feature refers to these as com.highsierralabs.photobench.ui.common.R.string.pb_undo. -->
+<resources>
+    <string name="pb_undo">Undo</string>
+    <string name="pb_redo">Redo</string>
+    <string name="pb_back">Back</string>
+    <string name="pb_cancel">Cancel</string>
+    <string name="pb_apply">Apply</string>
+    <string name="pb_done">Done</string>
+    <string name="pb_save">Save</string>
+    <string name="pb_share">Share</string>
+    <string name="pb_delete">Delete</string>
+    <string name="pb_close">Close</string>
+    <string name="pb_reset">Reset</string>
+    <string name="pb_fit">Fit</string>
+    <string name="pb_colour_swatch">Colour %1$d of %2$d</string>
+    <string name="pb_colour_selected">selected</string>
+    <string name="pb_size_label">Size</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- T13's stand-in tool host, started by scripts/device.mjs host T13 with the module testing-ui. -->
+        <activity
+            android:name="com.highsierralabs.photobench.testing.ui.DebugHostActivity"
+            android:exported="true"
+            android:theme="@style/Theme.PhotoBench" />
+    </application>
+
+</manifest>

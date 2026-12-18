@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The dark window theme (T13); matches BenchDarkColors' background, with light system-bar icons. -->
+<resources>
+    <color name="pb_window_background">#FF121212</color>
+
+    <style name="Theme.PhotoBench" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/pb_window_background</item>
+        <item name="android:colorBackground">@color/pb_window_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

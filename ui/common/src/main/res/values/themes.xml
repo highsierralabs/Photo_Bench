@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window theme for manifests (T13). The Compose colours are in Theme.kt; these match its background. Light: dark
+     system-bar icons, so the clock and the battery show on the light background when drawing edge to edge. -->
+<resources>
+    <color name="pb_window_background">#FFF6F6F6</color>
+
+    <style name="Theme.PhotoBench" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/pb_window_background</item>
+        <item name="android:colorBackground">@color/pb_window_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
