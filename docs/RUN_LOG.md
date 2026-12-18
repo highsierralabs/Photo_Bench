@@ -113,6 +113,20 @@ the whole run stood idle in the waits below.
   `check-task T00`: 53 JVM and 54 script tests passed. Not run: the gate starting and
   stopping the emulator itself, and the phone suite on the real phone. 146 active minutes
 
+- 19:16 to 19:36, wave 1 landed, each task checked by the orchestrator's own run of its
+  check and a look at what it shows, then committed: T02 (39 JVM tests; and the real
+  stripper run on this PC over the operator's nine photos: 9 of 9 copies clean with
+  identical scans, by a walker written before the stripper existed), T01 (43 JVM), T03
+  (91 JVM, after one follow-up: the first render of a tight 3x3 of seven showed a lone
+  picture filling the join, so D-17 was amended), T04 (38 JVM, 8 device cases: a 50 MP
+  export peaks at 332 MB inside the real export), T13 (40 JVM, 3 device cases; icons,
+  pickers and scaffold looked at). Executor times: 24, 25, 28, 37 and 45 minutes
+- 19:39, **the gate passed over the committed tree** (`11575f7`): 304 JVM tests, 54
+  script tests, the builds, the API lint, the release manifest check, 16 device cases
+  and the two-phase run; 3 min 01 s; qualifications: no tests yet in the five feature
+  modules and `app`, release unsigned (no keystore yet), share targets and backup flags
+  not yet declared. Pushed. 183 active minutes, weekly meter read next
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
@@ -123,6 +137,9 @@ the whole run stood idle in the waits below.
   folder and was not asked for; it is left in place (see incident I-01).
 - 16:55, system image `android-29/google_apis/x86_64` (1.2 GB download, 3.1 GB on disk).
 - 16:57, two emulators: `PB_Tablet_API_36.1` (Pixel Tablet profile) and `PB_Phone_API_29`.
+- 19:37, three more phone emulators on the same Android 16 image (`PB_Phone2_API_36.1`,
+  `PB_Phone3_API_36.1`, `PB_Phone4_API_36.1`), so the five screen tasks of wave 2 do not
+  queue for one screen.
 
 **Waits on the operator.** One line each: asked at, answered at, what was asked, and
 from when to when nothing of the run was working. Only that idle part comes out.

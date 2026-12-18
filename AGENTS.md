@@ -124,8 +124,10 @@ Surprises in its plan and says so in its report; the orchestrator carries it her
   command-line tools 24.0 `[O]`. `sdkmanager` prints that it is deprecated in favour of
   the `android` CLI beside it; that CLI sends usage metrics unless called with
   `--no-metrics`: always pass it `[O]`.
-- Emulators: `Medium_Phone_API_36.1` (1080x2400, 2 GB), `PB_Tablet_API_36.1` (Pixel
-  Tablet, 2560x1600), `PB_Phone_API_29` (Android 10) `[O]`.
+- Emulators: `Medium_Phone_API_36.1` (1080x2400, 2 GB; role `phone`), three more of the
+  same (`PB_Phone2_API_36.1` to `PB_Phone4_API_36.1`; roles `phone2` to `phone4`),
+  `PB_Tablet_API_36.1` (Pixel Tablet, 2560x1600; `tablet`), `PB_Phone_API_29` (Android 10;
+  `api29`) `[O]`. Your brief says which role is yours.
 - Scratch goes in `.tmp/<task id>/` (ignored).
 
 ## 2. How this run is governed
@@ -214,6 +216,38 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
   an 8160x6120 test picture pixel by pixel takes about 13 s on the emulator (1 s on the
   phone): make it once in a run and keep it on the device.
 - `inSampleSize` decodes of a 50 MP JPEG: 140 ms at 2, 105 ms at 4, 85 ms at 8 (phone).
+
+### What the first wave learned `[O]` (2026-12-17)
+
+- `RectD` and `Geometry` are data classes whose `equals` tells -0.0 from +0.0.
+  `ceil(-1e-7)` is -0.0 and made `Geometry.isIdentity` (so `EditDoc.isUnedited`) false
+  until T01 wrote +0.0 from its clamps: take care with `ceil` and negation `[O: T01]`.
+- The pure modules compile against JDK 21 and run on Android 10. No `java.awt`,
+  `javax.imageio`, `java.nio.file`, `List.removeFirst/getFirst/removeLast` or
+  `Math.clamp` in a `core/*` main source set; the gate's lint catches them, and
+  `scripts/lib/lint-core.mjs` takes a `srcRoot` if you want to lint a copy `[O: T01]`.
+- The JPEG encoder keeps its own copy of the picture (about 0.73 x the output's bytes): a
+  capped export peaks near 1.75 x the output plus one cell. Measured inside the real export
+  on the emulator: a 50 MP JPEG with a turn and a crop, 332 MB peak and 1.4 s; a 3x3 join
+  at the cap, 428 MB; a PNG export keeps the Java heap under 6 MB `[O: T04]`.
+- A HEIC can be made on the emulator: `findEncoderForFormat` returns null, but the codec
+  `c2.android.hevc.encoder` named outright works with `MediaMuxer`'s HEIF output `[O: T04]`.
+- PNG and WebP sampled decodes skip pixels; the export decodes them whole and halves in
+  steps. A PNG or WebP over 100 MP is sampled by the decoder: a known limit `[O: T04]`.
+- `MediaStore` queries do not return pending rows unless asked to (API 30 and up): a "no
+  row left behind" check must ask for them `[O: T04]`.
+- In Compose 1.11.4 a pointer the system takes (the back gesture on an edge drag) arrives
+  as a synthetic release at the last position, not as a cancel:
+  `PointerInputChange.isSyntheticCancel()` in `ui/common` tells them apart, and
+  `toolPointerInput` already does. The left and right screen edges belong to the back
+  gesture: put `Modifier.systemGestureExclusion` over handles near them `[O: T13]`.
+- `input motionevent` paths are slow (200 points take about 16 s). A screenshot taken
+  the moment Compose is idle can predate the frame: wait about 500 ms `[O: T13]`.
+- A join layout's rows depend on the grid mode (tight mode spreads pictures evenly over
+  the rows): read rows and slots from `JoinLayout`, never `index / cols` `[O: T03]`.
+- `check-task` skips the device run when a JVM test fails `[O: T04]`.
+- Executors' `check-task` runs took 5 to 75 s; the whole gate 3 min 01 s with the
+  emulator running (304 JVM tests, 16 device cases) `[O]`.
 
 ### Pictures and metadata, from the operator's nine test photos `[O]`
 
