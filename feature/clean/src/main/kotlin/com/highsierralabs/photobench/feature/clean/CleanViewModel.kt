@@ -43,7 +43,15 @@ internal sealed interface RunState {
 }
 
 /** One card. [info] is null while the picture is being read. */
-internal data class CleanItem(val index: Int, val fallbackName: String, val info: ItemInfo?, val jpegCopy: Boolean, val run: RunState) {
+internal data class CleanItem(
+    val index: Int,
+    val fallbackName: String,
+    val info: ItemInfo?,
+    val jpegCopy: Boolean,
+    val run: RunState,
+    /** The listing's flags for the summary's words (v1.1 fixes 1.9); null when no lister is bound or it could not read. */
+    val detail: MetaDetail? = null,
+) {
     /** The name the system gave, if any. */
     private val givenName: String? get() = info?.name ?: info?.ref?.displayName
 
@@ -55,6 +63,9 @@ internal data class CleanItem(val index: Int, val fallbackName: String, val info
 
     /** Its session copy can be shown in the metadata viewer (OUT-8): JPEG, PNG and WebP by the lister, HEIF by ExifInterface. */
     val viewable: Boolean get() = info?.ref?.format.let { it == PictureFormat.JPEG || it == PictureFormat.PNG || it == PictureFormat.WEBP || it == PictureFormat.HEIF }
+
+    /** The (i) is offered: viewable, and the viewer would show something (not only "No metadata found."). */
+    val showsInfo: Boolean get() = viewable && detail?.nothing != true
 
     /** A copy will be written for it by Clean. */
     val writes: Boolean get() = info?.kind == ItemKind.LOSSLESS || (info?.kind == ItemKind.HEIC && jpegCopy)
@@ -92,6 +103,12 @@ internal data class CleanUiState(
 
     /** A picture that can be copied has a real name, which the copy keeps (C-3: the notice says so). */
     val anyRealName: Boolean get() = items.any { (it.info?.kind == ItemKind.LOSSLESS || it.info?.kind == ItemKind.HEIC) && it.hasRealName }
+
+    /** A picture that can be copied came with no real name (the Photo Picker's), so its copy gets a dated name. */
+    val anyBareName: Boolean get() = items.any { (it.info?.kind == ItemKind.LOSSLESS || it.info?.kind == ItemKind.HEIC) && !it.hasRealName }
+
+    /** The file-name notice for these pictures, or null (v1.1 fixes 1.6, 1.7). */
+    val nameNotice: String? get() = MetaWording.nameNotice(anyRealName, anyBareName)
 }
 
 /**
@@ -219,10 +236,32 @@ class CleanViewModel internal constructor(
                 handle[KEY_REFS] = ArrayList(stored)
                 _refs.update { it + ref }
             }
-            _state.update { s -> s.copy(items = s.items.map { if (it.index == i) it.copy(info = info) else it }) }
+            val detail = detailOf(info)
+            _state.update { s -> s.copy(items = s.items.map { if (it.index == i) it.copy(info = info, detail = detail) else it }) }
             if (info.kind == ItemKind.LOSSLESS || info.kind == ItemKind.HEIC) loadPreview(i, info.ref!!)
             // A recreate or a restore with the viewer open: open it again once its picture is read.
             if (handle.get<Int>(KEY_VIEWER) == i && _viewer.value == null) openViewer(i)
+        }
+    }
+
+    /**
+     * The summary's detail (v1.1 fixes 1.9): the same listing the viewer would show, read once off the main thread and
+     * reduced to flags at once (no value is kept). Null without a lister, for a picture the viewer cannot show, or when
+     * the read fails (the summary then uses its general words).
+     */
+    private suspend fun detailOf(info: ItemInfo): MetaDetail? {
+        val lister = lister ?: return null
+        val ref = info.ref ?: return null
+        if (ref.format != PictureFormat.JPEG && ref.format != PictureFormat.PNG && ref.format != PictureFormat.WEBP && ref.format != PictureFormat.HEIF) return null
+        return try {
+            withContext(viewerDispatcher) {
+                val open = { services.imaging.openInput(ref) }
+                MetaDetail.of(if (ref.format == PictureFormat.HEIF) HeicListing.read(open) else lister.list(open, ref.format))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
     }
 

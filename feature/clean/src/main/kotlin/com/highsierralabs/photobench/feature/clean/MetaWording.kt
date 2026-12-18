@@ -21,16 +21,20 @@ internal object MetaWording {
         MetaKind.OTHER_EMBEDDED, MetaKind.ORIENTATION, MetaKind.OTHER,
     )
 
-    /** No else branch: a kind added to core/model fails the compile here. */
-    fun words(kind: MetaKind, kept: Boolean = false): String = when (kind) {
+    /**
+     * No else branch: a kind added to core/model fails the compile here. [detail] (the listing's flags, v1.1 fixes 1.9)
+     * narrows CAMERA and XMP to what the file holds; without it CAMERA says only "camera details", which claims nothing
+     * the file may not hold.
+     */
+    fun words(kind: MetaKind, kept: Boolean = false, detail: MetaDetail? = null): String = when (kind) {
         MetaKind.LOCATION -> "location"
-        MetaKind.CAMERA -> "camera model and settings"
+        MetaKind.CAMERA -> camera(detail)
         MetaKind.DATES -> "dates and times"
         MetaKind.THUMBNAIL -> "thumbnail"
         MetaKind.SOFTWARE -> "software used"
         MetaKind.AUTHOR -> "author or copyright"
         MetaKind.COMMENTS -> "comments or description"
-        MetaKind.XMP -> "extra description data (XMP)"
+        MetaKind.XMP -> if (detail?.xmpEmpty == true) "an empty XMP packet" else "extra description data (XMP)"
         MetaKind.IPTC -> "press and caption data (IPTC)"
         MetaKind.CONTENT_CREDENTIALS -> "content credentials (a record of how it was made and edited)"
         MetaKind.HDR_GAIN_MAP -> "Ultra HDR gain map"
@@ -39,9 +43,25 @@ internal object MetaWording {
         MetaKind.OTHER -> "other metadata"
     }
 
+    const val CAMERA_DETAILS: String = "camera details"
+
+    /** "camera maker and model", "camera model, lens and settings", ...: only the parts the listing found. */
+    fun camera(detail: MetaDetail?): String {
+        val d = detail ?: return CAMERA_DETAILS
+        val parts = listOfNotNull(
+            "maker".takeIf { d.maker }, "model".takeIf { d.model }, "lens".takeIf { d.lens },
+            "settings".takeIf { d.settings }, "serial numbers".takeIf { d.serials }, "maker notes".takeIf { d.makerNotes },
+        )
+        return if (parts.isEmpty()) CAMERA_DETAILS else "camera " + andList(parts)
+    }
+
+    /** "a", "a and b", "a, b and c". */
+    private fun andList(parts: List<String>): String =
+        if (parts.size <= 1) parts.joinToString("") else parts.dropLast(1).joinToString(", ") + " and " + parts.last()
+
     /** The kinds in the fixed order, joined with commas. */
-    fun list(kinds: Set<MetaKind>, kept: Set<MetaKind> = emptySet()): String =
-        ORDER.filter { it in kinds }.joinToString(", ") { words(it, it in kept) }
+    fun list(kinds: Set<MetaKind>, kept: Set<MetaKind> = emptySet(), detail: MetaDetail? = null): String =
+        ORDER.filter { it in kinds }.joinToString(", ") { words(it, it in kept, detail) }
 
     const val NOTHING: String = "Carries no metadata. The copy will be the same picture under a new name."
 
@@ -55,19 +75,37 @@ internal object MetaWording {
      * The lines for a JPEG, PNG or WebP: "Carries: ..." lists only what the copy will lose; what it keeps (the
      * orientation of a turned picture, MetaReport.kept) follows on its own line.
      */
-    fun carriesLines(report: MetaReport): List<String> {
+    fun carriesLines(report: MetaReport, detail: MetaDetail? = null): List<String> {
         if (report.kinds.isEmpty()) return listOf(NOTHING)
         val kept = report.kept intersect report.kinds
         val going = report.kinds - kept
-        val first = if (going.isEmpty()) NOTHING_TO_REMOVE else "Carries: ${list(going)}."
+        val first = if (going.isEmpty()) NOTHING_TO_REMOVE else "Carries: ${list(going, detail = detail)}."
         return if (MetaKind.ORIENTATION in kept) listOf(first, KEPT_ORIENTATION) else listOf(first)
     }
 
     /** [carriesLines] as the card shows them, one per line. */
-    fun carries(report: MetaReport): String = carriesLines(report).joinToString("\n")
+    fun carries(report: MetaReport, detail: MetaDetail? = null): String = carriesLines(report, detail).joinToString("\n")
 
-    /** The notice when a copy keeps a real file name (C-3; the help screen says the same, T10). */
-    const val NAME_KEPT: String = "The file name is kept. Rename the copy if the name itself gives something away."
+    /**
+     * The file-name notice (C-3; v1.1 fixes 1.6 and 1.7), in the About screen's terms ("The file name is kept when the
+     * picture comes with one", T10). The screen has no rename control, so the advice names what the user can do
+     * elsewhere: rename the copy afterwards, or save an edited copy under a name of their own.
+     */
+    const val RENAME_ADVICE: String =
+        "If a name gives something away, rename the copy afterwards in a files app, or open the picture in the editor (Edit a picture) and save it under a new name."
+    const val NAME_KEPT: String = "The file name is kept. $RENAME_ADVICE"
+    const val NAME_DATED: String =
+        "The Photo Picker does not pass on file names, so a picture that comes without one is copied under the date and time, such as Photo_20261218_093005_clean.jpg."
+    const val NAME_MIXED: String =
+        "The file name is kept when the picture comes with one; the others are copied under the date and time, such as Photo_20261218_093005_clean.jpg. $RENAME_ADVICE"
+
+    /** The notice for the pictures that will be copied, by whether they came with a real name; null when none will be. */
+    fun nameNotice(named: Boolean, unnamed: Boolean): String? = when {
+        named && unnamed -> NAME_MIXED
+        named -> NAME_KEPT
+        unnamed -> NAME_DATED
+        else -> null
+    }
 
     const val HEIC_MORE: String = "It may carry more that this app cannot list."
     const val HEIC_NONE_LISTED: String = "This app found no metadata it can list, but a HEIC file may carry some."
@@ -81,9 +119,9 @@ internal object MetaWording {
      * own formula (Limits.capToPixels of the unedited document's output size, as imaging's OutputPlans) and in the app's
      * shared cap wording (Formats.capNotice).
      */
-    fun heic(report: MetaReport, ref: SourceRef.File? = null): List<String> {
+    fun heic(report: MetaReport, ref: SourceRef.File? = null, detail: MetaDetail? = null): List<String> {
         val lines = if (report.kinds.isEmpty()) listOf(HEIC_NONE_LISTED, HEIC_OFFER)
-        else listOf("Carries: ${list(report.kinds)}.", HEIC_MORE, HEIC_OFFER)
+        else listOf("Carries: ${list(report.kinds, detail = detail)}.", HEIC_MORE, HEIC_OFFER)
         val notice = ref?.let { capNotice(it) } ?: return lines
         return lines + notice
     }
@@ -132,8 +170,8 @@ internal object MetaWording {
     }
 
     /** What the strip did, from its summary (never from the report). Null when it removed nothing and kept nothing. */
-    fun removed(removed: Set<MetaKind>, orientationKept: Int?): String? {
-        val gone = list(if (orientationKept != null) removed - MetaKind.ORIENTATION else removed)
+    fun removed(removed: Set<MetaKind>, orientationKept: Int?, detail: MetaDetail? = null): String? {
+        val gone = list(if (orientationKept != null) removed - MetaKind.ORIENTATION else removed, detail = detail)
         val keep = if (orientationKept != null) KEPT_ORIENTATION else null
         return when {
             gone.isEmpty() && keep == null -> null
@@ -151,13 +189,13 @@ internal object MetaWording {
      * summary). "All of it" only when the two agree; otherwise the strip's own list, and anything the report listed that
      * the copy still carries, by name.
      */
-    fun afterClean(reported: Set<MetaKind>, removed: Set<MetaKind>, orientationKept: Int?): String? {
+    fun afterClean(reported: Set<MetaKind>, removed: Set<MetaKind>, orientationKept: Int?, detail: MetaDetail? = null): String? {
         val kept = if (orientationKept != null) setOf(MetaKind.ORIENTATION) else emptySet()
         val left = reported - removed - kept
         val agree = left.isEmpty() && (removed - reported).isEmpty() && removed.isNotEmpty()
         if (agree) return if (kept.isEmpty()) ALL_REMOVED else ALL_BUT_ORIENTATION
-        val base = removed(removed, orientationKept)
-        val still = if (left.isEmpty()) null else "Still in the copy: ${list(left)}."
+        val base = removed(removed, orientationKept, detail)
+        val still = if (left.isEmpty()) null else "Still in the copy: ${list(left, detail = detail)}."
         return listOfNotNull(base, still).joinToString(" ").ifEmpty { null }
     }
 

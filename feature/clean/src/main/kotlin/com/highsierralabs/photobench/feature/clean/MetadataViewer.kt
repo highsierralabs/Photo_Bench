@@ -2,7 +2,7 @@ package com.highsierralabs.photobench.feature.clean
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -56,7 +56,9 @@ internal fun MetadataViewer(state: ViewerState, onClose: () -> Unit, modifier: M
                 }
             }
             HorizontalDivider()
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                // A wide window (phone landscape, tablet): label beside value, so a screen holds about twice the fields.
+                val wide = maxWidth >= WIDE_LIST
                 val listing = state.listing
                 when {
                     state.failed -> Text(ViewerWording.FAILED, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp).testTag(CleanTags.VIEWER_NOTES))
@@ -88,7 +90,7 @@ internal fun MetadataViewer(state: ViewerState, onClose: () -> Unit, modifier: M
                             }
                             for (section in sections) {
                                 item { Heading(section.heading, CleanTags.viewerGroup(section.group.name)) }
-                                items(section.fields) { f -> FieldRow(f, section.monospace) }
+                                items(section.fields) { f -> FieldRow(f, section.monospace, wide) }
                             }
                             if (listing.blocks.isNotEmpty()) {
                                 item { Heading(ViewerWording.BLOCKS, CleanTags.VIEWER_BLOCKS) }
@@ -125,12 +127,30 @@ private fun Heading(text: String, tag: String) {
     }
 }
 
-/** Label over value; read as one by TalkBack. Never selectable, never logged. */
+/** At this list width and over, a field's label sits beside its value (XMP's text stays under its label). */
+private val WIDE_LIST = 560.dp
+
+/** Label over value, or beside it on a wide list; read as one by TalkBack. Never selectable, never logged. */
 @Composable
-private fun FieldRow(field: MetaField, monospace: Boolean) {
+private fun FieldRow(field: MetaField, monospace: Boolean, wide: Boolean) {
+    val style = if (monospace) MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace) else MaterialTheme.typography.bodyLarge
+    if (wide && !monospace) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.Top) {
+            Text(
+                field.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(0.36f).padding(end = 16.dp, top = 2.dp),
+            )
+            Text(field.value, style = style, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(0.64f))
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
         Text(field.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val style = if (monospace) MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace) else MaterialTheme.typography.bodyLarge
-        Text(field.value, style = style, color = MaterialTheme.colorScheme.onSurface)
+        // An XMP packet that holds nothing says so in plain words; its markup, if any, follows as it is in the file.
+        val note = if (monospace) ViewerWording.xmpNote(field.value) else null
+        if (note != null) Text(note, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        if (note != ViewerWording.XMP_NO_TEXT) Text(field.value, style = style, color = MaterialTheme.colorScheme.onSurface)
     }
 }

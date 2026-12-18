@@ -170,8 +170,9 @@ private fun ItemList(state: CleanUiState, previews: Map<Int, Preview>, viewModel
     val listState = rememberLazyListState()
     // The notice arrives once a picture with a gain map has been read: keep it in view if the list is still at its top.
     // The same for the file-name notice (C-3).
-    LaunchedEffect(state.anyGainMap, state.anyRealName) {
-        if ((state.anyGainMap || state.anyRealName) && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
+    val nameNotice = state.nameNotice
+    LaunchedEffect(state.anyGainMap, nameNotice) {
+        if ((state.anyGainMap || nameNotice != null) && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
     }
     LazyColumn(
         modifier.testTag(CleanTags.LIST),
@@ -182,13 +183,13 @@ private fun ItemList(state: CleanUiState, previews: Map<Int, Preview>, viewModel
         if (state.anyGainMap) {
             item(key = "hdr") { Notice(MetaWording.ULTRA_HDR, CleanTags.HDR_NOTICE) }
         }
-        if (state.anyRealName) {
-            item(key = "name") { Notice(MetaWording.NAME_KEPT, CleanTags.NAME_NOTICE) }
+        if (nameNotice != null) {
+            item(key = "name") { Notice(nameNotice, CleanTags.NAME_NOTICE) }
         }
         items(state.items, key = { it.index }) { item ->
             ItemCard(
                 item, previews[item.index], enabled = !state.running, onJpegCopy = { viewModel.setJpegCopy(item.index, it) },
-                onInfo = if (viewModel.viewerAvailable && item.viewable) ({ viewModel.openViewer(item.index) }) else null,
+                onInfo = if (viewModel.viewerAvailable && item.showsInfo) ({ viewModel.openViewer(item.index) }) else null,
             )
         }
     }
@@ -279,8 +280,8 @@ private fun ColumnScope.ReportLines(item: CleanItem, enabled: Boolean, onJpegCop
     val body = MaterialTheme.typography.bodyMedium
     val lines: List<String> = when (info?.kind) {
         null -> listOf(MetaWording.READING)
-        ItemKind.LOSSLESS -> listOf(MetaWording.carries(info.report!!))
-        ItemKind.HEIC -> MetaWording.heic(info.report!!, info.ref)
+        ItemKind.LOSSLESS -> listOf(MetaWording.carries(info.report!!, item.detail))
+        ItemKind.HEIC -> MetaWording.heic(info.report!!, info.ref, item.detail)
         ItemKind.UNSUPPORTED -> listOf(MetaWording.UNSUPPORTED)
         ItemKind.HEIC_UNDECODABLE -> listOf(MetaWording.HEIC_UNDECODABLE)
         ItemKind.UNREADABLE -> listOf(MetaWording.UNREADABLE)
@@ -329,7 +330,7 @@ private fun RunLine(item: CleanItem, details: Boolean, onDetails: () -> Unit) {
                         Text(MetaWording.savedSummary(c, reported, Formats::bytes), style = body, color = MaterialTheme.colorScheme.onSurface)
                     } else {
                         Text(MetaWording.saved(c.name, c.bytesOut, c.bytesIn, Formats::bytes), style = body, color = MaterialTheme.colorScheme.onSurface)
-                        val what = if (c.jpegCopy) MetaWording.JPEG_COPY_CLEAN else MetaWording.afterClean(reported, c.removed, c.orientationKept)
+                        val what = if (c.jpegCopy) MetaWording.JPEG_COPY_CLEAN else MetaWording.afterClean(reported, c.removed, c.orientationKept, item.detail)
                         if (what != null) Text(what, style = body, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

@@ -120,10 +120,12 @@ class MetadataViewerTest {
         }
 
         // HEIC, where the device can make one (no EXIF in it): ExifInterface's listing, the reader's limit, nothing found.
+        // v1.1 fixes: a picture whose listing is empty and complete offers no (i); the viewer still says so when opened.
         val heicAt = set.indexOfFirst { it.mime == "image/heic" }
         if (heicAt >= 0) {
-            compose.onNodeWithTag(CleanTags.LIST).performScrollToNode(hasTestTag(CleanTags.info(heicAt)))
-            compose.onNodeWithTag(CleanTags.info(heicAt)).performClick()
+            compose.onNodeWithTag(CleanTags.LIST).performScrollToNode(hasTestTag(CleanTags.item(heicAt)))
+            compose.onNodeWithTag(CleanTags.info(heicAt)).assertDoesNotExist()
+            compose.runOnUiThread { vm.openViewer(heicAt) }
             compose.waitUntil(10_000) { vm.viewer.value?.listing != null || vm.viewer.value?.failed == true }
             compose.waitForIdle()
             val notes = compose.onNodeWithTag(CleanTags.VIEWER_NOTES).fetchSemanticsNode()
@@ -131,7 +133,7 @@ class MetadataViewerTest {
             assertTrue("HEIC notes: the reader's limit", notes.contains(ViewerWording.HEIC))
             val listed = vm.viewer.value?.listing
             assertTrue("HEIC notes: nothing found (listed keys ${listed?.fields?.map { it.key }}, blocks ${listed?.blocks?.map { it.kind }})", notes.contains(ViewerWording.NOTHING))
-            assertEquals("the lister is not asked for HEIF", 3, lister.calls.size)
+            assertTrue("the lister is not asked for HEIF", lister.calls.none { it.format == PictureFormat.HEIF })
             compose.onNodeWithTag(CleanTags.VIEWER_BACK).performClick()
             compose.waitForIdle()
             TestReport.line("viewer HEIC: ExifInterface's listing, the reader's limit and \"nothing found\" shown")

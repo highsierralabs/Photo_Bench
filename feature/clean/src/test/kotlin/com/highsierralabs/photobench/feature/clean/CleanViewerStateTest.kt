@@ -91,6 +91,11 @@ class CleanViewerStateTest {
         assertTrue(v.viewerAvailable)
         assertTrue(v.state.value.items[0].viewable)
         assertFalse("an OTHER format is not offered", v.state.value.items[1].viewable)
+        // v1.1 fixes 1.9: the card's summary read the session copy once through the lister; only flags were kept.
+        assertEquals(listOf(jpegRef.key), opened)
+        assertEquals(MetaDetail.of(listing), v.state.value.items[0].detail)
+        opened.clear()
+        read.clear()
         v.openViewer(0)
         val s = v.viewer.value!!
         assertEquals(0, s.index)

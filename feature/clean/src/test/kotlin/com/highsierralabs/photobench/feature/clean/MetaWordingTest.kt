@@ -21,7 +21,7 @@ class MetaWordingTest {
     fun everyKindAlone() {
         val expected = mapOf(
             MetaKind.LOCATION to "location",
-            MetaKind.CAMERA to "camera model and settings",
+            MetaKind.CAMERA to "camera details",
             MetaKind.DATES to "dates and times",
             MetaKind.THUMBNAIL to "thumbnail",
             MetaKind.SOFTWARE to "software used",
@@ -47,7 +47,7 @@ class MetaWordingTest {
     fun allTogetherInOrder() {
         val line = MetaWording.carries(jpeg(MetaKind.entries.reversed().toSet()))
         assertEquals(
-            "Carries: location, camera model and settings, dates and times, thumbnail, software used, author or copyright, " +
+            "Carries: location, camera details, dates and times, thumbnail, software used, author or copyright, " +
                 "comments or description, extra description data (XMP), press and caption data (IPTC), content credentials " +
                 "(a record of how it was made and edited), Ultra HDR gain map, other embedded images, orientation, other metadata.",
             line,
@@ -185,7 +185,44 @@ class MetaWordingTest {
 
     @Test
     fun theNameNotice() {
-        assertEquals("The file name is kept. Rename the copy if the name itself gives something away.", MetaWording.NAME_KEPT)
+        // v1.1 fixes 1.7: no rename control is promised; the advice names what the user can do elsewhere.
+        val advice = "If a name gives something away, rename the copy afterwards in a files app, or open the picture in the " +
+            "editor (Edit a picture) and save it under a new name."
+        assertEquals("The file name is kept. $advice", MetaWording.nameNotice(named = true, unnamed = false))
+        assertFalse(MetaWording.NAME_KEPT.contains("Rename the copy if"))
+        // v1.1 fixes 1.6: both ways in, in the About screen's terms.
+        assertEquals(
+            "The Photo Picker does not pass on file names, so a picture that comes without one is copied under the date and " +
+                "time, such as Photo_20261218_093005_clean.jpg.",
+            MetaWording.nameNotice(named = false, unnamed = true),
+        )
+        val mixed = MetaWording.nameNotice(named = true, unnamed = true)!!
+        assertTrue(mixed, mixed.startsWith("The file name is kept when the picture comes with one; the others are copied under the date and time"))
+        assertTrue(mixed, mixed.endsWith(advice))
+        assertNull(MetaWording.nameNotice(named = false, unnamed = false))
+    }
+
+    @Test
+    fun theListingNarrowsCameraAndXmp() {
+        // v1.1 fixes 1.9: the summary claims no more than the listing found.
+        val cam = setOf(MetaKind.CAMERA)
+        val x = setOf(MetaKind.XMP)
+        assertEquals("Carries: camera maker and model.", MetaWording.carries(jpeg(cam), MetaDetail(maker = true, model = true)))
+        assertEquals("Carries: camera model.", MetaWording.carries(jpeg(cam), MetaDetail(model = true)))
+        assertEquals(
+            "Carries: camera maker, model, lens and settings.",
+            MetaWording.carries(jpeg(cam), MetaDetail(maker = true, model = true, lens = true, settings = true)),
+        )
+        assertEquals("Carries: camera serial numbers and maker notes.", MetaWording.carries(jpeg(cam), MetaDetail(serials = true, makerNotes = true)))
+        assertEquals("Carries: camera details.", MetaWording.carries(jpeg(cam), MetaDetail()))
+        assertEquals("Carries: an empty XMP packet.", MetaWording.carries(jpeg(x), MetaDetail(xmpEmpty = true)))
+        assertEquals("Carries: extra description data (XMP).", MetaWording.carries(jpeg(x), MetaDetail()))
+        assertEquals(
+            "Removed: camera maker and model, an empty XMP packet.",
+            MetaWording.removed(cam + x, null, MetaDetail(maker = true, model = true, xmpEmpty = true)),
+        )
+        val heic = MetaReport(PictureFormat.HEIF, cam, 1, false, 0, false, com.highsierralabs.photobench.core.model.CleanBlocker.NOT_LOSSLESS)
+        assertEquals("Carries: camera model.", MetaWording.heic(heic, detail = MetaDetail(model = true)).first())
     }
 
     @Test

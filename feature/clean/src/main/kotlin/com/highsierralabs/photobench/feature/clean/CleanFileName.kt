@@ -57,38 +57,53 @@ internal object CleanFileName {
 
     /**
      * [format] is the copy's format: the input's for a lossless clean, JPEG for a HEIC's JPEG copy. [nowMillis] names a
-     * picture that came with no real name; [ordinal] (1, 2, 3, ...) numbers such pictures within one run: the second is
-     * `Photo_<stamp>_clean_2.<ext>`.
+     * picture that came with no real name. Within one run [RunNamer] numbers names that would repeat, as the saver
+     * numbers a taken name (`name (1).ext`).
      */
-    fun of(displayName: String?, format: PictureFormat, nowMillis: Long, ordinal: Int = 1): String {
+    fun of(displayName: String?, format: PictureFormat, nowMillis: Long): String {
         val (safe, ext) = split(displayName)
         val outExt = if (ext.isNotEmpty() && sameFormat(ext, format)) ext else canonical(format)
         if (!isBare(displayName)) return safe + Limits.CLEAN_SUFFIX + "." + outExt
         val base = "Photo_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date(nowMillis))
-        val n = if (ordinal > 1) "_$ordinal" else ""
-        return base + Limits.CLEAN_SUFFIX + n + "." + outExt
+        return base + Limits.CLEAN_SUFFIX + "." + outExt
+    }
+
+    /**
+     * [name], or `base (1).ext`, `base (2).ext`, ... (before the extension), the first not in [taken], compared ignoring
+     * case: the rule imaging's saver applies to a name already in Pictures/Photo Bench (DisplayNames.firstFree), so a
+     * name numbered here and one numbered by the saver look alike (v1.1 fixes 2.9).
+     */
+    fun firstFree(name: String, taken: Collection<String>): String {
+        val lower = taken.mapTo(HashSet()) { it.lowercase() }
+        if (name.lowercase() !in lower) return name
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var n = 1
+        while ("$base ($n)$ext".lowercase() in lower) n++
+        return "$base ($n)$ext"
     }
 }
 
 /**
  * Names the copies of one run (C-2): pictures with a real name keep it; pictures with none share the run's time stamp
- * (taken when the run starts, from the injected clock) and are numbered `_2`, `_3`, ... after the first. Used on the
- * queue's one worker at a time.
+ * (taken when the run starts, from the injected clock). A name the run already gave is numbered as the saver numbers a
+ * taken one (`Photo_<stamp>_clean (1).jpg`, `IMG_1_clean (1).jpg`), so every wished name of a run is unique (v1.1 fixes
+ * 2.9). Used on the queue's one worker at a time.
  */
 internal class RunNamer(private val now: () -> Long) {
     private var stamp: Long? = null
-    private var bare = 0
+    private val given = ArrayList<String>()
 
-    /** A new run: a new stamp, numbering from 1 again. */
+    /** A new run: a new stamp, no names given yet. */
     fun startRun() {
         stamp = now()
-        bare = 0
+        given.clear()
     }
 
     fun name(displayName: String?, format: PictureFormat): String {
-        if (!CleanFileName.isBare(displayName)) return CleanFileName.of(displayName, format, now())
-        val t = stamp ?: now().also { stamp = it }
-        bare++
-        return CleanFileName.of(displayName, format, t, bare)
+        val wish = if (!CleanFileName.isBare(displayName)) CleanFileName.of(displayName, format, now())
+        else CleanFileName.of(displayName, format, stamp ?: now().also { stamp = it })
+        return CleanFileName.firstFree(wish, given).also { given += it }
     }
 }

@@ -120,8 +120,11 @@ class CleanFlowTest {
             val expected = metas[i].expectedKindsFor(formats[i])
             assertTrue("card $i: report lacks ${expected - report.kinds}", report.kinds.containsAll(expected))
             val shown = textOf(CleanTags.report(i))
-            assertEquals("card $i", MetaWording.carries(report), shown)
-            for (k in expected) assertTrue("card $i lacks '${MetaWording.words(k)}'", shown.contains(MetaWording.words(k)))
+            // v1.1 fixes 1.9: the card's words are narrowed by the same listing the viewer shows (core/meta's MetaLister).
+            val bytes = set[i].bytes
+            val detail = MetaDetail.of(com.highsierralabs.photobench.core.meta.MetaLister.list({ bytes.inputStream() }, formats[i]))
+            assertEquals("card $i", MetaWording.carries(report, detail), shown)
+            for (k in expected) assertTrue("card $i lacks '${MetaWording.words(k, detail = detail)}'", shown.contains(MetaWording.words(k, detail = detail)))
         }
         // C-1: the kept orientation is on its own line, not in the "Carries" sentence.
         val sideways = textOf(CleanTags.report(1)).split("\n")

@@ -28,6 +28,19 @@ internal object ViewerWording {
     const val BLOCKS_NOTE: String = "These parts are in the file, but this app does not show what is in them."
     const val CLOSE: String = "Close metadata"
 
+    const val XMP_NO_PROPERTIES: String = "No properties: the packet is only an empty frame."
+    const val XMP_NO_TEXT: String = "No text: the packet is empty."
+
+    /**
+     * A line in plain words over an XMP field that holds nothing (v1.1 fixes 1.9): its markup with no property in it, or no
+     * text at all (core/meta's "(empty)"). Null for a packet with content.
+     */
+    fun xmpNote(value: String): String? = when {
+        value.isBlank() || value.trim() == "(empty)" -> XMP_NO_TEXT
+        MetaDetail.isEmptyXmp(value) -> XMP_NO_PROPERTIES
+        else -> null
+    }
+
     /** The (i)'s content description. */
     fun infoDescription(name: String): String = "Metadata of $name"
 

@@ -191,6 +191,31 @@ Acceptance (M5):
 - Phone-suite dry run on the emulator: the class skips, saying why.
 - Screenshots (phone4, portrait and landscape): the clean screen with the (i) buttons; the viewer on the JPEG fixture.
 
+**M6. Version 1.1 fixes and polish** (stranger report 2, `.tmp/RUN/v11-fix-common.md`; all polish items, P). Started
+2026-12-18 09:25 by the clock.
+- P [1.7] The file-name notice offers no rename control: reworded to say what the user can do (rename the copy afterwards
+  in a files app, or open the picture with "Edit a picture" and save it under a new name), no control promised.
+- P [1.6] Picker pictures come without names: the notice says what really happens for both ways in, in the About
+  screen's words ("The file name is kept when the picture comes with one"): kept when it comes with one; a dated name
+  (`Photo_<date>_<time>_clean`) when it does not. Three cases: all named, none named, mixed.
+- P [2.9] Copies of one run that would share a name are numbered as the saver numbers a taken name (`name (1).ext`,
+  `name (2).ext`), not `_clean_2`: `RunNamer` keeps the names it gave in the run and applies the saver's rule
+  (`DisplayNames.firstFree`: ` (n)` before the extension, compared ignoring case), so every name of a run is unique
+  before the saver sees it.
+- P [1.9] The summary claims no more than the file holds: when the card is read, the same listing the viewer would show
+  (the bound lister; ExifInterface's for HEIC) is read once more and reduced to a `MetaDetail` (flags only, no value: maker,
+  model, lens, capture settings, serial numbers, maker notes, an empty XMP packet, nothing listed). The CAMERA kind's
+  words come from it ("camera maker and model", "camera model, lens and settings"; "camera details" when nothing more
+  is known) and an XMP packet with no content is "an empty XMP packet". The kinds themselves stay core/meta's (T02's
+  report decides what is removed; the detail only words it). Nothing is needed from T02 for this.
+- P The (i) on a picture that carries nothing: hidden when the listing is empty and complete (the viewer would only say
+  "No metadata found."; the card already says "Carries no metadata").
+- P The viewer in phone landscape and with much metadata: looked at and tidied (see Progress).
+
+Acceptance (M6): JVM `MetaWordingTest`, `CleanFileNameTest` extended (notice cases, detail words, ` (1)` numbering);
+`check-task T09 --device --on phone4` passes with `CleanFlowTest` brought up to date; before and after screenshots
+opened (bare-name notice, named notice, summary vs viewer, (i) on a plain JPEG, viewer landscape).
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T09` exits 0.
@@ -401,7 +426,53 @@ Version 1.1 (DC-01), M5 the metadata viewer (2026-12-18, phone4):
   keys there, by the fixture's design).
 - Failed repairs: none.
 
+Version 1.1 fixes and polish, M6 (2026-12-18, phone4; started 09:25 by the clock):
+- [x] M6 written into §5 before code. Files: main `MetaDetail.kt` (new), `MetaWording.kt` (`camera`, `detail` threaded
+  through `words`/`list`/`carries`/`heic`/`removed`/`afterClean`, `RENAME_ADVICE`, `NAME_KEPT`, `NAME_DATED`,
+  `NAME_MIXED`, `nameNotice`), `CleanFileName.kt` (`firstFree`, `RunNamer` numbering, `of` without an ordinal),
+  `CleanViewModel.kt` (`CleanItem.detail`, `showsInfo`, `detailOf`, `anyBareName`, `nameNotice`), `CleanScreen.kt`
+  (the notice, the detail, the (i) rule), `MetadataViewer.kt` (label beside value on a list 560 dp wide or more); tests
+  `MetaDetailTest` (4, new), `MetaWordingTest` (+1, two updated), `CleanFileNameTest` (+1, two updated),
+  `CleanViewerStateTest` (the summary's read counted before the viewer's), androidTest `CleanFlowTest` (the card's words
+  computed with the same `MetaDetail` from core/meta's `MetaLister`).
+- `check-task T09`: "feature/clean: JVM 53/53 passed", "CHECK PASS T09" (11 s). First device run: "device 3/4
+  passed", `MetadataViewerTest#showsEveryPlantedValueAndLogsNone` failing at the scroll to the HEIC card's (i), which this
+  change hides (the test was built before its update); the test now asserts the (i) is absent and opens the viewer
+  from the view model, and counts no HEIF call to the lister instead of three calls in all (the summary now reads
+  through the lister too). `CleanFlowTest` passed with the narrowed words on that first run.
+- The orchestrator's question (T02 done; the stranger's "XMP packet (empty)"): `EmptyXmpTest` (JVM, new) runs core/meta's
+  `MetaLister` on a JPEG holding the stranger's packet (58 characters, `<x:xmpmeta ...><rdf:RDF/></x:xmpmeta>`, checked
+  in the stranger's sample file with its own script): the value is the markup, not "(empty)". The same packet blanked to
+  zero bytes gives "(empty)". This module hands the lister the session copy's bytes unchanged
+  (`lister.list({ imaging.openInput(ref) }, ref.format)`), and the app binds the real `MetaLister`
+  (`AppRoot.kt`, two-argument `factory`). So the bytes the stranger's device read had no text in that packet: inferred,
+  not reproduced, that the copy the Photo Picker served (or imaging's copy of it) differs from the file there; not
+  core/meta's doing. What would settle it: pick that sample through the Photo Picker in the app on an emulator and
+  compare the session copy's XMP segment with the file's (T04's or the orchestrator's; this task's host has no picker).
+  Either way the viewer now says what such a packet holds: "No properties: the packet is only an empty frame." over its
+  markup, or "No text: the packet is empty." in place of "(empty)" (`ViewerWording.xmpNote`); the summary says "an empty
+  XMP packet" for both.
+- `check-task T09 --device --on phone4` (second run, 09:47): "feature/clean: JVM 55/55 passed", "feature/clean: device
+  4/4 passed", one QUALIFY (the HEIC fixture's EXIF, as before), "CHECK PASS T09" (50 s); "viewer HEIC: ExifInterface's
+  listing, the reader's limit and \"nothing found\" shown", "log check: 1051 lines ..., none of 25 planted strings".
+- Seen (phone4, `.tmp/T09/v11fix/`, all opened, fabricated values only). Before: `before-mixed-bare.png` (two picker
+  pictures as "Picture 1/2" under "The file name is kept. Rename the copy ..."; "camera model and settings"),
+  `before-bad.png` (an (i) on the plain JPEG that carries nothing and on the HEIC with nothing listed),
+  `before-viewer-land.png` (landscape viewer: four fields a screen, label over value, the right two thirds empty).
+  After: `after-mixed-bare.png` (the mixed notice: kept when it comes with one, the others dated, the rename advice;
+  "camera maker, model, settings and serial numbers"), `after-all-bare.png` (only the Photo Picker line, no rename
+  advice), `after-bad.png` (named notice with the advice; no (i) on the plain JPEG or the empty HEIC; the truncated JPEG
+  keeps its (i)), `after-viewer-cards.png` (viewer fixtures: "camera maker, model, lens, settings, serial numbers and
+  maker notes"), `after-viewer-land.png`, `after-viewer-land2.png` (label left, value right, about twice the fields a
+  screen; headings and rules as before), `after-viewer-portrait.png` (portrait unchanged, label over value).
+- Failed repairs: none (all items are polish).
+
 ## 9. Surprises and discoveries
+
+- 2026-12-18 (M6). core/meta reports the gain map after the primary EOI as both HDR_GAIN_MAP and OTHER_EMBEDDED (T02
+  decision log, 2026-12-17), so an Ultra HDR card says "Ultra HDR gain map, other embedded images" when the gain map is
+  the only embedded image. Left as is: OTHER_EMBEDDED also stands for a motion photo's video, which the listing names
+  only as a gain-map or unknown block, so this module cannot tell the two apart. Reported for T02.
 
 - 2026-12-18 (M5). ExifInterface invents values: for the emulator's HEIC (no EXIF in it) it lists `LightSource` 0, and it
   fills `Orientation`, `ImageWidth` and `ImageLength` itself (`addDefaultValuesForCompatibility`, the HEIF container's
@@ -493,6 +564,25 @@ Numbers are starting values the executor may move with an entry here.
 - 2026-12-18 (M5). The log case reads the whole process log with `UiAutomation.executeShellCommand("logcat -d --pid")`
   (shell user, every tag) and names leaks by their index in `ViewerPlanted.STRINGS`, never the string.
 
+- 2026-12-18 (M6, 1.9). The summary's words are narrowed by the listing, not by a change to core/meta: `MetaKind` is a
+  frozen contract and T02's report stays the authority on what the strip removes. The view model reads the listing once
+  when a card is read (the same lister the viewer uses; ExifInterface's for HEIC) and keeps only `MetaDetail`'s flags.
+  Without a detail (no lister, a failed read) CAMERA says "camera details", which claims nothing the file may lack; the
+  old "camera model and settings" claimed settings even when none were there.
+- 2026-12-18 (M6, after T02 finished). T02 now offers `Meta.detailedReport` (`KindDetail`: CAMERA_MODEL,
+  CAMERA_SETTINGS, CAMERA_SERIAL, MAKER_NOTES, XMP_CONTENT). Not adopted in this wave: the listing gives finer words
+  (maker, model and lens apart), is the very thing the viewer shows beside the summary, and covers HEIC through the same
+  path; the cost is one more read of the session copy per card. A later change may switch JPEG, PNG and WebP to it and
+  keep the listing for HEIC.
+- 2026-12-18 (M6, the (i)). Hidden when the listing is empty and complete: the viewer would only say "No metadata
+  found.", and the card already says "Carries no metadata" (or, for HEIC, that nothing could be listed). A truncated file
+  keeps its (i): what was read before the damage is listed.
+- 2026-12-18 (M6, 2.9). The run numbers its own names with the saver's rule (` (n)` before the extension, ignoring
+  case) rather than leaving a clash to the saver, so the names are unique whatever saver is bound (the test fake
+  numbers the same way). A name already in Pictures/Photo Bench is still numbered by the saver.
+- 2026-12-18 (M6, landscape viewer). On a list 560 dp wide or more a field's label sits beside its value (36/64); XMP's
+  monospace text stays under its label, as it can run to many lines.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan settled all nine (2026-12-17). Each request's fate is at its start. None open.
@@ -558,3 +648,14 @@ with the viewer open (JVM-tested through the SavedStateHandle only); an XMP pack
 Retrospective: the real work was in the wording's truthfulness. Three things only the screenshots showed: the gain-map
 notice for a set where only a skipped file carried one, the "Removed:" line repeating the report as a wall of text, and
 the notice scrolling out of view when it arrived. Lease waits on the shared emulator cost about 40 minutes of the run.
+
+**Version 1.1 fixes and polish, M6 (2026-12-18, 09:25 to 09:48 by the clock): done.** All six polish items done, none
+left. The file-name notice says what really happens for both ways in (kept when the picture comes with one; dated when
+the Photo Picker hides it) and no longer promises a rename control; a run numbers repeated names ` (1)`, ` (2)` as the
+saver does; the summary's camera and XMP words come from the same listing the viewer shows ("camera maker and model",
+"an empty XMP packet"); the (i) is hidden where the viewer would only say "No metadata found."; the viewer puts label
+beside value on a wide list and says in words when an XMP packet holds nothing. Evidence in Progress: JVM 55/55, device
+4/4 on phone4, before and after screenshots opened. Not verified: the stranger's own picture through the Photo Picker
+(the "(empty)" XMP is explained only as far as the lister: see Progress); the new XMP note on a device (no device
+fixture holds an empty packet; JVM-tested); the summary on a real Pixel photo (the orchestrator's phone suite); tablet
+width for the two-column viewer; TalkBack reading of the two-column row. No contract change, no library, no agreed row.

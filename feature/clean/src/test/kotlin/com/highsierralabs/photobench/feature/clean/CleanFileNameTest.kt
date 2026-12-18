@@ -44,13 +44,12 @@ class CleanFileNameTest {
         // C-2: the Photo Picker hides names; a bare number is no name. The base agrees with feature/save's S-2.
         assertEquals("Photo_20261217_093005_clean.jpg", n("277.jpg"))
         assertEquals("Photo_20261217_093005_clean.png", n("1000000042.png", PictureFormat.PNG))
-        assertEquals("Photo_20261217_093005_clean_2.jpg", CleanFileName.of("278.jpg", PictureFormat.JPEG, now, 2))
         assertTrue(CleanFileName.isBare("277.jpg"))
         assertTrue(CleanFileName.isBare(null))
         // A real name is kept, digits and all (OUT-5).
         assertEquals("IMG_1234_clean.jpg", n("IMG_1234.jpg"))
         assertEquals("20261201_123456_clean.jpg", n("20261201_123456.jpg"))
-        assertEquals("PXL_20261201_123456789_clean.jpg", CleanFileName.of("PXL_20261201_123456789.jpg", PictureFormat.JPEG, now, 3))
+        assertEquals("PXL_20261201_123456789_clean.jpg", CleanFileName.of("PXL_20261201_123456789.jpg", PictureFormat.JPEG, now))
     }
 
     @Test
@@ -61,11 +60,30 @@ class CleanFileNameTest {
         assertEquals("Photo_20261217_093005_clean.jpg", namer.name("277.jpg", PictureFormat.JPEG))
         clock += 2_000 // the run's stamp holds for every picture in it
         assertEquals("IMG_1_clean.jpg", namer.name("IMG_1.jpg", PictureFormat.JPEG))
-        assertEquals("Photo_20261217_093005_clean_2.png", namer.name("278.png", PictureFormat.PNG))
-        assertEquals("Photo_20261217_093005_clean_3.jpg", namer.name(null, PictureFormat.JPEG))
-        // A new run: a new stamp, numbered from 1 again.
+        // v1.1 fixes 2.9: a name the run already gave is numbered as the saver numbers a taken name, " (1)".
+        assertEquals("Photo_20261217_093005_clean.png", namer.name("278.png", PictureFormat.PNG))
+        assertEquals("Photo_20261217_093005_clean (1).jpg", namer.name(null, PictureFormat.JPEG))
+        assertEquals("Photo_20261217_093005_clean (2).jpg", namer.name("280.jpg", PictureFormat.JPEG))
+        assertEquals("Photo_20261217_093005_clean (1).png", namer.name("281.png", PictureFormat.PNG))
+        assertEquals("IMG_1_clean (1).jpg", namer.name("IMG_1.jpg", PictureFormat.JPEG))
+        // A new run: a new stamp, nothing given yet.
         namer.startRun()
         assertEquals("Photo_20261217_093007_clean.jpg", namer.name("279.jpg", PictureFormat.JPEG))
+        assertEquals("IMG_1_clean.jpg", namer.name("IMG_1.jpg", PictureFormat.JPEG))
+    }
+
+    @Test
+    fun numbersLikeTheSaver() {
+        assertEquals("a_clean.jpg", CleanFileName.firstFree("a_clean.jpg", listOf("b_clean.jpg")))
+        assertEquals("a_clean (1).jpg", CleanFileName.firstFree("a_clean.jpg", listOf("A_CLEAN.JPG")))
+        assertEquals("a_clean (3).jpg", CleanFileName.firstFree("a_clean.jpg", listOf("a_clean.jpg", "a_clean (1).jpg", "a_clean (2).jpg")))
+        assertEquals("noext (1)", CleanFileName.firstFree("noext", listOf("noext")))
+        // Every name of a long run is unique.
+        val namer = RunNamer { now }
+        namer.startRun()
+        val names = (1..25).map { namer.name("$it.jpg", PictureFormat.JPEG) }
+        assertEquals(25, names.map { it.lowercase() }.toSet().size)
+        assertEquals("Photo_20261217_093005_clean (24).jpg", names.last())
     }
 
     @Test
