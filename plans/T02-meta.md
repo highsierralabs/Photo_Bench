@@ -1,7 +1,7 @@
 ---
 id: T02-meta
 title: Metadata report and lossless stripper
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done         # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T00]
 owns:
   - plans/T02-meta.md
@@ -151,18 +151,23 @@ Pure functions and seeded fixtures: re-running gives the same bytes. Nothing is 
 
 ## 8. Progress
 
-- [ ] M1 The JPEG walk and stripper, with an independent walker to check it
-- [ ] M2 Refusal, truncation and fuzz
-- [ ] M3 EXIF: the orientation reader, the report's EXIF kinds, the orientation block
-- [ ] M4 PNG
-- [ ] M5 WebP, the XMP hints, and the report for all three formats
-- [ ] M6 Streaming proof and the public surface
+- [x] M1 The JPEG walk and stripper, with an independent walker to check it (2026-12-17). `JpegStripTest` (3), `ScanTrapTest` (1), `JpegImageIoReadBackTest` (1) pass in an isolated run (`node .tmp/T02/run.mjs :core:meta:test --tests ...`, a scratch wrapper over `scripts/lib/gradle.mjs runGradle('T02', ...)`). ScanTrap first failed on a test fault (the progressive file's first scan is too short for four signatures); it now uses the longest scan.
+- [x] M2 Refusal, truncation and fuzz (2026-12-17). `JpegTruncationTest`, `JpegFuzzTest` (3 x 3,000 mutations), `JpegRefusalTest` (5), `SourceChangedTest` (2) pass. Two test faults fixed on the way: a byte inserted right after SOI made the file unrecognised (the sniff needs FF D8 FF), and the fuzz walker did not allow the orientation APP1 that CLEAN keeps.
+- [x] M3 EXIF: the orientation reader, the report's EXIF kinds, the orientation block (2026-12-17). `TiffReaderTest` (3), `OrientationTest` (3), `OrientationBlockTest` (3) pass on the first run.
+- [x] M4 PNG (2026-12-17). `PngStripTest` (2), `PngImageIoReadBackTest` (1), `PngTruncationTest` (1), `PngFuzzTest` (3 x 3,000) pass on the first run.
+- [x] M5 WebP, the XMP hints, and the report for all three formats (2026-12-17). `WebpStripTest` (2), `WebpTruncationTest` (1), `WebpFuzzTest` (3 x 3,000), `ReportTest` (3, 24 fixtures in the table) pass on the first run.
+- [x] M6 Streaming proof and the public surface (2026-12-17). `StreamingTest`: "StreamingTest: 400 MB in 0.30 s, max heap 256 MB" (6,100 blocks of 64 KiB scan data with stuffed FF 00 and RSTn, plus headers, EOI and a 1 MiB trailer; output length exactly input minus trailer minus the two APP1s). `ExportModeTest` (500 seeded fixtures), `FileStripperTest` (2) pass.
+- [x] Acceptance (2026-12-17): `node scripts/check-task.mjs T02` -> "core/meta: JVM 39/39 passed", "CHECK PASS T02", 10 s; the 21 named classes all ran (JUnit XML: 0 failures, 0 errors; slowest JpegFuzzTest 1.0 s; whole suite about 5 s of test time). Search of `core/meta/src/main` for `java.awt`, `javax.`, `java.nio.file`: no match. Search of `core/meta/src/test/.../testkit` (the `Test*Walker`s, `TestTiff`, `Samples`) for imports from the main package: no match. The gate's API lint (`scripts/lib/lint-core.mjs runLintCore`, run under `.tmp/T02/`, NewApi at minSdk 29 over every `core/*/src/main`) -> code 0, no errors, 42 s.
+- [x] The checks were seen to bite (2026-12-17), two faults planted in main and then undone: keeping COM segments made `JpegStripTest` ("segments expected ...") and `JpegFuzzTest` ("a dropped segment type is left") fail; reading the whole input into memory in pass 1 made `StreamingTest` fail with `OutOfMemoryError: Java heap space`. `ReportTest` stayed green on the COM fault (report and strip agree with each other by construction; the strip tests are the ones that catch it). A search for the plant marker afterwards found nothing.
 
-Failed repairs: none
+Failed repairs: none (the three first-run failures were faults in tests, each fixed once; see M1 and M2).
 
 ## 9. Surprises and discoveries
 
-None yet.
+- 2026-12-17: **A defect in T00's test fixtures (not fixed here, reported).** `FabricatedMeta.expectedKindsFor(WEBP)` removes `HDR_GAIN_MAP` (`core/model/src/testFixtures/.../FabricatedMeta.kt` line 63), but for a `gainMapMetadata = true` meta `WebpFixtures.container` writes `Payloads.xmpPacket(meta)` (`WebpFixtures.kt` line 28), and that packet carries the `hdrgm:` namespace and `hdrgm:Version` (`Bytes.kt` line 144), which this plan's XMP hints report as `HDR_GAIN_MAP`. So `Meta.report` of `WebpFixtures.container(..., FabricatedMeta.FULL)` says `expectedKindsFor(WEBP) + HDR_GAIN_MAP`. A device case in T04 or T09 that compares a WebP report with `expectedKindsFor(WEBP)` for FULL will see one kind more. Suggested fix (T00's): subtract `HDR_GAIN_MAP` for WebP only when the XMP packet is not written or `gainMapMetadata` is false. This task's table adds the kind and says why (`Samples.webpFixtures`).
+- 2026-12-17: Everything else matched: the ImageIO JPEG reader accepted the fixture with a JFIF thumbnail, a JFXX extension, a split ICC profile and an Adobe APP14 (and decodes original and copy to identical pixels); the JDK PNG reader lists the kept orientation `eXIf` as an `UnknownChunk`.
+- 2026-12-17: The 400 MB streaming strip takes 0.2 to 0.3 s on this PC (both passes, CRC-32 included): reading a file twice costs nothing that matters next to an encode.
+- 2026-12-17 (for T04 and T09): `ContainerWalker.imageDataHash` of an original and its copy are equal for every fixture: the stripper keeps everything from the first SOS to the primary EOI, the tables between progressive scans included, and FF fill bytes before a kept marker. A segment between scans that is dropped (an APPn or COM there, never seen in a real file) would make the hashes differ while the scans stay identical.
 
 ## 10. Decision log
 
@@ -178,6 +183,16 @@ None yet.
 - 2026-12-17: The orientation block is big-endian, one IFD0 entry, 26 bytes of TIFF; WebP's has no `Exif\0\0` prefix. Reason: the smallest valid EXIF; libwebp's own form for WebP [M]. The reader accepts both forms on input.
 - 2026-12-17: Starting values the executor may move with an entry here: the 64 KiB copy buffer, the 1 MiB cap on a text or EXIF chunk read for classification, 1,000 IFD entries, the 400 MB streaming test and its 10 s bound, 3,000 fuzz mutations per fixture, the 90 s suite budget.
 
+- 2026-12-17 (executor): `Meta.report` of a file that cannot be walked to its end (TRUNCATED, MALFORMED, UNSUPPORTED_FEATURE) returns `Ok` with `cleanable = false`, the matching `CleanBlocker` and the kinds seen before the fault, not `Failed`: T09 must be able to say why a picture cannot be cleaned, and `MetaReport.blocker` exists for that. An unreadable EXIF block gives `cleanable = false`, blocker `MALFORMED`. Only an unrecognised file and an I/O failure are `Failed`.
+- 2026-12-17 (executor): `Meta.orientation` of HEIF is `Failed(UNRECOGNISED)` (T04 reads HEIF orientation with ExifInterface). A truncated or broken file whose first EXIF block was read before the fault still gives that orientation.
+- 2026-12-17 (executor): APP2 `MPF` is reported as HDR_GAIN_MAP when the file also carries a gain-map signal (ISO 21496-1 APP2 or an `hdrgm:`/`GainMap` XMP hint), otherwise as OTHER_EMBEDDED; bytes after the primary EOI are always OTHER_EMBEDDED, plus HDR_GAIN_MAP when MPF or a gain-map signal is present. Reason: `FabricatedMeta.expectedKinds` counts MPF + ISO 21496-1 as HDR_GAIN_MAP alone, and an MPF without a gain map indexes some other embedded image.
+- 2026-12-17 (executor): PNG text keywords beyond the plan's list: `Source` -> CAMERA, `Raw profile type iptc` -> IPTC (the form `PngFixtures` writes; `FabricatedMeta` expects IPTC), `Raw profile type xmp` and `XML:com.adobe.xmp` in a zTXt -> XMP. WebP: an unknown chunk named `C2PA` -> CONTENT_CREDENTIALS (the form `WebpFixtures` writes), any other unknown -> OTHER. A stray EXIF or XMP chunk in a simple (non-VP8X) WebP is dropped as OTHER and its orientation is not read: such a file has no place for EXIF, so its copy keeps none.
+- 2026-12-17 (executor): JPEG details the plan left open: only the first APP0 JFIF is kept (a later one, or one shorter than 14 bytes, is dropped as OTHER); a JFIF longer than 14 bytes is rewritten to its 16-byte form even with zero thumbnail fields; FF fill bytes belong to the marker after them and are kept or dropped with it; TEM is UNSUPPORTED_FEATURE; a stray RSTn, a stuffed 00 outside scan data, a second SOI and an EOI before any scan are MALFORMED.
+- 2026-12-17 (executor): `SOURCE_CHANGED` is detected by a CRC-32 and the length of the region `[0, walkEnd)` (the primary EOI, IEND or the declared RIFF end), computed in pass 1 and again in pass 2. Bytes past that end are never copied, so a change there does not matter and is not reported (`SourceChangedTest` checks both).
+- 2026-12-17 (executor): In the truncation tests a prefix shorter than the format's signature (3, 8 or 12 bytes) is `UNRECOGNISED`, which the plan's "TRUNCATED or MALFORMED" did not foresee: the one sniff rule cannot tell a cut signature from another format.
+- 2026-12-17 (executor): The independent test readers (`TestJpegWalker`, `TestPngWalker`, `TestWebpWalker`, `TestTiff`) and the fixture builders (`Samples`) live in the test package `...core.meta.testkit`, so any use of main code would need an import, which the acceptance search looks for. `FileStripper` has an `internal fun stripFrom(ByteSource, File, StripPolicy)` so `FileStripperTest` can feed a source that changes between the passes; the public surface is as §4.
+- 2026-12-17 (executor): Starting values kept: 64 KiB buffer (plus one 64 KiB segment scratch, so about 192 KiB a call), 1 MiB cap, 1,000 IFD entries, 400 MB stream (0.3 s against the 10 s bound), 3,000 mutations per fixture.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan settled all four (2026-12-17). Each request's fate is at its start. None open.
@@ -189,4 +204,14 @@ Filed at planning; T00's plan settled all four (2026-12-17). Each request's fate
 
 ## 12. Outcomes and retrospective
 
-Not started.
+Done 2026-12-17. `core/meta` main: `Api.kt` (ByteSource, StripMode, MetaFailure, MetaResult, StripSummary), `Meta.kt` (the public object), `FileStripper.kt` (the `MetadataStripper` seam), `Reader.kt` (one buffer, position, CRC), `Plan.kt` (ops, the walk result, pass 2), `Jpeg.kt`, `Png.kt`, `Webp.kt`, `Tiff.kt`, `Hints.kt`. Every public declaration has KDoc. The interface is §4's; the differences are additions in behaviour, logged in §10 (a broken file's report is `Ok` with its blocker; HEIF orientation is `Failed(UNRECOGNISED)`).
+
+Proved on the JVM, by 39 tests in 21 named classes (about 5 s): the kept segment and chunk lists, byte-identical JPEG scans (and `ContainerWalker.imageDataHash`), PNG IDAT/fdAT and WebP image chunks; ImageIO-decoded pixels equal for JPEG and PNG; no dropped kind left by either the test walkers or `ContainerWalker.findings`; every prefix and 27,000 mutations without an escaped exception or a broken copy; the 26-byte orientation block in each format; the report table for 24 fixtures with no planted value in any report or failure detail; streaming at 400 MB under a 256 MB heap; EXPORT never longer than its input over 500 seeded fixtures; the file seam.
+
+Not verified here, and why:
+- Real photos: none were read (the brief forbids it). The Pixel structure is reproduced from `AGENTS.md` §3, not observed by this task. T09's phone suite cleans the real Ultra HDR photos.
+- WebP decoding: no JVM decoder; byte identity of the image chunks is what is tested. A decoded round trip and ExifInterface's reading of the orientation `EXIF` chunk (bare TIFF, no `Exif\0\0`, from memory) are T09's device checks (CCR-2.4).
+- AndroidX ExifInterface's reading of the orientation APP1 and PNG `eXIf`: not on the JVM (no Android); T04 and T09's device cases.
+- Behaviour on Android 10 itself: the API lint found no call newer than API 29, which is not a run there; the Android 10 smoke pass (T10) runs strip on it.
+- Rare carriers: JPEG APPn or COM between progressive scans, arithmetic-coded (SOF9..11) and lossless (SOF3) files are kept by rule but no fixture of them was decoded (ImageIO writes neither).
+- The 10 s streaming bound was measured on this PC only; the phone's speed is T04's.
