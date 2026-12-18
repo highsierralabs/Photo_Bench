@@ -144,7 +144,8 @@ fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -
                 onBack = onBack,
                 onUndo = vm::undo,
                 onRedo = vm::redo,
-                onNext = { onNext(vm.history.value.present) },
+                onNext = { vm.next(onNext) },
+                canNext = !vm.applying,
             )
         },
         picture = {
@@ -189,13 +190,13 @@ fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -
 }
 
 @Composable
-private fun TopBar(count: Int, canUndo: Boolean, canRedo: Boolean, onBack: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onNext: () -> Unit) {
+private fun TopBar(count: Int, canUndo: Boolean, canRedo: Boolean, canNext: Boolean, onBack: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onNext: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, modifier = Modifier.testTag(JoinTags.BACK)) { Icon(painterResource(BenchIcons.Back), "Back") }
         Text("Join $count pictures", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag(JoinTags.UNDO)) { Icon(painterResource(BenchIcons.Undo), "Undo") }
         IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag(JoinTags.REDO)) { Icon(painterResource(BenchIcons.Redo), "Redo") }
-        TextButton(onClick = onNext, modifier = Modifier.testTag(JoinTags.NEXT)) { Text("Next") }
+        TextButton(onClick = onNext, enabled = canNext, modifier = Modifier.testTag(JoinTags.NEXT)) { Text("Next") }
     }
 }
 

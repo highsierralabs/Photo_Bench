@@ -20,7 +20,7 @@ reads:
   - plans/T13-ui-common.md
   - plans/T03-join-layout.md
   - plans/T04-imaging.md
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # T07: The join screen
@@ -280,6 +280,40 @@ If the 12 MP export in `JoinCapTest` runs the emulator out of memory, that is a 
 Failed repairs: none. (Two device-harness faults were found and fixed in the checks, not the product: the cap scene built
 its 12 MP file on the main thread through UiAutomation's shell and hung the run, and the waits did not idle the Compose
 test rule, so the host's LaunchedEffect never ran; see Surprises.)
+
+### Repairs after review round 1 (2026-12-18, `.tmp/design/review-repairs.md`)
+
+- [x] **R6, fill mode trims a margin nobody can see (JN-7).** Test: `HiddenMarginTest` (JVM, new): a 2x2 fill join whose
+  first picture is 400x100 grey noise with a white margin from x = 300; the layout's `src` for that cell ends at or before
+  x = 300 (asserted as a precondition). `aMarginOutsideTheFillWindowIsNotOfferedNorApplied` asserts no RIGHT band for
+  cell 0, the "No blank margins found" summary and an untouched trim after refine + `JoinReducer.applyBands`.
+  Failing on the code as it stood: `java.lang.AssertionError: a band no one can see is offered: [FoundBand(cell=0,
+  edge=RIGHT, coarse=100, factor=1.0, sourcePx=100)]` (HiddenMarginTest.kt:46). Passing after:
+  `<testcase name="aMarginOutsideTheFillWindowIsNotOfferedNorApplied" ... time="0.006"/>`. A guard,
+  `aPartlyVisibleMarginStaysAsItWas` (margin from x = 200, which the window reaches into), passed before and after: the
+  band is offered whole (200 px) and applied whole. Change: `EmptySpaceFinder.detect` drops a band whose source strip
+  (`FoundBand.sourceStrip`) does not intersect the cell's `CellPlacement.src` (the same test `drawBands` uses for the
+  hatch, in source px), so count, summary, hatch and Apply all go by the same list. In fit and tight modes, and rows and
+  columns, `src` is the whole trimmed source and nothing changes; JN-7's device scene is a row. File:
+  `feature/join/src/main/kotlin/.../EmptySpace.kt`.
+- [x] **R7, Next while "Apply" is still measuring (JN-5, JN-7).** Chosen: Next is disabled and does nothing while the
+  refinement runs (the simpler of the two). The other actions that change the join are already out of reach while the
+  panel is open (undo and redo disabled, the main controls and handles replaced by the panel, canvas taps choose a seam).
+  Test: `ApplyThenNextTest.nextWaitsForTheTrim` (JVM, new; `Dispatchers.setMain(UnconfinedTestDispatcher())`, a real
+  `JoinViewModel` over a `GridImaging` fake whose `loadRegionPixels` waits on a barrier): a 1x2 row with a 100 px white
+  right margin on the first picture; open the panel, Apply to all, Next before the barrier opens. Failing on the code as
+  it stood (with Next first routed through a new `vm.next` that did exactly what the screen did, `onNext(history.value.
+  present)`): `java.lang.AssertionError: Next handed over a join while Apply was measuring: trims [[Trim(left=0, top=0,
+  right=0, bottom=0), Trim(left=0, top=0, right=0, bottom=0)]]` (ApplyThenNextTest.kt:56). Passing after:
+  `<testcase name="nextWaitsForTheTrim" ... time="0.25"/>`; after the barrier the commit has `trim.right = 100` and Next
+  then hands over that committed join. Change: `JoinViewModel.applying` (state, set before the refinement's launch,
+  cleared in its `finally` and in `closePanel`), `JoinViewModel.next(onNext)` returns at once while applying; the screen's
+  Next button calls `vm.next` and is `enabled = !vm.applying`. Files: `JoinViewModel.kt`, `JoinScreen.kt`. Test support:
+  `feature/join/src/test/.../TestPictures.kt` (noise pictures, strip crop, `GridImaging`, `testServices`).
+- Check: `node scripts/check-task.mjs T07`: "feature/join: JVM 37/37 passed", "CHECK PASS T07" (6 s). Not run by me:
+  the module's device cases (the orchestrator's, no emulator role in this call). Not looked at on a device: Next's
+  disabled look during "Measuring margin k of n".
+- Failed repairs this round: none.
 
 ## 9. Surprises and discoveries
 

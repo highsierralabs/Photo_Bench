@@ -52,7 +52,11 @@ internal object EmptySpaceFinder {
         return IntRect(l, t, rr, b)
     }
 
-    /** Every band on a seam-facing edge of every cell whose reduced copy is in grids (by cell id). */
+    /**
+     * Every band on a seam-facing edge of every cell whose reduced copy is in grids (by cell id), less the bands wholly outside
+     * the part of the picture the cell shows (the layout's src: in fill mode a window of the trimmed source). Such a band is not
+     * drawn, and trimming it would only move the fill window (R6); a band partly shown is kept whole.
+     */
     fun detect(doc: JoinDoc, layout: JoinLayout, grids: Map<String, Pixels>, tolerance: Int): List<FoundBand> {
         val out = ArrayList<FoundBand>()
         for ((i, c) in doc.cells.withIndex()) {
@@ -62,8 +66,12 @@ internal object EmptySpaceFinder {
             if (edges.isEmpty()) continue
             val region = scaled(trimmedRect(c), f, g.width, g.height)
             val b = detectBands(g, region, edges, tolerance)
+            val shown = layout.cells.firstOrNull { it.index == i }?.src
             for ((e, v) in listOf(Edge.LEFT to b.left, Edge.TOP to b.top, Edge.RIGHT to b.right, Edge.BOTTOM to b.bottom)) {
-                if (v > 0 && e in edges) out += FoundBand(i, e, v, f, bandToOriginal(v, f))
+                if (v <= 0 || e !in edges) continue
+                val band = FoundBand(i, e, v, f, bandToOriginal(v, f))
+                if (shown != null && band.sourceStrip(doc)?.intersect(shown) == null) continue
+                out += band
             }
         }
         return out

@@ -157,6 +157,20 @@ class JoinViewModel internal constructor(internal val services: Services, initia
 
     internal fun say(text: String) = messages.say(text)
 
+    /**
+     * True while "Apply" refines the margins and has not committed yet (R7). Meanwhile Next is disabled and does nothing, so
+     * the editor never gets the join without the trim that is about to land; every other change is out of reach while the
+     * panel is open (no undo or redo, no main controls, no handles).
+     */
+    internal var applying by mutableStateOf(false)
+        private set
+
+    /** Next: hands the committed join to onNext (the app opens the editor on it, JN-5); nothing while [applying]. */
+    internal fun next(onNext: (JoinDoc) -> Unit) {
+        if (applying) return
+        onNext(history.value.present)
+    }
+
     internal fun cancelGesture() {
         proposal = null
         trimDrag = null
@@ -347,20 +361,28 @@ class JoinViewModel internal constructor(internal val services: Services, initia
         }
         if (chosen.isEmpty()) return
         panelJob?.cancel()
+        applying = true
         panelJob = viewModelScope.launch {
-            val found = EmptySpaceFinder.refine(
-                doc, chosen, p.tolerance,
-                load = { ref, rect -> services.imaging.loadRegionPixels(ref, rect) },
-                progress = { k, n -> panel = panel?.copy(progress = "Measuring margin ${k + 1} of $n") },
-            )
-            closePanel()
-            if (found.isEmpty()) say("No blank margins left to trim after a closer look.") else commit(JoinReducer.applyBands(doc, found))
+            try {
+                val found = EmptySpaceFinder.refine(
+                    doc, chosen, p.tolerance,
+                    load = { ref, rect -> services.imaging.loadRegionPixels(ref, rect) },
+                    progress = { k, n -> panel = panel?.copy(progress = "Measuring margin ${k + 1} of $n") },
+                )
+                closePanel()
+                if (found.isEmpty()) say("No blank margins left to trim after a closer look.") else commit(JoinReducer.applyBands(doc, found))
+            } finally {
+                applying = false
+            }
         }
     }
 
     internal fun closePanel() {
         panelJob?.cancel()
         panelJob = null
+        // Also for a refinement cancelled before it started (its finally never runs); the commit that follows a refinement's
+        // own closePanel() runs on the same main-thread turn, so Next cannot slip in between.
+        applying = false
         panel = null
         grids = emptyMap()
     }
