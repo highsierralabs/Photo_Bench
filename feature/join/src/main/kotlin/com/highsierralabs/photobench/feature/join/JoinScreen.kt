@@ -99,8 +99,17 @@ internal object JoinTags {
     const val TRIM_TOLERANCE = "join.trim.tolerance"
     const val TRIM_SUMMARY = "join.trim.summary"
     const val HINT = "join.hint"
+    const val ZOOM_HINT = "join.hint.zoom"
+    const val MAIN_HINT = "join.hint.main"
     fun layout(g: JoinGrid) = "join.layout.${g.rows}x${g.cols}"
     fun mode(m: GridMode) = "join.mode.${m.name.lowercase()}"
+}
+
+/** The screen's hint lines (v1.1 fixes: R1, P 2.8). */
+internal object JoinWords {
+    const val MOVE_HINT = "Press and hold a picture to move it"
+    const val ZOOM_HINT = "Zoom in to reach the handles of small pictures"
+    const val MAIN_HINT = "Tap a picture to crop it. Press and hold to move it."
 }
 
 /** The display name the sender gave a URI, or null. */
@@ -162,7 +171,16 @@ fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).testTag(JoinTags.HINT),
                         ) {
-                            Text("Press and hold a picture to move it", Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                            Text(JoinWords.MOVE_HINT, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    } else if (vm.handlesDropped > 0 && vm.trimDrag == null) {
+                        // R1: a handle with no room is not drawn and not active; say how to reach it.
+                        Surface(
+                            color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.85f),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).testTag(JoinTags.ZOOM_HINT),
+                        ) {
+                            Text(JoinWords.ZOOM_HINT, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -246,8 +264,8 @@ private fun CellBar(vm: JoinViewModel, onReplace: () -> Unit) {
         }
         val note = when {
             !JoinReducer.canRemove(doc) -> "A join needs at least two pictures."
-            fill -> "Drag to position. Drag the handles to crop."
-            else -> "Drag the handles to crop."
+            fill -> "Drag to position. Drag the handles to crop. Press and hold to move."
+            else -> "Drag the handles to crop. Press and hold a picture to move it."
         }
         Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
     }
@@ -309,6 +327,14 @@ private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement:
             Icon(painterResource(BenchIcons.Trim), null)
             Text("Trim empty space", Modifier.padding(start = 6.dp))
         }
+    }
+    if (vm.selectedIndex == null && !vm.swapMode) {
+        Text(
+            JoinWords.MAIN_HINT,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = pad.padding(bottom = 4.dp).testTag(JoinTags.MAIN_HINT),
+        )
     }
     JoinReducer.addLimitNote(committed)?.let { note ->
         Text(

@@ -199,6 +199,32 @@ Acceptance (M6):
 - `node scripts/check-task.mjs T07 --device --on phone3` passes.
 - Screenshots (phone portrait and landscape, opened): a row of 3, a column of 3, a 3x3, handles shown.
 
+**M7. Version 1.1 fixes and polish (stranger report 2, 2026-12-18).** Written before code; started 09:25 (clock). Role
+`phone`. Report: `stranger-2/REPORT.md` items 1.1, 1.8, 1.2, 3.3, 2.8 (2.7 is JN-6 by design, left).
+
+- **R1 [1.1] handles hidden on small pictures.** Cause: `HandlePlacement.place` drops a handle on an edge shorter than 64
+  dp on screen; a column of three 1080x2000 pictures on a phone is about 57 dp wide, so every TOP/BOTTOM handle (ends,
+  seams, crop) went. Fix: a handle is shown when its edge is at least `MIN_EDGE_DP` (24) on screen and the picture is at
+  least `MIN_DEPTH_DP` (16) deep across it; its pill's length follows the edge (`pillLengthDp`, a quarter of it, 14 to 28 dp). Draw and hit
+  test read the one list (`GestureController.handles()` is what `drawJoin` draws: one function), so a handle that is not
+  drawn is never active. Where a handle still has no room, the hint line says "Zoom in to reach the handles of small
+  pictures" (`JoinViewModel.handlesDropped`). Test: `SmallPicturesTest` (JVM): the column of three at a phone's 1080 px,
+  density 2.625, shows TOP end, BOTTOM end and the four seam handles; a selected picture shows four crop handles; the
+  hit test finds nothing where no handle is drawn.
+- **R2 [1.8] an end handle leaves a 1 px sliver.** Fix in `TrimDrag`: a handle drag keeps at least
+  `KEEP_SHARE` (10%) of the picture's side and at least the source px that make `KEEP_DP` (24 dp) on screen at the
+  drag's start; a trim already past that floor is never pushed back. The doc decides screen and file alike. Test:
+  `TrimFloorTest` (JVM): the row of three 1080x2000 dragged to the end keeps >= 108 px of the first picture and its
+  handles stay inside its picture on the canvas.
+- **R3 [1.2] the layout family on a count change.** `JoinReducer.fitGrid`: when the grid is not offered for the new count,
+  the same family first (a column stays a column, a row a row, a grid the first grid offered), else `layoutsFor(n).first()`.
+  Test: `JoinReducerTest.countChangeKeepsTheFamily`.
+- **P [3.3]** handles at the edge they trim: `INSET_DP` 12 -> 6 (the pill's outer side about 2.5 dp from the edge).
+- **P 3x3 crowding:** pills shorter on shorter edges (`pillLengthDp`), at the edge; seam pills thinner (5.5 dp) than end
+  and crop pills (7 dp). Before/after screenshots of a 3x3 in landscape.
+- **P [2.8]** a hint line under Add and Trim, "Tap a picture to crop it. Press and hold to move it.", while nothing is
+  selected; the cell bar's note ends "Press and hold a picture to move it."; the pan hint stays as it was.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T07` exits 0 (compile and JVM tests).
@@ -402,6 +428,45 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   held it off.
 - Failed repairs (M6): none.
 
+### Version 1.1 fixes and polish, M7 (2026-12-18, 09:25 to 09:40 by the clock)
+
+- [x] **R1 [1.1] handles on small pictures.** Reproduced first on `phone` with the old code and a new host scene
+  `pb.scene=tall` (three 1080 x 2000 cards), Column: no handle at all (`.tmp/T07/v11fix/shots/before-col3.png`). The
+  report's "dragging where they would be still trims" was **not reproduced**: two slow drags at the hidden top end and first
+  seam changed nothing (`before-col3-dragtop.png`, `before-col3-dragseam.png`); in the code the draw and the hit test
+  already used the same `HandlePlacement.place` call. Now they share one function by construction (`shownHandles`).
+  Test `SmallPicturesTest` (new, 4 cases). Failing on the code as it stood: `aColumnOfThreeShowsItsEndAndSeamHandlesOnAPhone`
+  "the column's two ends expected:<[(0, TOP), (2, BOTTOM)]> but was:<[]>", `inLandscapeToo` "expected:<2> but was:<0>".
+  Passing after. Files: `Handles.kt` (rule, `dropped`, `pillLengthDp`, `JoinHandle.lengthPx`), `JoinCanvas.kt`
+  (`shownHandles`, `handlesOn`, pills drawn at their length), `JoinViewModel.kt` (`handlesDropped`), `JoinScreen.kt`
+  (the zoom hint, `JoinTags.ZOOM_HINT`). Updated for the new rule: `HandlePlacementTest.handlesHiddenWithoutRoom` (was
+  `handlesHiddenBelow64dp`), `EndHandlesTest.endHandlesHideOnShortSides` (300 -> 100 px).
+- [x] **R2 [1.8] the end trim's floor.** `TrimDrag` keeps max(10% of the side, the px that make 24 dp on screen at the
+  drag's start); `GestureController.start` passes the screen share. Test `TrimFloorTest` (new, 3 cases). Failing on the
+  code as it stood: "kept 1 px of the 1080" and (guard) "expected:<1070> but was:<1079>". Passing after.
+  `DragToTrimTest.limitReachedThenReversedRespondsAtOnce` moved from 1199 to 1080 (the floor). Seen on `phone`: the
+  column's bottom end dragged 930 px up stopped with the last picture about 33 dp tall, both its handles on it, on the
+  canvas (`after-col3-bottomfloor.png`).
+- [x] **R3 [1.2] the layout family.** `JoinReducer.fitGrid` with `family`. Test `JoinReducerTest.countChangeKeepsTheFamily`
+  (new). Failing on the code as it stood: "a column of 3 less one is a column of 2 expected:<JoinGrid(rows=2, cols=1)>
+  but was:<JoinGrid(rows=1, cols=2)>". `removeDisabledAtTwo`'s last line moved from Row of 3 to 2 x 2 (a grid stays a
+  grid). Seen on `phone`: Remove in the column of three gave a column of two, no message (`after-col-remove.png`).
+- [x] **P [3.3] at the edge**, **P 3x3**, **P [2.8] the hint.** Before (old code, opened): `before-grid4.png` (pills
+  12 dp in, over the content), `before-grid9-land.png` (36 pills of 28 dp, four per cell nearly meeting). After:
+  `after-grid4.png` (pills against their edges, the two of a seam either side of the seam line), `after2-grid9-land.png`
+  (the same 36, about 19 dp long on 77 dp cells, the middle of every cell clear), `after-col3.png` and
+  `after2-col3-land.png` (the column of three: top end, four seam, bottom end, portrait and landscape),
+  `after2-row3-land.png`; the hint line "Tap a picture to crop it. Press and hold to move it." under Add in all of them,
+  and the cell bar's note in `after-col3-short.png`. No device case pinned the old look.
+- [x] Gesture cases on the column's handles (`phone`): short (6 px, 150 ms on the top end) selected the picture and its
+  four crop handles, top and bottom included (`after-col3-short.png`); slow (60 px over 1.7 s) trimmed its top
+  (`after-col3-slowtop.png`); reversed (down 270 px and back 100 on the bottom end) left the smaller untrim
+  (`after-col3-reversed.png`); from the edge (x = 30 at the 2x2's left end handle) took the handle and trimmed, the host
+  stayed open (`after2-grid4-edge.png`).
+- [x] `node scripts/check-task.mjs T07 --device --on phone`: "feature/join: JVM 59/59 passed", "feature/join: device 10/10
+  passed", "CHECK PASS T07" (84 s).
+- Failed repairs (M7): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. `device.mjs input tap` does nothing on this screen: adb's `input tap` sends DOWN and UP in the same
@@ -431,6 +496,10 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
 - 2026-12-18 (v1.1). A swipe injected by `input swipe` from the screen's left edge takes the system back gesture on
   phone3 (it closed the debug host and showed a sibling's host left under it); the same swipe inside a handle's excluded
   strip did not. `[O]`
+
+- 2026-12-18 (v1.1 fixes). The stranger's "hidden handles still trim" did not reproduce on `phone` (two drags at the
+  hidden handles' places did nothing); likely an inference from screenshots of pictures that carry their own white
+  margins. The hide rule was the real defect. `[O]`
 
 ## 10. Decision log
 
@@ -514,6 +583,28 @@ All numbers are starting values the executor may move with an entry here.
   `app/.../AppViewModel.kt` and `AppRoot.JoinRoute`), checked by `JoinResetTest.aRestoredHistoryStillResetsToTheJoinAsFirstLaidOut`
   (the codec round trip; the app's own restore path is T10's to run). Nothing to report to T10 or T00.
 
+- 2026-12-18 (v1.1 fixes, R1; replaces "handles hidden on a cell side under 64 dp"). **A handle shows, and is active,
+  on an edge at least 24 dp long on screen and a picture at least 16 dp deep across it.** Its pill is a quarter of the
+  edge, 14 to 28 dp. A handle with no room is neither drawn nor hit, and the screen says "Zoom in to reach the handles of
+  small pictures". Why: a column of three phone screenshots is 57 dp wide on a phone (35 dp in landscape) and lost every
+  handle; 24 dp is the shortest edge that holds a 14 dp pill with room at both ends, and 16 dp of depth keeps the
+  pill (7 dp, 6 dp in) inside the picture. Touch targets stay 48 dp, nearest centre wins.
+- 2026-12-18 (v1.1 fixes, P 3.3). **Handles hug their edge: centre 6 dp inside (was 12 dp).** The two of a seam sit 12
+  dp apart, so the seam line itself divides their targets: touch the side to trim. Not staggered along the seam (that
+  would make the dividing line slant).
+- 2026-12-18 (v1.1 fixes, R2). **A handle drag keeps max(10% of the picture's side, the source px that make 24 dp on
+  screen at the drag's start).** Seam, end and crop handles alike (a seam drag made the same sliver). A trim already past
+  it ("Trim empty space", an older doc) stays and can only be undone outward. Removing a picture stays Remove's job.
+  "Trim empty space" keeps its own 1 px rule (a margin is what it trims). In the stranger's row of three at fit that
+  floor is about 200 px of 1,080.
+- 2026-12-18 (v1.1 fixes, R3; replaces "When the count changes and the layout no longer fits, `layoutsFor(n).first()`").
+  **A count change keeps the layout's family:** a column stays a column, a row a row, a grid becomes the first grid
+  offered for the new count; only when the family has no layout for it (a column of 4 plus one, a 2x2 of 3 less one) is
+  it `layoutsFor(n).first()`. A row or column that only grew or shrank shows no message; a new grid or a new family
+  does. Why: the user chose the family; the old rule was the default-layout rule reused, not a choice made on purpose.
+- 2026-12-18 (v1.1 fixes, P 2.8). The reorder hint as a standing line under Add and Trim while nothing is selected, and
+  at the end of the cell bar's note; the once-a-visit pan hint stays.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each request's fate is at its start. None open.
@@ -533,6 +624,13 @@ Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each 
 10. [folded (T00 §4.1): main `:core:join`, `:ui:common`, lifecycle-viewmodel-compose; androidTest `:imaging` and `:testing-ui`] **Build (T00, `feature/join/build.gradle.kts`):** `core/join`, `lifecycle-viewmodel-compose`, and `imaging` for the androidTest source set and debug host only. Why: T03's maths, the ViewModel, and real services in device cases.
 
 ## 12. Outcomes and retrospective
+
+Version 1.1 fixes (M7, 2026-12-18, 09:25 to 09:41 by the clock): R1, R2, R3 repaired, each with a JVM test seen to fail on the old
+code; P 3.3, the 3x3 and P 2.8 done with before and after screenshots. `check-task T07 --device --on phone`: JVM 59/59,
+device 10/10. Not verified: the zoom hint on screen (no fit layout here drops a handle; the count is JVM-tested); the
+report's "hidden handles still trim" (not reproduced); a real finger on the 14 to 19 dp pills; the dark theme with the
+new pills; the release build. Left: [2.7] (JN-6, by design); 36 handles in a 3x3 remain (each is a trim a user may
+need), only smaller and at the edges.
 
 Done 2026-12-17, in about 3.5 hours. Every milestone is built and checked: the one-surface gesture rule (pure arbiter, 12
 unit cases, tried on the emulator), the reducer and history, the screen with all of M3's controls, "Trim empty space"

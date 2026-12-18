@@ -58,19 +58,27 @@ class HandlePlacementTest {
     }
 
     @Test
-    fun handlesHiddenBelow64dp() {
+    fun handlesHiddenWithoutRoom() {
         val doc = TestDocs.doc(4, JoinGrid(2, 2))
         val l = layout(doc)
-        // Density 2: 64 dp is 128 px. A cell about 300 px on screen shows its handles; one about 100 px does not.
+        // Density 2 (v1.1 fixes, R1: 24 dp of edge, 16 dp deep): cells about 300 px on screen show their handles; cells
+        // about 100 px (50 dp) now do too; cells about 30 px (15 dp) do not, and are counted as dropped.
         assertTrue(HandlePlacement.place(doc, l, screenOf(doc, 600.0), 2f, 0).isNotEmpty())
-        assertTrue(HandlePlacement.place(doc, l, screenOf(doc, 200.0), 2f, 0).isEmpty())
-        // A row with one picture trimmed to a sliver: the sliver's vertical edges still show (its height is large), its width
-        // is below 64 dp, so its top and bottom crop handles go.
+        assertTrue(HandlePlacement.place(doc, l, screenOf(doc, 200.0), 2f, 0).isNotEmpty())
+        assertTrue(HandlePlacement.place(doc, l, screenOf(doc, 60.0), 2f, 0).isEmpty())
+        assertTrue(HandlePlacement.dropped(doc, l, screenOf(doc, 60.0), 2f, 0) > 0)
+        assertEquals(0, HandlePlacement.dropped(doc, l, screenOf(doc, 600.0), 2f, 0))
+        // A row with one picture trimmed to a sliver (about 7 dp wide): its top and bottom edges are too short and it is too
+        // narrow for its left and right handles; none is drawn or active.
         val row = TestDocs.doc(2, JoinGrid(1, 2))
         val sliver = JoinReducer.applyTrims(row, mapOf(1 to com.highsierralabs.photobench.core.model.Trim(0, 0, 590, 0)))
         val ls = layout(sliver)
         val hs = HandlePlacement.place(sliver, ls, Affine.scale(1000.0 / ls.canvas.width), 1f, 1)
-        assertTrue(hs.none { it.cell == 1 && (it.edge == Edge.TOP || it.edge == Edge.BOTTOM) })
-        assertTrue(hs.any { it.cell == 1 && it.edge == Edge.LEFT })
+        assertTrue(hs.none { it.cell == 1 })
+        assertTrue(HandlePlacement.dropped(sliver, ls, Affine.scale(1000.0 / ls.canvas.width), 1f, 1) >= 4)
+        // At twice the size (14 dp) still too narrow; at 40 dp wide its left and right handles show, and top and bottom.
+        val wide = HandlePlacement.place(sliver, ls, Affine.scale(6000.0 / ls.canvas.width), 1f, 1)
+        assertTrue(wide.any { it.cell == 1 && it.edge == Edge.LEFT })
+        assertTrue(wide.any { it.cell == 1 && it.edge == Edge.TOP })
     }
 }

@@ -132,8 +132,9 @@ class EndHandlesTest {
     @Test
     fun endHandlesHideOnShortSides() {
         val g = TestDocs.doc(9, JoinGrid(3, 3))
-        // Density 2: 64 dp is 128 px. A 3x3 shown 300 px wide has cells under 128 px: no end handle at all.
-        assertTrue(HandlePlacement.place(g, layout(g), screenOf(g, 300.0), 2f, null).none { it.kind == HandleKind.END })
+        // Density 2: 24 dp is 48 px (v1.1 fixes, R1; it was 64 dp). A 3x3 shown 100 px wide has cells under 48 px: no end
+        // handle at all.
+        assertTrue(HandlePlacement.place(g, layout(g), screenOf(g, 100.0), 2f, null).none { it.kind == HandleKind.END })
         val shown = HandlePlacement.place(g, layout(g), screenOf(g, 3000.0), 2f, null).filter { it.kind == HandleKind.END }
         assertEquals("${layout(g).cells.map { it.dst }} ${shown.map { it.cell to it.edge }}", 12, shown.size)
     }

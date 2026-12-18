@@ -80,6 +80,9 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     internal var hintShown by mutableStateOf(false)
     internal var showHint by mutableStateOf(false)
 
+    /** How many handles have no room on screen (R1): above 0 the screen says to zoom in. */
+    internal var handlesDropped by mutableIntStateOf(0)
+
     /** One message at a time for the snackbar, shown once (J-4). */
     internal val messages = MessageSlot()
 

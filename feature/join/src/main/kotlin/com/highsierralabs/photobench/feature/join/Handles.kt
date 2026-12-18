@@ -16,39 +16,75 @@ import kotlin.math.min
 internal enum class HandleKind { SEAM, CROP, END }
 
 /**
- * One drag handle on screen. It trims [edge] of cell [cell] (an index of doc.cells). [centre] is in viewport px; [along] is the
- * length of the edge it sits on, on screen (px), and [alongVertical] whether that edge runs top to bottom (LEFT and RIGHT).
+ * One drag handle on screen. It trims [edge] of cell [cell] (an index of doc.cells). [centre] is in viewport px;
+ * [alongVertical] whether the edge it sits on runs top to bottom (LEFT and RIGHT); [lengthPx] the pill's length on screen
+ * (it follows the edge's length, [HandlePlacement.pillLengthDp]).
  */
-internal data class JoinHandle(val kind: HandleKind, val cell: Int, val edge: Edge, val centre: Vec2, val alongVertical: Boolean)
+internal data class JoinHandle(
+    val kind: HandleKind,
+    val cell: Int,
+    val edge: Edge,
+    val centre: Vec2,
+    val alongVertical: Boolean,
+    val lengthPx: Double = 0.0,
+)
 
-/** Where the handles go (plan §5 M3), pure. Numbers in dp are converted with density. */
+/** Where the handles go (plan §5 M3, M7), pure. Numbers in dp are converted with density. */
 internal object HandlePlacement {
-    /** A handle sits this far inside the edge it trims. */
-    const val INSET_DP: Float = 12f
+    /** A handle's centre sits this far inside the edge it trims: the pill hugs the edge (v1.1 fixes, P 3.3). */
+    const val INSET_DP: Float = 6f
 
-    /** Handles are hidden on a cell side shorter than this on screen (plan §10). */
-    const val MIN_SIDE_DP: Float = 64f
+    /**
+     * A handle is drawn, and active, only on an edge at least this long on screen (the seam's stretch of it for a seam
+     * handle) and on a picture at least [MIN_DEPTH_DP] deep across it. Below that it is neither drawn nor hit (v1.1 fixes,
+     * R1; it was 64 dp, which hid every top and bottom handle of a column of screenshots on a phone).
+     */
+    const val MIN_EDGE_DP: Float = 24f
+    const val MIN_DEPTH_DP: Float = 16f
+
+    /** A handle drag keeps at least this much of its picture on screen, at the drag's start (R2; with [Drags]' share). */
+    const val KEEP_DP: Double = 24.0
+
+    /** The pill's length: a quarter of its edge, from [PILL_MIN_DP] to [PILL_MAX_DP]; 7 dp thin. */
+    const val PILL_MIN_DP: Double = 14.0
+    const val PILL_MAX_DP: Double = 28.0
+    const val PILL_THIN_DP: Float = 7f
+
+    fun pillLengthDp(edgeDp: Double): Double = (edgeDp * 0.25).coerceIn(PILL_MIN_DP, PILL_MAX_DP)
 
     /** The touch target's radius: 48 dp across. */
     const val TOUCH_RADIUS_DP: Float = 24f
 
     /**
      * Seam handles: one per cell per seam side (from T03's seam list), on the picture's facing edge (its dst rectangle) at the
-     * middle of the part of that edge the seam covers, [INSET_DP] inside it, so the two handles of one seam sit side by side.
-     * The selected cell's seam handles give way to its four cell-crop handles, one at the middle of each edge of its dst. A
-     * handle whose edge (the seam's stretch of it for a seam handle) is shorter than [MIN_SIDE_DP] on screen is left out.
-     * End handles (JN-8): see [outerEdges]; each sits like a seam handle, on the picture's edge (its dst: in fit mode the
-     * letterboxed picture's edge, not the slot's) at the middle, [INSET_DP] inside, with no cell selected first.
+     * middle of the part of that edge the seam covers, [INSET_DP] inside it, so the two handles of one seam sit side by side
+     * and the seam line itself divides their targets (the nearest centre wins). The selected cell's seam handles give way to
+     * its four cell-crop handles, one at the middle of each edge of its dst. A handle without room (see [MIN_EDGE_DP]) is
+     * left out; [dropped] counts those. End handles (JN-8): see [outerEdges]; each sits like a seam handle, on the picture's
+     * edge (its dst: in fit mode the letterboxed picture's edge, not the slot's) at the middle, [INSET_DP] inside.
      * canvasToScreen must be a scale and a translation (the viewport's map).
      */
-    fun place(doc: JoinDoc, layout: JoinLayout, canvasToScreen: Affine, density: Float, selected: Int?): List<JoinHandle> {
+    fun place(doc: JoinDoc, layout: JoinLayout, canvasToScreen: Affine, density: Float, selected: Int?): List<JoinHandle> =
+        candidates(doc, layout, canvasToScreen, density, selected).filter { it.second }.map { it.first }
+
+    /** How many handles [place] left out for lack of room (the screen then says to zoom in). */
+    fun dropped(doc: JoinDoc, layout: JoinLayout, canvasToScreen: Affine, density: Float, selected: Int?): Int =
+        candidates(doc, layout, canvasToScreen, density, selected).count { !it.second }
+
+    /** Every handle the join has, each with whether it has room on screen. */
+    private fun candidates(doc: JoinDoc, layout: JoinLayout, canvasToScreen: Affine, density: Float, selected: Int?): List<Pair<JoinHandle, Boolean>> {
         val inset = INSET_DP * density
-        val minSide = MIN_SIDE_DP * density
+        val minEdge = MIN_EDGE_DP * density
+        val minDepth = MIN_DEPTH_DP * density
         val sx = abs(canvasToScreen.sx)
         val sy = abs(canvasToScreen.sy)
         val dst = HashMap<Int, IntRect>()
         for (p in layout.cells) dst[p.index] = p.dst
-        val out = ArrayList<JoinHandle>()
+        val out = ArrayList<Pair<JoinHandle, Boolean>>()
+        fun add(kind: HandleKind, cell: Int, edge: Edge, centre: Vec2, vertical: Boolean, edgePx: Double, depthPx: Double) {
+            val len = pillLengthDp(edgePx / density) * density
+            out += JoinHandle(kind, cell, edge, centre, vertical, len) to (edgePx >= minEdge && depthPx >= minDepth)
+        }
         for (s in seams(doc, layout)) {
             for (side in listOf(s.a, s.b)) {
                 if (side.cell == selected) continue
@@ -57,55 +93,42 @@ internal object HandlePlacement {
                     // The stretch of the picture's edge the seam covers.
                     val y0 = max(s.y0, d.top).toDouble()
                     val y1 = min(s.y1, d.bottom).toDouble()
-                    if ((y1 - y0) * sy < minSide) continue
                     val x = if (side.edge == Edge.RIGHT) d.right.toDouble() else d.left.toDouble()
                     val c = canvasToScreen.mapPoint(Vec2(x, (y0 + y1) / 2))
                     val inward = if (side.edge == Edge.RIGHT) -inset else inset
-                    out += JoinHandle(HandleKind.SEAM, side.cell, side.edge, Vec2(c.x + inward, c.y), alongVertical = true)
+                    add(HandleKind.SEAM, side.cell, side.edge, Vec2(c.x + inward, c.y), true, (y1 - y0) * sy, d.width * sx)
                 } else {
                     val x0 = max(s.x0, d.left).toDouble()
                     val x1 = min(s.x1, d.right).toDouble()
-                    if ((x1 - x0) * sx < minSide) continue
                     val y = if (side.edge == Edge.BOTTOM) d.bottom.toDouble() else d.top.toDouble()
                     val c = canvasToScreen.mapPoint(Vec2((x0 + x1) / 2, y))
                     val inward = if (side.edge == Edge.BOTTOM) -inset else inset
-                    out += JoinHandle(HandleKind.SEAM, side.cell, side.edge, Vec2(c.x, c.y + inward), alongVertical = false)
+                    add(HandleKind.SEAM, side.cell, side.edge, Vec2(c.x, c.y + inward), false, (x1 - x0) * sx, d.height * sy)
                 }
+            }
+        }
+        fun edgeHandle(kind: HandleKind, cell: Int, edge: Edge, d: IntRect) {
+            val l = canvasToScreen.mapPoint(Vec2(d.left.toDouble(), d.top.toDouble()))
+            val r = canvasToScreen.mapPoint(Vec2(d.right.toDouble(), d.bottom.toDouble()))
+            val w = r.x - l.x
+            val h = r.y - l.y
+            val cx = (l.x + r.x) / 2
+            val cy = (l.y + r.y) / 2
+            when (edge) {
+                Edge.LEFT -> add(kind, cell, edge, Vec2(l.x + inset, cy), true, h, w)
+                Edge.RIGHT -> add(kind, cell, edge, Vec2(r.x - inset, cy), true, h, w)
+                Edge.TOP -> add(kind, cell, edge, Vec2(cx, l.y + inset), false, w, h)
+                Edge.BOTTOM -> add(kind, cell, edge, Vec2(cx, r.y - inset), false, w, h)
             }
         }
         for ((cell, edge) in outerEdges(doc, layout)) {
             if (cell == selected) continue
             val d = dst[cell] ?: continue
-            val l = canvasToScreen.mapPoint(Vec2(d.left.toDouble(), d.top.toDouble()))
-            val r = canvasToScreen.mapPoint(Vec2(d.right.toDouble(), d.bottom.toDouble()))
-            val vertical = edge == Edge.LEFT || edge == Edge.RIGHT
-            if ((if (vertical) r.y - l.y else r.x - l.x) < minSide) continue
-            val cx = (l.x + r.x) / 2
-            val cy = (l.y + r.y) / 2
-            val c = when (edge) {
-                Edge.LEFT -> Vec2(l.x + inset, cy)
-                Edge.RIGHT -> Vec2(r.x - inset, cy)
-                Edge.TOP -> Vec2(cx, l.y + inset)
-                Edge.BOTTOM -> Vec2(cx, r.y - inset)
-            }
-            out += JoinHandle(HandleKind.END, cell, edge, c, alongVertical = vertical)
+            edgeHandle(HandleKind.END, cell, edge, d)
         }
         val sel = selected?.let { dst[it] }
         if (selected != null && sel != null) {
-            val l = canvasToScreen.mapPoint(Vec2(sel.left.toDouble(), sel.top.toDouble()))
-            val r = canvasToScreen.mapPoint(Vec2(sel.right.toDouble(), sel.bottom.toDouble()))
-            val w = r.x - l.x
-            val h = r.y - l.y
-            val cx = (l.x + r.x) / 2
-            val cy = (l.y + r.y) / 2
-            if (h >= minSide) {
-                out += JoinHandle(HandleKind.CROP, selected, Edge.LEFT, Vec2(l.x + inset, cy), alongVertical = true)
-                out += JoinHandle(HandleKind.CROP, selected, Edge.RIGHT, Vec2(r.x - inset, cy), alongVertical = true)
-            }
-            if (w >= minSide) {
-                out += JoinHandle(HandleKind.CROP, selected, Edge.TOP, Vec2(cx, l.y + inset), alongVertical = false)
-                out += JoinHandle(HandleKind.CROP, selected, Edge.BOTTOM, Vec2(cx, r.y - inset), alongVertical = false)
-            }
+            for (e in listOf(Edge.LEFT, Edge.RIGHT, Edge.TOP, Edge.BOTTOM)) edgeHandle(HandleKind.CROP, selected, e, sel)
         }
         return out
     }

@@ -37,14 +37,14 @@ class DragToTrimTest {
     @Test
     fun limitReachedThenReversedRespondsAtOnce() {
         val t = TrimDrag(doc, 0, Edge.RIGHT, start)
-        // Far past the limit (1 px of the 1200 left).
+        // Far past the limit: since the v1.1 fixes (R2) a drag keeps 10% of the side, 120 px of the 1200 (it was 1 px).
         val atLimit = t.update(-5000.0)
-        assertEquals(1199, right(atLimit))
+        assertEquals(1080, right(atLimit))
         val further = t.update(-9000.0)
-        assertEquals(1199, right(further))
+        assertEquals(1080, right(further))
         // Reversing by 20 canvas px untrims at once, from the limit, not after the 4000 px of overshoot.
         val back = right(t.update(-8980.0))
-        assertEquals(1199 - Math.round(20 / scale).toInt(), back)
+        assertEquals(1080 - Math.round(20 / scale).toInt(), back)
         // The same at zero: dragging outward first, then inward, trims at once.
         val z = TrimDrag(doc, 0, Edge.RIGHT, start)
         assertEquals(0, right(z.update(500.0)))

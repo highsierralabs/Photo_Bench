@@ -158,6 +158,9 @@ internal fun JoinViewport(
                     },
             )
             EdgeExclusions(controller.handles())
+            // Handles with no room on screen are neither drawn nor active; the screen says to zoom in (v1.1 fixes, R1).
+            val dropped = controller.dropped()
+            SideEffect { vm.handlesDropped = dropped }
         },
     )
 }
@@ -229,11 +232,14 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
         state.panBy(Offset(((now.x - want.x) * s).toFloat(), ((now.y - want.y) * s).toFloat()))
     }
 
-    /** The handles as drawn now, in viewport px. */
-    fun handles(): List<JoinHandle> {
-        if (vm.swapMode || vm.panel != null || vm.lift != null) return emptyList()
+    /** The handles as drawn now, in viewport px: the very list [drawJoin] draws ([shownHandles]), so a handle not drawn is not hit. */
+    fun handles(): List<JoinHandle> = shownHandles(vm, vm.display, state.contentToScreen, density)
+
+    /** How many handles have no room on screen now (0 while handles are not shown at all). */
+    fun dropped(): Int {
+        if (!handlesOn(vm)) return 0
         val d = vm.display
-        return HandlePlacement.place(vm.shown, d.drawn, d.drawnToFrame then state.contentToScreen, density, vm.selectedIndex)
+        return HandlePlacement.dropped(vm.shown, d.drawn, d.drawnToFrame then state.contentToScreen, density, vm.selectedIndex)
     }
 
     fun hit(at: Vec2): Hit {
@@ -279,7 +285,9 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
                 val h = (e.hit as Hit.Handle).handle
                 dragHandle = h
                 kept = if (state.isZoomed) Kept(state.contentToScreen.sx, state.centre, vm.layoutOf(doc).canvas) else null
-                vm.trimDrag = TrimDrag(doc, h.cell, h.edge, vm.layoutOf(doc))
+                // The floor (R2): the picture keeps at least KEEP_DP on screen at this zoom, and 10% of its side.
+                val keep = HandlePlacement.KEEP_DP * density / scale()
+                vm.trimDrag = TrimDrag(doc, h.cell, h.edge, vm.layoutOf(doc), keepCanvasPx = keep)
             }
             GestureKind.FILL -> {
                 val i = (e.hit as Hit.Cell).index
@@ -376,6 +384,13 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
         return best
     }
 }
+
+/** Whether handles are shown at all: not in swap mode, with the trim panel open, or while a picture is lifted. */
+internal fun handlesOn(vm: JoinViewModel): Boolean = !vm.swapMode && vm.panel == null && vm.lift == null
+
+/** The handles on screen, for the draw and the hit test alike (one list: v1.1 fixes, R1). frameToScreen: the viewport's map. */
+internal fun shownHandles(vm: JoinViewModel, d: Display, frameToScreen: Affine, density: Float): List<JoinHandle> =
+    if (!handlesOn(vm)) emptyList() else HandlePlacement.place(vm.shown, d.drawn, d.drawnToFrame then frameToScreen, density, vm.selectedIndex)
 
 private fun RectD.offset(): Offset = Offset(left.toFloat(), top.toFloat())
 private fun RectD.size(): Size = Size(width.toFloat(), height.toFloat())
@@ -474,17 +489,13 @@ private fun DrawScope.drawJoin(vm: JoinViewModel, d: Display, frameToScreen: Aff
             drawPicture(vm.previews[cell.source.key], p.src, box)
         }
     }
-    // Handles: pills just inside the edge they trim.
-    val handles = if (vm.swapMode || vm.panel != null || lift != null) {
-        emptyList()
-    } else {
-        HandlePlacement.place(doc, d.drawn, toScreen, density, sel)
-    }
+    // Handles: pills hugging the edge they trim, as long as the edge allows; seam pills thinner than end and crop pills.
+    val handles = shownHandles(vm, d, frameToScreen, density)
     val drag = vm.trimDrag
     for (h in handles) {
         val active = drag != null && drag.cell == h.cell && drag.edge == h.edge
-        val long = (if (active) 36f else 28f) * density
-        val thin = 7f * density
+        val long = h.lengthPx.toFloat() + if (active) 8f * density else 0f
+        val thin = (if (h.kind == HandleKind.SEAM && !active) 5.5f else HandlePlacement.PILL_THIN_DP) * density
         val size = if (h.alongVertical) Size(thin, long) else Size(long, thin)
         val tl = Offset(h.centre.x.toFloat() - size.width / 2, h.centre.y.toFloat() - size.height / 2)
         val fill = if (active) primary else if (h.kind == HandleKind.CROP) Color.White else Color(0xFFF1F3F4)

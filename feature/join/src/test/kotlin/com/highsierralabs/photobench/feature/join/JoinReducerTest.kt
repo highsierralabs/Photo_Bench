@@ -86,7 +86,8 @@ class JoinReducerTest {
         val five = TestDocs.doc(5, JoinGrid(2, 3))
         val r2 = JoinReducer.remove(JoinReducer.remove(five, 0).doc, 0)
         assertEquals(3, r2.doc.cells.size)
-        assertEquals(JoinGrid(1, 3), r2.layoutSwitchedTo)
+        // v1.1 fixes (R3): 2x3 is not offered for 3, and a grid stays a grid: 2x2 (it was the first offered, a row of 3).
+        assertEquals(JoinGrid(2, 2), r2.layoutSwitchedTo)
     }
 
     @Test
@@ -183,6 +184,34 @@ class JoinReducerTest {
             JoinReducer.replace(sevenFill, 0, TestDocs.ref(15, 300, 300)), JoinReducer.resetCrop(sevenFill, 0),
             JoinReducer.setLayout(sevenFill, JoinGrid(3, 3)),
         )) assertEquals(GridMode.FILL, d.mode)
+    }
+
+    /** v1.1 fixes, R3 (stranger report 2, item 1.2): a count change keeps the user's layout family where one is offered. */
+    @Test
+    fun countChangeKeepsTheFamily() {
+        val col3 = TestDocs.doc(3, JoinGrid(3, 1))
+        val col2 = JoinReducer.remove(col3, 1)
+        assertEquals("a column of 3 less one is a column of 2", JoinGrid(2, 1), col2.doc.grid)
+        assertNull("no note: the family is kept", col2.layoutSwitchedTo)
+        val back = JoinReducer.add(col2.doc, listOf(TestDocs.ref(20, 300, 300)))
+        assertEquals("a column of 2 plus one is a column of 3", JoinGrid(3, 1), back.doc.grid)
+        assertNull(back.layoutSwitchedTo)
+        val row3 = JoinReducer.add(TestDocs.doc(2, JoinGrid(1, 2)), listOf(TestDocs.ref(21, 300, 300)))
+        assertEquals(JoinGrid(1, 3), row3.doc.grid)
+        assertEquals(JoinGrid(1, 2), JoinReducer.remove(row3.doc, 0).doc.grid)
+        // A grid stays a grid: 3x3 with 7, less one, is the first grid for 6; 2x3 with 4, less one, is 2x2.
+        val six = JoinReducer.remove(TestDocs.doc(7, JoinGrid(3, 3), GridMode.TIGHT), 0)
+        assertEquals(JoinGrid(2, 3), six.doc.grid)
+        assertEquals(JoinGrid(2, 3), six.layoutSwitchedTo)
+        assertEquals(JoinGrid(2, 2), JoinReducer.remove(TestDocs.doc(4, JoinGrid(2, 3), GridMode.TIGHT), 0).doc.grid)
+        // No layout of the family for the new count: the first offered, with the note. A column of 4 plus one: 2x3.
+        val five = JoinReducer.add(TestDocs.doc(4, JoinGrid(4, 1)), listOf(TestDocs.ref(22, 300, 300)))
+        assertEquals(layoutsFor(5).first(), five.doc.grid)
+        assertEquals(layoutsFor(5).first(), five.layoutSwitchedTo)
+        // A 2x2 of 3 less one: no grid for 2, so a row (the first for 2), said in the note.
+        val two = JoinReducer.remove(TestDocs.doc(3, JoinGrid(2, 2)), 0)
+        assertEquals(JoinGrid(1, 2), two.doc.grid)
+        assertEquals(JoinGrid(1, 2), two.layoutSwitchedTo)
     }
 
     @Test

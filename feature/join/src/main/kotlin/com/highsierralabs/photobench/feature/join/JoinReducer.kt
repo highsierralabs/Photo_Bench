@@ -157,9 +157,23 @@ internal object JoinReducer {
     fun fitGrid(doc: JoinDoc, before: JoinDoc? = null): Reduced {
         val n = doc.cells.size
         if (isOffered(doc.grid, n)) return Reduced(if (before != null) modeAfter(before, doc) else doc)
-        val first = layoutsFor(n).firstOrNull() ?: return Reduced(doc)
-        val switched = doc.copy(grid = first)
-        return Reduced(if (before != null) modeAfter(before, switched) else switched, first)
+        val offered = layoutsFor(n)
+        // v1.1 fixes, R3: the user's family first (a column stays a column, a row a row, a grid a grid), else the first.
+        val same = offered.firstOrNull { family(it) == family(doc.grid) }
+        val next = same ?: offered.firstOrNull() ?: return Reduced(doc)
+        val switched = doc.copy(grid = next)
+        val mode = if (before != null) modeAfter(before, switched) else switched
+        // A row or column that only grew or shrank needs no note; a new grid or a new family is said.
+        val quiet = same != null && family(next) != Family.GRID
+        return Reduced(mode, if (quiet) null else next)
+    }
+
+    private enum class Family { ROW, COLUMN, GRID }
+
+    private fun family(g: JoinGrid): Family = when {
+        g.rows == 1 -> Family.ROW
+        g.cols == 1 -> Family.COLUMN
+        else -> Family.GRID
     }
 
     /** The gap slider's top (plan §10): min(JOIN_MAX_GAP, max(64, the capped canvas's short side without gap / 10)). */
