@@ -29,6 +29,15 @@ import kotlin.math.abs
 class ExportSharpnessTest {
     private val ctx get() = T04.ctx
 
+    private companion object {
+        /**
+         * Grey-level standard deviation allowed in a reduced checkerboard. Measured 2026-12-17 on phone3: 0.0 for every
+         * format and factor with the real chain; 127.5 (pure 0/255) for PNG and WebP at 3x with one halving fewer. 12 sits
+         * far from both, so filtering noise on another device does not trip it and any point sampling does.
+         */
+        const val MAX_SPREAD = 12.0
+    }
+
     @After
     fun clean() {
         FixtureUris.clear(ctx)
@@ -50,15 +59,23 @@ class ExportSharpnessTest {
             val failures = ArrayList<String>()
             for ((name, bytes, mime) in files) {
                 val r = T04.openBytes(parts, session, name, bytes, mime) as OpenResult.Opened
-                val doc = EditDoc.unedited(r.ref).copy(scaleX = 0.125, scaleY = 0.125)
-                val e = T04.encoded(parts.imaging.export(doc, ExportRequest.Quality(OutputFormat.PNG)))
-                val b = SavedFiles.decode(e.file.file)
-                assertEquals(IntSize(512, 512), IntSize(b.width, b.height))
-                val s = PixelProbe.greyStats(b)
-                b.recycle()
-                e.file.delete()
-                TestReport.line("ED1 $name reduced 8x: mean %.1f spread %.1f".format(s.mean, s.sd))
-                if (abs(s.mean - 127.5) > 12 || s.sd >= 12) failures += "$name: mean %.1f spread %.1f".format(s.mean, s.sd)
+                // 8x as planned; 3x and 6x (planted-fault gap, 2026-12-17): at exactly 8x the last filtered step is 0.5 and
+                // averages 2x2 blocks by itself, so a missing halving did not show (with one halving fewer, PNG and WebP at
+                // 3x gave spread 127.5; the real chain 0.0). JPEG also at 24x, where its chain has a halving (sample 8, one
+                // halving, then 0.67); its DCT decode of a 1 px board is already even grey, so a missing halving cannot
+                // show on this picture for JPEG.
+                val factors = if (mime == "image/jpeg") listOf(8, 3, 6, 24) else listOf(8, 3, 6)
+                for (k in factors) {
+                    val doc = EditDoc.unedited(r.ref).copy(scaleX = 1.0 / k, scaleY = 1.0 / k)
+                    val e = T04.encoded(parts.imaging.export(doc, ExportRequest.Quality(OutputFormat.PNG)))
+                    val b = SavedFiles.decode(e.file.file)
+                    assertEquals(doc.outputPixelSize(), IntSize(b.width, b.height))
+                    val s = PixelProbe.greyStats(b)
+                    b.recycle()
+                    e.file.delete()
+                    TestReport.line("ED1 $name reduced ${k}x: mean %.1f spread %.1f".format(s.mean, s.sd))
+                    if (abs(s.mean - 127.5) > 12 || s.sd >= MAX_SPREAD) failures += "$name ${k}x: mean %.1f spread %.1f".format(s.mean, s.sd)
+                }
             }
             assertTrue("not even grey: $failures", failures.isEmpty())
         } finally {

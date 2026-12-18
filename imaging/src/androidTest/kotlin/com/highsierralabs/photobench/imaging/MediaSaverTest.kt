@@ -80,6 +80,10 @@ class MediaSaverTest {
         return n
     }
 
+    private fun relativePath(uri: Uri): String? = ctx.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)!!.use { c ->
+        assertTrue(c.moveToFirst()); c.getString(0)
+    }
+
     private fun hashOf(uri: Uri): String {
         val f = SavedFiles.copyToCache(ctx, uri)
         try { return SavedFiles.sha256(f) } finally { f.delete() }
@@ -105,6 +109,8 @@ class MediaSaverTest {
                 e.file.delete()
                 s
             }
+            // The folder written out, not read from Limits (planted-fault gap, 2026-12-17: a changed constant passed).
+            saved.forEach { assertEquals("${it.displayName}'s folder", "Pictures/Photo Bench/", relativePath(it.uri)) }
             val rows = MediaStoreFixtures.rowsWithPrefix(ctx)
             assertEquals("rows under ${Limits.SAVE_RELATIVE_PATH}: $rows", 2, rows.size)
             assertNotEquals(saved[0].displayName, saved[1].displayName)

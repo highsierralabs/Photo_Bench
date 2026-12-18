@@ -111,9 +111,13 @@ class JoinSourceTest {
             }
 
             // 2. A 2x2 fit grid, 300 px slots, gap and border 10, magenta background; each picture letterboxed in its slot.
+            // Cells 0 and 1 are test cards with coloured corners (planted-fault gap, 2026-12-17): a cell mapped into its whole
+            // slot and clipped to dst shows its middle at dst's corners, not its corner patches.
             run {
                 fun slot(i: Int) = IntRect(10 + (i % 2) * 310, 10 + (i / 2) * 310, 310 + (i % 2) * 310, 310 + (i / 2) * 310)
-                val refs = listOf(yellow, green, blue, red)
+                val wideCard = open(parts, session, "card-wide.png", TestPictures.card(400, 200))
+                val tallCard = open(parts, session, "card-tall.png", TestPictures.card(200, 400))
+                val refs = listOf(wideCard, tallCard, blue, red)
                 val dsts = listOf(
                     IntRect(10, 10 + 75, 310, 310 - 75), // 400x200 -> 300x150
                     IntRect(320 + 75, 10, 620 - 75, 310), // 200x400 -> 150x300
@@ -124,7 +128,22 @@ class JoinSourceTest {
                 val placements = refs.mapIndexed { i, r -> CellPlacement(i, "g$i", slot(i), dsts[i], RectD.of(r.size)) }
                 val doc = JoinDoc(cells, JoinGrid(2, 2), GridMode.FIT, gap = 10, background = magenta, border = true)
                 val b = export(parts, doc, JoinLayout(IntSize(630, 630), IntSize(630, 630), 1.0, false, placements, emptyList()))
-                listOf(TestPictures.YELLOW, TestPictures.GREEN, TestPictures.BLUE, TestPictures.RED).forEachIndexed { i, c -> cellIn(b, dsts[i], c, "fit cell $i") }
+                cellIn(b, dsts[2], TestPictures.BLUE, "fit cell 2")
+                cellIn(b, dsts[3], TestPictures.RED, "fit cell 3")
+                // The letterboxed cards: each corner patch just inside dst's corner, background just outside dst.
+                for (i in 0..1) {
+                    val d = dsts[i]
+                    val k = 3
+                    at(b, d.left + k, d.top + k, TestPictures.CARD_CORNERS.getValue("tl"), "fit card $i top-left corner")
+                    at(b, d.right - 1 - k, d.top + k, TestPictures.CARD_CORNERS.getValue("tr"), "fit card $i top-right corner")
+                    at(b, d.right - 1 - k, d.bottom - 1 - k, TestPictures.CARD_CORNERS.getValue("br"), "fit card $i bottom-right corner")
+                    at(b, d.left + k, d.bottom - 1 - k, TestPictures.CARD_CORNERS.getValue("bl"), "fit card $i bottom-left corner")
+                    if (i == 0) {
+                        at(b, d.left + k, d.top - k, magenta, "above fit card 0"); at(b, d.left + k, d.bottom - 1 + k, magenta, "below fit card 0")
+                    } else {
+                        at(b, d.left - k, d.top + k, magenta, "left of fit card 1"); at(b, d.right - 1 + k, d.top + k, magenta, "right of fit card 1")
+                    }
+                }
                 at(b, 4, 4, magenta, "border"); at(b, 315, 160, magenta, "gap"); at(b, 160, 40, magenta, "letterbox above cell 0")
                 at(b, 340, 160, magenta, "letterbox left of cell 1"); at(b, 625, 625, magenta, "border corner")
                 b.recycle()
