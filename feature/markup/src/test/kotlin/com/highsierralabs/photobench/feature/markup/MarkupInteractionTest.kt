@@ -361,6 +361,70 @@ class MarkupInteractionTest {
         assertEquals(0xFFFDD835.toInt(), d.colour)
     }
 
+    /**
+     * R2 (review round 1, ED-6): an undo or a redo under a selected text makes the draft the committed mark, so a later
+     * finishPending (Save, a tool switch) commits nothing and the redo history stays.
+     */
+    @Test
+    fun undoUnderSelectedTextIsNotCommittedBack() {
+        val at = Vec2(300.0, 200.0)
+        ix.setKind(MarkKind.TEXT)
+        ix.tap(at)
+        ix.editText("A")
+        ix.done()
+        ix.onCommittedChanged(host.committed)
+        ix.tap(at)
+        ix.editText("B")
+        ix.done()
+        ix.onCommittedChanged(host.committed)
+        ix.tap(at)
+        assertNotNull("selected again", store.state.selectedId)
+        assertEquals(3, host.history)
+        // Undo, as the editor does it: pending typing first, then the undo, then the committed document is reported.
+        ix.finishPending()
+        host.undo()
+        ix.onCommittedChanged(host.committed)
+        assertEquals("A", (host.committed.marks.single() as Mark.Text).content)
+        assertEquals("the field shows what the picture shows", "A", store.state.draft!!.mark.content)
+        // Save.
+        ix.finishPending()
+        assertEquals("Save after Undo commits nothing", "A", (host.committed.marks.single() as Mark.Text).content)
+        assertTrue("the redo history stays", host.session.canRedo)
+        assertNull(host.session.proposal)
+        // The redo direction.
+        host.redo()
+        ix.onCommittedChanged(host.committed)
+        assertEquals("B", store.state.draft!!.mark.content)
+        ix.finishPending()
+        assertEquals("B", (host.committed.marks.single() as Mark.Text).content)
+        assertEquals("no new entry", 3, host.history)
+        host.undo()
+        ix.onCommittedChanged(host.committed)
+        assertTrue(host.session.canRedo)
+        // Text typed after the undo and not yet committed is still committed by finishPending.
+        ix.editText("C")
+        ix.finishPending()
+        assertEquals("C", (host.committed.marks.single() as Mark.Text).content)
+        assertFalse(host.session.canRedo)
+    }
+
+    /** A commit of the tool's own reported late, while typing goes on, does not undo the typing. */
+    @Test
+    fun ownCommitReportedLateKeepsTyping() {
+        val at = Vec2(300.0, 200.0)
+        ix.setKind(MarkKind.TEXT)
+        ix.tap(at)
+        ix.editText("A")
+        ix.done()
+        ix.tap(at)
+        ix.pickColour(0xFF1E88E5.toInt())
+        ix.editText("AB")
+        ix.onCommittedChanged(host.committed)
+        assertEquals("AB", store.state.draft!!.mark.content)
+        ix.finishPending()
+        assertEquals("AB", (host.committed.marks.single() as Mark.Text).content)
+    }
+
     @Test
     fun finishPendingCommitsDraft() {
         ix.setKind(MarkKind.TEXT)

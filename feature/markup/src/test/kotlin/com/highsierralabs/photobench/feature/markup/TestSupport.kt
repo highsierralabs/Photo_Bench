@@ -32,6 +32,7 @@ class FakeHost(initial: EditDoc, var s: Affine) : MarkupHost {
     override fun cancel() { session = session.cancel() }
     val history: Int get() = session.history.size
     fun undo() { session = session.undo() }
+    fun redo() { session = session.redo() }
 }
 
 class FieldStore(override var state: ToolState = ToolState()) : ToolStateStore

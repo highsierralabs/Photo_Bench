@@ -289,11 +289,11 @@ class MarkupInteraction(
         val g = gesture ?: return
         gesture = null
         when (g) {
-            is Gesture.Move -> g.proposed?.let { host.commit(it) }
+            is Gesture.Move -> g.proposed?.let { commit(it) }
             is Gesture.MoveDraft -> Unit
             is Gesture.Shape -> if ((g.end - g.q).length >= minShapePx) {
                 leaveSelection()
-                host.commit(addMark(shapeMark(g)))
+                commit(addMark(shapeMark(g)))
             } else {
                 if (g.proposed) host.cancel()
                 tap(g.end)
@@ -304,7 +304,7 @@ class MarkupInteraction(
                 if (pts.size >= 2) {
                     val simple = Thinning.simplify(pts, SIMPLIFY_DP * density())
                     leaveSelection()
-                    host.commit(addMark(strokeMark(g, simple)))
+                    commit(addMark(strokeMark(g, simple)))
                 } else {
                     if (g.proposed) host.cancel()
                     tap(g.q)
@@ -359,7 +359,7 @@ class MarkupInteraction(
         val d = state.draft ?: return
         if (d.isNew) {
             state = state.copy(draft = null)
-            if (d.mark.content.isEmpty()) host.cancel() else host.commit(withDraft(host.committed, d))
+            if (d.mark.content.isEmpty()) host.cancel() else commit(withDraft(host.committed, d))
             return
         }
         val now = committedMark(d.mark.id)
@@ -370,9 +370,9 @@ class MarkupInteraction(
         if (now == d.mark) return
         if (d.mark.content.isEmpty()) {
             state = state.copy(draft = null, selectedId = null)
-            host.commit(host.committed.copy(marks = host.committed.marks.filter { it.id != d.mark.id }))
+            commit(host.committed.copy(marks = host.committed.marks.filter { it.id != d.mark.id }))
         } else {
-            host.commit(withDraft(host.committed, d))
+            commit(withDraft(host.committed, d))
         }
     }
 
@@ -403,7 +403,7 @@ class MarkupInteraction(
         }
         val id = state.selectedId ?: return
         state = state.copy(selectedId = null, draft = null)
-        if (committedMark(id) != null) host.commit(host.committed.copy(marks = host.committed.marks.filter { it.id != id }))
+        if (committedMark(id) != null) commit(host.committed.copy(marks = host.committed.marks.filter { it.id != id }))
         else host.cancel()
     }
 
@@ -419,8 +419,14 @@ class MarkupInteraction(
         state = state.copy(kind = k, selectedId = null, draft = null)
     }
 
-    /** The committed document changed (an undo, a redo, a commit): a selection whose mark is gone clears. */
+    /**
+     * The committed document changed (an undo, a redo, a commit): a selection whose mark is gone clears. Under a selected
+     * text the draft becomes the committed mark, so the field shows what the picture shows and a later finishPending commits
+     * nothing (review R2, ED-6). Only for a commit of this tool's own, reported after typing went on, is typed content kept.
+     */
     fun onCommittedChanged(doc: EditDoc) {
+        val own = lastOwnCommit != null && doc == lastOwnCommit
+        lastOwnCommit = null
         val id = state.selectedId ?: return
         val m = doc.marks.firstOrNull { it.id == id }
         if (m == null) {
@@ -428,9 +434,17 @@ class MarkupInteraction(
             return
         }
         val d = state.draft
-        if (m is Mark.Text && d != null && !d.isNew && d.mark.id == id && d.mark.content == m.content) {
-            if (d.mark != m) state = state.copy(draft = TextDraft(m, isNew = false))
+        if (m is Mark.Text && d != null && !d.isNew && d.mark.id == id && d.mark != m) {
+            if (!own || d.mark.content == m.content) state = state.copy(draft = TextDraft(m, isNew = false))
         }
+    }
+
+    /** The last document this tool committed and [onCommittedChanged] has not yet seen. */
+    private var lastOwnCommit: EditDoc? = null
+
+    private fun commit(doc: EditDoc) {
+        lastOwnCommit = doc
+        host.commit(doc)
     }
 
     /** Whether the colour row and pickers act on a text (a draft, a selected text, or nothing selected with Text chosen). */
@@ -462,7 +476,7 @@ class MarkupInteraction(
     fun sizeFinished() {
         val live = liveRestyle ?: return
         liveRestyle = null
-        host.commit(live)
+        commit(live)
         val id = state.selectedId ?: return
         val m = committedMark(id)
         if (m is Mark.Text) state = state.copy(draft = TextDraft(m, isNew = false))
@@ -489,7 +503,7 @@ class MarkupInteraction(
         val m = committedMark(id) ?: return
         val n = f(m)
         if (n == m) return
-        host.commit(replace(host.committed, n))
+        commit(replace(host.committed, n))
         if (n is Mark.Text) state = state.copy(draft = TextDraft(n, isNew = false))
     }
 
