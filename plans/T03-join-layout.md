@@ -14,6 +14,7 @@ reads:
   - ui/common/**
   - testing/**
   - docs/BRIEF.md
+  - plans/T00-foundation.md
   - plans/T04-imaging.md
   - plans/T07-join-screen.md
 updated: 2026-12-17
@@ -29,9 +30,10 @@ What T07's user will see because of it: the layouts that suit the number of pict
 
 ## 2. Context and orientation
 
-- Module `core/join`, Kotlin JVM, no Android plugin, depends only on `core/model` (`architecture.md` §3.2). T00 is done: the module's `build.gradle.kts` exists with JUnit 4 for tests; `JoinDoc`, `JoinLayout`, `IntRect`, `IntSize`, `RectD`, `PixelGrid` and `Limits` exist in `core/model` (§4, with CCR-3.1 to CCR-3.4 below and T01's CCR-1.3 and CCR-1.4). This task writes only `core/join/src/main/kotlin/**` and `core/join/src/test/kotlin/**`. Package `<root>.core.join` (T01's CCR-1.1).
+- Module `core/join`, Kotlin JVM, no Android plugin, depends only on `core/model` (`architecture.md` §3.2). T00 is done: the module's `build.gradle.kts` exists with JUnit 4 for tests; `JoinDoc`, `JoinCell`, `JoinGrid`, `GridMode`, `Trim`, `FillOffset`, `JoinLayout`, `CellPlacement`, `IntRect`, `IntSize`, `RectD`, `PixelGrid`, `Pixels` and `Limits` exist in `core/model` with the shapes of `plans/T00-foundation.md` §4.2.1, §4.2.6, §4.2.7 and §4.2.11. This task writes only `core/join/src/main/kotlin/**` and `core/join/src/test/kotlin/**`. Package `com.highsierralabs.photobench.core.join`.
 - The main source runs on Android API 29: Kotlin standard library and `kotlin.math` only; no `java.awt`, no `javax.*`, no JDK API newer than API 29. Tests may use `java.awt.image` and `javax.imageio` (headless).
-- Pixel sizes in a `JoinDoc` are the **upright** sizes (EXIF orientation applied, as T04 decodes), and trims and source rectangles are in those upright pixels.
+- Pixel sizes in a `JoinDoc` are the **upright** sizes (EXIF orientation applied, as T04 decodes), and trims and source rectangles are in those upright pixels. A cell's size is `cell.source.size` (`JoinCell(id, source: SourceRef.File, trim, fill)`); the maths reads only that size, never the file.
+- Who calls `layout`: T07 on its screen; T10 when it turns T07's `JoinDoc` into the editor's source, `SourceRef.Join(doc, layout(doc))` (the layout travels inside the ref, T00 D-T00-21, so `imaging` needs no layout seam); T04 draws the `JoinLayout` it is handed and never calls this module.
 
 ### 2.1 Terms and the rules decided here
 
@@ -55,9 +57,9 @@ What T07's user will see because of it: the layouts that suit the number of pict
 
 ## 4. Interfaces
 
-Consumes from `core/model` (§4): `JoinDoc`, `JoinCell`, `JoinGrid`, `GridMode`, `Trim`, `FillOffset`, `JoinLayout`, `CellPlacement`, `IntRect`, `IntSize`, `RectD`, `Limits`, `PixelGrid` (shapes in CCR-3.1 to CCR-3.4).
+Consumes from `core/model` (T00 §4.2.6, §4.2.7, §4.2.11): `JoinDoc(cells, grid, mode, gap, background, border)`, `JoinCell(id, source, trim, fill)`, `JoinGrid(rows, cols)`, `GridMode`, `Trim`, `FillOffset`, `JoinLayout(canvas, natural, scale, capped, cells, emptySlots)`, `CellPlacement(index, id, slot, dst, src)`, `IntRect`, `IntSize`, `RectD`, `Limits` (`PIXEL_CAP`, `MAX_SIDE`, `EMPTY_TOLERANCE`, `EMPTY_FRACTION`, `JOIN_MIN_CELLS`, `JOIN_MAX_CELLS`, `JOIN_MAX_GAP`), `PixelGrid`.
 
-Provides, in `<root>.core.join`, for T07 and T04, as top-level functions with the names T07's plan (§4, "Consumes") assumes. Every function is pure and total (no exception, no NaN; an impossible input gives the nearest valid result as stated). Cells are addressed by their index in `doc.cells`; every result that names a cell also carries its stable `id` (CCR-3.1), which the maths never reads.
+Provides, in `com.highsierralabs.photobench.core.join`, for T07 and T10 (T04 only draws the result), as top-level functions with the names T07's plan calls. Every function is pure and total (no exception, no NaN; an impossible input gives the nearest valid result as stated). Cells are addressed by their index in `doc.cells`; every result that names a cell also carries its stable `JoinCell.id`, which the maths never reads.
 
 ```kotlin
 fun layoutsFor(n: Int): List<JoinGrid>                 // §2.1's table; first = default; empty for n < 2 or n > 9
@@ -85,10 +87,12 @@ fun trimLimits(doc: JoinDoc, cell: Int): Trim
 /** Fill mode: the content follows the finger; returns startDoc with that cell's fill offset changed, clamped to FillOffset's [-1, 1]. */
 fun fillForDrag(startDoc: JoinDoc, cell: Int, dx: Double, dy: Double, startLayout: JoinLayout = layout(startDoc)): JoinDoc
 
-// PixelGrid (CCR-3.4, in core/model): a picture's pixels read a line at a time, ARGB ints:
+// PixelGrid (core/model, T00 §4.2.7): a picture's pixels read a line at a time, ARGB ints, not thread-safe:
 //   val width: Int; val height: Int
 //   fun readRow(y: Int, x0: Int, length: Int, out: IntArray); fun readColumn(x: Int, y0: Int, length: Int, out: IntArray)
-// T04 implements it over a reduced decode and over a decoded strip of the original; tests implement it over IntArrays.
+// Pixels(width, height, argb, sourceSize: IntSize) implements it. T07 gets one from Imaging.loadPixels(ref, maxLongSide) (reduced,
+// factor = width / sourceSize.width) and one per strip from Imaging.loadRegionPixels(ref, uprightRect) (full resolution);
+// tests implement PixelGrid over IntArrays.
 
 data class Bands(val left: Int, val top: Int, val right: Int, val bottom: Int, val uniformX: Boolean, val uniformY: Boolean)
 data class Refined(val band: Int, val reachedEnd: Boolean)   // reachedEnd: every line of the strip was empty
@@ -172,17 +176,18 @@ None yet.
 - 2026-12-17: Drags are computed from the gesture's start doc and start layout with the total delta. Reason: slow equals fast, a reversal returns exactly, and the mapping does not shift while the layout recloses under the finger.
 - 2026-12-17: Refinement re-reads every line from the edge at full resolution (lazily, stopping at the first non-empty line), bounded by the coarse result plus its uncertainty. Reason: averaging in the reduced copy can hide a hairline; the result must equal full-resolution detection, which `RefinementTest` checks exactly.
 - 2026-12-17: A blank axis (no non-empty line, or bands that would meet) is not trimmed and is flagged. Reason: removing a whole picture is never what "trim empty space" means.
+- 2026-12-17 (plan aligned with T00's contracts): a cell is `JoinCell(id, source: SourceRef.File, trim, fill)` and its size is `source.size` (the first draft had a `StoredFileRef` and a separate size); `Pixels` carries `sourceSize: IntSize`; T07's pixel access is `Imaging.loadPixels` and `loadRegionPixels`. The layout travels to the editor and the export inside `SourceRef.Join(doc, layout)`, computed by T10 with `layout(doc)`.
 - 2026-12-17: Starting values the executor may move with an entry here: tolerance 12 and 99% (from §5), the reference colour as the per-channel median of the outermost line, the 1% minimum kept on a blank axis, `JOIN_MAX_GAP` 1,000 px, the 1-px minimum remaining after a trim, the speed tripwire of 30 ms.
 
 ## 11. Contract change requests
 
-To be folded into T00 before it runs. All additive. (T01's CCR-1.1, CCR-1.3 and CCR-1.4 cover the package root, `IntRect`, `IntSize`, `RectD`, `PIXEL_CAP` and `MAX_SIDE`.)
+Filed at planning; all five were folded into T00's plan (2026-12-17), with T07's requests 1 to 3. Each request's fate is at its start. None open. (T01's CCR-1.1, CCR-1.3 and CCR-1.4, also folded, cover the package root, `IntRect`, `IntSize`, `RectD`, `PIXEL_CAP` and `MAX_SIDE`.)
 
-- **CCR-3.1 (`core/model`, `JoinDoc.kt`):** `JoinCell(id: String /* stable, unique within the doc, kept by move and swap; a replaced picture gets a new id */, file: StoredFileRef, size: IntSize /* upright, orientation applied */, trim: Trim, fill: FillOffset)` (the id is T07's request 1, the same field); `Trim(left, top, right, bottom: Int)` in upright source pixels, default 0; `FillOffset(x: Double, y: Double)` in [-1, 1], default 0; `JoinGrid(rows: Int, cols: Int)` (rows x columns; `1xn` is a row, `nx1` a column); `enum class GridMode { FILL, FIT, TIGHT }`; `JoinDoc(cells: List<JoinCell>, grid: JoinGrid, mode: GridMode, gap: Int, background: Int /* ARGB */, border: Boolean)`, gap default 0 (JN-4). Why: §4 names the fields without units or meaning; T03, T04 and T07 must agree on them, and the session codec must store them.
-- **CCR-3.2 (`core/model`, `JoinDoc.kt`, the result):** `JoinLayout(canvas: IntSize /* after the cap: the output size */, natural: IntSize, scale: Double, capped: Boolean, cells: List<CellPlacement>, emptySlots: List<IntRect>)` and `CellPlacement(index: Int, id: String, slot: IntRect, dst: IntRect, src: RectD)`; `slot` is the cell's box in the grid (equal to `dst` except in fit mode); `emptySlots` are the background slots of a short last row in fill and fit. This is T07's request 2 (natural size, output size, scale): fold as one. Why: PF-2's notice needs the natural size and the scale; fit mode's letterbox and T07's hit-testing need the slot; T07 draws a "+" in an empty slot; fill's sub-pixel crop window needs a fractional source rectangle.
-- **CCR-3.3 (`core/model`, `Limits.kt`):** `EMPTY_TOLERANCE: Int = 12`, `EMPTY_FRACTION: Double = 0.99` (§5), `JOIN_MAX_GAP: Int = 1_000`, `JOIN_MAX_CELLS: Int = 9`. Why: one place for §5's starting values and the join's bounds.
-- **CCR-3.4 (`core/model`, new `PixelGrid.kt`):** the interface `PixelGrid { val width: Int; val height: Int; fun readRow(y: Int, x0: Int, length: Int, out: IntArray); fun readColumn(x: Int, y0: Int, length: Int, out: IntArray) }`, ARGB ints; plus T07's `Pixels(width, height, argb: IntArray, sourceWidth, sourceHeight)` in the same file, implementing `PixelGrid`. Why: `contracts` (CCR-3.5) must name it, and §3.2 lets `contracts` depend on `core/model` only, not on `core/join`.
-- **CCR-3.5 (`contracts`, `Imaging.kt`):** T07's request 3, as T07 words it (`loadPixels(ref, maxLongSide): Pixels`, upright and reduced with a filtered step; `loadRegionPixels(ref, uprightRect): Pixels` at full resolution); fold the two as one. The reduction factor on each axis is `width / sourceWidth` and `height / sourceHeight`, which is what `bandToOriginal` and `refineWindow` take. Why: JN-7's coarse-then-refine needs both, and §4's `Imaging` row lists neither.
+- **CCR-3.1** [folded (T00 §4.2.6) as `JoinCell(id, source: SourceRef.File, trim, fill)`: the `file: StoredFileRef` and `size` fields became one `source`, whose `size` is the upright size] **(`core/model`, `JoinDoc.kt`):** `JoinCell(id: String /* stable, unique within the doc, kept by move and swap; a replaced picture gets a new id */, file: StoredFileRef, size: IntSize /* upright, orientation applied */, trim: Trim, fill: FillOffset)` (the id is T07's request 1, the same field); `Trim(left, top, right, bottom: Int)` in upright source pixels, default 0; `FillOffset(x: Double, y: Double)` in [-1, 1], default 0; `JoinGrid(rows: Int, cols: Int)` (rows x columns; `1xn` is a row, `nx1` a column); `enum class GridMode { FILL, FIT, TIGHT }`; `JoinDoc(cells: List<JoinCell>, grid: JoinGrid, mode: GridMode, gap: Int, background: Int /* ARGB */, border: Boolean)`, gap default 0 (JN-4). Why: §4 names the fields without units or meaning; T03, T04 and T07 must agree on them, and the session codec must store them.
+- **CCR-3.2** [folded (T00 §4.2.6), as asked; T07's request 2 with it] **(`core/model`, `JoinDoc.kt`, the result):** `JoinLayout(canvas: IntSize /* after the cap: the output size */, natural: IntSize, scale: Double, capped: Boolean, cells: List<CellPlacement>, emptySlots: List<IntRect>)` and `CellPlacement(index: Int, id: String, slot: IntRect, dst: IntRect, src: RectD)`; `slot` is the cell's box in the grid (equal to `dst` except in fit mode); `emptySlots` are the background slots of a short last row in fill and fit. This is T07's request 2 (natural size, output size, scale): fold as one. Why: PF-2's notice needs the natural size and the scale; fit mode's letterbox and T07's hit-testing need the slot; T07 draws a "+" in an empty slot; fill's sub-pixel crop window needs a fractional source rectangle.
+- **CCR-3.3** [folded (T00 §4.2.11), with `JOIN_MIN_CELLS = 2` beside it] **(`core/model`, `Limits.kt`):** `EMPTY_TOLERANCE: Int = 12`, `EMPTY_FRACTION: Double = 0.99` (§5), `JOIN_MAX_GAP: Int = 1_000`, `JOIN_MAX_CELLS: Int = 9`. Why: one place for §5's starting values and the join's bounds.
+- **CCR-3.4** [folded (T00 §4.2.7) as `PixelGrid` and `Pixels(width, height, argb, sourceSize: IntSize)` (one size field instead of `sourceWidth`, `sourceHeight`)] **(`core/model`, new `PixelGrid.kt`):** the interface `PixelGrid { val width: Int; val height: Int; fun readRow(y: Int, x0: Int, length: Int, out: IntArray); fun readColumn(x: Int, y0: Int, length: Int, out: IntArray) }`, ARGB ints; plus T07's `Pixels(width, height, argb: IntArray, sourceWidth, sourceHeight)` in the same file, implementing `PixelGrid`. Why: `contracts` (CCR-3.5) must name it, and §3.2 lets `contracts` depend on `core/model` only, not on `core/join`.
+- **CCR-3.5** [folded (T00 §4.4.3) as `Imaging.loadPixels(ref: SourceRef.File, maxLongSide): Pixels` and `loadRegionPixels(ref: SourceRef.File, uprightRect: IntRect): Pixels`; the factor on each axis is `width / sourceSize.width` and `height / sourceSize.height`] **(`contracts`, `Imaging.kt`):** T07's request 3, as T07 words it (`loadPixels(ref, maxLongSide): Pixels`, upright and reduced with a filtered step; `loadRegionPixels(ref, uprightRect): Pixels` at full resolution); fold the two as one. The reduction factor on each axis is `width / sourceWidth` and `height / sourceHeight`, which is what `bandToOriginal` and `refineWindow` take. Why: JN-7's coarse-then-refine needs both, and §4's `Imaging` row lists neither.
 
 ## 12. Outcomes and retrospective
 

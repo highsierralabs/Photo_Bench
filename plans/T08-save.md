@@ -2,7 +2,7 @@
 id: T08-save
 title: The save sheet
 status: draft        # draft | ready | in-progress | blocked | done | abandoned
-depends_on: [T00, T04]
+depends_on: [T00, T04, T13]
 owns:
   - plans/T08-save.md
   - feature/save/src/**
@@ -15,6 +15,8 @@ reads:
   - ui/common/**
   - testing/**
   - imaging/**
+  - plans/T00-foundation.md
+  - plans/T13-ui-common.md
   - plans/T04-imaging.md
 updated: 2026-12-17
 ---
@@ -27,12 +29,13 @@ A user can save the picture as JPEG with a quality or as PNG, with the choice re
 
 ## 2. Context and orientation
 
-- **Module:** `feature/save` (Android library, Compose). Package per T00's convention.
+- **Module:** `feature/save` (Android library, Compose). Package `com.highsierralabs.photobench.feature.save`; test APK `com.highsierralabs.photobench.feature.save.test` (T00 §4.1).
 - **Done before this task starts** (`depends_on`):
-  - **T00:** `core/model` (`EditDoc`, `SourceRef`, `Limits`: cap 64,000,000 px, quality floor 40, default quality 92), `contracts` (`Imaging`, `MediaSaver`, `Services`), `ui/common` (theme, tools layout), `testing` (generated pictures, fakes, device helpers), the scripts.
-  - **T04 (`imaging`):** the export (decode at the needed scale, paint, encode, strip, D-05), the size search (bisection on quality between the floor and 100, at most 7 full-size encodes, D-06: the file saved is the encode that was measured), the downscale offer's arithmetic (bisection on scale at quality 80), and `MediaSaver` (a pending MediaStore row under `Pictures/Photo Bench/`, made visible when complete, removed on failure). T04's plan had no body when this was written; the shapes below are what this plan relies on and are filed in §11.
+  - **T00:** `core/model` (`EditDoc`, `SourceRef`, `Limits`: `PIXEL_CAP` 64,000,000 px, `QUALITY_FLOOR` 40, `DEFAULT_QUALITY` 92, `TARGET_PRESETS_BYTES`, `SAVE_RELATIVE_PATH`), `contracts` (`Imaging`, `OutputPlan`, `ExportRequest`, `ExportResult`, `EncodedFile`, `ExportProgress`, `MediaSaver`, `SavedPicture`, `shareIntent`, `Services`), `testing` (generated pictures, fakes, device helpers, `HostActivity`, `ShareReceiverActivity`), the scripts. The shapes are `plans/T00-foundation.md` §4.
+  - **T13 (`ui/common`):** `PhotoBenchTheme`, `BenchScaffold`, `Formats` (`bytes`, `bytesExact`, `dimensions`, `megapixels`, `capNotice`), `BenchIcons` (`pb_ic_*`), the `pb_*` strings (`plans/T13-ui-common.md` §4).
+  - **T04 (`imaging`):** the export (decode at the needed scale, paint, encode, strip, D-05), the size search (bisection on quality between the floor and 100, at most 7 full-size encodes, D-06: the file saved is the encode that was measured), the downscale offer (bisection on scale at quality 80), the PNG target, `plan`, and `MediaSaver` (a pending MediaStore row under `Pictures/Photo Bench/`, made visible when complete, removed on failure, never overwriting). `plans/T04-imaging.md` §4 says how each behaves.
 - **Costs that shape the sheet** (`architecture.md` §2.2 and §5, measured on the phone): a 50 MP JPEG encode 0.33 to 0.85 s; a save at quality 92 about 1.5 s; the target-size search about 4 s; a 50 MP PNG 13 to 17 s and 30 to 67 MB. The emulator is about 2.5 times slower.
-- **Where it sits:** the editor (T05) and the sheet do not know each other. The app (T10) shows the sheet over the editor, passing the `EditDoc` to save. A join reaches the sheet as an `EditDoc` whose source is a `JoinDoc` (D-04).
+- **Where it sits:** the editor (T05) and the sheet do not know each other. The app (T10) shows the sheet over the editor, passing the `EditDoc` to save. A join reaches the sheet as an `EditDoc` whose source is a `SourceRef.Join(doc, layout)` (D-04).
 - **Terms.** *Quality mode*: JPEG at a chosen quality, or PNG; no size limit. *Target mode*: a maximum size in bytes; JPEG quality is searched. *Estimate*: the encode run in target mode before the user confirms, held as an encoded file until saved or discarded. *Plan*: the output pixel size and whether the cap scaled it, known without pixels.
 - **Units.** 1 KB = 1,000 bytes and 1 MB = 1,000,000 bytes, for targets and for every size shown (§10).
 
@@ -52,20 +55,20 @@ A user can save the picture as JPEG with a quality or as PNG, with the choice re
 
 | From | What |
 |---|---|
-| `core/model` `EditDoc.kt`, `Limits.kt` | The document; the cap, the floor, the default quality |
-| `contracts` `Imaging.kt` | `plan(doc)`, `export(doc, request, onProgress)` with the result kinds of §11; cancellation by cancelling the calling coroutine |
-| `contracts` `MediaSaver.kt` | Save an encoded file as a new picture with a requested display name; returns the saved picture (§11) |
-| `contracts` `Services.kt` | The composition local |
-| `contracts` share helper | Build the `ACTION_SEND` chooser intent with the read grant (§11) |
-| `ui/common` | Theme, the tools layout, `Formats.bytes`, `Formats.dimensions`, `capNotice` (§11) |
+| `core/model` `EditDoc.kt`, `Limits.kt` | The document (`source.displayName` for a `SourceRef.File`); the cap, the floor, the default quality, the target presets |
+| `contracts` `Imaging.kt` (T00 §4.4.3) | `plan(doc): OutputPlan(size, uncapped, capped)`; `export(doc, request, onProgress)` with `ExportRequest.Quality(format: OutputFormat, quality)`, `JpegTarget(maxBytes)`, `PngTarget(maxBytes)`, results `Encoded(file: EncodedFile)`, `Unreachable(floorBytes, offer: Encoded?)`, `Failed(message)`, progress `ExportProgress(phase, fraction, step, of, lastQuality, lastBytes)`; cancellation by cancelling the calling coroutine (partial files deleted). `EncodedFile(file, format, size, quality)` with `bytes` and `delete()` |
+| `contracts` `MediaSaver.kt` (T00 §4.4.4) | `save(file: EncodedFile, displayName): SavedPicture` (`uri`, `displayName` as stored, `bytes`, `size`, `mimeType`); never overwrites; throws `SaveException` |
+| `contracts` `Services.kt` | `LocalServices` (`imaging`, `mediaSaver`) |
+| `contracts` `Share.kt` (T00 §4.4.8) | `shareIntent(uris, mimeType)`: the chooser with `ACTION_SEND`, `EXTRA_STREAM`, `ClipData` and the read grant; the panel starts it with `context.startActivity` |
+| `ui/common` (T13 §4) | `PhotoBenchTheme`; `BenchScaffold` (debug host); `Formats.bytes`, `bytesExact`, `dimensions`, `megapixels`, `capNotice(natural, output, CapSubject)`; `BenchIcons` (`Save`, `Share`, `Close`, `Check`); the `pb_*` strings |
 
 ### Provides (public API of `feature/save`, for T10)
 
 - `@Composable fun SavePanel(doc: EditDoc, onSaved: (SavedPicture) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier)`.
   A self-contained panel: it obtains `Services` from the composition local and its own `SaveViewModel` keyed by the document, so T10 passes only the document and two callbacks. It lays itself out as a scrollable column at most 480 dp wide, meant for the tools area of `ui/common`'s layout: under the picture on a narrow window (it fits in about half the height and scrolls beyond), beside it on a wide one. T10 may also put it in a modal bottom sheet; it needs no particular container.
-  - `onSaved` fires once per saved file, with `SavedPicture` from `contracts` (URI, final display name, byte count, width, height, MIME type). The panel stays open on its result view (Share, Done) until `onClose`.
+  - `onSaved` fires once per saved file, with `SavedPicture` from `contracts` (URI, final display name, byte count, `size: IntSize?`, MIME type). The panel stays open on its result view (Share, Done) until `onClose`.
   - `onClose` fires on Done, on the close button, and on back while nothing is running. While an estimate or a save runs, back cancels it first.
-- `fun saveFileName(sourceDisplayName: String?, isJoin: Boolean, format: SaveFormat, now: java.time.LocalDateTime): String` (public for T10's end-to-end checks; pure). See M3.
+- `fun saveFileName(sourceDisplayName: String?, isJoin: Boolean, format: OutputFormat, now: java.time.LocalDateTime): String` (public for T10's end-to-end checks; pure). See M3.
 - Nothing else public.
 
 ## 5. Plan of work
@@ -78,18 +81,18 @@ States of `SaveViewModel` (one `StateFlow<SaveUiState>`):
 |---|---|---|---|
 | `Editing(settings, plan)` | Open; any change in quality mode | Controls; the plan's dimensions; the cap notice if capped | `Saving` (Save in quality mode); `Estimating` (target mode, after the debounce) |
 | `Estimating(step, of, lastQuality, lastBytes)` | Target mode on, or the target changed, 400 ms after the last change | "Finding the highest quality under 2 MB: step 3 of 7 (quality 70 gave 2.4 MB)", a progress bar, Stop | `Fits`, `Unreachable`, `Editing` (Stop or a change) |
-| `Fits(quality, bytes, width, height, encoded)` | The search found a quality | "It will be 1.94 MB (1,941,233 bytes) at quality 87, 4,000 x 3,000"; Save | `Saving`; `Estimating` on a change |
-| `Unreachable(floorBytes, offer)` | Even the floor is over the target | "2 MB cannot be reached at 12,000 x 9,000: at the lowest quality (40) it is 3.1 MB." and the offer: "Scaled to 8,400 x 6,300 it fits at quality 80: 1.97 MB." with "Save scaled" | `Saving` (Save scaled, writing the offer's own encode); `Estimating` on a change |
+| `Fits(encoded: EncodedFile)` (quality, bytes and size are the file's) | The search found a quality | "It will be 1.94 MB (1,941,233 bytes) at quality 87, 4,000 x 3,000"; Save | `Saving`; `Estimating` on a change |
+| `Unreachable(floorBytes, offer: EncodedFile?)` | Even the floor is over the target | "2 MB cannot be reached at 12,000 x 9,000: at the lowest quality (40) it is 3.1 MB." and the offer: "Scaled to 8,400 x 6,300 it fits at quality 80: 1.97 MB." with "Save scaled"; with no offer (`null`: no downscale of 16 px or more fits), "No smaller size fits either." and no Save scaled | `Saving` (Save scaled, writing the offer's own encode); `Estimating` on a change |
 | `PngTarget` | PNG with target mode on | The PNG explanation and its two offers (M2) | `Estimating` (either offer) |
-| `Saving(phase, fraction)` | Save | Phase line ("Drawing", "Encoding", "Writing"), progress, Cancel | `Saved`; `Failed`; `Editing` (Cancel: T04 removes the pending row) |
+| `Saving(phase, fraction)` | Save | Phase line from `ExportProgress.phase` ("Drawing", "Encoding", "Writing"), progress, Cancel | `Saved`; `Failed`; `Editing` (Cancel: T04 removes the pending row) |
 | `Saved(picture)` | MediaSaver returned | Name, size, dimensions, Share, Done | `onClose` |
 | `Failed(message)` | Export or save threw | The message, Try again | `Editing` |
 
 The work:
 - A change to the target, format or document cancels the running job, deletes its held encode, and (in target mode) starts a new estimate after the debounce. Stop leaves target mode on with a "Find size" button.
-- Saving from `Fits` or `Unreachable` hands the held encoded file to `MediaSaver`; it never encodes again (D-06). Saving in quality mode runs one export, then the save.
-- A held encode lives in T04's export cache; the ViewModel deletes it on change, on close (`onCleared`) and after it is saved.
-- Unit tests drive the ViewModel's logic through a fake `Imaging` whose export suspends on a gate the test opens, so the order of events is controlled without `kotlinx-coroutines-test` (not in the catalog; §10).
+- Saving from `Fits` or `Unreachable` hands the held `EncodedFile` to `mediaSaver.save(encoded, saveFileName(...))`; it never encodes again (D-06). Saving in quality mode runs one `export(doc, ExportRequest.Quality(format, quality))`, then the save. `Estimating` runs `export(doc, ExportRequest.JpegTarget(maxBytes))` and shows each `ExportProgress` of phase `SEARCHING`.
+- A held encode lives in T04's export cache; the ViewModel calls its `delete()` on change, on close (`onCleared`) and after it is saved.
+- Unit tests drive the ViewModel's logic through a fake `Imaging` whose export suspends on a gate the test opens, with `kotlinx-coroutines-test` (T00 §4.1 puts it on every feature's test classpath), so the order of events is controlled.
 
 Proof: `SaveStateMachineTest` passes (§6).
 
@@ -97,19 +100,19 @@ Proof: `SaveStateMachineTest` passes (§6).
 - Format: segmented button JPEG | PNG. Under PNG a line: "PNG keeps every pixel exactly. At this size it is slow (about 15 s) and large." when the plan is above 20 MP, otherwise "PNG keeps every pixel exactly."
 - Quality: a slider 10 to 100, default 92, its value shown; JPEG only; hidden in target mode (the search chooses).
 - Target size: a switch "Limit file size"; chips 500 KB, 1 MB, 2 MB, 5 MB, 10 MB and "Other"; "Other" opens a number field (digits and one decimal point) with a KB | MB toggle. Accepted range 10 KB to 100 MB; outside it the field says "Between 10 KB and 100 MB" and no estimate runs.
-- PNG with a target (`PngTarget`): "A PNG keeps every pixel, so its size cannot be squeezed to a limit." Offers: "Save as JPEG under 2 MB" (switches the format to JPEG for this save and estimates) and "Make it smaller and keep PNG" (asks T04 for the PNG downscale that fits, §11, with progress and Stop, then shows its dimensions and size before Save).
-- Dimensions line from `Imaging.plan(doc)`: "4,000 x 3,000 (12 MP)". When the plan is capped, the cap notice from `ui/common` above the Save button: the uncapped and the saved dimensions. The notice is shown before any save starts (PF-2).
-- Buttons: Save (quality mode), Save (enabled in `Fits`), Save scaled (in `Unreachable`), Stop, Cancel, Share, Done, Try again.
+- PNG with a target (`PngTarget`): "A PNG keeps every pixel, so its size cannot be squeezed to a limit." Offers: "Save as JPEG under 2 MB" (switches the format to JPEG for this save and estimates) and "Make it smaller and keep PNG" (`export(doc, ExportRequest.PngTarget(maxBytes))`, the PNG downscale that fits, with progress and Stop, then shows its dimensions and size before Save).
+- Dimensions line from `Imaging.plan(doc).size` with `Formats.dimensions` and `Formats.megapixels`: "4,000 x 3,000 (12 MP)". When `plan.capped`, the cap notice above the Save button: `Formats.capNotice(plan.uncapped, plan.size, CapSubject.JOIN when the source is a SourceRef.Join, else CapSubject.PICTURE)`. The notice is shown before any save starts (PF-2).
+- Buttons: Save (quality mode), Save (enabled in `Fits`), Save scaled (in `Unreachable` with an offer), Stop, Cancel, Share, Done, Try again. Icons, where a button has one, are `ui/common`'s `BenchIcons` (`Save`, `Share`, `Close`, `Check`); this module ships none (`architecture.md` D-24), and an icon the set lacks is a contract change request to T13.
 - Layout: a scrollable column; on a narrow window the Save button row is pinned at the bottom of the panel so it never scrolls away.
-- Debug host: a generated picture shown by `ui/common`'s tools layout with the panel in the tools area, real `Services` from T04's factory.
+- Debug host (`feature/save/src/androidTest/kotlin/.../feature/save/DebugHostActivity.kt`, extending `testing`'s `HostActivity`; `node scripts/device.mjs host T08 --on phone --extra key=value ...`): a generated picture in `BenchScaffold`'s picture slot with the panel in its controls slot, in `PhotoBenchTheme`, with real `Services` from `ImagingFactory.create(context, FakeMarkPainter, PassThroughStripper)` and a session the host creates.
 
 Proof: screenshots of the debug host at phone portrait and landscape and on a wide window, in light and dark, in each state (`Editing`, `Estimating`, `Fits`, `Unreachable`, `PngTarget`, `Saving`, `Saved`, the cap notice), opened and described in Progress.
 
 **M3. Remembered choice, name, result and Share.** Goal: OUT-1, OUT-2's memory, OUT-6.
-- `SaveSettingsStore` (internal interface) with one implementation over `SharedPreferences` (file `save_settings`, private mode): format, JPEG quality, the last target in bytes, and whether target mode was on. Written when a save succeeds, not on every slider move, so an abandoned experiment does not become the default. Read when the panel opens. A test-only in-memory implementation for unit tests.
-- Name (`saveFileName`): `<base>_edited.jpg` or `.png`, where `<base>` is the source's display name without its extension, with characters outside letters, digits, space, `-`, `_`, `.` and `(` `)` replaced by `_`, cut to 100 characters. A join: `Join_yyyyMMdd_HHmmss`. No display name: `Photo_yyyyMMdd_HHmmss_edited`. Collisions are `MediaSaver`'s to resolve (§11); the result view shows the name MediaStore finally stored.
+- `SaveSettingsStore` (internal interface) with one implementation over `SharedPreferences` (file `save_settings`, private mode; this module's own store, as T00 has no preferences contract, D-T00-25; the app's backup is off, D-22, so it never leaves the device): format, JPEG quality, the last target in bytes, and whether target mode was on. Written when a save succeeds, not on every slider move, so an abandoned experiment does not become the default. Read when the panel opens. A test-only in-memory implementation for unit tests.
+- Name (`saveFileName`): `<base>_edited.jpg` or `.png`, where `<base>` is the source's display name without its extension, with characters outside letters, digits, space, `-`, `_`, `.` and `(` `)` replaced by `_`, cut to 100 characters. A join: `Join_yyyyMMdd_HHmmss`. No display name: `Photo_yyyyMMdd_HHmmss_edited`. Collisions are `MediaSaver`'s to resolve (it never overwrites, T00 §4.4.4); the result view shows `SavedPicture.displayName`, the name MediaStore finally stored.
 - Result view: "Saved to Pictures/Photo Bench as IMG_1234_edited.jpg", "1.94 MB, 4,000 x 3,000", Share, Done.
-- Share: the chooser intent from the share helper (`ACTION_SEND`, the MIME type, `EXTRA_STREAM` the saved URI, `ClipData` with it, `FLAG_GRANT_READ_URI_PERMISSION`), started from the panel's context.
+- Share: `context.startActivity(shareIntent(listOf(saved.uri), saved.mimeType))` (the chooser with `ACTION_SEND`, the MIME type, `EXTRA_STREAM` the saved URI, `ClipData` with it, `FLAG_GRANT_READ_URI_PERMISSION`), started from the panel's context.
 
 Proof: `SaveFileNameTest` and `SaveSettingsStoreTest` pass; the device cases of §6 pass.
 
@@ -118,7 +121,7 @@ Proof: `SaveFileNameTest` and `SaveSettingsStoreTest` pass; the device cases of 
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T08` exits 0.
-- `node scripts/check-task.mjs T08 --device` exits 0 on the phone AVD.
+- `node scripts/check-task.mjs T08 --device` exits 0 on the phone AVD (it takes the shared emulator's lease).
 
 **JVM unit tests** (fast, outside the case count):
 
@@ -127,18 +130,18 @@ Proof: `SaveFileNameTest` and `SaveSettingsStoreTest` pass; the device cases of 
 - `SaveFileNameTest`: base from `PXL_20261201_123456789.jpg`; a name without extension; a join; no name; unsafe characters; a 300-character name.
 - `SaveSettingsStoreTest` over the in-memory store: defaults JPEG 92, target off; written only on success.
 
-**Device cases** (phone AVD, at most three per commitment; generated pictures from `testing`, built once per run):
+**Device cases** (phone AVD, at most three per commitment across all plans; generated pictures from `testing`, built once per run, served by `FixtureUris` with names starting `pbtest_`, so every file saved from them starts so too; rows listed with `MediaStoreFixtures.rowsWithPrefix` and removed with `deleteWithPrefix`):
 
 | Case | Commitment | Does and reads | Planted fault that must make it fail once |
 |---|---|---|---|
-| `SavePanelTest.defaultJpegSavesNewFileAndShares` | OUT-1, OUT-2 (default), OUT-6 | Opens the panel on a generated test card from a content URI; checks the controls read JPEG and 92; hashes the source; saves; a new MediaStore row exists under `Pictures/Photo Bench/` with the shown name; the saved file starts with the JPEG SOI and decodes to the card's dimensions, and its pixels match the card's colours at five probes within 8 of 255; the source hash is unchanged. Then Share: Espresso-Intents captures the chooser, its inner intent is `ACTION_SEND` with that URI in `EXTRA_STREAM` and in `ClipData`, with `FLAG_GRANT_READ_URI_PERMISSION`, and a receiving test activity in the test APK reads the URI and its bytes' hash equals the row's | The default quality is 80 instead of 92 (the control reads 80) |
-| `SavePanelTest.pngIsRememberedAcrossRecreate` | OUT-2 | Chooses PNG, saves (a small picture, so PNG is fast); recreates the host activity with `ActivityScenario.recreate()`; the reopened panel shows PNG selected; the stored preference reads PNG; the saved file starts with the PNG signature | The store is written but never read on open |
-| `SavePanelTargetTest.threeTargetsFit` | OUT-3 | A 6 MP noise picture (JPEG at quality 92 is several MB). For 500 KB, 1 MB and 2 MB: the panel shows "It will be N ... at quality Q" before Save; after Save the file's byte count equals N and is at most the target; an export of the same document at Q+1 (when Q < 100) is over the target | The search result's quality is reported one lower than the encode it saved |
-| `SavePanelTargetTest.unreachableTargetOffersDownscale` | OUT-3 | Target 50 KB on the same picture: the panel shows the floor's size and the offer's dimensions, quality and size; Save scaled; the file is at most 50 KB and has the offered dimensions | "Save scaled" writes the unscaled floor encode |
-| `SavePanelTargetTest.pngWithTargetExplainsAndOffers` | OUT-3 | PNG with a 1 MB target: the explanation and both offers are shown and nothing is encoded; "Save as JPEG under 1 MB" leads to `Fits` and a saved JPEG at most 1 MB | The PNG branch is skipped and an estimate runs as PNG |
-| `SavePanelCapTest.capNoticeBeforeSaveAndSavedDimensions` | PF-2 | A document whose output is over the cap (a generated 4,000 x 3,000 card with output scale 2.4 in `EditDoc`, about 69 MP); the notice is on screen before Save, with the two sizes equal to `Imaging.plan`'s; after Save the file's dimensions equal the notice's scaled size | The notice shows the uncapped size twice |
+| `SavePanelTest.defaultJpegSavesNewFileAndShares` | OUT-1 (1 of 3, with T04's `MediaSaverTest`), OUT-2 (default; 1 of 2), OUT-6 (1 of 1) | Opens the panel on a generated test card (`TestPictures.card`) from a content URI; checks the controls read JPEG and 92; hashes the source (`SavedFiles.sha256`); saves; a new MediaStore row exists under `Pictures/Photo Bench/` with the shown name; the saved file (`SavedFiles.copyToCache`) starts with the JPEG SOI and decodes to the card's dimensions, and its pixels match the card's colours at five probes within 8 of 255 (`PixelProbe`); the source hash is unchanged. Then Share: Espresso-Intents captures the chooser, its inner intent is `ACTION_SEND` with that URI in `EXTRA_STREAM` and in `ClipData`, with `FLAG_GRANT_READ_URI_PERMISSION`, and `testing`'s `ShareReceiverActivity` reads the URI and its `Received` hash equals the row's | The default quality is 80 instead of 92 (the control reads 80) |
+| `SavePanelTest.pngIsRememberedAcrossRecreate` | OUT-2 (2 of 2) | Chooses PNG, saves (a small picture, so PNG is fast); recreates the host activity with `ActivityScenario.recreate()`; the reopened panel shows PNG selected; the stored preference reads PNG; the saved file starts with the PNG signature | The store is written but never read on open |
+| `SavePanelTargetTest.threeTargetsFit` | OUT-3 (1 of 3) | A 6 MP noise picture (`TestPictures.noise`; JPEG at quality 92 is several MB). For 500 KB, 1 MB and 2 MB: the panel shows "It will be N ... at quality Q" before Save; after Save the file's byte count equals N and is at most the target; an export of the same document at Q+1 (when Q < 100) is over the target | The search result's quality is reported one lower than the encode it saved |
+| `SavePanelTargetTest.unreachableTargetOffersDownscale` | OUT-3 (2 of 3) | Target 50 KB on the same picture: the panel shows the floor's size and the offer's dimensions, quality and size; Save scaled; the file is at most 50 KB and has the offered dimensions | "Save scaled" writes the unscaled floor encode |
+| `SavePanelTargetTest.pngWithTargetExplainsAndOffers` | OUT-3 (3 of 3) | PNG with a 1 MB target: the explanation and both offers are shown and nothing is encoded; "Save as JPEG under 1 MB" leads to `Fits` and a saved JPEG at most 1 MB | The PNG branch is skipped and an estimate runs as PNG |
+| `SavePanelCapTest.capNoticeBeforeSaveAndSavedDimensions` | PF-2 (1 of 3, with T07's `JoinCapTest`) | A document whose output is over the cap (a generated 4,000 x 3,000 card with `scaleX = scaleY = 2.4` in `EditDoc`, about 69 MP); the notice is on screen before Save, with the two sizes equal to `Imaging.plan(doc)`'s `uncapped` and `size`; after Save the file's dimensions equal the notice's scaled size | The notice shows the uncapped size twice |
 
-A receiving activity in the same test APK shares the app's user id, so its read does not prove the grant works across apps; that is T10's end-to-end check with the installed app, or a named gap (noted in the report).
+`ShareReceiverActivity` is in the same test APK and shares its user id, so its read does not prove the grant works across apps; a test inside one package cannot show that, so sharing into a second app on the emulator is an inspection (`architecture.md` §6, OUT-6).
 
 If `SavePanelCapTest`'s 64 MP export runs the emulator out of memory, that is a PF-1 finding for T04, reported with the numbers; the case is not shrunk.
 
@@ -148,7 +151,7 @@ If `SavePanelCapTest`'s 64 MP export runs the emulator out of memory, that is a 
 
 ## 7. Idempotence and recovery
 
-- Device cases delete the MediaStore rows they created (by URI) and their cached encodes in teardown; a failed run leaves at most rows in the emulator's `Pictures/Photo Bench/`, which the next run's setup deletes when their names start with the test prefix `pbtest_`.
+- Device cases delete the MediaStore rows they created (`MediaStoreFixtures.deleteWithPrefix`) and their cached encodes in teardown; a failed run leaves at most rows in the emulator's `Pictures/Photo Bench/`, which the next run's setup deletes when their names start with the test prefix `pbtest_` (`Limits.TEST_NAME_PREFIX`).
 - Clearing the debug host's data resets the remembered choice.
 - Never `connectedAndroidTest` or `connectedCheck`; device cases run only through `check-task.mjs T08 --device`.
 - Scratch in `.tmp/T08/`.
@@ -178,25 +181,26 @@ Numbers are starting values the executor may move with an entry here.
 - 2026-12-17. Quality slider 10 to 100. Why: the floor of 40 bounds the search, not the user's own choice.
 - 2026-12-17. Typed targets from 10 KB to 100 MB.
 - 2026-12-17. The PNG slowness line shows above 20 MP.
-- 2026-12-17. Unit tests use a gated fake instead of `kotlinx-coroutines-test`, which is not in the catalog. If T00 adds the test artifact of the coroutines version Compose already brings, the tests may use it.
+- 2026-12-17 (revised when the plan was aligned with T00). Unit tests use a gated fake `Imaging` and `kotlinx-coroutines-test`, which T00 added to the catalog at the version Compose brings (T00 §4.1, M1).
+- 2026-12-17 (plan aligned with T00's contracts and T13's plan). `OutputFormat` replaces `SaveFormat`; `MediaSaver.save(file, displayName)` takes the MIME type and size from the `EncodedFile`; `SavedPicture.size` is an `IntSize?`; `Unreachable`'s offer may be null; sharing is `shareIntent` and `startActivity` (no sharer service); the formats and the cap notice are `ui/common`'s `Formats`; icons are `ui/common`'s `pb_ic_*`; the share receiver and the MediaStore helpers are `testing`'s.
 
 ## 11. Contract change requests
 
-State: proposed, to be folded into T00 before it runs.
+Filed at planning; T00's plan and T13's plan settled all eight (2026-12-17). Each request's fate is at its start. None open.
 
-1. **`contracts` `Imaging.kt`: `plan`.** `fun plan(doc: EditDoc): OutputPlan`, `OutputPlan(width, height, uncappedWidth, uncappedHeight, capped: Boolean)`, pure and cheap, computed by the same code the export uses. Why: PF-2's notice must show before saving, and the sheet must not do T03's or T01's maths.
-2. **`contracts` `Imaging.kt`: export request and result.**
+1. [folded as `OutputPlan(size: IntSize, uncapped: IntSize, capped: Boolean)` (T00 §4.4.3)] **`contracts` `Imaging.kt`: `plan`.** `fun plan(doc: EditDoc): OutputPlan`, `OutputPlan(width, height, uncappedWidth, uncappedHeight, capped: Boolean)`, pure and cheap, computed by the same code the export uses. Why: PF-2's notice must show before saving, and the sheet must not do T03's or T01's maths.
+2. [folded (T00 §4.4.3) with these differences: the format is `OutputFormat`; `Encoded(file: EncodedFile)` alone, the format, quality, size and bytes being the `EncodedFile`'s; `Unreachable(floorBytes, offer: Encoded?)`, null when no downscale fits; `ExportProgress(phase, fraction, step, of, lastQuality, lastBytes)` as asked] **`contracts` `Imaging.kt`: export request and result.**
    `ExportRequest = Quality(format: JPEG|PNG, quality: Int) | JpegTarget(maxBytes: Long) | PngTarget(maxBytes: Long)`.
    `ExportResult = Encoded(file: EncodedFile, format, quality: Int?, width, height, bytes: Long) | Unreachable(floorBytes: Long, offer: Encoded) | Failed(message)`.
    `EncodedFile` is a cache file T04 owns, with `delete()`. For `PngTarget` T04 returns the downscaled PNG that fits as `Encoded`. Progress: `onProgress(ExportProgress)` with `phase` (decoding, drawing, encoding, searching, writing), `step` and `of` for the search, and the last tried quality and size. Cancellation by cancelling the coroutine, which deletes partial files.
    Why: OUT-3's "shows the size and quality before saving" and D-06 need the measured encode to be held and saved later; the unreachable offer must be its own measured encode; §4 does not define PNG with a target.
-3. **`contracts` `MediaSaver.kt`: save from a file, a resolved name, the result.**
+3. [folded as `save(file: EncodedFile, displayName): SavedPicture` (MIME type and size from the file) and `SavedPicture(uri, displayName, bytes, size: IntSize?, mimeType)` (T00 §4.4.4); T09's streaming variant is `saveStream`] **`contracts` `MediaSaver.kt`: save from a file, a resolved name, the result.**
    `suspend fun save(file: EncodedFile, displayName: String, mimeType: String, width: Int, height: Int): SavedPicture`, `SavedPicture(uri: Uri, displayName: String, bytes: Long, width: Int, height: Int, mimeType: String)`. `displayName` is the wish; `MediaSaver` never overwrites: it inserts into `Pictures/Photo Bench/` and returns the name MediaStore stored (MediaStore appends a number on a clash `[M]`; T04 confirms on the emulator and on Android 10). Why: OUT-1 "never overwritten", and the result line shows the true name. T09 asks for a streaming variant of the same call.
-4. **`core/model` `SourceRef`: the display name.** The stored-file `SourceRef` carries the original's display name (from `OpenableColumns.DISPLAY_NAME`) when the sender gave one, or null. Why: the saved name is derived from it, and after process death the original URI is gone.
-5. **`contracts` share helper.** `fun shareIntent(uris: List<Uri>, mimeType: String): Intent` returning the chooser: `ACTION_SEND` for one, `ACTION_SEND_MULTIPLE` for several, `EXTRA_STREAM`, `ClipData` of all URIs, `FLAG_GRANT_READ_URI_PERMISSION`. Why: T08 and T09 both share and may not depend on each other.
-6. **`ui/common` formats and the cap notice.** `Formats.bytes(n)` ("1.94 MB", decimal), `Formats.dimensions(w, h)`, `Formats.megapixels(w, h)`, `capNotice(natural, output)`. Shared with T07 (its request 7) so the join screen and the sheet say the same thing.
-7. **`testing` fixtures.** A noise picture of a given size (JPEG at 92 several MB at 6 MP); test cards of given size and colours; content URIs with display names that start with `pbtest_` (so every file saved from them can be found and deleted by prefix); a receiving activity for `ACTION_SEND` in the test APK that records the URI and its bytes' hash; a MediaStore helper that lists and deletes rows under `Pictures/Photo Bench/` by name prefix.
-8. **Build (T00, `feature/save/build.gradle.kts`):** `lifecycle-viewmodel-compose`; `androidx-test-espresso-intents` for androidTest; `imaging` for androidTest and the debug host only.
+4. [folded as `SourceRef.File.displayName: String?` (T00 §4.2.4)] **`core/model` `SourceRef`: the display name.** The stored-file `SourceRef` carries the original's display name (from `OpenableColumns.DISPLAY_NAME`) when the sender gave one, or null. Why: the saved name is derived from it, and after process death the original URI is gone.
+5. [folded (T00 §4.4.8, `Share.kt`), as asked; the caller starts it with `startActivity`, there is no sharer service (T00 D-T00-25)] **`contracts` share helper.** `fun shareIntent(uris: List<Uri>, mimeType: String): Intent` returning the chooser: `ACTION_SEND` for one, `ACTION_SEND_MULTIPLE` for several, `EXTRA_STREAM`, `ClipData` of all URIs, `FLAG_GRANT_READ_URI_PERMISSION`. Why: T08 and T09 both share and may not depend on each other.
+6. [provided by T13 (§4 Wording): `Formats.bytes`, `bytesExact`, `dimensions`, `megapixels`, `capNotice(natural, output, subject: CapSubject)`] **`ui/common` formats and the cap notice.** `Formats.bytes(n)` ("1.94 MB", decimal), `Formats.dimensions(w, h)`, `Formats.megapixels(w, h)`, `capNotice(natural, output)`. Shared with T07 (its request 7) so the join screen and the sheet say the same thing.
+7. [folded (T00 §4.6.2, §4.6.3, §4.6.8): `TestPictures.noise`, `card`, `colourCard`; `FixtureUris` with `pbtest_` names; `ShareReceiverActivity`; `MediaStoreFixtures.rowsWithPrefix` and `deleteWithPrefix`] **`testing` fixtures.** A noise picture of a given size (JPEG at 92 several MB at 6 MP); test cards of given size and colours; content URIs with display names that start with `pbtest_` (so every file saved from them can be found and deleted by prefix); a receiving activity for `ACTION_SEND` in the test APK that records the URI and its bytes' hash; a MediaStore helper that lists and deletes rows under `Pictures/Photo Bench/` by name prefix.
+8. [folded (T00 §4.1): main `:ui:common`, lifecycle-viewmodel-compose; androidTest `:imaging` and `:testing-ui`, espresso-intents coming through `testing`] **Build (T00, `feature/save/build.gradle.kts`):** `lifecycle-viewmodel-compose`; `androidx-test-espresso-intents` for androidTest; `imaging` for androidTest and the debug host only.
 
 ## 12. Outcomes and retrospective
 
