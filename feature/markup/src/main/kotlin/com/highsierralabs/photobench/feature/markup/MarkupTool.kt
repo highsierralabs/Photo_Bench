@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -300,9 +301,25 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
             } else {
                 KindRow(st.kind) { ix.setKind(it) }
             }
+            // Every state has the same rows (T11): the field's slot holds a hint when there is no text, and a shape keeps a
+            // backing row's height free, so changing kind or selecting a mark never changes the controls' height and the
+            // picture does not move.
             if (draft != null) {
                 TextFieldRow(draft, ix, focusRequests)
-            } else if (asText) {
+            } else if (!asText) {
+                val hint = when {
+                    sel != null -> R.string.pb_markup_hint_selected
+                    st.kind == MarkKind.ARROW -> R.string.pb_markup_hint_arrow
+                    st.kind == MarkKind.LINE -> R.string.pb_markup_hint_line
+                    else -> R.string.pb_markup_hint_freehand
+                }
+                Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(
+                        stringResource(hint), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
                 // A text's field before there is a text: says what to do, and keeps the height a text will need.
                 OutlinedTextField(
                     value = "", onValueChange = {}, enabled = false, singleLine = true,
@@ -336,6 +353,8 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
                         onChange = { ix.setWidth(it.roundToInt().toDouble()) }, onChangeFinished = { ix.sizeFinished() },
                         modifier = Modifier.fillMaxWidth(), tag = MarkupTags.WIDTH, preview = SizePreview.STROKE, colour = colour,
                     )
+                    // The height of the text's backing row (a chip's touch target), kept free.
+                    Spacer(Modifier.height(48.dp))
                 }
             }
         }
