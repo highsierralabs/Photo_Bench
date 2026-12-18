@@ -170,6 +170,12 @@ fun PickersScene() {
 @Composable
 fun IconsScene() {
     SceneColumn("Icons (${BenchIcons.all.size}) at 24 dp") {
+        // The editor's top bar as T05 builds it (52 dp row, 48 dp IconButtons, default 24 dp Icons): Back, Undo, Redo, Reset all.
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (res in listOf(BenchIcons.Back, BenchIcons.Undo, BenchIcons.Redo, BenchIcons.ResetAll)) {
+                IconButton(onClick = {}) { Icon(painterResource(res), null) }
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((name, res) in BenchIcons.all) {
                 Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {

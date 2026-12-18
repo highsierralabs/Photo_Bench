@@ -13,7 +13,20 @@
     <string name="pb_close">Close</string>
     <string name="pb_reset">Reset</string>
     <string name="pb_fit">Fit</string>
-    <string name="pb_colour_swatch">Colour %1$d of %2$d</string>
+    <string name="pb_colour_swatch">%1$s, %2$d of %3$d</string>
     <string name="pb_colour_selected">selected</string>
+    <!-- Swatch names (what a screen reader says first); a colour with no entry here is "Colour". -->
+    <string name="pb_colour_unnamed">Colour</string>
+    <string name="pb_colour_white">White</string>
+    <string name="pb_colour_black">Black</string>
+    <string name="pb_colour_grey">Grey</string>
+    <string name="pb_colour_paper">Paper white</string>
+    <string name="pb_colour_navy">Dark navy</string>
+    <string name="pb_colour_red">Red</string>
+    <string name="pb_colour_orange">Orange</string>
+    <string name="pb_colour_yellow">Yellow</string>
+    <string name="pb_colour_green">Green</string>
+    <string name="pb_colour_blue">Blue</string>
+    <string name="pb_colour_pink">Pink</string>
     <string name="pb_size_label">Size</string>
 </resources>

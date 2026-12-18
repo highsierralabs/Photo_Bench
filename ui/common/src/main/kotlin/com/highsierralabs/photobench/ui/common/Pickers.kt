@@ -1,5 +1,6 @@
 package com.highsierralabs.photobench.ui.common
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,9 +57,27 @@ val BackgroundPalette: List<Int> = listOf(
     Argb.WHITE, Argb.BLACK, 0xFF808080.toInt(), 0xFFF5F0E6.toInt(), 0xFF1A1A2E.toInt(),
 ) + MarkPalette.drop(2)
 
+/** The string resource naming a colour of [MarkPalette] or [BackgroundPalette]; null for any other colour. */
+@StringRes
+internal fun colourNameRes(argb: Int): Int? = when (argb) {
+    Argb.WHITE -> R.string.pb_colour_white
+    Argb.BLACK -> R.string.pb_colour_black
+    0xFF808080.toInt() -> R.string.pb_colour_grey
+    0xFFF5F0E6.toInt() -> R.string.pb_colour_paper
+    0xFF1A1A2E.toInt() -> R.string.pb_colour_navy
+    0xFFE53935.toInt() -> R.string.pb_colour_red
+    0xFFFB8C00.toInt() -> R.string.pb_colour_orange
+    0xFFFDD835.toInt() -> R.string.pb_colour_yellow
+    0xFF43A047.toInt() -> R.string.pb_colour_green
+    0xFF1E88E5.toInt() -> R.string.pb_colour_blue
+    0xFFD81B60.toInt() -> R.string.pb_colour_pink
+    else -> null
+}
+
 /**
  * One swatch per colour (48 dp target, 36 dp disc with a hairline so white and black both show on either scheme); the
- * selected one is ringed and checked. Swatch i is tagged "<tagPrefix><i>"; each is a radio button to accessibility. Wraps
+ * selected one is ringed and checked. Swatch i is tagged "<tagPrefix><i>"; each is a radio button to accessibility, announced
+ * by its colour's name and place ("Red, 3 of 8", then ", selected" when it is; "Colour" for a colour with no name). Wraps
  * onto more lines when the width runs out.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -84,7 +103,8 @@ fun ColourRow(
         val swatches: @Composable () -> Unit = {
             palette.forEachIndexed { i, argb ->
                 val isSelected = selected == argb
-                val label = stringResource(R.string.pb_colour_swatch, i + 1, palette.size)
+                val name = stringResource(colourNameRes(argb) ?: R.string.pb_colour_unnamed)
+                val label = stringResource(R.string.pb_colour_swatch, name, i + 1, palette.size)
                 Box(
                     Modifier
                         .width(cell).height(48.dp)
