@@ -49,7 +49,7 @@ object PngFixtures {
         return o.toByteArray()
     }
 
-    private fun deflate(data: ByteArray): ByteArray {
+    internal fun deflate(data: ByteArray): ByteArray {
         val d = Deflater()
         d.setInput(data)
         d.finish()

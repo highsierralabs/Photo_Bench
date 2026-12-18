@@ -27,25 +27,26 @@ internal fun le32(a: ByteArray, at: Int): Long =
 
 /** A fabricated EXIF block (TIFF, little-endian) and the other metadata payloads, shared by the three formats. */
 internal object Payloads {
-    private const val BYTE = 1
-    private const val ASCII = 2
-    private const val SHORT = 3
-    private const val LONG = 4
-    private const val RATIONAL = 5
-    private const val UNDEFINED = 7
+    // Internal (not private) since v1.1, so ViewerFixtures writes its EXIF with the same code; nothing here changed otherwise.
+    internal const val BYTE = 1
+    internal const val ASCII = 2
+    internal const val SHORT = 3
+    internal const val LONG = 4
+    internal const val RATIONAL = 5
+    internal const val UNDEFINED = 7
 
-    private class Entry(val tag: Int, val type: Int, val count: Int, var data: ByteArray)
+    internal class Entry(val tag: Int, val type: Int, val count: Int, var data: ByteArray)
 
-    private fun asciiEntry(tag: Int, s: String) = asciiZ(s).let { Entry(tag, ASCII, it.size, it) }
-    private fun shortEntry(tag: Int, v: Int) = Entry(tag, SHORT, 1, Out().le16(v).toByteArray())
-    private fun longEntry(tag: Int, v: Long) = Entry(tag, LONG, 1, Out().le32(v).toByteArray())
-    private fun rationals(tag: Int, vararg nd: Long): Entry {
+    internal fun asciiEntry(tag: Int, s: String) = asciiZ(s).let { Entry(tag, ASCII, it.size, it) }
+    internal fun shortEntry(tag: Int, v: Int) = Entry(tag, SHORT, 1, Out().le16(v).toByteArray())
+    internal fun longEntry(tag: Int, v: Long) = Entry(tag, LONG, 1, Out().le32(v).toByteArray())
+    internal fun rationals(tag: Int, vararg nd: Long): Entry {
         val o = Out()
         for (x in nd) o.le32(x)
         return Entry(tag, RATIONAL, nd.size / 2, o.toByteArray())
     }
 
-    private fun ifdSize(entries: List<Entry>): Int =
+    internal fun ifdSize(entries: List<Entry>): Int =
         2 + 12 * entries.size + 4 + entries.sumOf { if (it.data.size > 4) (it.data.size + 1) and 1.inv() else 0 }
 
     /** The default EXIF thumbnail: a structural JPEG (SOI, a COM with the planted marker, EOI); not decodable. */
@@ -119,7 +120,7 @@ internal object Payloads {
         return o.toByteArray()
     }
 
-    private fun writeIfd(o: Out, entries: List<Entry>, at: Int, next: Int) {
+    internal fun writeIfd(o: Out, entries: List<Entry>, at: Int, next: Int) {
         check(o.size == at) { "TIFF layout: IFD at ${o.size}, expected $at" }
         var data = at + 2 + 12 * entries.size + 4
         o.le16(entries.size)
@@ -159,12 +160,12 @@ internal object Payloads {
     )
 
     /** A JUMBF superbox labelled "c2pa", as Pixel cameras embed (structure only). */
-    fun jumbfC2pa(): ByteArray {
+    fun jumbfC2pa(marker: String = Planted.C2PA): ByteArray {
         val label = asciiZ("c2pa")
         val uuid = byteArrayOf(0x63, 0x32, 0x70, 0x61, 0x00, 0x11, 0x00, 0x10, 0x80.toByte(), 0x00, 0x00, 0xAA.toByte(), 0x00, 0x38, 0x9B.toByte(), 0x71)
         val jumdBody = Out().bytes(uuid).u8(0x03).bytes(label).toByteArray()
         val jumd = Out().be32((8 + jumdBody.size).toLong()).ascii("jumd").bytes(jumdBody).toByteArray()
-        val jsonBody = ascii("{\"pb\":\"${Planted.C2PA}\"}")
+        val jsonBody = ascii("{\"pb\":\"$marker\"}")
         val json = Out().be32((8 + jsonBody.size).toLong()).ascii("json").bytes(jsonBody).toByteArray()
         return Out().be32((8 + jumd.size + json.size).toLong()).ascii("jumb").bytes(jumd).bytes(json).toByteArray()
     }

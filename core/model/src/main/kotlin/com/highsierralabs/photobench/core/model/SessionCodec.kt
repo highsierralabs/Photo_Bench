@@ -23,6 +23,9 @@ data class SessionState(
  *
  * decode* throw SessionFormatException and nothing else; encode* throw IllegalArgumentException on NaN or infinity.
  * Any thread.
+ *
+ * v1.1 added the mark type "circle" (radius, filled) and nothing else: VERSION stays 1, so a session written by 1.0 decodes
+ * unchanged (D-T00-50).
  */
 object SessionCodec {
     const val VERSION: Int = 1
@@ -161,6 +164,7 @@ object SessionCodec {
                 is Mark.Arrow -> "{\"type\":\"arrow\",$head,\"start\":${vec(m.start)},\"end\":${vec(m.end)}}"
                 is Mark.Freehand -> "{\"type\":\"freehand\",$head,\"points\":[${m.points.joinToString(",") { dbl(it.x) + "," + dbl(it.y) }}]}"
                 is Mark.Text -> "{\"type\":\"text\",$head,\"content\":${str(m.content)},\"size\":${dbl(m.size)},\"backing\":${str(m.backing.name)}}"
+                is Mark.Circle -> "{\"type\":\"circle\",$head,\"radius\":${dbl(m.radius)},\"filled\":${m.filled}}"
             }
             val i = markJson.size
             markJson.add(json)
@@ -381,6 +385,11 @@ object SessionCodec {
                     val b = string(o, "backing", p)
                     Mark.Text(id, affine, colour, sw, string(o, "content", p), double(o, "size", p),
                         Backing.entries.firstOrNull { it.name == b } ?: fail("$p.backing", "is not a backing"))
+                }
+                "circle" -> {
+                    val r = double(o, "radius", p)
+                    if (r <= 0.0) fail("$p.radius", "is not > 0")
+                    Mark.Circle(id, affine, colour, sw, r, bool(o, "filled", p))
                 }
                 else -> fail("$p.type", "is not a mark type")
             }

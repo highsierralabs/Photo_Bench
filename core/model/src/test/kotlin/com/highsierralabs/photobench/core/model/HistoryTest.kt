@@ -40,6 +40,39 @@ class HistoryTest {
         assertEquals(2, h.size)
     }
 
+    @Test fun resetPushesTheFirstValueAsOneUndoableStep() {
+        val start = History.of("opened")
+        assertEquals("opened", start.first)
+        assertFalse("nothing to reset at the start", start.canReset)
+        assertSame(start, start.reset())
+
+        val edited = start.push("crop").push("turn").push("mark")
+        assertEquals("opened", edited.first)
+        assertTrue(edited.canReset)
+        val reset = edited.reset()
+        assertEquals("opened", reset.present)
+        assertEquals(listOf("opened", "crop", "turn", "mark"), reset.past)
+        assertTrue(reset.future.isEmpty())
+        assertFalse(reset.canReset)
+        assertSame(reset, reset.reset())
+        assertEquals("Undo after Reset gives the edited document", "mark", reset.undo().present)
+        assertEquals("opened", reset.undo().first)
+
+        // Undone back to the start: present is the first value, Reset is disabled though Redo is not.
+        val undone = edited.undo().undo().undo()
+        assertEquals("opened", undone.present)
+        assertFalse(undone.canReset)
+        assertTrue(undone.canRedo)
+        // After a redo, Reset clears the future like any push.
+        val again = undone.redo().reset()
+        assertEquals(listOf("opened", "crop"), again.past)
+        assertTrue(again.future.isEmpty())
+
+        // A restored history keeps its first value.
+        assertEquals("a", History.restore(listOf("a", "b"), "c", listOf("d")).first)
+        assertEquals("c", History.restore(emptyList(), "c", listOf("d")).first)
+    }
+
     @Test fun equalityAndRestore() {
         val h = History.of(1).push(2).push(3).undo()
         assertEquals(h, History.restore(listOf(1), 2, listOf(3)))
@@ -72,5 +105,18 @@ class EditSessionTest {
         assertEquals(2, s.shown)
         assertTrue(s.canUndo)
         assertFalse(s.canRedo)
+    }
+
+    @Test fun resetDropsTheProposalAndPushesTheFirstValue() {
+        var s = EditSession.of(1)
+        assertFalse(s.canReset)
+        s = s.commit(2).commit(3).propose(4)
+        assertTrue(s.canReset)
+        s = s.reset()
+        assertNull(s.proposal)
+        assertEquals(1, s.shown)
+        assertEquals(4, s.history.size)
+        assertFalse(s.canReset)
+        assertEquals(3, s.undo().shown)
     }
 }

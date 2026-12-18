@@ -2,7 +2,7 @@ package com.highsierralabs.photobench.core.model.fixtures
 
 /** An extended WebP container built round an image chunk, with fabricated metadata chunks. */
 object WebpFixtures {
-    private fun chunk(fourcc: String, data: ByteArray): ByteArray {
+    internal fun chunk(fourcc: String, data: ByteArray): ByteArray {
         val o = Out().ascii(fourcc).le32(data.size.toLong()).bytes(data)
         if (data.size % 2 == 1) o.u8(0)
         return o.toByteArray()
@@ -47,7 +47,7 @@ object WebpFixtures {
         return o.toByteArray()
     }
 
-    private fun containsChunk(chunks: ByteArray, fourcc: String): Boolean {
+    internal fun containsChunk(chunks: ByteArray, fourcc: String): Boolean {
         var at = 0
         while (at + 8 <= chunks.size) {
             if (String(chunks, at, 4, Charsets.ISO_8859_1) == fourcc) return true

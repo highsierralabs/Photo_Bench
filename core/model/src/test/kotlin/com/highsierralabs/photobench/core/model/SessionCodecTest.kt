@@ -128,6 +128,80 @@ class SessionCodecTest {
         }
     }
 
+    // ------------------------------------------------------------------ v1.1: circles (T00 M9)
+
+    private val ring = Mark.Circle(5, Affine.rotateDegrees(33.3, 1.0 / 3.0, 7.0), Argb.of(200, 9, 8, 7), 0.1, 1.0 / 7.0, filled = false)
+    private val disc = Mark.Circle(6, Affine.mirrorX(400.0), Argb.WHITE, 12.0, 1e-300, filled = true)
+
+    @Test fun circlesRoundTripBitForBit() {
+        for (c in listOf(ring, disc)) {
+            val d = doc.copy(marks = listOf(c))
+            val back = SessionCodec.decodeEditDoc(SessionCodec.encodeEditDoc(d))
+            assertEquals(d, back)
+            val b = back.marks.single() as Mark.Circle
+            assertEquals(java.lang.Double.doubleToRawLongBits(c.radius), java.lang.Double.doubleToRawLongBits(b.radius))
+            assertEquals(c.filled, b.filled)
+        }
+        val all = doc.copy(marks = marks + ring + disc)
+        assertEquals(all, SessionCodec.decodeEditDoc(SessionCodec.encodeEditDoc(all)))
+        val h = History.of(doc).push(all).push(all.copy(marks = all.marks.map { if (it == ring) ring.copy(radius = 2.5, filled = true) else it }))
+        assertEquals(h, SessionCodec.decodeEditHistory(SessionCodec.encodeEditHistory(h)))
+        val state = SessionState("editor", h, null, listOf(file))
+        assertEquals(state, SessionCodec.decode(SessionCodec.encode(state)))
+    }
+
+    @Test fun aBadCircleIsASessionFormatException() {
+        val good = SessionCodec.encodeEditDoc(doc.copy(marks = listOf(disc)))
+        assertTrue(good, good.contains("\"type\":\"circle\""))
+        val bad = listOf(
+            good.replace(",\"filled\":true", ""),
+            good.replace("\"radius\":1.0E-300,", ""),
+            good.replace("\"radius\":1.0E-300", "\"radius\":0.0"),
+            good.replace("\"radius\":1.0E-300", "\"radius\":-2.0"),
+            good.replace("\"filled\":true", "\"filled\":1"),
+        )
+        for (b in bad) {
+            assertTrue("the replacement took: $b", b != good)
+            assertThrows(b, SessionFormatException::class.java) { SessionCodec.decodeEditDoc(b) }
+        }
+        val e = assertThrows(SessionFormatException::class.java) { SessionCodec.decodeEditDoc(bad[0]) }
+        assertTrue(e.message!!, e.message!!.contains("filled"))
+    }
+
+    /** A session as version 1.0.0 wrote it (every 1.0 mark kind, a two-state history, a clean list, an extra). */
+    private val v10Session =
+        """{"format":"photobench-session","version":1,"kind":"state","marks":[""" +
+            """{"type":"line","id":1,"affine":[1.0,0.0,10.0,0.0,1.0,20.0],"colour":-16777216,"strokeWidth":2.5,"start":[0.0,0.0],"end":[3.0,4.0]},""" +
+            """{"type":"arrow","id":2,"affine":[2.0,0.0,0.0,0.0,2.0,0.0],"colour":-1,"strokeWidth":4.0,"start":[1.0,2.0],"end":[30.0,40.0]},""" +
+            """{"type":"freehand","id":3,"affine":[1.0,0.0,0.0,0.0,1.0,0.0],"colour":-65536,"strokeWidth":1.5,"points":[0.0,0.0,1.5,2.5,3.0,1.0]},""" +
+            """{"type":"text","id":4,"affine":[1.0,0.0,500.0,0.0,1.0,600.0],"colour":-16711936,"strokeWidth":1.0,"content":"Hi\nthere","size":24.0,"backing":"BOX"}],""" +
+            """"markLists":[{"base":-1,"add":[]},{"base":-1,"add":[0,1,2,3]}],""" +
+            """"sources":[{"type":"file","key":"s-20261218-0001/src-01.jpg","format":"JPEG","size":[4000,3000],"orientation":1,"displayName":"a.jpg","mimeType":"image/jpeg"}],""" +
+            """"value":{"screen":"editor","editor":{"past":[""" +
+            """{"source":0,"geometry":{"quarterTurns":0,"flip":false,"angleDeg":0.0,"crop":[0.0,0.0,4000.0,3000.0],"cropAuto":true},"scaleX":1.0,"scaleY":1.0,"marks":0}],""" +
+            """"present":{"source":0,"geometry":{"quarterTurns":1,"flip":false,"angleDeg":2.5,"crop":[100.0,200.0,2900.0,3800.0],"cropAuto":false},"scaleX":0.5,"scaleY":0.5,"marks":1},""" +
+            """"future":[]},"join":null,"clean":[0],"extras":{"tool":"markup"}}}"""
+
+    @Test fun aSessionWrittenBy10DecodesUnchanged() {
+        val src = SourceRef.File("s-20261218-0001/src-01.jpg", PictureFormat.JPEG, IntSize(4000, 3000), 1, "a.jpg", "image/jpeg")
+        val opened = EditDoc.unedited(src)
+        val edited = EditDoc(
+            src, Geometry(1, false, 2.5, RectD(100.0, 200.0, 2900.0, 3800.0), cropAuto = false), 0.5, 0.5,
+            listOf(
+                Mark.Line(1, Affine(1.0, 0.0, 10.0, 0.0, 1.0, 20.0), Argb.BLACK, 2.5, Vec2(0.0, 0.0), Vec2(3.0, 4.0)),
+                Mark.Arrow(2, Affine.scale(2.0), Argb.WHITE, 4.0, Vec2(1.0, 2.0), Vec2(30.0, 40.0)),
+                Mark.Freehand(3, Affine.IDENTITY, Argb.of(255, 255, 0, 0), 1.5, listOf(Vec2(0.0, 0.0), Vec2(1.5, 2.5), Vec2(3.0, 1.0))),
+                Mark.Text(4, Affine.translate(500.0, 600.0), Argb.of(255, 0, 255, 0), 1.0, "Hi\nthere", 24.0, Backing.BOX),
+            ),
+        )
+        val expected = SessionState("editor", History.of(opened).push(edited), null, listOf(src), mapOf("tool" to "markup"))
+        val decoded = SessionCodec.decode(v10Session)
+        assertEquals(expected, decoded)
+        assertEquals("opened", opened, decoded.editor!!.first)
+        // 1.1 writes a session without circles byte for byte as 1.0 did.
+        assertEquals(v10Session, SessionCodec.encode(expected))
+    }
+
     @Test fun encodeRefusesNaN() {
         // The value types refuse NaN themselves where they check; a layout's scale does not, so the codec must.
         assertThrows(IllegalArgumentException::class.java) {

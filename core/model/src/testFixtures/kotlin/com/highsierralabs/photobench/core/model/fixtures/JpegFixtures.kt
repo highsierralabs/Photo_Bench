@@ -6,7 +6,7 @@ object JpegFixtures {
     const val EXT_XMP_ID: String = "http://ns.adobe.com/xmp/extension/"
     const val ISO_21496_ID: String = "urn:iso:std:iso:ts:21496:-1"
 
-    private fun segment(marker: Int, payload: ByteArray): ByteArray {
+    internal fun segment(marker: Int, payload: ByteArray): ByteArray {
         require(payload.size <= 65533) { "a JPEG segment holds at most 65533 bytes" }
         return Out().u8(0xFF).u8(marker).be16(payload.size + 2).bytes(payload).toByteArray()
     }

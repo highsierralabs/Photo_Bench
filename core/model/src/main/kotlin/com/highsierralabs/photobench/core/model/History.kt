@@ -9,6 +9,15 @@ class History<T : Any> private constructor(val past: List<T>, val present: T, va
     val canRedo: Boolean get() = future.isNotEmpty()
     val size: Int get() = past.size + 1 + future.size
 
+    /** (v1.1, ED-9) The value the history was opened with: the oldest in [past], or [present] when past is empty. */
+    val first: T get() = if (past.isEmpty()) present else past[0]
+
+    /** (v1.1) Whether [reset] would add a step: [first] differs from [present]. */
+    val canReset: Boolean get() = first != present
+
+    /** (v1.1, ED-9) push(first): one undoable step back to the opened value, the future cleared as by any push; this when !canReset. */
+    fun reset(): History<T> = push(first)
+
     /** this when next == present; otherwise next becomes present and the future is cleared. */
     fun push(next: T): History<T> = if (next == present) this else History(past + present, next, emptyList())
 
@@ -55,6 +64,12 @@ data class EditSession<T : Any>(val history: History<T>, val proposal: T? = null
 
     /** The proposal is dropped. */
     fun redo(): EditSession<T> = EditSession(history.redo(), null)
+
+    /** (v1.1) history.canReset: the committed value differs from the first. */
+    val canReset: Boolean get() = history.canReset
+
+    /** (v1.1, ED-9) history.reset(); the proposal is dropped. */
+    fun reset(): EditSession<T> = EditSession(history.reset(), null)
 
     companion object {
         fun <T : Any> of(initial: T): EditSession<T> = EditSession(History.of(initial))

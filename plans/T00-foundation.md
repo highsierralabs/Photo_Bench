@@ -297,6 +297,7 @@ sealed interface Mark {
     data class Text(override val id: Long, override val affine: Affine, override val colour: Int,
                     override val strokeWidth: Double, val content: String, val size: Double, val backing: Backing) : Mark
                     // block centred on the local origin; content may hold '\n'
+    // v1.1 (M9): data class Circle(id, affine, colour, strokeWidth, val radius: Double, val filled: Boolean) : Mark
 }
 ```
 
@@ -401,6 +402,7 @@ class History<T : Any> private constructor(val past: List<T>, val present: T, va
     fun push(next: T): History<T>                 // this when next == present; clears the future
     fun undo(): History<T>; fun redo(): History<T> // this at the ends
     fun replacePresent(value: T): History<T>      // no undo step
+    val first: T; val canReset: Boolean; fun reset(): History<T>   // v1.1 (M9, ED-9): reset() = push(first)
     override fun equals(other: Any?): Boolean; override fun hashCode(): Int
     companion object {
         fun <T : Any> of(initial: T): History<T>
@@ -443,6 +445,10 @@ object SessionCodec {
 ```
 
 Format: JSON written and read by a small hand-written writer and reader in this package (`internal`, D-12). Top level `{"format":"photobench-session","version":1,...}`. Doubles written with `Double.toString()` and read with `toDouble()`: bit for bit, so a restored document equals the saved one (T06 R3). Strings JSON-escaped. Unknown fields ignored; a missing field, a wrong type, another `format` or a higher `version` is a `SessionFormatException` naming the field. A mark that appears in many states is written once in a table and referred to by index, so a long session grows linearly. `cropAuto` and a join ref's layout are stored.
+
+#### 4.2.10a `MetaListing.kt` (v1.1, M9)
+
+`MetaGroup`, `BlockKind`, `MetaField`, `MetaBlock`, `MetaListing`, `MetadataLister`: the shapes in §5 M9 item 4; the file's KDoc holds the key and group rules. Test fixtures for it: `ViewerFixtures` and `ViewerPlanted` in §4.3's folder, `Fixtures.viewer(format)` in `testing`.
 
 #### 4.2.11 `Limits.kt` (T01 CCR-1.4, T03 CCR-3.3, T04)
 
@@ -1039,6 +1045,57 @@ Work:
 
 Proof: `--avd tablet --smoke` and `--avd api29 --smoke` run (with no `@Smoke` cases yet: `QUALIFY no smoke tests`); `--phone` run once with the phone absent exits 3 saying so (if the phone is attached, the orchestrator decides, A8; T00 does not run it on its own); `pf3-judge.test.mjs` (lines at 60 and 120 Hz, a missing field, p95 just over two frames).
 
+**M9. Version 1.1 (DC-01, `architecture.md` §11.2 item 1).** T00 alone, before T02, T05, T06, T07, T08, T09 and T13 start. Everything is additive: no existing name, signature or fixture byte changes. Goal: the contract pieces the five additions need, fixtures for the metadata viewer, version 1.1.0.
+
+Work, with the exact shapes (package `com.highsierralabs.photobench.core.model` unless named):
+
+1. **`Mark.Circle`** in `Mark.kt` (ED-8):
+   ```kotlin
+   /** Centred on the local origin. The ring is drawn on the circle of radius with strokeWidth (its outer edge at radius + strokeWidth / 2);
+    *  filled: the whole disc out to that outer edge in colour (Paint.Style.FILL_AND_STROKE), so turning fill on or off keeps the size.
+    *  Resizing changes radius, never affine (the stroke keeps its width). radius finite and > 0, mark-local. */
+   data class Circle(override val id: Long, override val affine: Affine, override val colour: Int,
+                     override val strokeWidth: Double, val radius: Double, val filled: Boolean) : Mark
+   ```
+2. **Session codec:** a circle is written `{"type":"circle",<id, affine, colour, strokeWidth as every mark>,"radius":<double>,"filled":<bool>}`; `VERSION` stays 1 (a 1.0 session has no circle and decodes unchanged; a 1.1 session with a circle is unreadable by 1.0, which never meets one: sessions are per installation). Tests: a circle (filled and not, odd doubles) round-trips bit for bit, alone, in a list with the other kinds and in a history; a session string written by 1.0 (a literal in the test, every 1.0 mark kind) decodes to the expected value; a circle missing `radius` or `filled`, or with radius 0, is a `SessionFormatException`.
+3. **`History`** (ED-9), additive:
+   ```kotlin
+   val first: T              // past.first(), or present when past is empty: the value the history was opened with
+   val canReset: Boolean     // first != present
+   fun reset(): History<T>   // push(first): one undoable step, the future cleared as by any push; this when !canReset
+   // EditSession<T>:
+   val canReset: Boolean     // history.canReset
+   fun reset(): EditSession<T>   // EditSession(history.reset(), null): the proposal dropped
+   ```
+4. **The metadata listing** (OUT-8), new file `MetaListing.kt`, separate from `MetaReport` (which stays kinds only):
+   ```kotlin
+   enum class MetaGroup { LOCATION, CAMERA, DATES, CAPTURE, IDENTITY, SOFTWARE, EXIF_OTHER, IPTC, COMMENTS, XMP }   // display order
+   enum class BlockKind { CONTENT_CREDENTIALS, GAIN_MAP, MAKER_NOTES, THUMBNAIL, UNKNOWN }
+   data class MetaField(val group: MetaGroup, val key: String, val label: String, val value: String)   // toString: group, key, label only
+   data class MetaBlock(val kind: BlockKind, val name: String, val bytes: Long)                        // present only, never decoded
+   data class MetaListing(val format: PictureFormat, val fields: List<MetaField>, val blocks: List<MetaBlock>, val complete: Boolean = true) {
+       val groups: List<MetaGroup>            // groups with at least one field, in display order
+       fun fieldsIn(group: MetaGroup): List<MetaField>   // in the lister's (file) order
+       val isEmpty: Boolean
+       // toString: format, counts and complete only
+       companion object { fun empty(format: PictureFormat): MetaListing }
+   }
+   fun interface MetadataLister { fun list(open: () -> java.io.InputStream, format: PictureFormat): MetaListing }
+   ```
+   The KDoc in the file states the key rules and the group of every tag the fixtures plant (below). **The seam (decided, D-T00-49):** no `Services` member. `feature/clean` reads the stored copy through `ByteSource { imaging.openInput(ref) }` today and depends on `:core:meta` directly, so the lister takes a stream opener (no file path is built from a key), and T09 receives a `MetadataLister` as a parameter of its own (its factory or view model; T09's call). **What T02 implements:** `object MetaLister : MetadataLister` in package `com.highsierralabs.photobench.core.meta` (module `core/meta`), `override fun list(open: () -> java.io.InputStream, format: PictureFormat): MetaListing`: blocking, a worker thread; calls `open` as often as it needs and closes every stream it opens; JPEG, PNG and WEBP walked; HEIF and OTHER give `MetaListing.empty(format)` (T09 reads HEIC through ExifInterface); damaged or truncated content never throws, it returns what was read with `complete = false`; only an `IOException` from the stream passes out; no value is logged, stored or copied. Until T02 lands T09 passes a fake (`FixedMetadataLister`, item 5); the binding to `MetaLister` is made by T09 once T02 has landed, or by T10's wiring.
+5. **Viewer fixtures** in `core/model`'s testFixtures (pure, so T02's JVM tests and, through `testing`, T09's device tests use the same): `ViewerFixtures.jpeg(base, thumbnailJpeg?)`, `.png(base)`, `.webp(imageChunk, width, height)` each return a `ViewerFile(format, bytes, fields: List<PlantedField>, blocks: List<PlantedBlock>)` with `missingFrom(listing): List<String>`; the planted values are constants in `ViewerPlanted` (every string starts `PB-VIEW-`, `ViewerPlanted.STRINGS` lists them for a log check); `ViewerPlanted.listing(file)` is a listing that carries exactly the planted values (what a fake lister returns); `FixedMetadataLister`. In `testing`: `Fixtures.viewer(format: FixtureFormat): ViewerFile` (the 600x400 card, a real JPEG thumbnail in the JPEG). The EXIF writer of `Payloads` is reused (its private entry helpers made internal, its bytes unchanged).
+6. **Version:** `app/build.gradle.kts` `versionCode = 2`, `versionName = "1.1.0"`.
+7. **The breakage list:** every `when` over `Mark` (and `is Mark.`) outside T00's paths, by file and line, in Progress and the report; none edited.
+
+Acceptance (M9):
+
+- `node scripts/check-task.mjs T00`: `CHECK PASS`, with the new cases in `HistoryTest`, `SessionCodecTest`, `MetaListingTest`, `ViewerFixturesTest`.
+- `node scripts/plans-check.mjs --unowned`: OK.
+- At least one new test seen to fail on a deliberately broken copy (the codec dropping `filled`), then pass; recorded here.
+- `ViewerFixturesTest` reads every planted value back with a TIFF/IPTC/PNG/WebP reader written in the test (not the writer's code), and the image data of each base is unchanged (ContainerWalker's hash); ImageIO still decodes the JPEG and PNG.
+- No planted value appears in `toString()` of a `MetaField` or a `MetaListing`.
+- Added during the work: `ViewerFixturesDeviceTest` (`node scripts/check-task.mjs T00 --device --on phone`): `Fixtures.viewer(format)` decodes at 600x400 on the phone emulator and AndroidX ExifInterface reads every planted EXIF value from each format; seen to fail once.
+
 ## 6. Validation and acceptance
 
 Commands, each must exit 0:
@@ -1162,6 +1219,26 @@ Human checks: the host scenes look as described; the tablet and Android 10 emula
 
 Failed repairs: none
 
+### Version 1.1 (DC-01), M9 (2026-12-18)
+
+- [x] M9 written into §5 before code (2026-12-18), then executed the same day, alone (no sibling running).
+  - Files: `core/model` main `Mark.kt` (Circle), `SessionCodec.kt` (circle type, KDoc), `History.kt` (first, canReset, reset; EditSession canReset, reset), new `MetaListing.kt`; testFixtures new `ViewerFixtures.kt` (ViewerPlanted, PlantedField, PlantedBlock, ViewerFile, FixedMetadataLister, ViewerFixtures), `Bytes.kt` (Payloads' entry helpers, `ifdSize`, `writeIfd` private to internal; `jumbfC2pa(marker = Planted.C2PA)`), `JpegFixtures.segment`, `PngFixtures.deflate`, `WebpFixtures.chunk`/`containsChunk` private to internal; tests `HistoryTest` (+2), `SessionCodecTest` (+3), new `MetaListingTest` (3), new `ViewerFixturesTest` (7); `testing` `Fixtures.viewer(format)`, new device case `ViewerFixturesDeviceTest`; `app/build.gradle.kts` versionCode 2, versionName "1.1.0".
+  - `node scripts/check-task.mjs T00`: `core/model: JVM 72/72 passed` (13 classes: HistoryTest 6, EditSessionTest 3, SessionCodecTest 12, MetaListingTest 3, ViewerFixturesTest 7, the rest as before), `scripts: 82/82`, `CHECK PASS T00`. The existing FixturesTest (10) passes unchanged, so the visibility changes moved no fixture byte.
+  - `node scripts/check-task.mjs T00 --device --on phone`: `testing: device 8/8 passed, two-phase 1 class(es)`, `CHECK PASS T00` in 20 s; report lines `VIEWER JPEG 48564 bytes, 28 planted fields, 3 blocks: read back`, `VIEWER PNG 4551 bytes, 27 planted fields, 2 blocks`, `VIEWER WEBP 2112 bytes, 23 planted fields, 2 blocks`. AndroidX ExifInterface reads every planted EXIF value (strings, ISO, ColorSpace, ExposureTime, FNumber, FocalLength, lat/long, altitude, thumbnail) from all three; each decodes at 600x400. Lease released (`no lease held`).
+  - `node scripts/plans-check.mjs --unowned`: OK.
+  - **Planted faults** (`.tmp/T00/v11/plant.py`: patch in place, run, restore, SHA-256 equal each time, `restored True`):
+    - the codec dropping `filled` (written without it, read as false): `CHECK FAIL T00`, `SessionCodecTest#circlesRoundTripBitForBit` and `#aBadCircleIsASessionFormatException` FAILED (`JVM 70/72`); restored: `CHECK PASS T00`, 72/72.
+    - the fixture writing GPSLongitudeRef "E": `ViewerFixturesTest` jpeg, png and webp cases FAILED (`JVM 69/72`).
+    - `History.reset` as `replacePresent(first)` (no step): `HistoryTest#resetPushesTheFirstValueAsOneUndoableStep`, `EditSessionTest#resetDropsTheProposalAndPushesTheFirstValue` FAILED.
+    - the device case: `Fixtures.viewer(JPEG)` without its real thumbnail: `failure ViewerFixturesDeviceTest#...` with `AssertionError: the JPEG's thumbnail is a real picture`, `CHECK FAIL T00`. (A fixture-writer plant cannot reach the device case: check-task skips the device run when a JVM test fails, AGENTS.md §3.)
+  - **What the circle breaks outside T00's paths** (compiled in `.tmp/T00/dep`, an isolated build root: `:feature:markup:compileDebugKotlin` and `:imaging:compileDebugAndroidTestKotlin` FAILED, `'when' expression must be exhaustive. Add the 'is Circle' branch`):
+    - T06 `feature/markup/src/main/.../CanvasMarkPainter.kt:45` (draw: a circle would not be painted), `MarkGeometry.kt:113` (bounds), `MarkHitTest.kt:36` (hits), `MarkupInteraction.kt:569` (withAffine), `:576` (recolour), `:583` (withWidth).
+    - T06 `feature/markup/src/androidTest/.../MarkupExportTest.kt:24` (probePoint; exhaustive, by reading: not compiled because main failed first).
+    - T04 `imaging/src/androidTest/.../TestSupport.kt:40` (BoxMarkPainter.localBox).
+    - Compile but treat a circle as "not text" or a default: T06 `MarkupInteraction.kt` lines 148, 193, 383, 440, 449, 462, 467, 477, 482, 502 (`is Mark.Text` tests: the stroke-width path, which is right for a circle) and `MarkupEditTest.kt:60` (`mid`, an `else` branch). T06's own `MarkKind` enum has no CIRCLE yet (T06's addition). `app` has no `when` over Mark (only `EndToEndTest.kt:186`, a cast to `Mark.Line`); `app` does not compile until feature/markup does. No other module names a Mark subtype.
+
+Failed repairs (M9): none.
+
 ## 9. Surprises and discoveries
 
 All `[O]`, 2026-12-17.
@@ -1188,6 +1265,9 @@ All `[O]`, 2026-12-17.
 - **S-19** `MediaMuxer` with `MUXER_OUTPUT_MPEG_4` and a track typed `image/vnd.android.heic` also wrote a file that `PictureFormat.sniff` called HEIF and BitmapFactory decoded at 640x480 (its brands not read): a planted "wrong container" fault does not break the HEIC case; a wrong size does.
 - **S-20** Each new phone emulator builds its own copy of the shared 50 MP fixture on its first `LargeFixtureTest` (about 13 s; `firstBuilt=true` on phone4).
 - **S-21** (Follow-up 2) With `testBuildType = "release"` a library has no `assembleDebugAndroidTest` task at all (Gradle: "not found in project"), so a release-like run must name `assembleReleaseAndroidTest`; the APK lands in `outputs/apk/androidTest/release/`. A library's release type is non-debuggable without any setting (AGP 9.1.1's `LibraryBuildType` has no `isDebuggable`); only signing had to be added. On the emulator two runs of one bench differ by up to 10 ms in the median (crop debug 22 then 32), so one run says little; the freehand case showed no difference there, the crop and straighten cases about a quarter less median and a third less p95.
+
+- **S-22** (2026-12-18, M9) A Python edit passed through a Bash heredoc (`<<'EOF'`) kept `'\\n'` as two characters; `open(p, 'w', newline='\\n')` then raised "illegal newline value" after truncating the scratch file it was to rewrite (`.tmp/T00/v11/plant.py`, rewritten with the Write tool; no tracked file touched). Write scripts with the Write tool (AGENTS.md "This machine").
+- **S-23** (M9) Adding a `Mark` subtype is a compile error, not a silent gap, wherever a `when` over `Mark` has no `else` (Kotlin 2.3 requires exhaustive `when` on a sealed subject, statements included): the compiler lists every site T06 and T04 must extend (Progress, M9).
 
 ## 10. Decision log
 
@@ -1244,6 +1324,11 @@ During execution, 2026-12-17:
 - **D-T00-46** (follow-up 2) Non-debuggable benches through `-Ppb.benchRelease=true`: every Android library gets `testBuildType = "release"` with the release type signed by the debug key; the app is left alone (its release is R8-minified and T10's). The scripts' `--release-like` passes it in a build root of its own (`.tmp/<id>/r`) and builds only test APKs; JVM tests are not run in that mode. Unset, the build and the scripts are as before (proved by the default arguments test and the task graph).
 - **D-T00-47** (follow-up 3) The gate's device work runs on two phone AVDs at once (phone, phone2), each module's test APK (with its two-phase classes) and each external check on one device, split exactly by last measured times; one device or `--serial` gives the old serial order. A device that stops answering fails the rest of its queue item by item. With two devices the device suite's time in the summary is the phase's wall time and the checks' line says they ran beside it.
 - **D-T00-48** (2026-12-18, R4b) `EditDoc.sourceToOutput()` scales by `out / crop` side, not `out / geometry.outputSize` (the brief's form): the two are equal for a whole-sided crop (every committed crop but snap's tiny-picture fallback), and only the first also lands a fractional crop (a proposal during a drag, a restored or hand-built document) exactly on the output rectangle. Exactly `scale(1, 1)` when both factors are 1 and the crop's sides are whole doubles.
+- **D-T00-49** (2026-12-18, M9) The lister seam is `fun interface MetadataLister { fun list(open: () -> InputStream, format: PictureFormat): MetaListing }` in `core/model`, with no `Services` member: `feature/clean` already depends on `:core:meta` and reads the stored copy through `imaging.openInput(ref)` (a key is never turned into a path outside imaging), and a `Services` member would touch every flow's construction for one screen. T02 implements `object MetaLister`; T09 takes a `MetadataLister` parameter and builds against `FixedMetadataLister` until T02 lands.
+- **D-T00-50** (M9) `SessionCodec.VERSION` stays 1 with the circle added: every 1.0 session decodes unchanged (proved with a 1.0 string literal, which 1.1 also re-encodes byte for byte), and a downgrade never meets a 1.1 session (sessions live in the installation's own no-backup storage).
+- **D-T00-51** (M9) Beyond the brief's suggested shape: `MetaField.key` (a stable identifier, so tests and the viewer do not depend on wording), `BlockKind` in `MetaBlock`, `MetaListing.complete` (a damaged file still lists what was read), `groups`/`fieldsIn`/`empty`. `toString` of `MetaField` prints group, key and label (a key is a tag name or a PNG keyword, never a value); `MetaBlock`'s default `toString` is kept (kind, a plain name, a size). The group of every tag the fixtures plant is fixed in `MetaListing.kt`'s KDoc, so T02's lister and T09's viewer and their tests agree.
+- **D-T00-52** (M9) The viewer fixtures are separate from `FabricatedMeta` (new values with the `PB-VIEW-` prefix) so no existing fixture byte or expected kind changes under T02's and T09's 1.0 tests; they reuse the EXIF writer (`Payloads`), the segment, chunk and deflate helpers by making those internal. Expectations are predicates (`PlantedField.text/number/date/named`), since formatting is T02's: a number matches with a fraction a/b read as a number and U+2212 as a minus; a date with `-` or `:` and a space or `T`.
+- **D-T00-53** (M9) `History.first`, `canReset`, `reset()` (and the same on `EditSession`): ED-9's Reset is `push(first)`, so its one undo step, its disabled state and its clearing of the future are the history's own and tested once here.
 - **D-T00-45** (follow-up) `device-suite --avd` accepts only `tablet` and `api29` (it refused `phone` before; the new phones likewise). `--smoke` builds only modules with `@Smoke` sources: a sibling's half-written module without smoke cases no longer stops the release smoke pass.
 
 ## 11. Contract change requests
@@ -1414,6 +1499,12 @@ Done: the property, `--release-like` for `check-task` and `device-suite --phone`
 ### Follow-up 3 (2026-12-17)
 
 Done: the gate's device phase on phone and phone2 at once (Progress, "Follow-up 3"); one run `GATE PASS` in 7m07s with gate-3's counts and QUALIFY lines and no over-budget line. Not verified: the `--serial` path and the one-emulator fallback were not run live (unit-tested with fake runners; the serial path is the same runner with one queue); a device that vanishes was tested with fakes only; the gate starting and stopping phone2 itself was not exercised (phone2 was already running); the balanced split from the measured times (inferred 323 s a side) was not run; the 7m07s ran on up-to-date builds, and a cold build would add about 80 s.
+
+### Version 1.1, M9 (2026-12-18)
+
+Done: `Mark.Circle` with its codec (1.0 sessions decode and re-encode byte for byte), `History.first`/`canReset`/`reset` and the `EditSession` pair, the listing types and the `MetadataLister` seam (`MetaListing.kt`), the viewer fixtures with their expectations and a fake lister, `Fixtures.viewer(format)`, version 1.1.0 (versionCode 2). Acceptance as listed in §5 M9, evidence under Progress. What T02 must implement: `object MetaLister : MetadataLister` in `com.highsierralabs.photobench.core.meta`, `list(open: () -> InputStream, format: PictureFormat): MetaListing`, by the rules in `MetaListing.kt` (§5 M9 item 4); its tests can assert `ViewerFixtures.*(...).missingFrom(listing)` is empty. T09: a `MetadataLister` parameter, `FixedMetadataLister(ViewerPlanted.listing(Fixtures.viewer(format)))` until T02 lands, and `ViewerPlanted.STRINGS` for its logcat case.
+
+Not verified: that the KDoc's group mapping covers every tag a real camera writes (it names the planted ones and the common rest; T02 decides the remainder within the rule "every other EXIF field is EXIF_OTHER"); ExifInterface's reading of the fixtures' XMP, IPTC and PNG text (not asserted on the device; the JVM readers cover them); the fixtures on api29 or the tablet (WebP lossless needs API 30: on api29 `Fixtures.viewer(WEBP)` gets a lossy WebP, by `Fixtures.encode`'s rule, not run); the gate (the orchestrator's). The feature modules do not compile until T06 and T04 add the circle branches listed in Progress.
 
 ### Retrospective
 

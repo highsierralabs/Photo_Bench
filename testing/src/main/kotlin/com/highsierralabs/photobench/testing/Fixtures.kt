@@ -10,6 +10,8 @@ import com.highsierralabs.photobench.core.model.fixtures.FabricatedMeta
 import com.highsierralabs.photobench.core.model.fixtures.GifFixtures
 import com.highsierralabs.photobench.core.model.fixtures.JpegFixtures
 import com.highsierralabs.photobench.core.model.fixtures.PngFixtures
+import com.highsierralabs.photobench.core.model.fixtures.ViewerFile
+import com.highsierralabs.photobench.core.model.fixtures.ViewerFixtures
 import com.highsierralabs.photobench.core.model.fixtures.WebpFixtures
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -104,6 +106,22 @@ object Fixtures {
     fun webpWithEverything(): ByteArray {
         val c = TestPictures.card(600, 400)
         return withMeta(encode(c, FixtureFormat.WEBP), FixtureFormat.WEBP, FabricatedMeta.FULL).also { c.recycle() }
+    }
+
+    /**
+     * (v1.1, OUT-8) The 600x400 card carrying a fabricated value in every group the metadata viewer shows (ViewerFixtures,
+     * values in ViewerPlanted), with what a correct listing of it shows. The JPEG's IFD1 thumbnail is a real 160x120 JPEG;
+     * PNG and WebP carry the structural one. Decodable by BitmapFactory (WebP lossless: API 30+).
+     */
+    fun viewer(format: FixtureFormat): ViewerFile {
+        val c = TestPictures.card(600, 400)
+        val base = encode(c, format)
+        c.recycle()
+        return when (format) {
+            FixtureFormat.JPEG -> ViewerFixtures.jpeg(base, thumbnailJpeg())
+            FixtureFormat.PNG -> ViewerFixtures.png(base)
+            FixtureFormat.WEBP -> bounds(base).let { ViewerFixtures.webp(WebpFixtures.imageChunkOf(base), it.width, it.height) }
+        }
     }
 
     /** The card as Bitmap.compress writes it: JFIF and an ICC profile, nothing else. */
