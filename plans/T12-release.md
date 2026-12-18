@@ -1,7 +1,7 @@
 ---
 id: T12-release
 title: Release
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: in-progress  # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T11]
 owns:
   - plans/T12-release.md
@@ -19,7 +19,7 @@ reads:
   - plans/*.md
   - plans/T00-foundation.md
   - scripts/lib/manifest-check.mjs
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # T12: Release
