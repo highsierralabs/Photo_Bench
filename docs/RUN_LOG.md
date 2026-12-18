@@ -107,6 +107,12 @@ the whole run stood idle in the waits below.
 - 18:50, wave 1 started: five Opus executors (T01, T02, T03, T04, T13) beside T00, which
   is finishing the gate and the release checks; 134 active minutes
 
+- 19:02, T00 done after 74 minutes of its executor's work. Its gate passed in 2 min 05 s
+  on the tree as it stood (run by the executor; the orchestrator's own gate run waits for
+  the end of wave 1, since the gate compiles every module). The orchestrator's
+  `check-task T00`: 53 JVM and 54 script tests passed. Not run: the gate starting and
+  stopping the emulator itself, and the phone suite on the real phone. 146 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.

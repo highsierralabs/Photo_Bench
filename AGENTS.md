@@ -55,8 +55,15 @@ node scripts/emu.mjs up|down|status phone|tablet|api29      # the orchestrator's
   (up to 20 minutes), printing who holds it. Always pass your own task id, use one id for a
   whole sequence (host, input, shot), and run `device.mjs release <id>` as soon as you are
   done looking, or your siblings wait on you.
-- T00 is still adding `scripts/gate.mjs` and `scripts/device-suite.mjs` (the gate and the
-  release checks); they are the orchestrator's to run.
+- The orchestrator's: `node scripts/gate.mjs [--no-device]` (the gate: plans-check, deps-check
+  and the scripts' tests, every JVM test, debug and release builds, the API lint, the release
+  manifest check, the device suite on the phone emulator; 2 min 05 s on the empty tree) and
+  `node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone` (the
+  release checks). Both compile every module, so they fail while a sibling is mid-write: they
+  are run between waves, never by a task.
+- In Git Bash, set `MSYS_NO_PATHCONV=1` before a command that names a device path
+  (`/data/local/tmp/...`, `/sdcard/...`), for the Node scripts too: Git Bash rewrites such
+  arguments into Windows paths before Node sees them.
 
 ### Who edits this file
 
@@ -118,8 +125,7 @@ Surprises in its plan and says so in its report; the orchestrator carries it her
   the `android` CLI beside it; that CLI sends usage metrics unless called with
   `--no-metrics`: always pass it `[O]`.
 - Emulators: `Medium_Phone_API_36.1` (1080x2400, 2 GB), `PB_Tablet_API_36.1` (Pixel
-  Tablet, 2560x1600), `PB_Phone_API_29` (Android 10) `[O: created; first boot of the last
-  two is T00's to confirm]`.
+  Tablet, 2560x1600), `PB_Phone_API_29` (Android 10) `[O]`.
 - Scratch goes in `.tmp/<task id>/` (ignored).
 
 ## 2. How this run is governed
@@ -170,6 +176,18 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
   `/sdcard/...`) are rewritten into Windows paths unless `MSYS_NO_PATHCONV=1` is set: a
   push then fails with `secure_mkdirs() failed`. The Node scripts are not affected
   (they spawn `adb` directly); a hand-typed command is.
+- On API 36 `am instrument --no-restart` throws a NullPointerException in the system
+  whenever the target's process is not running, and a plain `am instrument` force-stops the
+  package first: an instrumented test cannot carry saved state across a process kill.
+  `device.mjs two-phase` proves the order of its steps, not a surviving state `[O: T00]`.
+- A test APK with no `src/androidTest` has no runner and crashes: the scripts skip such
+  modules with a `QUALIFY` line `[O: T00]`.
+- Library test APKs target API 36, so a debug host draws edge to edge; the host's Recreate
+  button covers the top-end corner of its content `[O: T00]`.
+- App-level lint with `checkDependencies` does not look into the Kotlin JVM modules: the
+  gate lints `core/*` through a small separate build (`scripts/lib/lint-core.mjs`), which
+  caught a planted `removeFirst()` (API 35) `[O: T00]`.
+- The tablet emulator's first boot took 89 s, the Android 10 one 28 s `[O: T00]`.
 - The phone emulator takes about 75 s from a cold start to `sys.boot_completed`. After
   `adb emu kill` two `emulator.exe -kill` helpers linger for about 20 s and exit.
 - `am instrument -w -r -e class <pkg>.<Class>#<method> <testpkg>/androidx.test.runner.AndroidJUnitRunner`
