@@ -1,0 +1,77 @@
+package com.highsierralabs.photobench.feature.clean
+
+import android.util.Log
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.highsierralabs.photobench.testing.host.HostActivity
+import com.highsierralabs.photobench.testing.host.HostExtras
+import com.highsierralabs.photobench.ui.common.PhotoBenchTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+
+/**
+ * T09's debug host (`node scripts/device.mjs host T09 --on phone4 --extra pb.scene=<s> ...`), for looking only. Scenes:
+ * `mixed` (default: Ultra HDR-like JPEG, the same stored sideways, PNG and WebP with everything), `bad` (HEIC when the device
+ * can make one, truncated JPEG, GIF, plain JPEG), `six` (six of them), `one` (the Ultra HDR-like JPEG). Extras:
+ * `pb.theme=light|dark`, `pb.orientation=portrait|landscape`, `pb.heic=1` ticks every JPEG-copy box, `pb.autoclean=1` starts
+ * Clean once everything is read, `pb.slowMs=<n>` spends n ms on each item first so "Cleaning" can be seen.
+ */
+class DebugHostActivity : HostActivity() {
+    @Composable
+    override fun Content(extras: HostExtras) {
+        val context = LocalContext.current
+        val scene = extras.string("pb.scene") ?: "mixed"
+        var inputs by remember { mutableStateOf(HostState.inputs) }
+        LaunchedEffect(Unit) {
+            if (inputs == null) {
+                val made = withContext(Dispatchers.Default) {
+                    val set = when (scene) {
+                        "bad" -> CleanFixtures.bad()
+                        "six" -> CleanFixtures.six()
+                        "one" -> listOf(CleanFixtures.ultra())
+                        else -> CleanFixtures.mixed()
+                    }
+                    CleanFixtures.serve(context, set).map { CleanInput.FromUri(it.uri) }
+                }
+                HostState.inputs = made
+                inputs = made
+            }
+        }
+        val list = inputs ?: return
+        val services = remember { HostState.services ?: TestServices.services(context, TestServices.newSession(context)).also { HostState.services = it } }
+        val slow = extras.string("pb.slowMs")?.toLongOrNull() ?: 0L
+        val vm: CleanViewModel = viewModel(factory = CleanViewModel.factory(services, list) { if (slow > 0) SlowEngine(it, slow) else it })
+        LaunchedEffect(vm) {
+            if (extras.string("pb.heic") == "1" || extras.string("pb.autoclean") == "1") {
+                vm.state.first { !it.reading }
+                if (extras.string("pb.heic") == "1") vm.state.value.items.filter { it.info?.kind == ItemKind.HEIC }.forEach { vm.setJpegCopy(it.index, true) }
+                if (extras.string("pb.autoclean") == "1" && !HostState.autocleaned) {
+                    HostState.autocleaned = true
+                    vm.clean()
+                }
+            }
+        }
+        val dark = when (extras.theme) {
+            "dark" -> true
+            "light" -> false
+            else -> androidx.compose.foundation.isSystemInDarkTheme()
+        }
+        PhotoBenchTheme(darkTheme = dark) {
+            CleanScreen(vm, onDone = { Log.i(HostActivity.LOG_TAG, "onDone"); finish() })
+        }
+    }
+
+    /** Survives a recreate, as the app's own state would. */
+    private object HostState {
+        var inputs: List<CleanInput>? = null
+        var services: com.highsierralabs.photobench.contracts.Services? = null
+        var autocleaned = false
+    }
+}

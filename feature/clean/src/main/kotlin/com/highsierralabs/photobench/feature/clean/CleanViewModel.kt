@@ -1,0 +1,295 @@
+package com.highsierralabs.photobench.feature.clean
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.highsierralabs.photobench.contracts.Preview
+import com.highsierralabs.photobench.contracts.Services
+import com.highsierralabs.photobench.contracts.shareIntent
+import com.highsierralabs.photobench.core.model.MetaKind
+import com.highsierralabs.photobench.core.model.SessionCodec
+import com.highsierralabs.photobench.core.model.SourceRef
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Where an item is in a run. */
+internal sealed interface RunState {
+    /** Not in a run. */
+    data object Idle : RunState
+    data object Waiting : RunState
+    data class Cleaning(val fraction: Float) : RunState
+    data class Saved(val copy: CopyRecord) : RunState
+    data class Failed(val reason: String) : RunState
+}
+
+/** One card. [info] is null while the picture is being read. */
+internal data class CleanItem(val index: Int, val fallbackName: String, val info: ItemInfo?, val jpegCopy: Boolean, val run: RunState) {
+    val name: String get() = info?.name ?: info?.ref?.displayName ?: fallbackName
+
+    /** A copy will be written for it by Clean. */
+    val writes: Boolean get() = info?.kind == ItemKind.LOSSLESS || (info?.kind == ItemKind.HEIC && jpegCopy)
+}
+
+internal data class CleanUiState(
+    val items: List<CleanItem>,
+    val running: Boolean = false,
+    val stopping: Boolean = false,
+    /** 1-based position of the running item in the run, and the run's length. */
+    val runPosition: Int = 0,
+    val runTotal: Int = 0,
+) {
+    val reading: Boolean get() = items.any { it.info == null }
+
+    /** What Clean would write: readable items not yet saved. */
+    val toClean: List<Int> get() = items.filter { it.writes && it.run !is RunState.Saved }.map { it.index }
+
+    val copies: List<CopyRecord> get() = items.mapNotNull { (it.run as? RunState.Saved)?.copy }
+
+    /** An item that will be cleaned losslessly carries a gain map (a skipped one does not count). */
+    val anyGainMap: Boolean get() = items.any { it.info?.kind == ItemKind.LOSSLESS && it.info.report?.kinds?.contains(MetaKind.HDR_GAIN_MAP) == true }
+}
+
+/**
+ * The "Remove metadata" flow's state (T09 §4). Keeps in its SavedStateHandle the opened refs, the JPEG-copy choices, the
+ * finished copies and the failures, so rotation and process death keep the list and the results. A clean that was running
+ * when the process died is not resumed: its item shows its report again with Clean available (PL-4).
+ */
+class CleanViewModel internal constructor(
+    private val handle: SavedStateHandle,
+    private val inputs: List<CleanInput>,
+    private val services: Services,
+    private val engine: CleanEngine,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(CleanUiState(inputs.indices.map { CleanItem(it, "Picture ${it + 1}", null, false, RunState.Idle) }))
+    internal val state: StateFlow<CleanUiState> = _state.asStateFlow()
+
+    private val _refs = MutableStateFlow<List<SourceRef.File>>(emptyList())
+
+    /** The pictures this flow copied into its session, for T10 to write as SessionState.clean (D-28). */
+    val refs: StateFlow<List<SourceRef.File>> = _refs.asStateFlow()
+
+    private val _previews = MutableStateFlow<Map<Int, Preview>>(emptyMap())
+    internal val previews: StateFlow<Map<Int, Preview>> = _previews.asStateFlow()
+
+    private var runJob: Job? = null
+    private val queue = CleanQueue { i, onProgress ->
+        val item = _state.value.items[i]
+        val info = item.info ?: return@CleanQueue CleanOutcome.Failed("it could not be read")
+        engine.clean(info, item.jpegCopy, onProgress)
+    }
+
+    init {
+        restoreChoicesAndResults()
+        viewModelScope.launch { prepareAll() }
+    }
+
+    // ------------------------------------------------------------------ state kept across process death
+
+    private fun storedRefs(): MutableList<String> {
+        val stored = handle.get<ArrayList<String>>(KEY_REFS)
+        return if (stored != null && stored.size == inputs.size) ArrayList(stored) else ArrayList(List(inputs.size) { "" })
+    }
+
+    private fun restoreChoicesAndResults() {
+        if (handle.get<ArrayList<String>>(KEY_REFS)?.size != inputs.size) {
+            handle[KEY_REFS] = ArrayList(List(inputs.size) { "" })
+            handle[KEY_COPIES] = ArrayList<String>()
+            handle[KEY_FAILED] = ArrayList<String>()
+            handle[KEY_JPEG] = IntArray(0)
+            return
+        }
+        val jpeg = handle.get<IntArray>(KEY_JPEG)?.toSet().orEmpty()
+        val copies = handle.get<ArrayList<String>>(KEY_COPIES).orEmpty().mapNotNull { decodeCopy(it) }.toMap()
+        val failed = handle.get<ArrayList<String>>(KEY_FAILED).orEmpty().mapNotNull { decodeFailure(it) }.toMap()
+        _state.update { s ->
+            s.copy(items = s.items.map { item ->
+                val run = copies[item.index]?.let { RunState.Saved(it) } ?: failed[item.index]?.let { RunState.Failed(it) } ?: RunState.Idle
+                item.copy(jpegCopy = item.index in jpeg, run = run)
+            })
+        }
+    }
+
+    private suspend fun prepareAll() {
+        val stored = storedRefs()
+        for ((i, input) in inputs.withIndex()) {
+            val restored = stored[i].takeIf { it.isNotEmpty() }?.let { runCatching { SessionCodec.decodeSourceRef(it) as? SourceRef.File }.getOrNull() }
+            val info = try {
+                when {
+                    restored != null -> engine.report(restored, restored.displayName)
+                    else -> engine.prepare(input)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ItemInfo(null, ItemKind.UNREADABLE)
+            }
+            info.ref?.let { ref ->
+                stored[i] = SessionCodec.encodeSourceRef(ref)
+                handle[KEY_REFS] = ArrayList(stored)
+                _refs.update { it + ref }
+            }
+            _state.update { s -> s.copy(items = s.items.map { if (it.index == i) it.copy(info = info) else it }) }
+            if (info.kind == ItemKind.LOSSLESS || info.kind == ItemKind.HEIC) loadPreview(i, info.ref!!)
+        }
+    }
+
+    private fun loadPreview(index: Int, ref: SourceRef.File) {
+        viewModelScope.launch {
+            val p = try {
+                services.imaging.loadPreview(ref, THUMB_PX)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } ?: return@launch
+            _previews.update { it + (index to p) }
+        }
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    internal fun setJpegCopy(index: Int, on: Boolean) {
+        if (_state.value.running) return
+        _state.update { s -> s.copy(items = s.items.map { if (it.index == index) it.copy(jpegCopy = on) else it }) }
+        handle[KEY_JPEG] = _state.value.items.filter { it.jpegCopy }.map { it.index }.toIntArray()
+    }
+
+    internal fun clean() {
+        if (runJob?.isActive == true) return
+        val indices = _state.value.toClean
+        if (indices.isEmpty()) return
+        _state.update { s ->
+            s.copy(
+                running = true, stopping = false, runPosition = 0, runTotal = indices.size,
+                items = s.items.map { if (it.index in indices) it.copy(run = RunState.Waiting) else it },
+            )
+        }
+        runJob = viewModelScope.launch {
+            try {
+                queue.run(indices, emptySet(), listener)
+            } finally {
+                _state.update { s ->
+                    s.copy(running = false, stopping = false, items = s.items.map { if (it.run == RunState.Waiting) it.copy(run = RunState.Idle) else it })
+                }
+            }
+        }
+    }
+
+    /** Finishes nothing more: the copy in progress is removed (by the saver); finished copies stay. */
+    internal fun stop() {
+        if (runJob?.isActive != true) return
+        _state.update { it.copy(stopping = true) }
+        runJob?.cancel()
+    }
+
+    /** Done or back: a running clean is stopped first, then [onDone]. */
+    internal fun leave(onDone: () -> Unit) {
+        viewModelScope.launch {
+            runJob?.cancelAndJoin()
+            onDone()
+        }
+    }
+
+    /** The share intent for every finished copy, or null when there is none. */
+    internal fun shareIntentOrNull(): Intent? {
+        val copies = _state.value.copies
+        if (copies.isEmpty()) return null
+        val types = copies.map { it.mimeType }.distinct()
+        return shareIntent(copies.map { Uri.parse(it.uri) }, types.singleOrNull() ?: "image/*")
+    }
+
+    private val listener = object : CleanQueueListener {
+        override fun started(index: Int) {
+            _state.update { s ->
+                s.copy(runPosition = s.runPosition + 1, items = s.items.map { if (it.index == index) it.copy(run = RunState.Cleaning(0f)) else it })
+            }
+        }
+
+        override fun progress(index: Int, fraction: Float) {
+            _state.update { s ->
+                s.copy(items = s.items.map { if (it.index == index && it.run is RunState.Cleaning) it.copy(run = RunState.Cleaning(fraction)) else it })
+            }
+        }
+
+        override fun finished(index: Int, outcome: CleanOutcome) {
+            val run = when (outcome) {
+                is CleanOutcome.Saved -> RunState.Saved(outcome.copy)
+                is CleanOutcome.Failed -> RunState.Failed(outcome.reason)
+            }
+            _state.update { s -> s.copy(items = s.items.map { if (it.index == index) it.copy(run = run) else it }) }
+            when (outcome) {
+                is CleanOutcome.Saved -> handle[KEY_COPIES] = ArrayList(handle.get<ArrayList<String>>(KEY_COPIES).orEmpty() + encodeCopy(index, outcome.copy))
+                is CleanOutcome.Failed -> handle[KEY_FAILED] = ArrayList(
+                    handle.get<ArrayList<String>>(KEY_FAILED).orEmpty().filterNot { decodeFailure(it)?.first == index } + "$index\n${outcome.reason}",
+                )
+            }
+        }
+
+        override fun stopped(index: Int) {
+            _state.update { s -> s.copy(items = s.items.map { if (it.index == index) it.copy(run = RunState.Idle) else it }) }
+        }
+    }
+
+    override fun onCleared() {
+        _previews.value.values.forEach { runCatching { it.release() } }
+        _previews.value = emptyMap()
+    }
+
+    companion object {
+        internal const val KEY_REFS = "pb.clean.refs"
+        internal const val KEY_COPIES = "pb.clean.copies"
+        internal const val KEY_FAILED = "pb.clean.failed"
+        internal const val KEY_JPEG = "pb.clean.jpeg"
+
+        /** Thumbnail decode size: 96 dp at up to 3x. */
+        internal const val THUMB_PX = 288
+
+        /** The flow over [services] for [inputs] (T10 creates it with viewModel(factory = ...), which supplies the SavedStateHandle). */
+        fun factory(services: Services, inputs: List<CleanInput>): ViewModelProvider.Factory = factory(services, inputs) { it }
+
+        /** For the debug host and the device tests: [wrap] sees the real engine. */
+        internal fun factory(services: Services, inputs: List<CleanInput>, wrap: (CleanEngine) -> CleanEngine): ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
+                    val nameOf: (Uri) -> String? = { uri ->
+                        app?.contentResolver?.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
+                        }
+                    }
+                    val real = RealCleanEngine(services.imaging, services.mediaSaver, services.session, nameOf)
+                    CleanViewModel(createSavedStateHandle(), inputs, services, wrap(real))
+                }
+            }
+
+        internal fun encodeCopy(index: Int, c: CopyRecord): String = listOf(
+            index.toString(), c.uri, c.mimeType, c.bytesIn.toString(), c.bytesOut.toString(), c.removed.joinToString(",") { it.name },
+            c.orientationKept?.toString().orEmpty(), if (c.jpegCopy) "1" else "0", c.name,
+        ).joinToString("\n")
+
+        internal fun decodeCopy(text: String): Pair<Int, CopyRecord>? = runCatching {
+            val f = text.split("\n", limit = 9)
+            val removed = f[5].split(',').filter { it.isNotEmpty() }.mapNotNull { n -> MetaKind.entries.firstOrNull { it.name == n } }.toSet()
+            f[0].toInt() to CopyRecord(f[1], f[8], f[2], f[3].toLong(), f[4].toLong(), removed, f[6].toIntOrNull(), f[7] == "1")
+        }.getOrNull()
+
+        internal fun decodeFailure(text: String): Pair<Int, String>? = runCatching {
+            val f = text.split("\n", limit = 2)
+            f[0].toInt() to f[1]
+        }.getOrNull()
+    }
+}

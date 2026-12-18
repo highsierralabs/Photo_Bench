@@ -1,7 +1,7 @@
 ---
 id: T09-clean
 title: Remove metadata
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done         # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T00, T02, T04, T13]
 owns:
   - plans/T09-clean.md
@@ -74,6 +74,14 @@ A user can pick or share in one or several pictures, read in plain words what ea
 - `class CleanViewModel : ViewModel`, built by `CleanViewModel.factory(services: Services, inputs: List<CleanInput>)` and created with a `SavedStateHandle`. It keeps, in that handle, the opened refs (`SessionCodec.encodeSourceRef`) and each finished copy (URI, name, bytes), so rotation and process death keep the list and the results; it also exposes `val refs: StateFlow<List<SourceRef.File>>`, which T10 writes as `SessionState.clean` (the app is the one session writer, D-28); a clean that was running when the process died is not resumed (PL-4), and its item shows its report again with Clean available.
 - `@Composable fun CleanScreen(viewModel: CleanViewModel, onDone: () -> Unit, modifier: Modifier = Modifier)`. `onDone` on Done or back after the flow; T10 then deletes the session folder the flow used.
 - Nothing else public. The phone-suite class (M4) is in this module's androidTest source set, named in §6 for the script.
+
+**As built (2026-12-17).** As above, plus `object CleanTags` (public test tags: `CLOSE`, `HDR_NOTICE`, `LIST`, `BAR`,
+`CLEAN`, `STOP`, `SHARE`, `DONE`, `item(i)`, `report(i)`, `state(i)`, `jpegCopy(i)`). `CleanViewModel.factory` needs the
+`APPLICATION_KEY` creation extra only to read the display name of a picture that could not be opened (without it such a
+card says "Picture N"); `viewModel(factory = ...)` in an activity supplies it. `refs` lists the refs in the order they
+were opened (a picture that could not be opened has none). Back, the close button and Done all call `onDone`, after a
+running clean has been stopped. `CleanScreen` draws its own background and applies `safeDrawingPadding`. The phone-suite
+class is `com.highsierralabs.photobench.feature.clean.RealPhotosCleanTest`.
 
 ## 5. Plan of work
 
@@ -173,16 +181,88 @@ Proof: `CleanQueueTest` passes; on the emulator, rotating during a three-item cl
 
 ## 8. Progress
 
-- [ ] M1 The engine, end to end on the emulator
-- [ ] M2 The screen
-- [ ] M3 The run, restore and edge cases
-- [ ] M4 Acceptance, and the phone-suite class
+- [x] M1 The engine, end to end on the emulator (2026-12-17). `CleanEngine`/`RealCleanEngine`, `LosslessClean` (the one
+  lossless path, shared with the phone-suite class), `CleanFileName`, `MetaWording`, `HeicReport` (+ `TagSource`).
+  `check-task T09`: JVM 22/22. Proven on phone4 inside `CleanFlowTest` (not a separate scratch run): both Ultra HDR-like
+  JPEG copies have the input's `imageDataHash` and `trailingBytes == 0`.
+- [x] M2 The screen (2026-12-17). `CleanScreen`, `CleanTags`, the debug host (scenes mixed, bad, six, one; extras
+  pb.theme, pb.orientation, pb.heic, pb.autoclean, pb.slowMs). Screenshots: see "What was seen" below.
+- [x] M3 The run, restore and edge cases (2026-12-17). `CleanQueue` (pure), `CleanViewModel` with its SavedStateHandle
+  (refs, JPEG-copy choices, finished copies, failures). `CleanQueueTest` 5/5.
+- [x] M4 Acceptance, and the phone-suite class (2026-12-17). `CleanFlowTest` (2 cases), `RealPhotosCleanTest` (@PhoneSuite).
+  First full device run 2026-12-17: `device 2/2 passed`, `CHECK PASS T09` (19 s).
+
+Final checks (2026-12-17): `node scripts/check-task.mjs T09 --device --on phone4`: "feature/clean: JVM 23/23 passed",
+"feature/clean: device 2/2 passed", one QUALIFY (the HEIC fixture carries no EXIF), "CHECK PASS T09" (17 s). The case
+lines: "pbtest_ultra_hdr_clean.jpg: 50133 -> 42073 bytes, clean, colour profile kept", "..._sideways_clean.jpg: 50124 ->
+42100", "pbtest_everything_clean.png: 4438 -> 3034", "pbtest_everything_clean.webp: 1958 -> 766 ... none in the input",
+"pbtest_IMG_0001_clean.jpg: 42829 -> 68868 bytes, JPEG copy, clean". Phone-suite dry run (`--phone-suite-dry-run --arg
+photoDir=/data/local/tmp/photobench-t09-photos`, two JPEGs built by `.tmp/T09/make-photos.mjs` from an ffmpeg test
+pattern: fabricated EXIF with orientation 1 and 6, XMP, APP11, MPF and a trailing second JPEG): "pass
+RealPhotosCleanTest#cleansRealPhotos", "gen_sideways.jpg 3000x4000: 592427 -> 591258 bytes PASS", "gen_upright.jpg
+4000x3000: 592427 -> 591222 bytes PASS", "CHECK PASS T09". The folder was removed afterwards (`device.mjs rm`). Main
+source search: no `openOutputStream`, `FileOutputStream`, `openFileDescriptor` or file write in `feature/clean/src/main`;
+its only writes are `MediaSaver` rows.
+
+What was seen (phone4, 1080x2400; screenshots under `.tmp/T09/shots/`, all opened):
+- `mixed-portrait-light.png`: title, "4 pictures", the Ultra HDR notice, four cards with upright thumbnails (the
+  sideways JPEG's preview is upright), the full "Carries:" lines, the sideways one ending "orientation (kept, so it opens
+  the right way up).", "Clean 4 pictures". Cards first blended into the background: given an outline.
+- `six-cleaning-portrait-dark.png`: "Cleaning" with a progress bar on item 1, "Waiting" on the rest, "Cleaning 1 of 5"
+  and Stop in the bar. The notice had scrolled half out of view (it arrives after the first card): fixed by scrolling to
+  the top when it appears and the list is still at its top (`recreate-before.png` shows it fixed).
+- `six-done-portrait-dark.png`: the saved line and, under it, the whole list repeated as "Removed: ...": a wall of text.
+  Changed to "All of it was removed." when the strip removed exactly what the report listed (with the orientation
+  variant), the strip's own list otherwise, plus "Still in the copy: ..." for anything listed and not removed.
+- `bad-landscape-light.png` (beside layout, the bar on the right): the HEIC card (thumbnail, "This app found no metadata it
+  can list, but a HEIC file may carry some.", the offer, the unticked box), "Clean 1 picture" (the plain JPEG), the
+  truncated JPEG with an info icon and "This file cannot be read. It will be skipped." The Ultra HDR notice showed for this
+  set, which has no picture that will be cleaned with a gain map (the truncated fixture carries gain-map data): fixed,
+  the notice counts only pictures that will be cleaned losslessly; case 2 now asserts it is absent.
+- `bad-done-portrait-dark.png`: the HEIC's copy "Saved as pbtest_IMG_0001_clean_2.jpg, 68.9 KB (26.0 KB larger). A JPEG
+  copy with no metadata."; the GIF "Not a supported picture. Supported: JPEG, PNG, WebP, HEIC. It will be skipped."; the
+  plain JPEG "Carries no metadata..." and its saved line; "Share 2 copies" beside "Done". (`_2`: an earlier host run's
+  copy had the name; the saver's clash rule.)
+- `recreate-before.png` / `recreate-after.png`: the host's Recreate tapped during a slowed four-item clean: after it the
+  first copy's result, the running item ("Cleaning", its bar further on) and "Cleaning 2 of 4" are all still there (M3).
+- `six-stopped-portrait-light.png`: Stop during item 2: item 1 saved, item 2 back to its report, "Clean 3 pictures"
+  (sideways, PNG, WebP; the HEIC unticked, the truncated skipped), "Share 1 copy", "Done".
+- `six-done-landscape-dark.png`: beside layout after a six-item run: "Share 5 copies" and "Done" stacked on the right,
+  "All of it was removed." under each saved line.
+- `one-portrait-light.png`: one picture, "1 picture", "Clean 1 picture". `after-close.png`: the close button ends the
+  host (onDone, then finish): the launcher shows.
+Not looked at: a tablet window (no tablet emulator for this task); system font scaling.
+
+Planted faults (each seen to fail once, then undone):
+- Case 1, `CleanEngine` copies the input to the output without calling the stripper (`LosslessClean.run`'s strip replaced
+  by `copyTo`): `failure CleanFlowTest#cleansJpegPngWebpAndShares`, "pbtest_ultra_hdr_clean.jpg: bytes after the primary
+  EOI expected:<0> but was:<1584>". Undone.
+- Case 2, the HEIC branch sent to the stripper (`ItemKind.HEIC` routed to `LosslessClean.run` as `image/jpeg`):
+  `failure CleanFlowTest#heicUnreadableUnsupportedAndEmpty`. `Meta.strip` refuses HEIF (NOT_LOSSLESS), so no `.jpg` that is
+  HEIC inside can even be written: the case failed waiting for the second copy ("Condition still not satisfied after
+  60000 ms" in `cleanAndWait`). Undone; `cleanAndWait` then made to wait for the run's end and assert the number of copies
+  with the failed items' reasons in the message, so the same fault now fails at once and says why (not re-run against
+  the fault, to spare the shared lease).
+- Phone-suite class, the same fault as case 1, on the dry-run folder: "gen_sideways.jpg 3000x4000: 592427 -> 592427 bytes
+  FAIL", "gen_upright.jpg 4000x3000: 592427 -> 592427 bytes FAIL", `failure RealPhotosCleanTest#cleansRealPhotos`. Undone;
+  the dry run passes again (above).
 
 Failed repairs: none
 
 ## 9. Surprises and discoveries
 
-None yet.
+- 2026-12-17. `Fixtures.webpWithEverything()` carries no ICCP chunk (`Fixtures.withMeta` calls `WebpFixtures.container`
+  without `icc`), so the plan's `expectIcc = true` for the WebP copy cannot hold: the case asserts a profile exactly when
+  the input has one (`ContainerWalker.hasIcc` of the input) and prints which.
+- 2026-12-17. `Fixtures.heic()` now returns a real 640x480 HEIC on the phone emulators, with no EXIF, XMP or rotation in
+  it (MediaMuxer writes none, and nothing here writes metadata into HEIF). The HEIC part of case 2 runs; the HEIC
+  report's kinds (GPS, make, date) are covered only by `HeicReportMappingTest` on the JVM, and the device case prints a
+  QUALIFY line saying so.
+- 2026-12-17. `Meta.strip(CLEAN)` keeps no orientation in a simple (non-VP8X) WebP, while `MetaReport.kept` says
+  ORIENTATION for any cleanable picture with orientation 2..8. A simple WebP cannot hold EXIF, so the two never disagree
+  in practice; the "done" line is written from the strip's own summary anyway, never from the report.
+- 2026-12-17. A Text inside a Row with a test tag has no Text semantics of its own: the state line is merged
+  (`semantics(mergeDescendants = true)`), which also makes TalkBack read the saved line and the removed line as one.
 
 ## 10. Decision log
 
@@ -196,6 +276,27 @@ Numbers are starting values the executor may move with an entry here.
 - 2026-12-17. The phone-suite class reads the photo folder through `testing`'s `PhonePhotos` (a shell-user `cat` into the test's cache) and writes nothing outside its cache. Why: the test APK holds no storage permission (PL-3 forbids one in the app, and the test APK should not add one), and writing copies of the operator's photos to `Pictures/` would put them in the gallery and its backups.
 - 2026-12-17. Orientation is kept on a clean copy for every orientation other than 1. Why: `architecture.md` D-19 (the reading of OUT-5's exception); T02 implements it and `MetaReport.kept` says it.
 - 2026-12-17 (plan aligned with T00's contracts and T13's plan). T02's real names (`Meta.report`, `Meta.strip` over a `ByteSource`) replace the assumed `MetaReader`/`MetaStripper`, called directly (no inspector contract); `open(uri, session)` and its three results; `saveStream(displayName, mimeType, size: IntSize?, write)` with a throw in `write` abandoning the row; `PictureFormat.OTHER` (no `UNKNOWN`); `EditDoc.unedited(ref)`; the wording table gains `IPTC` and `OTHER`, which the contract's `MetaKind` has and the first draft's table lacked (its `when` with no `else` would not compile without them); the phone-suite class reads through `PhonePhotos` and checks with `ContainerWalker` and `CleanCheck`; the view model also exposes its refs for T10 to write as `SessionState.clean`; icons are `ui/common`'s `pb_ic_*`.
+
+- 2026-12-17 (executor). "The first word capitalised" read as the line's first word: "Carries: location, camera model and
+  settings." (lower case after the colon, as English writes it).
+- 2026-12-17 (executor). Four more item cases than the plan's table, each with its own line: a HEIF this device cannot
+  decode ("This device cannot open HEIC pictures, so no copy can be made. It will be skipped."); a picture core/meta
+  reports with blocker UNSUPPORTED_FEATURE ("stored in a way this app cannot clean without re-encoding"); a HEIC whose
+  ExifInterface lists nothing ("This app found no metadata it can list, but a HEIC file may carry some."); and the
+  unsupported line ends "It will be skipped." like the unreadable one.
+- 2026-12-17 (executor). After a copy is saved its card says what the strip did, from `StripSummary` (`removed`,
+  `orientationKept`), not from the report: "Removed: ... Kept: orientation, so it opens the right way up." A HEIC copy
+  says "A JPEG copy with no metadata." The saved line says "(N larger)" when a copy is larger (a HEIC's JPEG copy).
+- 2026-12-17 (executor). The debug host and the device cases build imaging with core/meta's `FileStripper` (as the app
+  binds it), not `PassThroughStripper`, so the HEIC copy's export is stripped as in the app.
+- 2026-12-17 (executor). `CleanTags` is public (test tags only), for T10's end-to-end tests; nothing else beyond §4.
+- 2026-12-17 (executor). Back, the close button and Done all call `onDone` after stopping a running clean
+  (`leave`). Stop cancels the run: the current copy is removed by the saver, finished copies stay, the rest return to
+  their report and Clean counts them again. A failed item counts again too (Clean retries it).
+- 2026-12-17 (executor). HEIC tag mapping reads an explicit list of ExifInterface tag names, not reflection over its TAG_
+  fields, which the release build's shrinker may remove.
+- 2026-12-17 (executor). Thumbnails: `loadPreview(ref, 288)` (96 dp at up to 3x), shown at 72 dp, held by the view model
+  and released in `onCleared`; none for items that will be skipped.
 
 ## 11. Contract change requests
 
@@ -221,4 +322,34 @@ Filed at planning; T00's plan settled all nine (2026-12-17). Each request's fate
 
 ## 12. Outcomes and retrospective
 
-Not started.
+Done 2026-12-17. Every item of §6 ran, with the evidence in Progress: `check-task T09` (JVM 23/23), `check-task T09
+--device --on phone4` (2/2), the phone-suite dry run (1/1, two generated photos PASS); each of the three device cases
+seen to fail on its planted fault; screenshots of every state in portrait and landscape (the beside layout), light and
+dark, with one and six pictures, opened and described. No contract change request; no library, permission or agreed row
+touched.
+
+What the flow does: reads each input through `Imaging.open` into the session (originals are opened once, for reading, by
+imaging), reports it in plain words from `Meta.report` (HEIC from ExifInterface), writes `_clean` copies through
+`MediaSaver.saveStream` with `Meta.strip(CLEAN)` streaming from the session copy (no picture held in memory, D-27), keeps
+the orientation field alone for orientation 2..8 and says so (D-19), offers HEIC a JPEG copy at 95 through imaging's
+export, goes on past a failed picture, stops on request removing only the copy in progress, survives a recreate, and
+shares every copy in one intent.
+
+Not verified:
+- On the operator's phone: `RealPhotosCleanTest` is written and proven on the emulator with generated photos only; the
+  real run is the orchestrator's (`device-suite.mjs --phone`).
+- Process death: the SavedStateHandle records (refs, choices, copies, failures) round-trip in a JVM test and the view
+  model restores from them, but no device case kills the process (T00: `am instrument` cannot carry state across a kill;
+  T10's checks cover PL-4 for the app).
+- The HEIC report's kinds on a device (the fixture carries no EXIF); a HEIF the device cannot decode (no such fixture);
+  a picture with blocker UNSUPPORTED_FEATURE (no fixture); a save failure in the middle of a run on the device (the
+  queue's handling is JVM-tested with a failing and a throwing step).
+- Share into another app (an inspection); the chooser was stubbed and the inner intent delivered to `testing`'s
+  receiver inside the same package.
+- Tablet window, font scaling, TalkBack.
+- Large pictures: no 50 MP clean was run here (PF-1 is the orchestrator's on the phone); the path streams, so memory does
+  not grow with the picture `[I]`.
+
+Retrospective: the real work was in the wording's truthfulness. Three things only the screenshots showed: the gain-map
+notice for a set where only a skipped file carried one, the "Removed:" line repeating the report as a wall of text, and
+the notice scrolling out of view when it arrived. Lease waits on the shared emulator cost about 40 minutes of the run.
