@@ -24,8 +24,19 @@ data class EditDoc(
     /** The one formula for the shown and the saved size, before the pixel cap. */
     fun outputPixelSize(): IntSize = outputPixelSize(geometry.outputSize(sourceSize), scaleX, scaleY)
 
-    /** geometry.sourceToOutput(sourceSize) then scale(scaleX, scaleY). */
-    fun sourceToOutput(): Affine = geometry.sourceToOutput(sourceSize) then Affine.scale(scaleX, scaleY)
+    /**
+     * Source px to output px: geometry.sourceToOutput(sourceSize), which puts the crop at 0,0 .. crop.width x
+     * crop.height, then scale(out.width / crop.width, out.height / crop.height) with out = [outputPixelSize]. The crop
+     * lands exactly on the output rectangle 0,0 .. out, however [outputPixelSize] (and [Geometry.outputSize]) rounded,
+     * so the last row and column are painted whole (ED-7). With whole-pixel crop sides this is scale(scaleX, scaleY)
+     * whenever base * scale is whole, and exactly scale(1, 1) when both factors are 1. Every painter, export and
+     * hit-test goes through this one map (D-01).
+     */
+    fun sourceToOutput(): Affine {
+        val out = outputPixelSize()
+        val crop = geometry.crop
+        return geometry.sourceToOutput(sourceSize) then Affine.scale(out.width / crop.width, out.height / crop.height)
+    }
 
     /** geometry.isIdentity, scales 1, no marks. */
     val isUnedited: Boolean get() = geometry.isIdentity(sourceSize) && scaleX == 1.0 && scaleY == 1.0 && marks.isEmpty()

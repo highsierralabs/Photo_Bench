@@ -19,7 +19,9 @@ import kotlin.math.roundToInt
  *   picture is [0, W'] x [0, H'] turned about O; its corners may leave the frame.
  * - **Crop:** an upright (screen-aligned) rectangle in turned-frame px. Keeping it inside the straightened picture is
  *   T01's job, not an invariant of this type. sourceToOutput = sourceToTurned then translate(-crop.left, -crop.top).
- * - **Scale** lives in [EditDoc] (scaleX, scaleY), after sourceToOutput.
+ * - **Scale** lives in [EditDoc] (scaleX, scaleY), after sourceToOutput: [EditDoc.sourceToOutput] scales the crop
+ *   onto the rounded output size exactly (ED-7), so this file's sourceToOutput and [outputSize] may differ by the
+ *   rounding of a fractional crop side.
  * - **User operations** are T01's: a rotate carries the crop; a user flip changes [flip] and [quarterTurns] by T01 §2.1's
  *   identities and **negates [angleDeg]**; [cropAuto] says whether the crop is the automatic one (D-18).
  */

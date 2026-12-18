@@ -22,6 +22,61 @@ class EditDocTest {
         assertEquals(20.0, p.x, 1e-12); assertEquals(30.0, p.y, 1e-12)
     }
 
+    // R4b (ED-7): the picture covers the whole output rectangle 0,0 .. outputPixelSize(), however the size rounds.
+    private fun fileRef(w: Int, h: Int) = SourceRef.File("s-1/src-02.png", PictureFormat.PNG, IntSize(w, h), 1, "b.png", "image/png")
+
+    private fun assertCornersOnOutput(doc: EditDoc) {
+        val out = doc.outputPixelSize()
+        val crop = doc.geometry.crop
+        val m = doc.sourceToOutput()
+        val inv = doc.geometry.sourceToOutput(doc.sourceSize).inverse()!!
+        val near = inv.mapPoint(Vec2(0.0, 0.0))
+        val far = inv.mapPoint(Vec2(crop.width, crop.height))
+        val a = m.mapPoint(near)
+        val b = m.mapPoint(far)
+        val ctx = "${doc.sourceSize} crop $crop at ${doc.scaleX} x ${doc.scaleY}: out $out, corners $a .. $b"
+        assertEquals(ctx, 0.0, a.x, 1e-9); assertEquals(ctx, 0.0, a.y, 1e-9)
+        assertEquals(ctx, out.width.toDouble(), b.x, 1e-9); assertEquals(ctx, out.height.toDouble(), b.y, 1e-9)
+    }
+
+    @Test fun resizedPictureFillsTheRoundedOutput() {
+        val odd = EditDoc.unedited(fileRef(1023, 1023)).copy(scaleX = 0.25, scaleY = 0.25)
+        assertEquals(IntSize(256, 256), odd.outputPixelSize())
+        assertCornersOnOutput(odd)
+        val unequal = EditDoc.unedited(fileRef(1001, 777)).copy(scaleX = 0.5, scaleY = 0.3333)
+        assertEquals(IntSize(501, 259), unequal.outputPixelSize())
+        assertCornersOnOutput(unequal)
+        // A crop and a quarter turn before the scale.
+        val src = IntSize(1001, 777)
+        val turned = EditDoc(fileRef(1001, 777), Geometry(1, true, 0.0, RectD(3.0, 5.0, 680.0, 998.0)), 0.37, 0.61)
+        assertEquals(src, turned.sourceSize)
+        assertCornersOnOutput(turned)
+    }
+
+    @Test fun unscaledMapIsTheGeometrysOwn() {
+        val src = IntSize(1001, 777)
+        for (g in listOf(Geometry.identity(src), Geometry(1, true, 0.0, RectD(3.0, 5.0, 680.0, 998.0)), Geometry(3, false, 0.0, RectD(0.0, 0.0, 777.0, 1001.0)))) {
+            val doc = EditDoc(fileRef(1001, 777), g)
+            // Exact (eps 0); approxEquals only so that a -0.0 against a +0.0 does not count.
+            assertTrue(g.toString(), g.sourceToOutput(src).approxEquals(doc.sourceToOutput(), 0.0))
+        }
+        val whole = EditDoc(fileRef(1000, 800), Geometry.identity(IntSize(1000, 800)), 0.5, 0.25)
+        assertTrue((whole.geometry.sourceToOutput(whole.sourceSize) then Affine.scale(0.5, 0.25)).approxEquals(whole.sourceToOutput(), 0.0))
+    }
+
+    /** A crop whose sides are not whole (outputSize rounds them): the picture still covers the whole output. */
+    @Test fun fractionalCropFillsTheRoundedOutput() {
+        val src = IntSize(1001, 777)
+        for ((g, s) in listOf(
+            Geometry(0, false, 0.0, RectD(0.25, 0.0, 199.75, 10.4)) to 1.0, // 199.5 x 10.4 -> 200 x 10
+            Geometry(0, false, 0.0, RectD(10.0, 20.0, 410.6, 320.3)) to 0.5, // 400.6 x 300.3 -> 401 x 300 -> 201 x 150
+            Geometry(0, false, 2.5, RectD(40.3, 41.7, 940.1, 700.2)) to 0.3333,
+        )) {
+            assertCornersOnOutput(EditDoc(fileRef(1001, 777), g, s, s))
+            assertEquals(src, EditDoc(fileRef(1001, 777), g).sourceSize)
+        }
+    }
+
     @Test fun uneditedAndNextMarkId() {
         val u = EditDoc.unedited(ref)
         assertTrue(u.isUnedited)
