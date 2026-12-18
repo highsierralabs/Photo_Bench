@@ -19,7 +19,8 @@ data class JoinStartResult(val doc: JoinDoc?, val opened: List<SourceRef.File>, 
 object JoinStart {
     /**
      * Opens each URI with imaging.open(uri, session) in order (IN-3), at most Limits.JOIN_MAX_CELLS opened, and builds a JoinDoc
-     * with layoutsFor(n).first(), ids "c1".."cn" and JoinDoc's defaults (fill, gap 0, white, no border).
+     * with layoutsFor(n).first(), ids "c1".."cn" and JoinDoc's defaults (gap 0, white, no border); the grid mode is fill, or
+     * tight when fill would leave empty slots (7 in a 3x3: J-3).
      */
     suspend fun fromUris(imaging: Imaging, session: SessionId, uris: List<Uri>): JoinStartResult {
         val opened = ArrayList<SourceRef.File>()
@@ -32,7 +33,8 @@ object JoinStart {
             }
         }
         val doc = if (opened.size >= Limits.JOIN_MIN_CELLS) {
-            JoinDoc(opened.mapIndexed { i, ref -> JoinCell("c${i + 1}", ref) }, layoutsFor(opened.size).first())
+            val grid = layoutsFor(opened.size).first()
+            JoinDoc(opened.mapIndexed { i, ref -> JoinCell("c${i + 1}", ref) }, grid, mode = JoinReducer.defaultMode(grid, opened.size))
         } else {
             null
         }

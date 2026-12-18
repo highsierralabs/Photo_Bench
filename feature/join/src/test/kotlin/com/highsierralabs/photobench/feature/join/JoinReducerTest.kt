@@ -66,6 +66,9 @@ class JoinReducerTest {
     fun addDisabledAtNine() {
         val nine = TestDocs.doc(9, JoinGrid(3, 3))
         assertFalse(JoinReducer.canAdd(nine))
+        // J-6: a disabled Add says why.
+        assertEquals("9 pictures is the most", JoinReducer.addLimitNote(nine))
+        assertNull(JoinReducer.addLimitNote(TestDocs.doc(8, JoinGrid(3, 3))))
         assertSame(nine, JoinReducer.add(nine, listOf(TestDocs.ref(20, 10, 10))).doc)
         val eight = TestDocs.doc(8, JoinGrid(3, 3))
         assertEquals(9, JoinReducer.add(eight, (0 until 4).map { TestDocs.ref(30 + it, 10, 10) }).doc.cells.size)
@@ -133,6 +136,53 @@ class JoinReducerTest {
         val reset = JoinReducer.resetCrop(b, 0)
         assertEquals(Trim(), reset.cells[0].trim)
         undoable(b, reset)
+    }
+
+    /** J-3: a layout with empty slots starts tight; the user can still choose fill or fit; a restored doc keeps its mode. */
+    @Test
+    fun layoutWithEmptySlotsStartsTight() {
+        // What JoinStart builds: the first layout for n, in its default mode.
+        for (n in 2..9) {
+            val g = layoutsFor(n).first()
+            val empty = JoinReducer.hasModes(g) && n < g.rows * g.cols
+            assertEquals("$n pictures in ${JoinReducer.layoutName(g)}", if (empty) GridMode.TIGHT else GridMode.FILL, JoinReducer.defaultMode(g, n))
+        }
+        assertEquals(GridMode.TIGHT, JoinReducer.defaultMode(JoinGrid(3, 3), 7))
+        assertEquals(GridMode.FILL, JoinReducer.defaultMode(JoinGrid(2, 2), 4))
+        // Adding a fifth to a 2x2 switches to 2x3 with an empty slot: tight.
+        val five = JoinReducer.add(four, listOf(TestDocs.ref(10, 300, 300))).doc
+        assertEquals(JoinGrid(2, 3), five.grid)
+        assertEquals(GridMode.TIGHT, five.mode)
+        // The user chooses fill there: a sixth (no empty slot) keeps fill; removing back to five opens a new empty slot, so
+        // the default applies again.
+        val chosen = JoinReducer.setMode(five, GridMode.FILL)
+        assertEquals(GridMode.FILL, chosen.mode)
+        val six = JoinReducer.add(chosen, listOf(TestDocs.ref(11, 300, 300))).doc
+        assertEquals(GridMode.FILL, six.mode)
+        assertEquals(GridMode.TIGHT, JoinReducer.remove(six, 0).doc.mode)
+        // Seven to eight in a 3x3 (both with empty slots, same grid): the user's fill stays.
+        val sevenFill = TestDocs.doc(7, JoinGrid(3, 3), GridMode.FILL)
+        assertEquals(GridMode.FILL, JoinReducer.add(sevenFill, listOf(TestDocs.ref(12, 300, 300))).doc.mode)
+        // A tight that was the default goes back to fill when the slots fill up (8 -> 9), and fit is kept.
+        val eightTight = TestDocs.doc(8, JoinGrid(3, 3), GridMode.TIGHT)
+        assertEquals(GridMode.FILL, JoinReducer.add(eightTight, listOf(TestDocs.ref(13, 300, 300))).doc.mode)
+        val eightFit = TestDocs.doc(8, JoinGrid(3, 3), GridMode.FIT)
+        assertEquals(GridMode.FIT, JoinReducer.add(eightFit, listOf(TestDocs.ref(14, 300, 300))).doc.mode)
+        // Choosing a layout with empty slots (4 in 2x3) makes it tight; back to 2x2 (full) is fill again.
+        val wide = JoinReducer.setLayout(four, JoinGrid(2, 3))
+        assertEquals(GridMode.TIGHT, wide.mode)
+        assertEquals(GridMode.FILL, JoinReducer.setLayout(wide, JoinGrid(2, 2)).mode)
+        undoable(four, wide)
+        // A doc saved before J-3 (7 in a 3x3 fill, restored from disk) keeps its mode: nothing but a change of grid or
+        // count touches the mode, and History.of does not.
+        val restored = History.of(sevenFill)
+        assertEquals(GridMode.FILL, restored.present.mode)
+        for (d in listOf(
+            JoinReducer.move(sevenFill, 0, 3), JoinReducer.swap(sevenFill, 1, 2), JoinReducer.setGap(sevenFill, 40),
+            JoinReducer.setBorder(sevenFill, true), JoinReducer.setBackground(sevenFill, 0xFF000000.toInt()),
+            JoinReducer.replace(sevenFill, 0, TestDocs.ref(15, 300, 300)), JoinReducer.resetCrop(sevenFill, 0),
+            JoinReducer.setLayout(sevenFill, JoinGrid(3, 3)),
+        )) assertEquals(GridMode.FILL, d.mode)
     }
 
     @Test

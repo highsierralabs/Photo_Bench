@@ -75,13 +75,21 @@ internal object EmptySpaceFinder {
         return seams(doc, layout).filter { (it.a.cell to it.a.edge) in keys || (it.b.cell to it.b.edge) in keys }
     }
 
-    /** "Found 3 bands on 2 seams." or "No empty space found at tolerance 12." */
+    /**
+     * What a person sees, in their words (J-5): "Blank margins found at 2 joins." or "No blank margins found at
+     * sensitivity 12." A join is where two pictures meet (the code's seam); the count is of joins with a margin on either side.
+     */
     fun summary(doc: JoinDoc, layout: JoinLayout, bands: List<FoundBand>, tolerance: Int): String {
-        if (bands.isEmpty()) return "No empty space found at tolerance $tolerance."
+        if (bands.isEmpty()) return "No blank margins found at sensitivity $tolerance."
         val s = seamsWithBands(doc, layout, bands).size
-        val b = bands.size
-        return "Found $b band${if (b == 1) "" else "s"} on $s seam${if (s == 1) "" else "s"}."
+        return "Blank margins found at $s join${if (s == 1) "" else "s"}."
     }
+
+    /** Said once in the panel: what is and is not trimmed. */
+    const val SCOPE_NOTE: String = "Only margins between pictures are trimmed, not the outer edges."
+
+    /** The line under the sensitivity slider. */
+    fun seamHint(chosen: Boolean): String = if (chosen) "One join chosen." else "Tap a join to trim only that one."
 
     /**
      * Each band refined to the pixel on strips of the original (T03's refineWindow, widened with widenWindow while the band

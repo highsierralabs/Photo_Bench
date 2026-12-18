@@ -53,6 +53,9 @@ internal object JoinReducer {
     fun canAdd(doc: JoinDoc): Boolean = doc.cells.size < Limits.JOIN_MAX_CELLS
     fun canRemove(doc: JoinDoc): Boolean = doc.cells.size > Limits.JOIN_MIN_CELLS
 
+    /** Shown beside a disabled Add (J-6): "9 pictures is the most"; null while Add is enabled. */
+    fun addLimitNote(doc: JoinDoc): String? = if (canAdd(doc)) null else "${Limits.JOIN_MAX_CELLS} pictures is the most"
+
     /** Appends up to JOIN_MAX_CELLS, each with a new id; switches the layout when the count no longer fits it. */
     fun add(doc: JoinDoc, refs: List<SourceRef.File>): Reduced {
         val room = Limits.JOIN_MAX_CELLS - doc.cells.size
@@ -61,13 +64,13 @@ internal object JoinReducer {
         for (r in refs.take(room)) {
             cells += JoinCell(nextId(doc, cells.map { it.id }), r)
         }
-        return fitGrid(doc.copy(cells = cells))
+        return fitGrid(doc.copy(cells = cells), before = doc)
     }
 
     /** Not below JOIN_MIN_CELLS. */
     fun remove(doc: JoinDoc, index: Int): Reduced {
         if (!canRemove(doc) || index !in doc.cells.indices) return Reduced(doc)
-        return fitGrid(doc.copy(cells = doc.cells.toMutableList().also { it.removeAt(index) }))
+        return fitGrid(doc.copy(cells = doc.cells.toMutableList().also { it.removeAt(index) }), before = doc)
     }
 
     /** In place: a new id, trims reset, fill offset centred. */
@@ -78,8 +81,31 @@ internal object JoinReducer {
         return doc.copy(cells = cells)
     }
 
-    /** Only a layout offered for the count. */
-    fun setLayout(doc: JoinDoc, grid: JoinGrid): JoinDoc = if (isOffered(grid, doc.cells.size)) doc.copy(grid = grid) else doc
+    /** Only a layout offered for the count; the grid mode follows [modeAfter]. */
+    fun setLayout(doc: JoinDoc, grid: JoinGrid): JoinDoc =
+        if (isOffered(grid, doc.cells.size) && grid != doc.grid) modeAfter(doc, doc.copy(grid = grid)) else doc
+
+    /** Whether a grid with modes leaves empty slots for n pictures in fill and fit (5 in a 2x3, 7 or 8 in a 3x3). */
+    fun hasEmptySlots(grid: JoinGrid, n: Int): Boolean = hasModes(grid) && n < grid.rows * grid.cols
+
+    /** The grid mode a new layout starts in (T07 J-3): tight when fill would leave empty slots, else fill. */
+    fun defaultMode(grid: JoinGrid, n: Int): GridMode = if (hasEmptySlots(grid, n)) GridMode.TIGHT else GridMode.FILL
+
+    /**
+     * The mode after a change of grid or count (J-3): when the layout now has empty slots and did not before (or the grid
+     * changed into one that has them), tight; when it had empty slots and has none now, a tight that was the default goes
+     * back to fill; otherwise the user's choice stays. Never called when a doc is loaded, so a restored doc keeps its mode.
+     */
+    fun modeAfter(before: JoinDoc, after: JoinDoc): JoinDoc {
+        val was = hasEmptySlots(before.grid, before.cells.size)
+        val now = hasEmptySlots(after.grid, after.cells.size)
+        val gridChanged = before.grid != after.grid
+        return when {
+            now && (!was || gridChanged) -> after.copy(mode = GridMode.TIGHT)
+            !now && was && after.mode == GridMode.TIGHT -> after.copy(mode = GridMode.FILL)
+            else -> after
+        }
+    }
 
     fun setMode(doc: JoinDoc, mode: GridMode): JoinDoc = doc.copy(mode = mode)
 
@@ -124,12 +150,16 @@ internal object JoinReducer {
         return doc.copy(cells = cells)
     }
 
-    /** When the count no longer fits the grid, the first layout offered for it. */
-    fun fitGrid(doc: JoinDoc): Reduced {
+    /**
+     * When the count no longer fits the grid, the first layout offered for it. The grid mode follows [modeAfter] against
+     * [before], the doc before the count changed (null: the mode is left as it is).
+     */
+    fun fitGrid(doc: JoinDoc, before: JoinDoc? = null): Reduced {
         val n = doc.cells.size
-        if (isOffered(doc.grid, n)) return Reduced(doc)
+        if (isOffered(doc.grid, n)) return Reduced(if (before != null) modeAfter(before, doc) else doc)
         val first = layoutsFor(n).firstOrNull() ?: return Reduced(doc)
-        return Reduced(doc.copy(grid = first), first)
+        val switched = doc.copy(grid = first)
+        return Reduced(if (before != null) modeAfter(before, switched) else switched, first)
     }
 
     /** The gap slider's top (plan §10): min(JOIN_MAX_GAP, max(64, the capped canvas's short side without gap / 10)). */

@@ -1,7 +1,7 @@
 ---
 id: T07-join-screen
 title: The join screen
-status: done         # draft | ready | in-progress | blocked | done | abandoned
+status: done                # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T00, T03, T04, T13]
 owns:
   - plans/T07-join-screen.md
@@ -81,7 +81,8 @@ A user can lay several pictures out as a row, column or grid, reorder them by dr
 
 ### As built (2026-12-17)
 
-As promised above, with these details: `JoinStart.fromUris` gives ids "c1".."cn"; `RefusedInput` and `JoinStartResult`
+As promised above, with these details: `JoinStart.fromUris` gives ids "c1".."cn" and, since the fixes before review,
+grid mode Tight when the first layout has empty slots (J-3; signature unchanged); `RefusedInput` and `JoinStartResult`
 are data classes in package `com.highsierralabs.photobench.feature.join`. `JoinViewModel.factory(services, initial)` returns
 a `ViewModelProvider.Factory`; use it with `viewModel(factory = ...)`. The screen reads `services.picker` from the
 `Services` given to the factory (not from `LocalServices`). `JoinScreen` puts its own top bar (Back, Undo, Redo, Next) in
@@ -158,6 +159,8 @@ Proof: `JoinEmptySpaceTest` passes; a screenshot of the preview over a card with
 - `GestureArbiterTest`: `tapUnderSlopIsTap`, `shortDragUnderSlopIsTap`, `slowDragBeforeTimeoutIsPan`, `holdThenMoveIsReorder`, `handleWinsInsideTarget`, `nearestHandleWinsWhenTargetsOverlap`, `secondFingerCancelsHandleDragAndReverts`, `secondFingerCancelsReorder`, `liftAfterCancelThenOneFingerStartsFresh`, `startOnBackgroundIsPanOrDeselect`, `startAtScreenEdgeIsNotAHandleDragUnlessOnHandle`, `fillDragOnlyInsideSelectedFillCell`.
 - `DragToTrimTest`: `trimFollowsTotalDelta`, `reversalReducesTrim`, `limitReachedThenReversedRespondsAtOnce`, `trimNeverBelowZero`.
 - `JoinReducerTest`: each action and its undo; layout switch on count change; remove disabled at 2; add disabled at 9; replace keeps the place and resets trims.
+- `JoinWordsTest` (added before review): `emptySpacePanelSaysWhatAPersonSees` (J-5), `aMessageIsShownOnce` (J-4);
+  `JoinReducerTest.layoutWithEmptySlotsStartsTight` (J-3).
 - `HandlePlacementTest`: one handle per cell per seam side for every layout and grid mode (tight mode with several cells on one side of a horizontal seam); handles hidden below 64 dp.
 
 **Device cases** (instrumented, phone AVD; budget per §6 of `architecture.md`, at most three per commitment across all plans; this task's share is given). Every case uses generated pictures from `testing` (`TestPictures.colourCard`, `ruledCard`, `withMargins`, `Fixtures.large12MpJpeg()`, served through `FixtureUris`), the debug host's real `Services` with a `FakePicturePicker` (T00 §4.6.7), and reads pixels: of the screen through Compose's `captureToImage`, or of the exported file through the real `imaging.export(EditDoc.unedited(SourceRef.Join(doc, layout(doc))), ExportRequest.Quality(OutputFormat.PNG))`, decoded with `SavedFiles.decode`.
@@ -223,6 +226,56 @@ If the 12 MP export in `JoinCapTest` runs the emulator out of memory, that is a 
   writes top); `previewApplyUndo`: "undo restores the doc before Apply" failed with the trims still in (no history entry);
   `noticeAndExportDimensions`: the notice text did not match (natural printed twice). Memory side reading: native heap
   with nine 12 MP previews on screen 104 to 115 MB above the start (bound 200 MB).
+
+- [x] **Fixes before review (2026-12-17)**, from `.tmp/design/pre-review-fixes.md` (J-1 to J-7). Each new or changed
+  check was seen to fail once with the fix taken out (planted copies, restored from `.tmp/T07/fix/orig/` and
+  `.tmp/T04/f1/`; `grep PLANTED` finds nothing in `feature/join/src` or `imaging/src`):
+  - **J-1, Replace asks for one picture.** No change: the screen already asks `rememberLauncher(1)` for Replace (the
+    device case `addRemoveReplace` asserts the picker was asked for `[5, 1]`), and `ui/common` maps 1 to the
+    single-picture `PickVisualMedia`. Seen on phone3 with the host's real picker (`pb.picker=system`): tap a cell,
+    Replace; the system picker's own log line read `PhotopickerConfiguration(... action=android.provider.action.PICK_IMAGES,
+    callingPackage=...feature.join.test, ... selectionLimit=1 ...)` (`sys-replace.png`; phone3's library is empty, so a
+    pick itself was not tried). No check added (the behaviour was already checked).
+  - **J-2, Done shows the check icon.** `CellBar`: `BenchIcons.Close` -> `BenchIcons.Check`. Look only: `sys-selected.png`
+    shows the tick over "Done" beside Replace, Remove, Swap, Reset crop.
+  - **J-3, a layout with empty slots starts tight.** `JoinReducer.defaultMode(grid, n)` (tight when fill would leave
+    empty slots, else fill), used by `JoinStart.fromUris`; `JoinReducer.modeAfter(before, after)` applied by
+    `setLayout`, `add` and `remove` (through `fitGrid(doc, before)`): a change of grid or count that opens empty slots
+    gives tight, one that fills them turns a tight back to fill, anything else keeps the user's mode. Nothing touches
+    the mode when a doc is loaded, so a restored session keeps its saved mode. Check: `JoinReducerTest.
+    layoutWithEmptySlotsStartsTight` (JVM; also asserts a 7-picture 3x3 fill doc keeps fill through every action that
+    does not change grid or count). Failed with `defaultMode` planted as always fill ("5 pictures in 2 x 3 expected:<TIGHT>
+    but was:<FILL>") and, separately, with `modeAfter` planted as a no-op ("expected:<TIGHT> but was:<FILL>").
+  - **J-4, a message shows once.** `MessageSlot` (new, pure): `say` bumps an id, the screen's effect `take`s the
+    message, which empties the slot; replaces `message`/`messageId` in the ViewModel. Check: `JoinWordsTest.
+    aMessageIsShownOnce` (JVM). Failed with `take` planted to read without emptying ("expected null, but was:<Layout
+    changed to 2 x 3 for 5 pictures>"). Seen on phone3: Add on four pictures showed "Layout changed to 2 x 3 for 5
+    pictures" (`j4-after-add.png`); after the host's Recreate (screen composed again over the same ViewModel, as when
+    coming back from the editor) no message (`j4-after-recreate.png`).
+  - **J-5, Trim empty space in plain words.** Summary "Blank margins found at 2 joins." / "No blank margins found at
+    sensitivity 12."; the slider "Sensitivity 12"; "Tap a join to trim only that one." / "One join chosen."; the button
+    "This join"; one line "Only margins between pictures are trimmed, not the outer edges."; the progress "Measuring
+    margin 2 of 5"; "Looking for blank margins..."; "No blank margins left to trim after a closer look.". Checks:
+    `JoinWordsTest.emptySpacePanelSaysWhatAPersonSees` (JVM), and the device case `JoinEmptySpaceTest.previewApplyUndo`
+    now asserts the new summary. The JVM case failed with the old words planted ("expected:<[Blank margins found at 2
+    join]s.> but was:<[Found 3 bands on 2 seam]s.>"). Seen: `panel.png`.
+  - **J-6, Add at nine says why.** `JoinReducer.addLimitNote` ("9 pictures is the most"), shown under the Add row while
+    Add is disabled. Check: `JoinReducerTest.addDisabledAtNine` extended (JVM); failed with the note planted as null
+    ("expected:<9 pictures is the most> but was:<null>"). Seen: `p9-add-note.png` (after scrolling the controls).
+  - **J-7, the join screen and the save sheet print the same size.** The join screen's notice already prints
+    `layout.natural` and `layout.canvas`; the save sheet's numbers are `imaging.plan`'s, fixed by T04 F-1. Check:
+    the device case `JoinCapTest.noticeAndExportDimensions` now adds a 40 px gap with a border to the nine 12 MP cards
+    and asserts the notice equals `Formats.capNotice(plan.uncapped, plan.size)` of `imaging.plan(EditDoc.unedited(
+    SourceRef.Join(doc, layout(doc))))`. With T04's old formula planted it failed: "the save sheet's notice says what
+    the join screen says expected:<This join is 12,[160 x 9,160 (111] MP)...> but was:<This join is 12,[212 x 9,212
+    (112] MP)...>"; with F-1 it passes ("natural 12160x9160, saved 9208x6946; notice matches imaging.plan").
+  - Looked at on phone3 (`.tmp/T07/fix/`, all opened): 2, 5, 7 and 9 pictures in portrait and landscape
+    (`p<n>-<orientation>.png`). 5 (2x3) and 7 (3x3) start in Tight with no blank cell: 3 + 2 rows and 3 + 2 + 2 rows,
+    every picture uncropped, the Tight chip lit; 2 (a row) and 9 (3x3) start as before (row; Fill). In landscape the
+    tools sit beside the picture; at nine the Add row and its note are below the fold of the scrolling controls in both
+    orientations (seen after a scroll).
+  - Final: `node scripts/check-task.mjs T07 --device --on phone3`: "feature/join: JVM 34/34 passed", "feature/join:
+    device 7/7 passed", "CHECK PASS T07" (62 s).
 
 Failed repairs: none. (Two device-harness faults were found and fixed in the checks, not the product: the cap scene built
 its 12 MP file on the main thread through UiAutomation's shell and hung the run, and the waits did not idle the Compose
@@ -295,6 +348,19 @@ All numbers are starting values the executor may move with an entry here.
   string resources in this module.
 - 2026-12-17 (executor). Cell ids: `JoinStart` gives "c1".."cn"; a new cell (Add, Replace) gets "c" + one more than the
   largest number in use.
+- 2026-12-17 (fixes before review, J-3). **The default grid mode is Tight when the chosen layout has empty slots** (5 in a
+  2x3; 7 or 8 in a 3x3; 4 in a 2x3), Fill otherwise. Why (the orchestrator's list): a count that does not fill its grid
+  started in Fill with blank cells (7 pictures: a 3x3 with two white cells, a third of the saved picture white); Tight
+  has no empty cell. The user can still choose Fill or Fit and gets the empty slots then. Rule for later changes
+  (`JoinReducer.modeAfter`): a change of grid or count that opens empty slots (or a new grid that has them) sets Tight;
+  one that fills them turns a Tight back to Fill (Tight was the empty-slot default); otherwise the user's choice stays
+  (7 to 8 in a 3x3 keeps a chosen Fill). A doc saved before this change keeps the mode it was saved with: the mode is set
+  only by JoinStart and by these actions, never when a history is restored (asserted in
+  `layoutWithEmptySlotsStartsTight`). `JoinDoc`'s own default (`core/model`) stays Fill; it is not this task's.
+- 2026-12-17 (fixes before review, J-4). Messages are taken, not read: shown once when they happen. A message whose
+  snackbar was cut short by leaving the screen is not shown again.
+- 2026-12-17 (fixes before review, J-5). The screen calls a seam "a join" and a band "a blank margin"; the tolerance
+  slider is "Sensitivity" (the number is unchanged: higher finds more). The code keeps T03's names.
 
 ## 11. Contract change requests
 
@@ -333,6 +399,12 @@ Not verified, and why:
 - Process death: T10 builds the ViewModel from the restored history (D-28); not exercised here.
 - The empty-space preview on real screenshots and on dark pictures (human check, `architecture.md` §6).
 - PF-3 frame times: not measured (the phone suite's).
+
+Fixes before review (2026-12-17): J-1 to J-7 done or shown already true (Progress). Not verified there: a Replace pick
+on the real system picker with a picture in the library (phone3 has none; the picker's own log showed
+`selectionLimit=1`); the J-4 replay through the app's real navigation to the editor and back (seen through the host's
+Recreate, which composes the screen again over the same ViewModel, the same mechanism); a restored session from the app
+(the JVM case covers that nothing changes the mode on load).
 
 Left as known limits: in fill mode a seam handle moves less than the finger (T03's shared cell aspect; the label shows
 the trim); a commit that changes the canvas refits the viewport unless a handle drag began zoomed in (layout buttons,

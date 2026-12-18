@@ -50,7 +50,7 @@ internal data class EmptyPanel(
     val seam: Int? = null,
     /** "Refining 2 of 5" while applying. */
     val progress: String? = null,
-    val summary: String = "Looking for empty space...",
+    val summary: String = "Looking for blank margins...",
 )
 
 /**
@@ -80,9 +80,8 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     internal var hintShown by mutableStateOf(false)
     internal var showHint by mutableStateOf(false)
 
-    /** One message at a time for the snackbar; messageId changes with each, so the same text twice shows twice. */
-    internal var message by mutableStateOf<String?>(null)
-    internal var messageId by mutableIntStateOf(0)
+    /** One message at a time for the snackbar, shown once (J-4). */
+    internal val messages = MessageSlot()
 
     /** Previews by stored file key. */
     internal val previews = mutableStateMapOf<String, Preview>()
@@ -156,10 +155,7 @@ class JoinViewModel internal constructor(internal val services: Services, initia
         setHistory(historyState.redo())
     }
 
-    internal fun say(text: String) {
-        message = text
-        messageId++
-    }
+    internal fun say(text: String) = messages.say(text)
 
     internal fun cancelGesture() {
         proposal = null
@@ -355,10 +351,10 @@ class JoinViewModel internal constructor(internal val services: Services, initia
             val found = EmptySpaceFinder.refine(
                 doc, chosen, p.tolerance,
                 load = { ref, rect -> services.imaging.loadRegionPixels(ref, rect) },
-                progress = { k, n -> panel = panel?.copy(progress = "Refining ${k + 1} of $n") },
+                progress = { k, n -> panel = panel?.copy(progress = "Measuring margin ${k + 1} of $n") },
             )
             closePanel()
-            if (found.isEmpty()) say("Nothing to remove at the pixel level.") else commit(JoinReducer.applyBands(doc, found))
+            if (found.isEmpty()) say("No blank margins left to trim after a closer look.") else commit(JoinReducer.applyBands(doc, found))
         }
     }
 

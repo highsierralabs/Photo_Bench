@@ -62,7 +62,8 @@ class JoinEmptySpaceTest {
             val start: JoinDoc = host.onMain { vm.committed }
             rule.onNodeWithTag(JoinTags.TRIM).performScrollTo().performClick()
             host.waitFor("detection") { vm.panel?.loading == false }
-            rule.onNodeWithTag(JoinTags.TRIM_SUMMARY).assertTextEquals("Found 3 bands on 2 seams.")
+            // J-5: in a person's words (three margins on two joins).
+            rule.onNodeWithTag(JoinTags.TRIM_SUMMARY).assertTextEquals("Blank margins found at 2 joins.")
             val shot = host.viewport(rule)
             for ((i, e, px) in listOf(Triple(0, Edge.RIGHT, m[0].right), Triple(1, Edge.LEFT, m[1].left), Triple(1, Edge.RIGHT, m[1].right))) {
                 val n = hatchIn(host, shot, start, i, strip(start, i, e, px))
@@ -94,7 +95,7 @@ class JoinEmptySpaceTest {
             val u = host.export(undone)
             assertColour("the margin is back at the first seam", PixelProbe.colourAt(u, lu.cells[0].dst.right - 3, cy * u.height / b.height), white)
             u.recycle()
-            TestReport.line("JN-7: found 3 bands on 2 seams; Apply to all trimmed ${applied.cells.map { it.trim }}; the outer and the too-noisy margins kept; undo restored them")
+            TestReport.line("JN-7: blank margins found at 2 joins (3 bands); Apply to all trimmed ${applied.cells.map { it.trim }}; the outer and the too-noisy margins kept; undo restored them")
         }
     }
 }

@@ -5,8 +5,10 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.highsierralabs.photobench.core.join.layout
+import com.highsierralabs.photobench.core.model.EditDoc
 import com.highsierralabs.photobench.core.model.IntSize
 import com.highsierralabs.photobench.core.model.JoinDoc
+import com.highsierralabs.photobench.core.model.SourceRef
 import com.highsierralabs.photobench.core.model.Limits
 import com.highsierralabs.photobench.testing.NativeHeapProbe
 import com.highsierralabs.photobench.testing.TestReport
@@ -37,6 +39,9 @@ class JoinCapTest {
         val probe = NativeHeapProbe.start()
         JoinHost(rule, mapOf("pb.scene" to "large")).use { host ->
             val vm = host.ready(timeoutMs = 120_000)
+            // J-7: a border and a gap, which the cap does not scale, so natural / canvas is not 1 / scale.
+            host.onMain { vm.commit(JoinReducer.setBorder(JoinReducer.setGap(vm.committed, 40), true)) }
+            host.settle()
             val doc: JoinDoc = host.onMain { vm.committed }
             probe.stop()
             val heapMb = (probe.peak - probe.baseline) / (1024.0 * 1024.0)
@@ -48,11 +53,17 @@ class JoinCapTest {
             rule.onNodeWithTag(JoinTags.CAP_NOTICE).assertTextEquals(Formats.capNotice(l.natural, l.canvas, CapSubject.JOIN))
             val text = Formats.capNotice(l.natural, l.canvas, CapSubject.JOIN)
             assertTrue(text.contains(Formats.dimensions(l.natural)) && text.contains(Formats.dimensions(l.canvas)))
+            // J-7 (with T04 F-1): the save sheet's sizes are imaging.plan's; for the unedited join they are the same two
+            // numbers the join screen prints.
+            val plan = vm.services.imaging.plan(EditDoc.unedited(SourceRef.Join(doc, l)))
+            assertEquals("the save sheet's notice says what the join screen says",
+                text, Formats.capNotice(plan.uncapped, plan.size, CapSubject.JOIN))
+            assertTrue(plan.capped)
             val b = host.export(doc)
             assertEquals("the export is the canvas's size", l.canvas, IntSize(b.width, b.height))
             b.recycle()
             assertTrue("native heap with nine previews on screen: %.1f MB above the host's start".format(heapMb), heapMb < 200.0)
-            TestReport.line("PF-2: 3x3 of 12 MP, natural ${l.natural}, saved ${l.canvas}; notice matches; export ${l.canvas}")
+            TestReport.line("PF-2: 3x3 of 12 MP, gap 40 with a border, natural ${l.natural}, saved ${l.canvas}; notice matches imaging.plan (${plan.uncapped}, ${plan.size}); export ${l.canvas}")
             TestReport.metric("join_nine_previews_native_heap", heapMb, "MB")
         }
         JoinHostProbe.largeFile = null

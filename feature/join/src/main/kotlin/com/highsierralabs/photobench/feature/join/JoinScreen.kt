@@ -78,6 +78,7 @@ internal object JoinTags {
     const val REDO = "join.redo"
     const val NEXT = "join.next"
     const val ADD = "join.add"
+    const val ADD_NOTE = "join.add.note"
     const val TRIM = "join.trim"
     const val GAP = "join.gap"
     const val GAP_LABEL = "join.gap.label"
@@ -123,8 +124,9 @@ fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -
     val replaceLauncher = picker.rememberLauncher(1) { vm.onPicked(it, replace = true, nameOf) }
     val viewport = rememberViewportState()
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(vm.messageId) {
-        val m = vm.message ?: return@LaunchedEffect
+    LaunchedEffect(vm.messages.id) {
+        // Taken, not read: a message is shown once, when it happens, not again when the screen comes back (J-4).
+        val m = vm.messages.take() ?: return@LaunchedEffect
         snackbar.currentSnackbarData?.dismiss()
         snackbar.showSnackbar(m)
     }
@@ -220,7 +222,7 @@ private fun CellBar(vm: JoinViewModel, onReplace: () -> Unit) {
             LabelledIcon(BenchIcons.Remove, "Remove", JoinTags.REMOVE, enabled = JoinReducer.canRemove(doc), onClick = vm::removeSelected)
             LabelledIcon(BenchIcons.Swap, "Swap", JoinTags.SWAP, onClick = vm::startSwap)
             LabelledIcon(BenchIcons.Reset, "Reset crop", JoinTags.RESET, onClick = vm::resetSelectedCrop)
-            LabelledIcon(BenchIcons.Close, "Done", JoinTags.DESELECT) { vm.select(null) }
+            LabelledIcon(BenchIcons.Check, "Done", JoinTags.DESELECT) { vm.select(null) }
         }
         val note = when {
             !JoinReducer.canRemove(doc) -> "A join needs at least two pictures."
@@ -319,6 +321,14 @@ private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement:
             Text("Trim empty space", Modifier.padding(start = 6.dp))
         }
     }
+    JoinReducer.addLimitNote(committed)?.let { note ->
+        Text(
+            note,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = pad.padding(bottom = 4.dp).testTag(JoinTags.ADD_NOTE),
+        )
+    }
     if (placement == ToolPlacement.BESIDE) Spacer(Modifier.height(8.dp))
 }
 
@@ -328,8 +338,14 @@ private fun EmptySpaceControls(vm: JoinViewModel, panel: EmptyPanel) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text("Trim empty space", style = MaterialTheme.typography.titleSmall, modifier = pad)
         Text(panel.progress ?: panel.summary, style = MaterialTheme.typography.bodyMedium, modifier = pad.padding(top = 4.dp).testTag(JoinTags.TRIM_SUMMARY))
+        Text(
+            EmptySpaceFinder.SCOPE_NOTE,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = pad.padding(top = 2.dp),
+        )
         Row(pad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Tolerance ${panel.tolerance}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(104.dp))
+            Text("Sensitivity ${panel.tolerance}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(112.dp))
             Slider(
                 value = panel.tolerance.toFloat(),
                 onValueChange = { vm.setTolerance(it.roundToInt().coerceIn(0, 64)) },
@@ -339,7 +355,7 @@ private fun EmptySpaceControls(vm: JoinViewModel, panel: EmptyPanel) {
             )
         }
         Text(
-            if (panel.seam == null) "Tap a seam to choose it." else "One seam chosen.",
+            EmptySpaceFinder.seamHint(panel.seam != null),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = pad,
@@ -350,7 +366,7 @@ private fun EmptySpaceControls(vm: JoinViewModel, panel: EmptyPanel) {
                 Text("Apply to all")
             }
             OutlinedButton(onClick = { vm.applyBands(panel.seam) }, enabled = !busy && panel.seam != null, modifier = Modifier.testTag(JoinTags.TRIM_SEAM)) {
-                Text("This seam")
+                Text("This join")
             }
             TextButton(onClick = vm::closePanel, modifier = Modifier.testTag(JoinTags.TRIM_CANCEL)) { Text("Cancel") }
         }
