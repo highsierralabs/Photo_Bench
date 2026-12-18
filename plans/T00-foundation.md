@@ -1,7 +1,7 @@
 ---
 id: T00-foundation
 title: Foundation: the build, the contracts, the tooling
-status: ready        # draft | ready | in-progress | blocked | done | abandoned
+status: in-progress  # draft | ready | in-progress | blocked | done | abandoned
 depends_on: []
 owns:
   - plans/T00-foundation.md
@@ -1078,12 +1078,32 @@ Human checks: the host scenes look as described; the tablet and Android 10 emula
 
 ## 8. Progress
 
-- [ ] M1 The module skeleton, isolated parallel builds, the catalog additions
-- [ ] M2 One device at a time, by role; the debug host; two-phase runs; the new AVDs
-- [ ] M3 The per-task check, the dependency rules, the rest of device.mjs
-- [ ] M4 `core/model` in full, with its test fixtures
-- [ ] M5 `contracts`
-- [ ] M6 `testing` (the first wave may start after this)
+- [x] M1 The module skeleton, isolated parallel builds, the catalog additions (2026-12-17)
+  - Catalog: `kotlinx-coroutines-android`, `kotlinx-coroutines-test` at 1.9.0 (`:app:dependencyInsight` printed `kotlinx-coroutines-core:1.9.0`, "By conflict resolution: between versions 1.9.0 and 1.8.1"); plugin alias `android-lint`. Nothing else.
+  - a. `./gradlew help`: BUILD SUCCESSFUL, `projects` lists the fifteen modules (plus the implicit containers `:core`, `:feature`, `:ui`). `:feature:editor:assembleDebug :core:geometry:build :feature:editor:assembleDebugAndroidTest :ui:common:assembleDebug :testing-ui:assembleDebug` with **no `src/` at all**: BUILD SUCCESSFUL in 37s, 176 tasks. No empty-manifest switch needed; an androidTest APK is made even with no androidTest sources.
+  - b. `testing` main compiles against `GifFixtures` from `api(testFixtures(project(":core:model")))`: BUILD SUCCESSFUL. No fallback.
+  - c. `:app:assembleDebug` packs all fifteen: BUILD SUCCESSFUL, `checkDebugDuplicateClasses` passed; the APK holds no `*.kotlin_module` at all; `:core:join` is `com.highsierralabs.photobench.core:join`, `:feature:join` `com.highsierralabs.photobench.feature:join`.
+  - d. Isolation (`.tmp/T00/iso.mjs`, scratch): A alone 27.5 s (cold daemon), B alone 7.1 s; **the pair, started 0.3 s apart, A 13.4 s and B 25.8 s, both BUILD SUCCESSFUL** (wall 25.8 s < 1.5 x 27.5 s); `--info` logs: 0 "Waiting to acquire" lines in either; outputs only in `.tmp/TA/b/{contracts,core,testing}` and `.tmp/TB/b/...`; no module folder gained `build/`; newest mtime under root `.gradle/` and `.kotlin/` unchanged; `--status` 6 s in: two BUSY daemons, after: the same two IDLE; second A run "73 actionable tasks: 73 up-to-date" in 4.5 s. Peak working set of the isolated daemons 3.1 GB for the pair (so five at once about 8 GB). **Verdict: isolated runs; no lock fallback.**
+  - e. Longest path under `.tmp/TA/b`: 337 characters (an AGP `.transforms` global-synthetics file); builds pass because Windows long paths are enabled here (`LongPathsEnabled` = 1) and Java handles them. Not shortened: the length is AGP's own naming and the default `build/` layout is within 8 characters of it.
+- [x] M2 One device at a time, by role; the debug host; two-phase runs; the new AVDs (2026-12-17)
+  - `node --test "scripts/test/*.test.mjs"`: devices (old Pixel XL refused with no command sent, Pixel 9 Pro XL accepted and confirmed by one getprop, unauthorized/offline/modelless refused, unknown AVD refused, two emulators resolved, `list` sends nothing to a physical device, the allow-lists, the lease waits/renews/takes over/gives up) and instrument (pass, failure, error, crash, no final code, timeout, failed start, ignored and assumption, zero cases, status lines, the two-phase order, a stop after a failed phase1): all pass.
+  - Phone AVD: `node scripts/emu.mjs up phone` ready in 36 s. `node scripts/device.mjs instrument --on phone --task T00 --module testing --not-annotation ...PhoneSuite,...TwoPhase`: `pass HostSmokeTest#hostShowsTheCard`, exit 0 (the comma list for notAnnotation works). Planted fault (the card's red corner drawn blue): `failure ... the tl corner colour is not on the screen`, exit 1; restored (`cmp` equal).
+  - `two-phase ... --class TwoPhaseSmokeTest`: phase1 pid 4774, Home, `am kill`, phase2 pid 4933: PASS, exit 0. **Without `--no-restart`**: see Surprises (S-2) and D-T00-28.
+  - Host: `device.mjs host T00 --module testing --on phone --extra pb.scene=card` printed `PB_HOST ready`; `shot` gave `.tmp/T00/host-card.png` 1080x2400. Opened: the card fitted across the width on black, red TL, green TR, blue BR, yellow BL patches, the 3x3 dots (the centre one under the dark up-arrow), the fine grey grid; the "Recreate" button top right; status and navigation bars drawn over the black (edge to edge). The first path (am start of the androidTest-declared activity) worked: no fallback.
+  - `emu.mjs up tablet`: ready in 89 s (boot_completed at 37 s); shot 2560x1600 opened: a dark launcher/lock wallpaper with a light blob at the centre, not black. `down tablet` 7 s. `up api29`: ready in 28 s; shot 1080x2400 opened: the Android 10 home screen (date, Messages, Chrome, search bar). `down api29` 5 s.
+- [x] M3 The per-task check, the dependency rules, the rest of device.mjs (2026-12-17)
+  - `node scripts/deps-check.mjs`: `OK: 15 modules follow R1 to R8`, exit 0. `--selftest`: R1..R8 each "caught" (R1 core names :core:meta; R2 contracts names :core:meta; R3 ui/common names :imaging; R4 a feature names another feature; R5 depends on :app; R6 testFixtures on implementation; R7 catalog group com.squareup.okhttp3; R8 string coordinate), `SELFTEST OK`, exit 0. The planted feature-on-feature edge is the R4 plant, made in a temporary copy (the tree is never edited).
+  - `check-task T11`: "T11-polish: no module", `CHECK PASS`. `check-task T05 --device` on the empty `feature/editor`: `QUALIFY no JVM tests in :feature:editor`, `QUALIFY no device tests in :feature:editor`, `CHECK PASS`, exit 0 (193 s, of which about 150 s waiting on T00's own phone lease: "waiting: phone is held by T00 until 18:30" until `device.mjs release T00`; the lease works).
+  - `check-task T00`: `core/model: JVM 53/53 passed` (11 classes), scripts' tests pass, `CHECK PASS`.
+  - Input: host `card` with `pb.touches=true`, then `input ... path "100,1000,0;300,1000,400;150,1000,800"`, a swipe and a tap; `.tmp/T00/host-touches.png` opened: white dots at x 100, 300 and 150 on y 1000 (the path's DOWN, MOVE, MOVE/UP), a dotted line for the swipe, one dot at the tap. `node --test "scripts/test/*.test.mjs"`: 34/34 pass, with `modules.test.mjs` (dirs, kinds, test packages, T05 -> feature/editor, T10 -> app, T13 -> ui/common and testing-ui, T00 -> core/model, contracts, testing, T12 -> none) and `deps-check.test.mjs` (parsers, the real tree clean, the eight plants caught).
+- [x] M4 `core/model` in full, with its test fixtures (2026-12-17)
+  - Files of §4.2 and §4.3; `check-task T00`: AffineTest 7, GeometryTest 7, EditDocTest 4, HistoryTest 5, EditSessionTest 2, SessionCodecTest 9, LimitsTest 5, MetaReportTest 1, PictureFormatTest 3, PixelsTest 1, FixturesTest 9: 53/53 passed.
+  - Planted faults (`.tmp/T00/plant.mjs`, each restored and compared equal): k=1 and k=3 swapped -> `GeometryTest > allEightTurnsAndFlipsMapTheCornersByHand FAILED`; push keeps the future -> `HistoryTest > pushAfterUndoClearsTheFuture FAILED`; `"` not escaped -> `SessionCodecTest > joinDocAndJoinRefRoundTrip FAILED` (and two more); the walker searching the scan for MPF -> `FixturesTest > signatureBytesInsideTheScanAreNotFindings FAILED`.
+- [x] M5 `contracts` (2026-12-17): the files of §4.4 compile (`:contracts:assembleDebug` in every check-task run); `deps-check` OK; the fakes of M6 implement MarkPainter, MetadataStripper, PicturePicker and MediaSaver and compile. `ContractsSmokeTest.affineAndShareIntent` passes on the phone AVD; with `FLAG_GRANT_READ_URI_PERMISSION` left out of `shareIntent` it fails ("read grant"), restored.
+- [x] M6 `testing` (the first wave may start after this) (2026-12-17)
+  - `node scripts/check-task.mjs T00 --device` on the phone AVD: `CHECK PASS T00` in 16 s: `testing: device 5/5 passed, two-phase 1 class(es)` (ContractsSmokeTest, FixturesDeviceTest x2, HostSmokeTest, LargeFixtureTest; TwoPhaseSmokeTest PASS), `QUALIFY no device tests in :contracts (no src/androidTest)`. Report lines: `FIXTURES uhdr=29 full=31 png=29 webp=23 findings`, `LARGE 8160x6120 bytes=857534 firstBuilt=true secondMs=17` (first run; `firstBuilt=false` after).
+  - Planted faults (`.tmp/T00/plant-device.mjs`, each restored): CleanCheck ignoring GPS tags and the walker skipping APP13 -> dirtyFiles fails (`no finding with "exif: GPSLatitude present"`); orientation 6 stored upright -> `stored size of 6 expected:<400x600> but was:<600x400>`; a random part in the shared name -> `the second call rebuilt the picture` (the two stray shared files it left were removed, folder listed: only `large-v1-8160x6120.jpg`); no read grant -> ContractsSmokeTest fails. HostSmokeTest: M2. TwoPhaseSmokeTest with the `am kill` step skipped (by hand): phase2 still passed (pid 7387 -> 7424), so this case does not see the kill: S-12.
+  - Scenes, phone AVD, opened: `dirty-files` portrait (`.tmp/T00/host-dirty-files-portrait.png`): "plain JPEG (42073 bytes): clean", then for the Ultra HDR-like JPEG 29 findings (walker: EXIF, EXIF thumbnail, XMP, extended XMP, APP11, MPF, ISO 21496-1, 1584 bytes after the EOI; exif: BodySerialNumber ... GPSLatitude ... Xmp, thumbnail), the same for the full JPEG with APP13 and COM, scrolling on; the Recreate button covers the end of the title. `orientations` portrait: the eight stored cards in a 2 x 4 grid, each with red and green where the table in FixturesDeviceTest says (6: red bottom left, green top left; 8: red top right, green bottom right), 5 to 8 stored tall. `card` landscape (2400x1080): the card fills the height, centred, black bars left and right, Recreate top right. `orientations` landscape: taken, not opened.
 - [ ] M7 The release build, the API lint, the gate, the walking skeleton
 - [ ] M8 The release checks and the handoff
 
@@ -1091,7 +1111,22 @@ Failed repairs: none
 
 ## 9. Surprises and discoveries
 
-None yet.
+All `[O]`, 2026-12-17.
+
+- **S-1** This session's shells set `NoDefaultCurrentDirectoryInExePath=1`: `cmd.exe /c gradlew.bat` does not find the wrapper in the current folder ("'gradlew.bat' is not recognized"). The scripts name it by full path (`scripts/lib/paths.mjs` `gradleCommand`).
+- **S-2** On the API 36 emulator `am instrument --no-restart` fails with `NullPointerException ... ProcessRecord.setActiveInstrumentation(...) on a null object reference` whenever the target's process is not running, which after `am kill` (and after any finished instrumentation) it never is. The two-phase runner therefore runs both phases without `--no-restart` by default (D-T00-28; `device.mjs two-phase --no-restart` still passes it). **T10 M1 must find another way to keep a task's saved state across the kill** (for example start the activity with `am start` before attaching), since a plain `am instrument` force-stops the package first ("Force stopping ... start instr" in logcat).
+- **S-3** Node 24: `node --test scripts/test/` fails with `Cannot find module '...\scripts\test'`. Use `node --test "scripts/test/*.test.mjs"`; check-task and the gate pass the file list themselves.
+- **S-4** Git Bash rewrites path-like arguments to Node scripts too: `device.mjs shell ... -- ls /data/local/tmp/x` arrived as `C:/Program Files/Git/data/local/tmp/x`. Type `export MSYS_NO_PATHCONV=1` before a command that names a device path.
+- **S-5** AndroidX ExifInterface on a JPEG with no EXIF reports `LightSource` and `Orientation` as "0" (its compatibility defaults) and derives `ImageWidth`/`ImageLength` from the frame. CleanCheck ignores those four when their value is "0" (D-T00-34).
+- **S-6** A library's test APK with no androidTest sources and no `:testing` dependency holds no test runner: `am instrument` reports `Process crashed` (`ClassNotFoundException: androidx.test.runner.AndroidJUnitRunner`, seen for `contracts`). check-task skips the device run of a module without `src/androidTest` with a QUALIFY line (D-T00-32).
+- **S-7** `UiAutomation.executeShellRwCommand` is not in the public SDK (Unresolved reference at compileSdk 36.1), so nothing can be fed to a shell command's stdin; `DeviceShell.writeFile` goes through the test package's external files folder and `cp` (D-T00-33).
+- **S-8** Paths: the longest file under an isolated build root is 337 characters (an AGP `.transforms` file). It builds because Windows long paths are enabled here.
+- **S-9** A task's device commands hold the role's lease for 10 minutes after its last command, so a sibling waits ("waiting: phone is held by T00 until 18:30"). check-task gives its leases back at its end; after a `device.mjs` session, run `node scripts/device.mjs release <id>`.
+- **S-10** Library test APKs target SDK 36 (aapt2 badging), so a debug host is drawn edge to edge, behind the status and navigation bars.
+- **S-11** The large fixtures are the test card (flat colours): the 8160x6120 JPEG is 857,534 bytes, not a photo's 25 MB. Good for memory (PF-1), not for size searches: use `TestPictures.noise` for those.
+- **S-12** TwoPhaseSmokeTest cannot see whether `am kill` acted: every instrumentation run ends its process, so phase2 always gets a new pid. It proves the order and the separate processes only.
+- **S-13** The host's Recreate button sits over the top end corner of the content (it covered the end of a scene title).
+- **S-14** `assembleDebugAndroidTest` makes an APK for a module with no androidTest sources (M1 a).
 
 ## 10. Decision log
 
@@ -1124,6 +1159,20 @@ All 2026-12-17, at planning. Numbers are starting values the executor may move w
 - **D-T00-25** No `Preferences`, `Sharer`, `MetadataInspector` or `JoinLayouter` contract: T08 keeps its own settings store; `shareIntent` covers sharing; T09 uses `core/meta` directly; the join's layout travels in the ref.
 - **D-T00-26** No whole file in a `ByteArray` in any contract (the orchestrator's decision): the stripper is `File` to `File`, exports are `EncodedFile`s, saving takes a file or a stream, `openInput` replaces reading the original into memory, and `testing`'s readers take files.
 - **D-T00-27** One `Imaging` for the process with `open(uri, session)`; `Services` carries the flow's `session`, so a feature opens into the flow's session without knowing where it lives.
+
+During execution, 2026-12-17:
+
+- **D-T00-28** The two-phase runner runs phase1 and phase2 without `--no-restart` by default (S-2); `--no-restart` is an option. The plan's "with `--no-restart`" cannot work on API 36.
+- **D-T00-29** `device.mjs list` sends nothing to a physical device (the orchestrator's brief: list only reads `adb devices -l`): the Pixel 9 Pro XL gets its role from the `model:` field and its Android version is shown "(not read)"; the one `getprop ro.product.model` confirmation runs only before a command that acts on it.
+- **D-T00-30** No `compose-runtime` catalog entry (M1 allows only three additions): `contracts` takes `api(libs.androidx.compose.ui)`, which carries the runtime.
+- **D-T00-31** api versus implementation in §4.1's lists: `contracts` exposes everything it lists as `api` (and the Compose BOM as `api(platform(...))`); `ui/common` exposes foundation, material3, adaptive and activity-compose as `api`, since the features list no Material dependency of their own; `testing` keeps exifinterface, foundation and material3 as `implementation`.
+- **D-T00-32** check-task (and the gate) skip the device run of a module that has no `src/androidTest`, with `QUALIFY no device tests in :x (no src/androidTest)` (S-6).
+- **D-T00-33** `DeviceShell.writeFile` copies through the test package's external files folder with `cp` (S-7).
+- **D-T00-34** CleanCheck ignores ExifInterface's defaulted "0" values of ImageWidth, ImageLength, Orientation and LightSource (S-5); the walker still reports any EXIF block.
+- **D-T00-35** Fixture details: `FabricatedMeta.FULL` sets every flag (extended XMP, content credentials and gain-map metadata included); `ULTRA_HDR_LIKE` is EXIF (camera, dates, GPS, software, thumbnail) plus XMP, extended XMP, C2PA and gain-map data; the EXIF sub-IFD is written only with dates or camera, so an orientation-only EXIF holds orientation alone; WebP has no carrier for IPTC, comments or gain-map data (`expectedKindsFor(WEBP)`). Planted markers are in `Planted`.
+- **D-T00-36** `PictureFormat.sniff`: in the AVIF rule "no HEIF brand" means none of heic, heix, hevc, hevx, heim, heis; the generic mif1/msf1 do not count against AVIF (the plan's own test case, mif1 major with avif compatible, is OTHER).
+- **D-T00-37** The large fixtures are the card at size (S-11), quality 92.
+- **D-T00-38** `device.mjs host`, `instrument` and `two-phase` build the module's test APK in the task's isolated run first (`--no-build` skips it); `host`, `instrument` and `two-phase` without `--module` use the plan's only Android module.
 
 ## 11. Contract change requests
 
