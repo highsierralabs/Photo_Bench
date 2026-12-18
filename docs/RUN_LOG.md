@@ -104,8 +104,8 @@ the whole run stood idle in the waits below.
   proven). The orchestrator's own runs: `check-task T00` 53 JVM tests and 34 script tests
   passed; `check-task T00 --device` 5 device self-tests and the two-phase run passed on
   the phone emulator. Committed as `02fd416`. 127 active minutes
-- 18:58, wave 1 started: five Opus executors (T01, T02, T03, T04, T13) beside T00, which
-  is finishing the gate and the release checks; 142 active minutes
+- 18:50, wave 1 started: five Opus executors (T01, T02, T03, T04, T13) beside T00, which
+  is finishing the gate and the release checks; 134 active minutes
 
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
