@@ -82,8 +82,9 @@ class ExportSharpnessTest {
             // R4 (review round 1, 2026-12-18): an odd-sided picture halved keeps its last row and column. A solid red
             // opaque 1023 x 1023 PNG saved 256 px wide (scale 256/1023, as the resize tool's ByWidth gives) goes
             // 1023 -> 511 -> 255 in the chain; a halving that drops the odd pixel left the saved file's right column and
-            // bottom row partly unpainted. PNG: exact. The 25% request (scale 0.25, output round(255.75) = 256) is only
-            // reported: its picture covers 255.75 px by the model's own arithmetic, whatever the chain does (plan §9).
+            // bottom row partly unpainted. PNG: exact. The 25% request (scale 0.25, as the resize tool's ByPercent(25)
+            // gives; output round(255.75) = 256) is asserted too since T00's R4b: sourceToOutput maps the picture onto the
+            // whole rounded output rectangle.
             val red = TestPictures.colourCard(1023, 1023, TestPictures.RED).also { it.setHasAlpha(false) }
             val oddBytes = Fixtures.encode(red, FixtureFormat.PNG)
             red.recycle()
@@ -107,7 +108,7 @@ class ExportSharpnessTest {
                 }
                 ob.recycle()
                 TestReport.line("ED7 odd.png 1023x1023 at $label: ${oddDoc.outputPixelSize()}, edge pixels not red: $wrong, first $first")
-                if (label == "256/1023") assertEquals("edge pixels not red in the 256 px export of a 1023 px PNG (first $first)", 0, wrong)
+                assertEquals("edge pixels not red in the $label export of a 1023 px PNG (first $first)", 0, wrong)
             }
         } finally {
             parts.sessions.delete(session)
