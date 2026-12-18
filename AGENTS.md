@@ -64,8 +64,9 @@ Surprises in its plan and says so in its report; the orchestrator carries it her
 - Write a path your plan does not own (its frontmatter `owns`). Report a defect elsewhere.
 - Write code for a task that has no plan.
 - Change a `build.gradle.kts`, the version catalog, `settings.gradle.kts`, `core/model`,
-  `contracts`, `ui/common`, `testing` or `scripts` from any task but T00. After T00 a
-  change there is a contract change request in your plan.
+  `contracts`, `testing` or `scripts` from any task but T00, or `ui/common` and
+  `testing-ui` from any task but T13. After those tasks a change there is a contract
+  change request in your plan.
 - Add a library. The app ships AndroidX, Compose and Kotlin's own libraries only
   (`architecture.md` §7, A5): a need for anything else is the operator's decision.
 - Run a git command that writes (`add`, `commit`, `stash`, `reset`, `restore`,
@@ -84,8 +85,9 @@ Surprises in its plan and says so in its report; the orchestrator carries it her
   or the Read tool.
 - Add the `INTERNET` permission, a storage permission, or any code path that opens a
   network connection.
-- Leave an emulator, a Gradle daemon you started for an isolated build, or a test run
-  going. `./gradlew --stop` stops daemons.
+- Leave an emulator or a test run going, or run `./gradlew --stop`: it kills every
+  Gradle daemon, your siblings' included. The isolated daemons end by themselves when
+  idle; only the orchestrator stops daemons, between waves.
 
 ### This machine
 
@@ -277,7 +279,7 @@ kind); or the time your brief gave you running out.
 
 1. Disjoint `owns` lists (`node scripts/plans-check.mjs` fails otherwise).
 2. Shared files have one owner: T00 owns the build files, the catalog, the contracts, the
-   shared UI, the test support and the scripts; the orchestrator owns RUN's files.
+   test support and the scripts; T13 owns the shared UI; the orchestrator owns RUN's files.
 3. Contracts freeze before parallel work starts.
 4. One executor per plan, and only the executor writes to that plan.
 5. The emulator is the orchestrator's: it is already running when your brief says to use

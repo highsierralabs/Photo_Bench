@@ -15,6 +15,8 @@ reads:
   - architecture.md
   - AGENTS.md
   - docs/RUN_LOG.md
+  - docs/BRIEF.md
+  - plans/*.md
 updated: 2026-12-17
 ---
 
@@ -22,8 +24,114 @@ updated: 2026-12-17
 
 ## 1. Purpose
 
-The signed release APK at `docs/release/photo-bench-1.0.0.apk`, a README that shows the app to someone who has never seen it, `docs/BUILD.md` with how it was built, what was checked and what was not, every known limit and the build cost, screenshots from the emulators, third-party notices, and the release check.
+Someone who has never seen Photo Bench opens the repository and sees what it is, what it looks like and how to put it on a phone; the signed APK is at `docs/release/photo-bench-1.0.0.apk` and a check proves it is the release; `docs/BUILD.md` says how it was built, what was checked and what was not, every known limit; `THIRD_PARTY_NOTICES.md` lists what ships in the APK.
+
+## 2. Context and orientation
+
+- **When it runs:** last, alone, after T11, the review round, its repairs and the confirmation (`architecture.md` §8). The product does not change in this task. A defect found here goes back to its plan through the orchestrator (as T10 §5 "Defects found elsewhere"), and the APK is built again after the fix.
+- **The model and the rules** (outside this repository; the orchestrator's brief gives their locations): the neighbouring build `Platonic_solids_viewer`'s `README.md` and `docs/BUILD.md` (the form the operator kept) and how its pictures were made (its `plans/T09-public-release.md`); the go-claude-go skill's `assets/readme-template.md` and `assets/build-doc-template.md`; the rules in the skill's `references/plans.md`, "The README and the build page". Follow them; where this plan is silent, they decide.
+- **What differs here:** an Android app, not a page. The repository is private and has no site, so the way in is the APK's path and the one action that installs it. No licence has been chosen (A10). Screenshots come from the emulators with `adb exec-out screencap` through `node scripts/device.mjs shot`, never from the operator's phone or photos.
+- **Inputs:** the release build (T00's `app/build.gradle.kts`, signed from `.keystores/photo-bench/` under the user's home folder, or the four `PHOTO_BENCH_*` environment variables; the keystore made in T10 M7, its certificate fingerprint in T10's Progress); the gate's last output; each plan's Progress, Surprises and Outcomes; `docs/RUN_LOG.md` (reviews, the stranger's pass, the closeout section that the orchestrator writes, `## Closeout`).
+- **Devices:** the phone AVD and the tablet AVD, brought up by the orchestrator (`emu.mjs` is theirs), one at a time if memory needs it; used only through `node scripts/device.mjs` (`shot`, `install`, `uninstall`, `shell`, `push`, `pull`, `rm`, T00 §4.7) under the lease as task `T12`.
 
 ## 3. Scope
 
-Owns `README.md`, `docs/BUILD.md`, `docs/screenshots/**`, `docs/release/**`, `THIRD_PARTY_NOTICES.md` and `tools/**` (the release check). No licence file. Screenshots use generated or public-domain pictures only, never the operator's test photos.
+- **Owns:** `README.md`, `docs/BUILD.md`, `docs/screenshots/**`, `docs/release/**`, `THIRD_PARTY_NOTICES.md`, `tools/**` (`tools/release-check.mjs`, `tools/notices.mjs`, `tools/docs-check.mjs`), this plan.
+- **Read-only:** everything else, the product included.
+- **Non-goals:** a licence file (one README line says none has been chosen); the two "Build cost" sections beyond the line "Filled in at the closeout." (the orchestrator writes them); the operator's phone and tablet checklist (the orchestrator writes it in the run log's closeout; the build page links to it); the tag, the commit and the push (the orchestrator's); any change to the product.
+
+## 4. Interfaces
+
+- **Consumes:** `./gradlew :app:assembleRelease` and `:app:dependencies --configuration releaseRuntimeClasspath`; the SDK's `build-tools/36.1.0/apksigner.bat` and `aapt2.exe` and the JDK's `keytool` (found as T00's `scripts/lib/paths.mjs` finds them; nothing is copied); `node scripts/device.mjs`; `node scripts/plans-check.mjs`; the gate's manifest check if T10's request A-4 was folded (`release-check` calls it rather than repeating it); `ffmpeg` and `ffprobe` on the PATH.
+- **Provides:**
+  - `node tools/release-check.mjs <apk> [--on phone|tablet]` (default `phone`). Checks, each printed as one line `PASS <name>` or `FAIL <name>: <why>`, and the exit code 0 (all pass), 1 (a check failed) or 2 (something it needs is missing: no keystore, no `apksigner`, no device; it says which, never where):
+    1. **signed with the release key:** `apksigner verify --print-certs <apk>` exits 0 and its `Signer #1 certificate SHA-256 digest` equals the keystore's certificate SHA-256 from `keytool -list -v -keystore <file> -alias <alias> -storepass:env PB_KS_PASS`, the password read from the properties file (or the environment) into the child's environment only. Prints the digest (public) and nothing of the password, the properties file or its folder's path;
+    2. **version:** `aapt2 dump badging`: `package: name='com.highsierralabs.photobench'`, `versionName='1.0.0'`, `minSdkVersion:'29'`, `targetSdkVersion:'36'`;
+    3. **no permissions:** `aapt2 dump permissions`: no `uses-permission` naming `android.permission.*`; every other line printed (AndroidX core's own `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` is expected);
+    4. **both share targets:** `aapt2 dump xmltree --file AndroidManifest.xml` and `aapt2 dump resources`: two exported components of the package with `SEND` and `SEND_MULTIPLE` filters for `image/*`, labelled "Photo Bench" and "Remove metadata"; `allowBackup` false (D-22);
+    5. **installs over itself:** on the emulator role: if an installed `com.highsierralabs.photobench` has a different signer (a debug build), it is uninstalled with `device.mjs uninstall` and that is printed; `device.mjs install` of the APK, then again (`install -r`), both succeed; `am start -W` of the launcher activity reports `Status: ok` and the process is running afterwards (`pidof`). Never on `real-phone`.
+  - `node tools/notices.mjs` writes `THIRD_PARTY_NOTICES.md` from the release runtime classpath (M2); `--check` compares the file with a fresh run and exits 1 on a difference.
+  - `node tools/docs-check.mjs`: every relative link and image in `README.md` and `docs/BUILD.md` resolves to a file in the tree, every `#anchor` to a heading of its target; every picture in `docs/screenshots/` is referenced; exits 1 otherwise.
+
+## 5. Plan of work
+
+**M1. The release APK and its check.** Goal: the file the brief asks for, proven. Work:
+- Read `git status --porcelain` (read-only): nothing outside this task's paths may be modified or untracked; otherwise stop and tell the orchestrator. Record `git rev-parse HEAD`: the commit the APK is built from.
+- `./gradlew :app:assembleRelease` (the JDK named first, `AGENTS.md` §1); copy the signed APK to `docs/release/photo-bench-1.0.0.apk`; record its size and SHA-256.
+- Write `tools/release-check.mjs` as in §4, its parsing in functions that `node tools/release-check.mjs --selftest` feeds with recorded tool output (saved from the real run into `.tmp/T12/`, never committed) and with edited copies of it: a `uses-permission: name='android.permission.INTERNET'` line, `versionName='1.0.1'`, the alias's filter removed, `allowBackup` true, a digest that differs from the keystore's; each must give its `FAIL` line. Then on real files: the copy passes; the debug APK fails check 1 (debug key) and the unsigned build (`app-release-unsigned.apk`, from a build with the keystore hidden by T10's request A-1 override) fails check 1 too. Run it on the copy with the phone AVD up.
+- Scan the APK as the `pre-push` hook will (it scans binary files as bytes, kit 1.1; read `.githooks/pre-push` for how to run its scan on one file, read-only) for home-folder paths, the machine's name and the account name; a hit is reported by file and offset, never the text, and stops the task (the build would be leaking a path into a tracked binary).
+Proof: `release-check` prints five `PASS` lines on `docs/release/photo-bench-1.0.0.apk`; the planted faults' `FAIL` lines; the scan is clean; the commit, size and SHA-256 in Progress.
+
+**M2. Third-party notices.** Goal: what ships, by name and licence, taken from the build, not from memory. Work: `tools/notices.mjs` runs `./gradlew :app:dependencies --configuration releaseRuntimeClasspath --console=plain`, takes every resolved `group:artifact:version` (the version after `->` where Gradle shows one; `(*)` repeats and `(c)` constraints skipped), and reads each module's licence from its POM in the Gradle cache (`<GRADLE_USER_HOME or the home folder>/.gradle/caches/modules-2/files-2.1/<group>/<artifact>/<version>/*/<artifact>-<version>.pom`, `<licenses>`, following `<parent>` POMs when a POM has none). The file groups the modules by licence (expected: Apache-2.0 for AndroidX, Jetpack Compose, the Kotlin standard library, kotlinx.coroutines and their AndroidX and Google dependencies such as `listenablefuture`, `jspecify`, JetBrains annotations), says the list is the runtime classpath, which R8 shrinks (so it may name code that is not in the APK, never the reverse), and gives the Apache License 2.0 text once. A module whose licence is not Apache-2.0 or MIT, or cannot be found, stops the task and is reported: A5 allows nothing else, and it would mean a library arrived unnoticed. Compare the groups with the help screen's licence list (T10 M5); a difference is a defect for T10.
+Proof: `node tools/notices.mjs --check` exits 0; the module count and the licence groups in Progress.
+
+**M3. Screenshots.** Goal: pictures taken, not described, of the release build. Work:
+- Pictures to edit: public-domain photographs (preferred: works of the U.S. federal government such as NASA images, or files marked CC0 or public domain on Wikimedia Commons), downloaded into `.tmp/T12/pictures/`, each recorded with its source address, author and licence for `docs/BUILD.md` ("Pictures in the screenshots"); and generated ones made by a scratch script (a screenshot-like picture with white margins for the join's empty-space trim). Never the operator's photos, never a picture with a person who could be identified.
+- Install the release APK on the phone AVD (`release-check` step 5 leaves it installed). Push the pictures under `/data/local/tmp/photobench-t12/`, copy them into `Pictures/Samples/` with `device.mjs shell` and have them indexed (the way T10 M7 found), and open them through the app's own Photo Picker by `device.mjs shell -- input` taps found from `uiautomator dump` (the picker itself is not photographed). For a clean status bar, the system UI demo mode (`settings put global sysui_demo_allowed 1`, `am broadcast -a com.android.systemui.demo -e command enter`, clock 12:00, full battery, no notifications), turned off and `sysui_demo_allowed` set back to 0 afterwards.
+- The stills (starting list; a lead and four to six that show the range, plus the controls, never six of the same): the lead, the editor on the tablet in landscape with a photo straightened (the fine grid showing) and the tools beside it; the editor on the phone with a crop box and handles; markup on the phone (text in a box, an arrow); a 2x2 join on the tablet with seam handles; the save sheet with a target size and "It will be ... at quality ..."; Remove metadata's report for a photo that carries location and camera fields (a public-domain photo's own EXIF, or one with fabricated GPS added by a scratch script, said in the caption); the home screen in dark. Each from `node scripts/device.mjs shot --on <role> --task T12 --out .tmp/T12/<name>.png`, opened and checked (no path, no notification, no device name, no state the app cannot reach), then made JPEG with `ffmpeg -i <png> -vf scale=<w>:-1 -q:v 3 docs/screenshots/<name>.jpg` (phone 540 px wide, tablet 1280 px; starting values; each under 400 kB), and the JPEG opened again.
+Proof: the stills in `docs/screenshots/`, each described in Progress with its size in bytes.
+
+**M4. The moving picture.** Goal: the app in use, at most 30 s and 10 MB. Work: on the phone AVD with the release build, a scratch script drives one short story through `device.mjs shell -- input` (open a photo, drag a crop handle, nudge the straighten, draw an arrow, add a text, open the save sheet with a target size, save) while `device.mjs shell -- screenrecord --time-limit 30 /data/local/tmp/photobench-t12/use.mp4` records; `device.mjs pull` it into `.tmp/T12/`; `ffmpeg -i use.mp4 -vf "fps=10,scale=360:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse" -loop 0 docs/screenshots/in-use.gif`. Read back with `ffprobe -v error -show_entries format=duration,size` (at most 30 s, at most 10,000,000 bytes) and look at two frames extracted to PNG. Too big: shorter or smaller, not left out. If `screenrecord` fails on the emulator (some graphics modes refuse it), a sequence of `device.mjs shot` stills at about 4 a second assembled with `ffmpeg -framerate 4`; if both fail, no moving picture, and Progress and the build page say so. The controls stay visible: in an editor they are what is shown (the template's "controls hidden" fits a display piece, not this; §10).
+Proof: the GIF's duration and size in Progress, two frames looked at and described.
+
+**M5. The README and the build page.** Goal: the two documents, by the templates and the rules. Work:
+- **`README.md`**, a showcase (no stack, command, plan, task id or agent above "Under the hood"): the way in on one line, **"Install: open [`docs/release/photo-bench-1.0.0.apk`](docs/release/photo-bench-1.0.0.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks."**; one paragraph in a user's words; the lead still; the grid; "What it does" (six to ten bullets with bold openings, every number true of the release: open by picker or share, the editor's tools, markup, joins and seam trimming, saving with a size limit, Remove metadata, phone and tablet, light and dark); "How to use it" with the GIF and a table of the gestures read from the code at the release (T05, T06, T07: handle drags, pinch, pan when zoomed, long-press to reorder, tap to select, the dial and its nudges, and so on; no keys table, the app has no keyboard shortcuts unless the code shows some); the controls still; **"Your pictures and your privacy"**, saying only what a check showed: no network permission (`release-check` 3), no backup (`release-check` 4), the original never changed (OUT-1's cases), every saved file without metadata (OUT-4's cases), copies kept inside the app for at most 7 days (T04, T10); "Good to know": Android 10 or later; Ultra HDR is not kept (standard dynamic range); HEIC is cleaned as a JPEG copy (and, if T04 M8 found no HEIC to test with, that opening HEIC is unverified); what it was checked on (the emulators by name and Android version, the Pixel 9 Pro XL only as far as the phone suite ran, from the run log) and what not (other makers, the real tablet unless connected); the link to "Known limits"; "Under the hood" (one paragraph: Kotlin, Compose, AndroidX only; one description drawn twice, D-01); "Build cost" with the one line "Filled in at the closeout."; "License": "No licence has been chosen for this repository yet." and where the notices are, with "the app ships only AndroidX, Jetpack Compose and Kotlin libraries, all under the Apache License 2.0".
+- **`docs/BUILD.md`**, by the build template's headings: "How it was built" (the stack table of `architecture.md` §2.1, what ships and what is test-only, JDK 21 and Node 24; the commands with times; the APK's path, size, SHA-256 and **the commit it was built from**; signing: the key is outside the repository in `%USERPROFILE%\.keystores\photo-bench\`, its certificate SHA-256, and that **without a backup of that folder no update can be installed over v1.0.0**); "What was checked, and what was not" (the gate's members, counts and time from its last run; what the device cases read: pixels of the screen and of saved files, the saved bytes with two parsers, MediaStore rows, intents; the devices: phone AVD in the gate, tablet and Android 10 AVDs in smoke passes, the Pixel 9 Pro XL in the phone suite, with what ran where from the run log; the deliberate faults, counted from the plans' Progress; looked at, not measured; not verified, from `architecture.md` §1's gaps and the plans' Outcomes; who reviewed, from the run log); "Known limits" (every limit in the plans' Outcomes and Surprises and §1's gaps, in a user's words first, T04's HEIC statement among them); "Pictures in the screenshots" (each source and licence); "The checklist for the phone and tablet": one line linking to [the run log's closeout](RUN_LOG.md#closeout), where the orchestrator writes it; "Build cost" with the one line "Filled in at the closeout.".
+- `node tools/docs-check.mjs` and read both documents once more against what the checks showed: no line states what no check or look showed.
+Proof: `docs-check` exits 0; every picture referenced and looked at; the two "Build cost" sections hold exactly the one line.
+
+**M6. Acceptance and hand-off.** Goal: everything green on the final tree. Work: `node scripts/plans-check.mjs --unowned` (every new file has an owner); `node tools/release-check.mjs docs/release/photo-bench-1.0.0.apk` again; `node tools/notices.mjs --check`; `node tools/docs-check.mjs`; the `pre-push` scan, as in M1, over every file this task added; and the pictures' own metadata, read by a scratch Node script that walks the JPEG segments (no `Exif` or XMP APP1, no COM) and the GIF blocks (no comment extension; the `NETSCAPE2.0` loop block is expected). The report to the orchestrator lists the commit the APK was built from (to tag), the files to commit, the release-check output, and **the reminder for the closeout: back up the keystore folder**.
+Proof: the outputs in Progress.
+
+## 6. Validation and acceptance
+
+- `node tools/release-check.mjs docs/release/photo-bench-1.0.0.apk` prints five `PASS` lines and exits 0 with the phone AVD up; `node tools/release-check.mjs --selftest` exits 0 with each planted output caught (M1); the debug APK fails check 1.
+- `node tools/notices.mjs --check` and `node tools/docs-check.mjs` exit 0.
+- `node scripts/plans-check.mjs --unowned` passes.
+- The `pre-push` scan finds nothing in the APK or the new files.
+- Every still and the GIF were opened and described in Progress; the GIF's duration and size read back (at most 30 s, 10 MB).
+- `README.md` follows the README template's sections (minus the keys table if the app has no keys), with no stack, command, plan or agent above "Under the hood"; `docs/BUILD.md` follows the build template's headings, "Known limits" and "Build cost" spelled exactly so (the README links to them).
+
+Human checks: whether the README reads as a showcase to someone who has never seen the app (the operator); whether the stills show the app at its best; installing the APK by opening it on the phone, which the operator does (the closeout's checklist).
+
+## 7. Idempotence and recovery
+
+- `release-check`, `notices --check` and `docs-check` change nothing (release-check installs on an emulator only, and only this app's package). `notices` rewrites only `THIRD_PARTY_NOTICES.md`.
+- Building the APK again from the same commit gives a working, signed APK; it is not claimed byte for byte the same. If the product changes after M1 (a repair), the APK, its SHA-256 and the commit are taken again and the screenshots of any changed screen retaken.
+- The emulator: demo mode is turned off and `sysui_demo_allowed` set back to 0; the pushed and copied sample pictures are deleted (`device.mjs rm`, and the `Pictures/Samples/` rows through `device.mjs shell`); the release build stays installed for the stranger's or the operator's use unless the orchestrator says otherwise.
+- Scratch in `.tmp/T12/`; nothing of it is tracked.
+
+## 8. Progress
+
+- [ ] M1 The release APK and its check
+- [ ] M2 Third-party notices
+- [ ] M3 Screenshots
+- [ ] M4 The moving picture
+- [ ] M5 The README and the build page
+- [ ] M6 Acceptance and hand-off
+
+Failed repairs: none
+
+## 9. Surprises and discoveries
+
+None yet.
+
+## 10. Decision log
+
+All numbers are starting values the executor may move with an entry here.
+
+- 2026-12-17. The APK is built from the committed tree, and the build page names that commit; the APK itself is committed afterwards, by the orchestrator, so the tagged commit (`docs/BRIEF.md` §7) should be the one the APK was built from, and the build page says the file arrived in the next commit. Why: a file cannot be inside the commit it was built from.
+- 2026-12-17. The notices list the release runtime classpath, not the classes R8 kept. Why: the classpath is a superset that can be read and re-checked; a list of what survived shrinking has no tool here.
+- 2026-12-17. Stills: phone 540 px wide, tablet 1280 px, JPEG at `-q:v 3`, each under 400 kB; the GIF at 360 px, 10 frames a second, 128 colours.
+- 2026-12-17. The moving picture shows the controls. Why: the template's "controls hidden" is for a display piece; in an editor the controls are what a visitor needs to see.
+- 2026-12-17. Public-domain photographs for the screenshots, with sources recorded; generated pictures where a photograph adds nothing. Why: a photo editor shown on test cards says little; the brief allows both.
+- 2026-12-17. `release-check` verifies "installs over itself" with the same file twice (`install -r`). Why: the brief's "installable over itself on later versions" depends on the key, which check 1 proves; a later version does not exist yet.
+
+## 11. Contract change requests
+
+- **R-1. `scripts/device.mjs shell` on emulators accepts `screenrecord`, `settings put global sysui_demo_allowed`, `am broadcast -a com.android.systemui.demo`, `uiautomator dump`, `input`, `content query` and `cp` into `/sdcard/Pictures/` (T00 §4.7 passes anything on emulators but `pm uninstall` of another package and `reboot`, so this is a confirmation, not a change).
+- **R-2. T10's request A-4** (the manifest check in the gate): `release-check` calls it on the release file when it exists, so the two cannot disagree. If it is not folded, `release-check` does the check itself as §4 says.
+
+## 12. Outcomes and retrospective
+
+Not started.

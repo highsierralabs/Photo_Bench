@@ -11,7 +11,7 @@ with `RUN: `. Status lives only in each plan's frontmatter.
 
 | Plan | Delivers | Needs |
 |---|---|---|
-| [T00-foundation](T00-foundation.md) | The Gradle build with every module, the contracts, the shared UI, test fixtures, the gate, the per-task check and the device scripts | |
+| [T00-foundation](T00-foundation.md) | The Gradle build with every module, the contracts, test fixtures, the gate, the per-task check and the device scripts | |
 | [T01-geometry](T01-geometry.md) | Crop and straighten maths, resize arithmetic | T00 |
 | [T02-meta](T02-meta.md) | The metadata report and the lossless stripper for JPEG, PNG and WebP | T00 |
 | [T03-join-layout](T03-join-layout.md) | Join layout maths, seam trims, the cap, empty-space detection | T00 |
@@ -24,9 +24,10 @@ with `RUN: `. Status lives only in each plan's frontmatter.
 | [T10-integration](T10-integration.md) | The app: home, navigation, share targets, session restore, the release build, end-to-end tests | T01 to T09 |
 | [T11-polish](T11-polish.md) | The polish pass | T10 |
 | [T12-release](T12-release.md) | README, the build page, screenshots, the signed APK, notices | T11 |
+| [T13-ui-common](T13-ui-common.md) | The shared UI: theme, viewport, scaffold, pickers, icons, the stand-in editor host (cut out of T00; runs in the first wave) | T00 |
 
-Order: `T00 -> T01, T02, T03, T04 (in parallel) -> T05, T06, T07, T08, T09 (in parallel)
--> T10 -> stranger's-eyes pass -> T11 -> review round -> repairs -> confirmation -> T12`.
+Order: `T00 -> T01, T02, T03, T04, T13 (in parallel) -> T05, T06, T07, T08, T09 (in
+parallel) -> T10 -> stranger's-eyes pass -> T11 -> review round -> repairs -> confirmation -> T12`.
 
 ## The working loop every task shares
 

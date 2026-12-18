@@ -1,7 +1,7 @@
 ---
 id: T00-foundation
 title: Foundation: the build, the contracts, the tooling
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: ready        # draft | ready | in-progress | blocked | done | abandoned
 depends_on: []
 owns:
   - plans/T00-foundation.md
@@ -16,7 +16,8 @@ owns:
   - contracts/**
   - testing/**
   - core/model/**
-  - ui/common/**
+  - ui/common/build.gradle.kts
+  - testing-ui/build.gradle.kts
   - core/geometry/build.gradle.kts
   - core/meta/build.gradle.kts
   - core/join/build.gradle.kts
@@ -30,6 +31,11 @@ reads:
   - architecture.md
   - AGENTS.md
   - docs/BRIEF.md
+  - docs/GOVERNANCE.md
+  - plans/README.md
+  - plans/*.md
+  - .gitignore
+  - .gitattributes
 updated: 2026-12-17
 ---
 
@@ -37,8 +43,1196 @@ updated: 2026-12-17
 
 ## 1. Purpose
 
-Nothing a user sees yet. After this task every other task has a module to build in, frozen contracts to build against, generated test pictures, a debug host to see its screen alone on an emulator, a per-task check, and the gate.
+Nothing a user sees yet. After this task every other task has a module to build in, frozen contracts to build against, generated test pictures and fixtures, a debug host to see its screen alone on an emulator, a per-task check that runs beside its siblings without disturbing them, the device scripts, and the gate.
+
+T00 runs alone and first. When it is done the contracts freeze and the first wave starts (T01, T02, T03, T04 and T13, the shared UI), then the second (T05 to T09), each from its plan and the contract files alone. This plan is the specification of the contract files: §4 gives their Kotlin shape, units, coordinate conventions, nullability and threading, merged from the requests of every other plan (§11 says where each went and lists every name that differs from what a plan assumed).
+
+## 2. Context and orientation
+
+### What exists when T00 starts `[O]`
+
+- Root `settings.gradle.kts` (only `:app`), `build.gradle.kts` (four plugins `apply false`), `gradle.properties` (`-Xmx3g`, caching off, AndroidX, non-transitive R), the wrapper (Gradle 9.3.1), `gradle/libs.versions.toml` with the pinned stack (`architecture.md` §2.1).
+- `app/build.gradle.kts` (application, Compose, compileSdk 36.1 in the `release(36) { minorApiLevel = 1 }` form, min 29, target 36, Java 17) and a stub `app/src/main/AndroidManifest.xml`. Everything under `app/src/` belongs to T10.
+- `scripts/plans-check.mjs` 1.0 with exported functions (`readPlans`, `readRun`, `findPlan`, `ownsMatcher`, `owners`, `listFiles`, `checkPlans`).
+- `local.properties` (ignored) with `sdk.dir`; it holds a home path, never copied.
+- AVDs `Medium_Phone_API_36.1` (booted before), `PB_Tablet_API_36.1` and `PB_Phone_API_29` (never booted).
+- `AGENTS.md` §1 and §3: name the JDK in the same shell call; AGP 9 has Kotlin built in; do not raise a version; never `connectedAndroidTest` or `connectedCheck`; `MSYS_NO_PATHCONV=1` for adb paths typed in Git Bash; a decoded Pixel photo carries a gain map (`setGainmap(null)`); bitmaps are native memory; `canvas.setBitmap(null)` before the next big allocation; the 50 MP pipeline runs on the 2 GB emulator, whose Java heap limit is 192 MB; building an 8160x6120 test picture takes about 13 s there; never `./gradlew --stop` (only the orchestrator, between waves).
+- This PC: 64 GB of RAM, 24 logical processors `[O]`.
+
+### Terms
+
+- **Module dir / Gradle path.** `feature/editor` is the folder, `:feature:editor` the Gradle path (§4.1).
+- **Source px, turned frame, output px:** §4.2.3.
+- **Isolated run.** A Gradle invocation with `-Ppb.buildRoot=.tmp/<id>/b` and its own project cache dir, so every module's outputs land under `.tmp/<id>/b/<module dir>/` (M1).
+- **Role.** A device named by what it is (`phone`, `tablet`, `api29`, `real-phone`), never by serial (M2).
+- **Lease.** The per-role lock that lets one task at a time drive an emulator's screen (M2).
+- **Debug host.** An activity declared in a module's androidTest manifest, in that module's test APK, showing the module's screens over generated pictures (§4.1, §4.6.9).
+- **Phone suite.** Device tests annotated `@PhoneSuite`, run only by `node scripts/device-suite.mjs --phone`.
+- **Two-phase case.** A test class annotated `@TwoPhase`, run as `phase1`, then Home and `am kill`, then `phase2` (PL-4's process death, M2).
+- **Qualification line.** A line starting `QUALIFY` in a script's output: what a pass does not cover.
+
+### Who does what around T00
+
+- **T13** (wave 1) writes `ui/common/src/**` and `testing-ui/src/**` against T13's plan; T00 writes only their build files. `testing` does **not** depend on `ui/common`, so nothing a first-wave task compiles includes T13's half-written code.
+- **T04** implements `Imaging`, `MediaSaver`, `SessionStore` and publishes its own factory (`ImagingFactory`, T04 §4). **T10** builds `Services` per flow from it and **writes the session file**, from the state flows the editor (T05) and the join screen (T07) expose; no contract function writes the session as a side effect.
+- **T00's own device tests and host proof** live in `testing/src/androidTest/` with a bare `MaterialTheme`.
+
+### Size
+
+About 13 to 14 hours (D-T00-20). Everything the first wave needs (M1 to M6) comes before the gate and the device suite (M7, M8). The orchestrator may start the first wave after M6 while T00 finishes M7 and M8: those touch only `app/build.gradle.kts`, the catalog's lint plugin entry and `scripts/`, which no first-wave task compiles.
 
 ## 3. Scope
 
-Owns the whole Gradle build (root files, the version catalog, every module's `build.gradle.kts`), the contract modules `core/model` and `contracts`, the shared UI in `ui/common`, the test support in `testing`, and `scripts/`. Does not write any feature, the imaging implementation, or anything under another module's `src/`. Runs alone, before every other task.
+Owned and written by T00:
+
+- The root build files, `gradle/**`, every module's `build.gradle.kts` (those of `ui/common` and `testing-ui` included).
+- `core/model/**` (main, test, and the `testFixtures` source set), `contracts/**`, `testing/**`.
+- `scripts/**`: `gate.mjs`, `check-task.mjs`, `deps-check.mjs`, `device.mjs`, `emu.mjs`, `device-suite.mjs`, the shared `scripts/lib/*.mjs` (among them `manifest-check.mjs`, which T12's release check calls), tests in `scripts/test/`. `plans-check.mjs` stays as it is unless a proof needs a change.
+
+Read-only: `app/src/**` (T10), `ui/common/src/**` and `testing-ui/src/**` (T13), every other module's `src/`, RUN's files.
+
+T00 creates **no file under another task's `src/`**.
+
+Non-goals:
+
+- The shared UI (T13). Features, imaging, geometry, layout and metadata code (T01 to T09). Navigation, home screen, share targets, manifest entries, the keystore (T10; T00 writes only the build's hook that reads it).
+- No HEIC fixture: Android has no HEIC encoder reachable without a library outside the catalog (D-T00-17); T04 M8 makes one honest attempt.
+- No version raised. Catalog additions are only those M1 names (Kotlin's own or AGP's own, at versions this build already resolves).
+
+## 4. Interfaces
+
+T00 consumes only the pinned stack. Everything below is what T00 **provides**; each contract file has its own subsection. A folded request is marked with its plan and number, e.g. `(T05 C1)`.
+
+General rules for every contract file:
+
+- Package root `com.highsierralabs.photobench` (T01 CCR-1.1); a module's package is the root plus its dir with dots (`testing-ui` is `com.highsierralabs.photobench.testing.ui`). Sources under `src/main/kotlin/<package path>/`.
+- `core/model` has no Android type and depends only on the Kotlin standard library (and `java.io.File` in one seam). Its main source runs on API 29: no JDK API newer than API 29 (lint checks it, M7).
+- Value types are immutable data classes with value equality. A type that holds an array is a plain class.
+- **No whole file in a `ByteArray` in any contract** (the orchestrator's decision: a 50 MP PNG is 30 to 67 MB against a 192 MB Java heap). Files travel as `java.io.File`, `InputStream`, `OutputStream`, `EncodedFile`.
+- Numbers: `Int` for pixel sizes and integer rectangles; `Double` for geometry, matrices, points, stroke widths and text sizes in `core/model` (D-T00-12). Colours are ARGB `Int` (`0xAARRGGBB`, sRGB, not premultiplied). Enum constants are UPPER_CASE.
+- **Threading.** A contract `suspend` function is main-safe: callers may call it from `Dispatchers.Main`; it moves its own work to `Dispatchers.IO` or `Dispatchers.Default` and is cancellable (cancelled, it throws `CancellationException` and leaves no partial file and no pending MediaStore row). A non-`suspend` function's KDoc says which threads may call it. A contract function throws only what its KDoc names.
+
+### 4.1 Modules: the facts later plans need
+
+`...` is `com.highsierralabs.photobench`.
+
+| Module dir | Gradle path | Kind | Namespace | Test APK package | Main dependencies (exactly) | Test-only dependencies |
+|---|---|---|---|---|---|---|
+| `core/model` | `:core:model` | Kotlin JVM + `java-test-fixtures` + `com.android.lint` | `...core.model` | none | none | junit |
+| `core/geometry` | `:core:geometry` | Kotlin JVM + lint | `...core.geometry` | none | `api(:core:model)` | junit, `testFixtures(:core:model)` |
+| `core/meta` | `:core:meta` | Kotlin JVM + lint | `...core.meta` | none | `api(:core:model)` | junit, `testFixtures(:core:model)`; test JVM 256 MB heap, headless (T02 CCR-2.3) |
+| `core/join` | `:core:join` | Kotlin JVM + lint | `...core.join` | none | `api(:core:model)` | junit, `testFixtures(:core:model)` |
+| `contracts` | `:contracts` | Android library, Compose | `...contracts` | `...contracts.test` | `api(:core:model)`, `api` Compose runtime and ui, core-ktx, activity-compose, coroutines-android | junit |
+| `testing` | `:testing` | Android library, Compose | `...testing` | `...testing.test` | `api(:contracts)`, `api(testFixtures(:core:model))`, exifinterface, Compose foundation and material3 (bare host chrome); `api` of junit, androidx.test runner, core, rules, ext.junit, espresso-core, espresso-intents, uiautomator, Compose ui-test-junit4, coroutines-test | itself |
+| `ui/common` | `:ui:common` | Android library, Compose | `...ui.common` | `...ui.common.test` | `api(:contracts)`, Compose foundation, material3, material3-adaptive, activity-compose | junit; androidTest `:testing` |
+| `testing-ui` | `:testing-ui` | Android library, Compose | `...testing.ui` | `...testing.ui.test` | `api(:testing)`, `api(:ui:common)`, lifecycle-viewmodel-compose | itself |
+| `imaging` | `:imaging` | Android library, Compose (host only) | `...imaging` | `...imaging.test` | `api(:contracts)`, core-ktx, exifinterface, coroutines-android | junit, coroutines-test; androidTest `:testing`, Compose material3 |
+| `feature/editor` | `:feature:editor` | Android library, Compose | `...feature.editor` | `...feature.editor.test` | `:core:geometry`, `:ui:common`, lifecycle-viewmodel-compose, lifecycle-runtime-compose | junit, coroutines-test; androidTest `:imaging`, `:testing-ui` |
+| `feature/markup` | `:feature:markup` | Android library, Compose | `...feature.markup` | `...feature.markup.test` | `:ui:common`, lifecycle-viewmodel-compose, lifecycle-runtime-compose | as editor |
+| `feature/join` | `:feature:join` | Android library, Compose | `...feature.join` | `...feature.join.test` | `:core:join`, `:ui:common`, lifecycle-viewmodel-compose | as editor |
+| `feature/save` | `:feature:save` | Android library, Compose | `...feature.save` | `...feature.save.test` | `:ui:common`, lifecycle-viewmodel-compose | as editor |
+| `feature/clean` | `:feature:clean` | Android library, Compose | `...feature.clean` | `...feature.clean.test` | `:core:meta`, `:ui:common`, exifinterface, lifecycle-viewmodel-compose, lifecycle-viewmodel-savedstate | as editor |
+| `app` | `:app` | Android application | `com.highsierralabs.photobench` | `com.highsierralabs.photobench.test` | every module above except `testing` and `testing-ui` | `:testing-ui` on androidTest |
+
+Notes:
+
+- `:ui:common` brings `:contracts` and `:core:model` through `api`.
+- **`imaging` depends on no `core/*` module but `core/model`, on no `ui/common`, and features use `imaging` only on androidTest** (T04, T05 C12, T06 R5, T07 10, T08 8, T09 9). `imaging` reaches the stripper through `MetadataStripper` (§4.2.8) and the mark painter through `MarkPainter` (§4.4.6); a join's rectangles travel inside `SourceRef.Join` (§4.2.4). So no wave-1 task compiles another wave-1 task's half-written code.
+- Every Android library: `androidTestImplementation(platform(libs.androidx.compose.bom))` and `androidTestImplementation(libs.androidx.compose.ui.test.manifest)`. `testing` re-exports the test libraries, so a module's androidTest needs only `:testing` or `:testing-ui` (and `:imaging` where listed).
+- Catalog additions (M1): `kotlinx-coroutines-android` and `kotlinx-coroutines-test` at the version the Compose BOM resolves (expected 1.9.0; reconcile.md); `espresso-intents` is already there; the plugin alias `android-lint = { id = "com.android.lint", version.ref = "agp" }`.
+- Test runner `androidx.test.runner.AndroidJUnitRunner`; Kotlin `jvmTarget` 17; no toolchain.
+- **Debug host convention.** `<module>/src/androidTest/kotlin/<package path>/DebugHostActivity.kt`, class `<namespace>.DebugHostActivity`, extending `com.highsierralabs.photobench.testing.host.HostActivity` (§4.6.9), declared in `<module>/src/androidTest/AndroidManifest.xml` by its full class name with `android:exported="true"`. `node scripts/device.mjs host <task> --on phone [--module <dir>] [--extra key=value ...]` builds the module's test APK in the task's isolated run, installs it and starts `<test APK package>/<namespace>.DebugHostActivity` with each `--extra` as a string extra. Real services for a host come from T04's `ImagingFactory`. (If M2's proof fails, M2's fallback replaces this paragraph before freeze.)
+- APKs of an isolated run: `.tmp/<id>/b/<module dir>/outputs/apk/androidTest/debug/*.apk`, `.tmp/<id>/b/app/outputs/apk/{debug,release}/*.apk`.
+
+### 4.2 `core/model` (Kotlin JVM)
+
+Package `com.highsierralabs.photobench.core.model`.
+
+#### 4.2.1 `Primitives.kt` (T01 CCR-1.3, T05 C4)
+
+```kotlin
+data class IntSize(val width: Int, val height: Int) {   // init: both >= 0
+    val pixels: Long; val isEmpty: Boolean; val longSide: Int
+    fun swapped(): IntSize
+}
+data class IntRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {   // half-open
+    val width: Int; val height: Int; val isEmpty: Boolean
+    fun toRectD(): RectD
+    companion object { fun of(size: IntSize): IntRect }
+}
+data class Vec2(val x: Double, val y: Double) {
+    operator fun plus(o: Vec2): Vec2; operator fun minus(o: Vec2): Vec2; operator fun times(k: Double): Vec2
+    val length: Double
+    companion object { val ZERO: Vec2 }
+}
+/** Half-open [left, right) x [top, bottom). */
+data class RectD(val left: Double, val top: Double, val right: Double, val bottom: Double) {
+    val width: Double; val height: Double; val centerX: Double; val centerY: Double; val isEmpty: Boolean
+    fun contains(x: Double, y: Double): Boolean
+    fun intersect(o: RectD): RectD?
+    fun translate(dx: Double, dy: Double): RectD
+    companion object { fun of(size: IntSize): RectD }
+}
+object Argb {
+    fun of(a: Int, r: Int, g: Int, b: Int): Int
+    fun alpha(c: Int): Int; fun red(c: Int): Int; fun green(c: Int): Int; fun blue(c: Int): Int
+    const val WHITE: Int = -1; const val BLACK: Int = -16777216
+}
+```
+
+#### 4.2.2 `Affine.kt` (T05 C4, T01 CCR-1.3)
+
+```kotlin
+/** x' = sx*x + kx*y + tx ; y' = ky*x + sy*y + ty. Field order is android.graphics.Matrix's (MSCALE_X, MSKEW_X, MTRANS_X, MSKEW_Y, MSCALE_Y, MTRANS_Y). */
+data class Affine(val sx: Double, val kx: Double, val tx: Double, val ky: Double, val sy: Double, val ty: Double) {
+    /** First this, then next: (a then b).mapPoint(p) == b.mapPoint(a.mapPoint(p)). */
+    infix fun then(next: Affine): Affine
+    fun inverse(): Affine?                         // null when |det| < 1e-12
+    val det: Double
+    val meanScale: Double                          // sqrt(|det|)
+    fun mapPoint(p: Vec2): Vec2
+    fun mapVector(v: Vec2): Vec2                   // linear part only
+    fun mapX(x: Double, y: Double): Double         // allocation-free
+    fun mapY(x: Double, y: Double): Double
+    fun mapRect(r: RectD): RectD                   // bounding box of the four mapped corners
+    fun approxEquals(o: Affine, eps: Double = 1e-9): Boolean
+    companion object {
+        val IDENTITY: Affine
+        fun translate(dx: Double, dy: Double): Affine
+        fun scale(sx: Double, sy: Double = sx): Affine
+        fun rotateDegrees(degrees: Double, px: Double = 0.0, py: Double = 0.0): Affine   // clockwise on screen for > 0
+        fun mirrorX(width: Double): Affine         // (x, y) -> (width - x, y)
+        fun rectToRect(from: RectD, to: RectD): Affine
+    }
+}
+```
+
+#### 4.2.3 `Geometry.kt`: the conventions, stated once (T01 CCR-1.2, T05 C3)
+
+These agree with T01 §2.1 and T05 §2; T01 M1 checks its algebra against this file, and this file wins.
+
+- Every space is y-down pixels, origin top left. **A positive angle turns the picture clockwise as seen on screen** (in y-down coordinates the matrix `[[cos, -sin], [sin, cos]]`).
+- **Source px:** the stored picture after EXIF orientation, size `W x H` (`SourceRef.size`).
+- **Flip, then quarter turns** (one horizontal-flip flag covers all eight orientations): (1) flip, if set: `(x, y) -> (W - x, y)`; (2) `k = quarterTurns` clockwise turns into the **turned frame**, size `W' x H'` (`H x W` when `k` is odd): `k=1`: `(x, y) -> (H - y, x)`; `k=2`: `(x, y) -> (W - x, H - y)`; `k=3`: `(x, y) -> (y, W - x)`. This map is `sourceToOriented`. T01 calls the frame "oriented", T05 "turned": the same coordinates.
+- **Straighten:** the picture turns by `angleDeg` about the turned frame's centre `O = (W'/2, H'/2)`; the frame's coordinates stay put. `sourceToTurned = sourceToOriented then rotateDegrees(angleDeg, W'/2, H'/2)`. The straightened picture is `[0, W'] x [0, H']` turned about `O`; its corners may leave the frame.
+- **Crop:** an upright (screen-aligned) rectangle in turned-frame px. Keeping it inside the straightened picture is T01's job, not an invariant of this type. `sourceToOutput = sourceToTurned then translate(-crop.left, -crop.top)`.
+- **Scale** lives in `EditDoc` (`scaleX`, `scaleY`), after `sourceToOutput`.
+- **User operations** are T01's: a rotate carries the crop; a user flip changes `flip` and `quarterTurns` by T01 §2.1's identities and **negates `angleDeg`**; `cropAuto` says whether the crop is the automatic one (D-18).
+
+```kotlin
+data class Geometry(
+    val quarterTurns: Int,           // 0..3 clockwise; init: require
+    val flip: Boolean,               // horizontal, in source px, applied before the turns
+    val angleDeg: Double,            // init: require finite and |angleDeg| <= Limits.STRAIGHTEN_MAX_DEG
+    val crop: RectD,                 // turned-frame px; init: require finite and non-empty
+    val cropAuto: Boolean = true,    // the automatic crop of ED-4 until the user drags it
+) {
+    fun turnedFrameSize(source: IntSize): IntSize
+    fun sourceToOriented(source: IntSize): Affine      // flip, turns
+    fun sourceToTurned(source: IntSize): Affine        // flip, turns, straighten
+    fun sourceToOutput(source: IntSize): Affine        // ... then minus the crop's top left
+    /** IntSize(max(1, round(crop.width)), max(1, round(crop.height))); T01 snaps committed crops to whole pixels. */
+    fun outputSize(source: IntSize): IntSize
+    fun isIdentity(source: IntSize): Boolean
+    companion object { fun identity(source: IntSize): Geometry }   // no turn, no flip, 0 degrees, the whole turned frame, cropAuto
+}
+```
+
+#### 4.2.4 `EditDoc.kt` and `SourceRef` (T01 CCR-1.5, T04 C-4, T08 4, T09 2)
+
+```kotlin
+data class EditDoc(
+    val source: SourceRef,
+    val geometry: Geometry,
+    val scaleX: Double = 1.0,                 // > 0, output px per geometry-output px
+    val scaleY: Double = 1.0,                 // equal to scaleX while the aspect is locked
+    val marks: List<Mark> = emptyList(),      // drawing order: later on top
+) {
+    val sourceSize: IntSize                    // source.size
+    /** The one formula for the shown and the saved size, before the pixel cap. */
+    fun outputPixelSize(): IntSize             // = outputPixelSize(geometry.outputSize(sourceSize), scaleX, scaleY)
+    fun sourceToOutput(): Affine               // geometry.sourceToOutput(sourceSize) then scale(scaleX, scaleY)
+    val isUnedited: Boolean                    // geometry.isIdentity, scales 1, no marks
+    fun nextMarkId(): Long                     // 1 + the largest id, 1 when none
+    companion object {
+        /** IntSize(max(1, round(base.width * scaleX)), max(1, round(base.height * scaleY))). For T01's resize arithmetic. */
+        fun outputPixelSize(base: IntSize, scaleX: Double, scaleY: Double): IntSize
+        fun unedited(source: SourceRef): EditDoc   // Geometry.identity(source.size), scales 1, no marks
+    }
+}
+
+sealed interface SourceRef {
+    val size: IntSize                          // upright source px
+
+    data class File(
+        /** '/'-separated path of the copy relative to SessionStore.root, e.g. "s-20261217-0001/src-01.jpg". Imaging resolves it there;
+         *  no other module builds paths from it. */
+        val key: String,
+        val format: PictureFormat,
+        override val size: IntSize,            // upright (orientation applied)
+        val orientation: Int,                  // EXIF 1..8, 1 when absent
+        val displayName: String?,              // as the sender gave it; null when unknown
+        val mimeType: String,                  // as sniffed, e.g. "image/jpeg"
+    ) : SourceRef
+
+    /** A join as a picture (D-04). layout is core/join's capped layout of doc, computed by whoever makes the ref (the app, from T07's doc). */
+    data class Join(val doc: JoinDoc, val layout: JoinLayout) : SourceRef { override val size: IntSize }   // layout.canvas
+}
+```
+
+#### 4.2.5 `Mark.kt` (T06 R3)
+
+A mark is drawn in **mark-local units** and placed by `affine`, which maps them to source px (D-03). Stroke width, text size and points are mark-local, so the canvas matrix scales them on screen and in the export. T06 §2 defines the placement. `affine` must be invertible and may contain rotation and reflection (a later flip mirrors a mark as if painted in, D-03).
+
+```kotlin
+enum class Backing { NONE, OUTLINE, BOX }
+sealed interface Mark {
+    val id: Long; val affine: Affine; val colour: Int; val strokeWidth: Double     // strokeWidth > 0, mark-local; Text: unused (1.0)
+    data class Line(override val id: Long, override val affine: Affine, override val colour: Int,
+                    override val strokeWidth: Double, val start: Vec2, val end: Vec2) : Mark
+    data class Arrow(override val id: Long, override val affine: Affine, override val colour: Int,
+                     override val strokeWidth: Double, val start: Vec2, val end: Vec2) : Mark   // head at end
+    data class Freehand(override val id: Long, override val affine: Affine, override val colour: Int,
+                        override val strokeWidth: Double, val points: List<Vec2>) : Mark       // two or more
+    data class Text(override val id: Long, override val affine: Affine, override val colour: Int,
+                    override val strokeWidth: Double, val content: String, val size: Double, val backing: Backing) : Mark
+                    // block centred on the local origin; content may hold '\n'
+}
+```
+
+#### 4.2.6 `JoinDoc.kt` (T03 CCR-3.1, CCR-3.2; T07 1, 2)
+
+```kotlin
+data class Trim(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)   // source px removed per edge
+data class FillOffset(val x: Double = 0.0, val y: Double = 0.0)   // each in [-1, 1]; 0 centred; -1 left/top
+data class JoinGrid(val rows: Int, val cols: Int)                  // rows x columns: 1xn a row, nx1 a column
+enum class GridMode { FILL, FIT, TIGHT }
+data class JoinCell(
+    val id: String,                  // stable, unique in the doc; kept by move and swap; a replaced picture gets a new id
+    val source: SourceRef.File,      // its size is the cell's upright size
+    val trim: Trim = Trim(),
+    val fill: FillOffset = FillOffset(),
+)
+data class JoinDoc(
+    val cells: List<JoinCell>,       // reading order
+    val grid: JoinGrid,
+    val mode: GridMode = GridMode.FILL,
+    val gap: Int = 0,                // output px, 0..Limits.JOIN_MAX_GAP
+    val background: Int = Argb.WHITE,
+    val border: Boolean = false,     // outer border of gap width
+)
+data class CellPlacement(
+    val index: Int, val id: String,
+    val slot: IntRect,               // the cell's box in the grid, canvas px
+    val dst: IntRect,                // where the picture is drawn, canvas px; equals slot except in fit mode
+    val src: RectD,                  // the cell's upright source px after trim and the fill window
+)
+data class JoinLayout(
+    val canvas: IntSize,             // after the cap: the size the join is saved at
+    val natural: IntSize,            // before the cap
+    val scale: Double,               // content scale applied by the cap, (0, 1]
+    val capped: Boolean,
+    val cells: List<CellPlacement>,
+    val emptySlots: List<IntRect>,   // background slots of a short last row (fill and fit)
+)
+```
+
+#### 4.2.7 `PixelGrid.kt` (T03 CCR-3.4, T07 3, T04 C-2)
+
+```kotlin
+/** ARGB pixels read a line at a time. Not thread-safe. */
+interface PixelGrid {
+    val width: Int; val height: Int
+    fun readRow(y: Int, x0: Int, length: Int, out: IntArray)
+    fun readColumn(x: Int, y0: Int, length: Int, out: IntArray)
+}
+/** Upright pixels; sourceSize is the full-resolution upright size (reduction factor = width / sourceSize.width). */
+class Pixels(override val width: Int, override val height: Int, val argb: IntArray, val sourceSize: IntSize) : PixelGrid
+```
+
+#### 4.2.8 `MetaReport.kt` and the stripper seam (T02 CCR-2.1, T09 1, T04 C-1, C-5)
+
+```kotlin
+enum class PictureFormat(val mimeType: String) {
+    JPEG("image/jpeg"), PNG("image/png"), WEBP("image/webp"), HEIF("image/heif"), OTHER("application/octet-stream");
+    companion object {
+        /** The one sniff rule (T02 M5 and T04 M2 call it). From the first 32 bytes: JPEG FF D8 FF; the PNG signature; RIFF....WEBP;
+         *  an ftyp box at bytes 4..7: AVIF first (major brand avif or avis, or any compatible brand avif/avis with no HEIF brand) is OTHER,
+         *  else HEIF when the major or any compatible brand is heic, heix, hevc, hevx, heim, heis, mif1 or msf1; anything else OTHER. */
+        fun sniff(header: ByteArray): PictureFormat
+    }
+}
+enum class MetaKind { LOCATION, CAMERA, DATES, THUMBNAIL, SOFTWARE, AUTHOR, COMMENTS, XMP, IPTC,
+                      CONTENT_CREDENTIALS, HDR_GAIN_MAP, OTHER_EMBEDDED, ORIENTATION, OTHER }
+enum class CleanBlocker { NOT_LOSSLESS, TRUNCATED, MALFORMED, UNSUPPORTED_FEATURE }
+
+/** Kinds only, never a metadata value. Public constructor (T09 builds the HEIC one from ExifInterface). */
+data class MetaReport(
+    val format: PictureFormat,
+    val kinds: Set<MetaKind>,          // what the file carries (ORIENTATION when it is not 1)
+    val orientation: Int,              // 1..8, 1 when absent
+    val colourProfile: Boolean,        // ICC (or PNG iCCP/sRGB, WebP ICCP): kept, not metadata
+    val metadataBytes: Long,           // what a strip would remove
+    val cleanable: Boolean,            // a lossless clean is possible
+    val blocker: CleanBlocker?,        // why not, when !cleanable
+) {
+    /** What a lossless clean keeps: ORIENTATION when cleanable and orientation is 2..8 (D-19), else empty. */
+    val kept: Set<MetaKind>
+}
+
+enum class StripPolicy { EXPORT, CLEAN_COPY }   // EXPORT: the app's own encodes, nothing added; CLEAN_COPY: OUT-5, orientation 2..8 kept alone
+sealed interface StripResult {
+    data class Stripped(val format: PictureFormat, val removed: Set<MetaKind>, val keptOrientation: Int?, val bytesOut: Long) : StripResult
+    data class Refused(val blocker: CleanBlocker, val detail: String) : StripResult   // detail names an offset or a segment, never a value
+}
+/** Streams input to output (T02 §2.2: two passes, nothing written before the input is known good). Worker thread; never writes more bytes
+ *  than it reads under EXPORT. The last step of every export (D-05). T02's core/meta implements it (or T10 adapts Meta.strip); imaging
+ *  receives it from T04's factory. On Refused the output file is deleted by the stripper. */
+fun interface MetadataStripper { fun strip(input: java.io.File, output: java.io.File, policy: StripPolicy): StripResult }
+```
+
+#### 4.2.9 `History.kt` and `EditSession` (T05 C2)
+
+No depth limit: ED-6 says "every edit in the session" (D-T00-10).
+
+```kotlin
+class History<T : Any> private constructor(val past: List<T>, val present: T, val future: List<T>) {
+    val canUndo: Boolean; val canRedo: Boolean; val size: Int
+    fun push(next: T): History<T>                 // this when next == present; clears the future
+    fun undo(): History<T>; fun redo(): History<T> // this at the ends
+    fun replacePresent(value: T): History<T>      // no undo step
+    override fun equals(other: Any?): Boolean; override fun hashCode(): Int
+    companion object {
+        fun <T : Any> of(initial: T): History<T>
+        fun <T : Any> restore(past: List<T>, present: T, future: List<T>): History<T>
+    }
+}
+/** A history plus a live proposal: the semantics of ToolHost (§4.4.7) as one pure value. */
+data class EditSession<T : Any>(val history: History<T>, val proposal: T? = null) {
+    val shown: T; val committed: T; val canUndo: Boolean; val canRedo: Boolean
+    fun propose(value: T): EditSession<T>
+    fun commit(value: T): EditSession<T>           // push unless equal to committed; proposal dropped
+    fun cancel(): EditSession<T>
+    fun undo(): EditSession<T>; fun redo(): EditSession<T>   // proposal dropped
+    companion object { fun <T : Any> of(initial: T): EditSession<T> }
+}
+```
+
+#### 4.2.10 `SessionCodec.kt` (T06 R3, T09 3, T10)
+
+```kotlin
+class SessionFormatException(message: String, cause: Throwable? = null) : Exception(message, cause)
+/** What T10 writes for a flow (SessionStore.write). screen and extras are T10's. */
+data class SessionState(
+    val screen: String,
+    val editor: History<EditDoc>? = null,
+    val join: History<JoinDoc>? = null,
+    val clean: List<SourceRef.File> = emptyList(),
+    val extras: Map<String, String> = emptyMap(),
+)
+object SessionCodec {
+    const val VERSION: Int = 1
+    fun encode(state: SessionState): String;            fun decode(text: String): SessionState
+    fun encodeEditDoc(doc: EditDoc): String;            fun decodeEditDoc(text: String): EditDoc
+    fun encodeJoinDoc(doc: JoinDoc): String;            fun decodeJoinDoc(text: String): JoinDoc
+    fun encodeEditHistory(h: History<EditDoc>): String; fun decodeEditHistory(text: String): History<EditDoc>
+    fun encodeJoinHistory(h: History<JoinDoc>): String; fun decodeJoinHistory(text: String): History<JoinDoc>
+    fun encodeSourceRef(ref: SourceRef): String;        fun decodeSourceRef(text: String): SourceRef
+    // decode* throw SessionFormatException and nothing else; encode* throw IllegalArgumentException on NaN or infinity
+}
+```
+
+Format: JSON written and read by a small hand-written writer and reader in this package (`internal`, D-12). Top level `{"format":"photobench-session","version":1,...}`. Doubles written with `Double.toString()` and read with `toDouble()`: bit for bit, so a restored document equals the saved one (T06 R3). Strings JSON-escaped. Unknown fields ignored; a missing field, a wrong type, another `format` or a higher `version` is a `SessionFormatException` naming the field. A mark that appears in many states is written once in a table and referred to by index, so a long session grows linearly. `cropAuto` and a join ref's layout are stored.
+
+#### 4.2.11 `Limits.kt` (T01 CCR-1.4, T03 CCR-3.3, T04)
+
+```kotlin
+object Limits {
+    const val PIXEL_CAP: Long = 64_000_000
+    const val MAX_SIDE: Int = 65_500                    // the largest JPEG side [M: libjpeg]
+    const val MIN_CROP_PX: Double = 16.0
+    const val STRAIGHTEN_MAX_DEG: Double = 45.0
+    const val STRAIGHTEN_STEP_DEG: Double = 0.1
+    const val DEFAULT_QUALITY: Int = 92
+    const val QUALITY_FLOOR: Int = 40
+    const val QUALITY_MAX: Int = 100
+    const val DOWNSCALE_OFFER_QUALITY: Int = 80
+    const val HEIC_COPY_QUALITY: Int = 95
+    const val PREVIEW_LONG_SIDE: Int = 2048             // or the window's long side, whichever is larger
+    const val EMPTY_TOLERANCE: Int = 12
+    const val EMPTY_FRACTION: Double = 0.99
+    const val JOIN_MIN_CELLS: Int = 2
+    const val JOIN_MAX_CELLS: Int = 9
+    const val JOIN_MAX_GAP: Int = 1_000
+    const val WIDE_MIN_WIDTH_DP: Int = 600
+    const val SESSION_MAX_AGE_DAYS: Int = 7
+    val TARGET_PRESETS_BYTES: List<Long> = listOf(500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000)   // 1 KB = 1000 bytes
+    const val SAVE_RELATIVE_PATH: String = "Pictures/Photo Bench/"
+    const val CLEAN_SUFFIX: String = "_clean"
+    const val TEST_NAME_PREFIX: String = "pbtest_"     // every fixture and every file saved from one in a test
+    /** The one cap formula for a single picture: k = min(1, sqrt(cap / pixels), maxSide / width, maxSide / height); each side floored, >= 1.
+     *  (A join is capped by T03's layout, which keeps gaps.) */
+    fun capToPixels(size: IntSize, cap: Long = PIXEL_CAP, maxSide: Int = MAX_SIDE): IntSize
+}
+```
+
+### 4.3 `core/model` test fixtures (`core/model/src/testFixtures/kotlin/.../core/model/fixtures/`)
+
+Pure Kotlin, usable from JVM tests (`testImplementation(testFixtures(project(":core:model")))`) and, re-exported by `testing`, from device tests. Never on a main configuration (`deps-check` R6). It shares no code with `core/meta` (T02) and is written without it. Fabricated values only (a made-up location, camera "TestCam T-1", dates in 2001, planted marker strings such as `PB-SECRET-GPS` so a test can check that no value leaks).
+
+```kotlin
+data class FabricatedMeta(
+    val exif: Boolean = true, val gps: Boolean = true, val camera: Boolean = true, val dates: Boolean = true,
+    val software: Boolean = true, val author: Boolean = true, val thumbnail: Boolean = true, val orientation: Int? = null,
+    val xmp: Boolean = true, val extendedXmp: Boolean = false, val iptc: Boolean = true, val comment: Boolean = true,
+    val contentCredentials: Boolean = false,   // APP11 "JP" JUMBF box with a "c2pa" label
+    val gainMapMetadata: Boolean = false,      // APP2 MPF and ISO 21496-1
+) {
+    val expectedKinds: Set<MetaKind>
+    companion object { val FULL: FabricatedMeta; val ULTRA_HDR_LIKE: FabricatedMeta; val NONE: FabricatedMeta }
+}
+object JpegFixtures {
+    fun withMeta(jpeg: ByteArray, meta: FabricatedMeta, thumbnailJpeg: ByteArray? = null): ByteArray   // after SOI, Pixel order
+    fun appendAfterEoi(jpeg: ByteArray, trailing: ByteArray): ByteArray
+    fun truncated(jpeg: ByteArray, keep: Int): ByteArray
+}
+object PngFixtures {
+    fun chunk(type: String, data: ByteArray): ByteArray
+    fun withMeta(png: ByteArray, meta: FabricatedMeta): ByteArray          // eXIf, iTXt (XMP), tEXt, zTXt, tIME before IDAT
+}
+object WebpFixtures {
+    fun container(imageChunk: ByteArray, width: Int, height: Int, meta: FabricatedMeta, icc: ByteArray? = null): ByteArray   // VP8X + chunks
+    fun imageChunkOf(webp: ByteArray): ByteArray
+}
+object GifFixtures { fun tiny(): ByteArray }
+/** The independent reader of OUT-4's checks. Walks segments and chunks; never searches bytes for a signature. Reads a File in a stream
+ *  (a 25 MB photo is not loaded whole) or a small ByteArray. */
+object ContainerWalker {
+    data class Part(val name: String, val offset: Long, val length: Long, val ident: String?)
+    data class Walk(val format: PictureFormat, val parts: List<Part>, val primaryEoiOffset: Long?, val trailingBytes: Long, val problems: List<String>)
+    fun walk(file: java.io.File): Walk;                    fun walk(bytes: ByteArray): Walk
+    /** What a clean file may not hold (empty = clean): EXIF (or more than orientation when allowOrientation), XMP, extended XMP, APP13, COM,
+     *  MPF, APP11, ISO 21496-1, any APPn but JFIF/ICC_PROFILE/Adobe, a JFIF or EXIF thumbnail, bytes after the primary EOI; PNG eXIf, tEXt,
+     *  zTXt, iTXt, tIME, caBX, gmAP, gdAT; WebP EXIF, XMP, unknown chunks. */
+    fun findings(file: java.io.File, allowOrientation: Boolean = false): List<String>
+    fun findings(bytes: ByteArray, allowOrientation: Boolean = false): List<String>
+    fun hasIcc(file: java.io.File): Boolean
+    /** JPEG: SHA-256 of the bytes from the first SOS to the primary EOI; PNG: of the IDAT data; WebP: of the VP8/VP8L payload. */
+    fun imageDataHash(file: java.io.File): String
+}
+```
+
+### 4.4 `contracts` (Android library)
+
+Package `com.highsierralabs.photobench.contracts`. Interfaces and small types; three small pieces of code: the matrix conversions, `shareIntent`, `EncodedFile`.
+
+#### 4.4.1 `AndroidAffine.kt` (T05 C6)
+
+```kotlin
+fun Affine.copyInto(m: android.graphics.Matrix)          // no allocation
+fun Affine.toMatrix(): android.graphics.Matrix
+fun android.graphics.Matrix.toAffine(): Affine
+fun Affine.toComposeMatrix(): androidx.compose.ui.graphics.Matrix
+fun RectD.toRectF(): android.graphics.RectF
+```
+
+#### 4.4.2 `PictureSource.kt` (T05 C5, T04)
+
+```kotlin
+enum class Purpose { PREVIEW, EXPORT }
+interface PreparedPicture {
+    val sourceSize: IntSize                                        // upright full-resolution size
+    /** Any thread that owns the canvas; no allocation per call. */
+    fun draw(canvas: android.graphics.Canvas, sourceToCanvas: Affine)
+    fun release()                                                  // frees its bitmaps; draw after release draws nothing
+}
+interface Preview : PreparedPicture                                // for the screen (mip-mapped, gain map dropped)
+interface PictureSource {
+    val size: IntSize
+    suspend fun prepare(scale: Double, purpose: Purpose): PreparedPicture   // scale = output px per source px
+}
+```
+
+#### 4.4.3 `Imaging.kt` (T04; T05 C5; T07 3, 5; T08 1, 2; T09 4)
+
+One instance for the process (from T04's factory); `open` copies into the given session's folder.
+
+```kotlin
+sealed interface OpenResult {
+    data class Opened(val ref: SourceRef.File, val bytes: Long) : OpenResult        // ref carries name, MIME, upright size, orientation
+    data class Unsupported(val mimeType: String?, val detected: PictureFormat, val deviceCannotDecode: Boolean) : OpenResult
+    data class Unreadable(val reason: String) : OpenResult       // reason names no metadata value
+}
+enum class OutputFormat(val mimeType: String, val extension: String) { JPEG("image/jpeg", "jpg"), PNG("image/png", "png") }
+sealed interface ExportRequest {
+    data class Quality(val format: OutputFormat, val quality: Int = Limits.DEFAULT_QUALITY) : ExportRequest   // quality: JPEG only
+    data class JpegTarget(val maxBytes: Long) : ExportRequest
+    data class PngTarget(val maxBytes: Long) : ExportRequest     // the downscaled PNG that fits (reconcile.md)
+}
+/** An encoded, already stripped file in the app's private export cache. */
+class EncodedFile(val file: java.io.File, val format: OutputFormat, val size: IntSize, val quality: Int?) {
+    val bytes: Long                                              // the file's length
+    fun delete(): Boolean
+}
+sealed interface ExportResult {
+    data class Encoded(val file: EncodedFile) : ExportResult     // bytes measured after stripping, and these very bytes are saved (D-06)
+    data class Unreachable(val floorBytes: Long, val offer: Encoded?) : ExportResult   // offer: the downscale at DOWNSCALE_OFFER_QUALITY that fits
+    data class Failed(val message: String) : ExportResult
+}
+enum class ExportPhase { DECODING, DRAWING, ENCODING, SEARCHING, WRITING }
+data class ExportProgress(val phase: ExportPhase, val fraction: Float, val step: Int = 0, val of: Int = 0,
+                          val lastQuality: Int? = null, val lastBytes: Long? = null)
+data class OutputPlan(val size: IntSize, val uncapped: IntSize, val capped: Boolean)
+
+interface Imaging {
+    suspend fun open(uri: android.net.Uri, session: SessionId): OpenResult
+    fun openInput(ref: SourceRef.File): java.io.InputStream          // the stored copy, unchanged; not on main; caller closes
+    suspend fun source(ref: SourceRef): PictureSource
+    suspend fun loadPreview(source: SourceRef, maxLongSide: Int): Preview
+    /**
+     * Main thread or any thread owning the canvas; no I/O, no bitmap allocation per call. The picture, then the marks through the
+     * MarkPainter the implementation was built with, under one source-to-canvas matrix. OUTPUT: doc.sourceToOutput() then frameToCanvas,
+     * clipped to the output rectangle. TURNED: doc.geometry.sourceToTurned(sourceSize) then frameToCanvas, unclipped.
+     */
+    fun paint(canvas: android.graphics.Canvas, doc: EditDoc, preview: Preview, frame: ToolFrame, frameToCanvas: Affine)
+    fun plan(doc: EditDoc): OutputPlan                               // pure, the export's own sizes; any thread
+    /** onProgress may be called from any thread. Cancelling deletes partial files. Held results are the caller's to delete. */
+    suspend fun export(doc: EditDoc, request: ExportRequest, onProgress: (ExportProgress) -> Unit = {}): ExportResult
+    suspend fun loadPixels(ref: SourceRef.File, maxLongSide: Int): Pixels            // upright, reduced with a filtered step
+    suspend fun loadRegionPixels(ref: SourceRef.File, uprightRect: IntRect): Pixels  // full resolution
+}
+```
+
+#### 4.4.4 `MediaSaver.kt` (T04 C-1, T08 3, T09 5)
+
+```kotlin
+data class SavedPicture(val uri: android.net.Uri, val displayName: String, val bytes: Long, val size: IntSize?, val mimeType: String)
+class SaveException(message: String, cause: Throwable? = null) : Exception(message, cause)
+interface MediaSaver {
+    /** A new pending row under Limits.SAVE_RELATIVE_PATH, written, published. displayName is a wish: never overwrites; returns the name
+     *  MediaStore stored. The row is removed on any failure or cancellation. @throws SaveException */
+    suspend fun save(file: EncodedFile, displayName: String): SavedPicture
+    /** The same, streaming: write fills the row; a throw or a cancellation inside write removes the row. */
+    suspend fun saveStream(displayName: String, mimeType: String, size: IntSize?, write: suspend (java.io.OutputStream) -> Unit): SavedPicture
+}
+```
+
+#### 4.4.5 `SessionStore.kt` (T04, T10)
+
+```kotlin
+@JvmInline value class SessionId(val value: String)               // [a-z0-9-]+, also the folder name
+/** Sessions live in noBackupFilesDir/sessions/<id>/ (the orchestrator's decision: the system may clear the cache, which would break PL-4). */
+interface SessionStore {
+    val root: java.io.File                                         // what SourceRef.File.key is relative to
+    suspend fun create(): SessionId                                // the folder exists afterwards
+    fun folder(id: SessionId): java.io.File                        // any thread; no I/O
+    suspend fun write(id: SessionId, state: SessionState)          // atomic; T10 is the one writer
+    suspend fun read(id: SessionId): SessionState?                 // null when missing or unreadable (the reason logged, never the content)
+    suspend fun latest(): SessionId?
+    suspend fun delete(id: SessionId)                              // the state and every copied original
+    suspend fun deleteOlderThan(maxAgeDays: Int = Limits.SESSION_MAX_AGE_DAYS): Int   // and the export cache; how many sessions went
+}
+```
+
+#### 4.4.6 `MarkPainter.kt` (T06 R2)
+
+```kotlin
+interface MarkPainter {
+    /** Called from the main thread and an export thread at once: re-entrant. What it draws is what is saved (no selection decoration).
+     *  Imaging calls it after the picture, under the same source-to-canvas matrix. */
+    fun draw(canvas: android.graphics.Canvas, marks: List<Mark>, sourceToCanvas: Affine)
+    /** The id of the topmost mark (last in the list first) within tolerancePx of (x, y), canvas px; null if none. */
+    fun hitTest(marks: List<Mark>, sourceToCanvas: Affine, x: Float, y: Float, tolerancePx: Float): Long?
+}
+```
+
+#### 4.4.7 `EditorTool.kt` (T05 C1, the fuller statement)
+
+```kotlin
+enum class ToolFrame { OUTPUT, TURNED }   // OUTPUT: output px (crop, times scale). TURNED: turned-frame px, scale ignored, the whole straightened picture
+/**
+ * Implemented by the editor (T05) and by testing-ui's ToolTestHost (T13), both over EditSession, so a tool that works in one works in the
+ * other. Every val is snapshot-backed (read in a draw lambda it invalidates drawing only). Main thread only. propose never touches the
+ * undo stack and may be called every frame; commit pushes once (a doc equal to committed pushes nothing) and drops the proposal; cancel
+ * drops the proposal; the host calls ToolSession.finishPending() before an undo, a redo, a tool switch, a save and leaving the screen;
+ * two-pointer gestures always belong to the viewport (ui/common, T13). Persisting the history is not the host's job here (T10 does it).
+ */
+@androidx.compose.runtime.Stable
+interface ToolHost {
+    val shown: EditDoc; val committed: EditDoc
+    val sourceSize: IntSize
+    val frame: ToolFrame
+    val frameToScreen: Affine            // frame px -> viewport px
+    val sourceToScreen: Affine           // source px -> viewport px, for the frame shown
+    val viewportSize: IntSize
+    fun propose(doc: EditDoc); fun commit(doc: EditDoc); fun cancel()
+}
+@androidx.compose.runtime.Stable
+interface ToolSession {
+    @androidx.compose.runtime.Composable fun Overlay(modifier: androidx.compose.ui.Modifier)   // above the picture; pointer input before the viewport
+    @androidx.compose.runtime.Composable fun Controls(modifier: androidx.compose.ui.Modifier)
+    fun finishPending()                  // commit what is half-finished (text being typed)
+}
+interface EditorTool {
+    val id: String                       // stable, persisted
+    @get:androidx.annotation.DrawableRes val icon: Int     // ui/common's icon set (T13)
+    @get:androidx.annotation.StringRes val label: Int
+    val frame: ToolFrame
+    @androidx.compose.runtime.Composable fun rememberSession(host: ToolHost): ToolSession
+}
+```
+
+#### 4.4.8 `PicturePicker.kt` and `Share.kt` (T07 4, T10 A-5, T08 5, T09 6)
+
+```kotlin
+fun interface PickerLauncher { fun launch() }
+interface PicturePicker {
+    /**
+     * A launcher bound to this composition. maxItems 1: one picture; 2 or more: several, clamped to what the system picker allows
+     * (NO_LIMIT asks for that maximum; the clean flow uses it, the join asks for Limits.JOIN_MAX_CELLS). onResult gets content URIs in the
+     * order picked (empty when cancelled), on the main thread, also when the result arrives after a rotation. Implemented by ui/common's
+     * SystemPicturePicker (T13).
+     */
+    @androidx.compose.runtime.Composable fun rememberLauncher(maxItems: Int, onResult: (List<android.net.Uri>) -> Unit): PickerLauncher
+    companion object { const val NO_LIMIT: Int = Int.MAX_VALUE }
+}
+/** The chooser: ACTION_SEND for one, ACTION_SEND_MULTIPLE for several; EXTRA_STREAM, ClipData of every URI, FLAG_GRANT_READ_URI_PERMISSION. */
+fun shareIntent(uris: List<android.net.Uri>, mimeType: String): android.content.Intent
+```
+
+#### 4.4.9 `Services.kt`
+
+```kotlin
+/** One per flow: T10 makes it from T04's ImagingFactory parts with the flow's session; a debug host does the same with a session it creates. */
+data class Services(
+    val imaging: Imaging,
+    val mediaSaver: MediaSaver,
+    val sessions: SessionStore,
+    val picker: PicturePicker,
+    val session: SessionId,              // the flow's session: Imaging.open(uri, services.session)
+)
+val LocalServices: androidx.compose.runtime.ProvidableCompositionLocal<Services>   // staticCompositionLocalOf { error(...) }
+```
+
+Editor tools are not services: T10 passes them to the editor. The stripper and the mark painter are given to T04's factory, not to features.
+
+### 4.5 `ui/common`: what T13 provides
+
+Specified in `plans/T13-ui-common.md` §4: `PhotoBenchTheme`, `toolPlacement`, `BenchScaffold`, `ZoomableViewport`, `ViewportState`, `Modifier.toolPointerInput`, `ColourRow`, `SizePicker`, `Formats` (with `capNotice`), the `pb_ic_*` icons and `BenchIcons`, the `pb_*` strings, `SystemPicturePicker`. T00 writes only the build file.
+
+### 4.6 `testing` (Android library; test source sets only)
+
+Package `com.highsierralabs.photobench.testing`. No dependency on `ui/common`. Everything that reads or writes a test file goes through here.
+
+#### 4.6.1 Annotations, arguments, reports
+
+```kotlin
+@Retention(RUNTIME) @Target(CLASS, FUNCTION) annotation class PhoneSuite   // only device-suite --phone runs it
+@Retention(RUNTIME) @Target(CLASS, FUNCTION) annotation class Smoke        // the release smoke pass on tablet and api29
+/** A class with methods phase1 and phase2: the scripts run phase1, then Home and am kill of the target package, then phase2 (T10 A-2). */
+@Retention(RUNTIME) @Target(CLASS) annotation class TwoPhase
+object TestArgs { fun string(key: String): String? }
+object TestReport {
+    fun line(text: String)                                   // a status line printed verbatim ("PF3 case=...", "PF1 ...", "OUT4 ...")
+    fun metric(name: String, value: Double, unit: String)    // printed as "METRIC name=value unit"
+}
+```
+
+#### 4.6.2 Pictures (T05 C10, T07 8, T08 7, T04, T03)
+
+```kotlin
+object TestPictures {
+    /** Four corner patches (8% of the short side): TL red, TR green, BR blue, BL yellow; an up-arrow at the centre; a 3x3 lattice of distinct
+     *  saturated dots; a fine grey grid on mid grey; no white anywhere. */
+    fun card(width: Int, height: Int): Bitmap
+    val CARD_CORNERS: Map<String, Int>; val CARD_DOTS: List<Int>
+    fun neutral(width: Int, height: Int): Bitmap                       // low-contrast grey gradient
+    fun colourCard(width: Int, height: Int, colour: Int): Bitmap
+    fun ruledCard(width: Int, height: Int, fill: Int, bandColour: Int, bandPx: Int, edges: Set<String>): Bitmap   // "left","top","right","bottom"
+    fun withMargins(content: Bitmap, margins: Trim, colour: Int, noiseAmplitude: Int = 0, seed: Long = 1): Bitmap
+    fun letterboxed(content: Bitmap, barPx: Int, vertical: Boolean, colour: Int = Argb.BLACK): Bitmap
+    fun noise(width: Int, height: Int, seed: Long = 1): Bitmap          // JPEG at 92 is several MB at 6 MP
+    fun checkerboard(size: Int): Bitmap                                 // 1 px black and white squares
+    fun alphaCard(width: Int, height: Int): Bitmap                      // right half alpha 0
+    fun p3Card(width: Int, height: Int): Bitmap                         // Display P3
+    fun orientedCard(width: Int, height: Int, orientation: Int): Bitmap // stored pixels pre-turned: applying n shows the card upright
+}
+```
+
+#### 4.6.3 Files, URIs and the device cache (T04, T07 8, T08 7, T09 7, T02 CCR-2.4)
+
+```kotlin
+enum class FixtureFormat { JPEG, PNG, WEBP }
+object Fixtures {
+    fun encode(bitmap: Bitmap, format: FixtureFormat, quality: Int = 90): ByteArray     // gain map dropped; WEBP lossless; small pictures only
+    fun withMeta(bytes: ByteArray, format: FixtureFormat, meta: FabricatedMeta = FabricatedMeta.FULL): ByteArray
+    fun orientedJpeg(orientation: Int, width: Int = 600, height: Int = 400): ByteArray
+    fun orientedPng(orientation: Int, width: Int = 600, height: Int = 400): ByteArray    // eXIf
+    fun orientedWebp(orientation: Int, width: Int = 600, height: Int = 400): ByteArray   // EXIF chunk
+    fun ultraHdrLikeJpeg(orientation: Int = 1): ByteArray   // ULTRA_HDR_LIKE meta, EXIF thumbnail, a trailing gain-map-like JPEG with its own XMP and EXIF
+    fun pngWithEverything(): ByteArray; fun webpWithEverything(): ByteArray
+    fun plainJpeg(): ByteArray; fun truncatedJpeg(): ByteArray; fun gif(): ByteArray; fun avifHeaderFile(): ByteArray
+    fun heic(): ByteArray?; val heicUnavailableReason: String   // null in this build (D-T00-17)
+    /** Built once per device and fixture version under /data/local/tmp/photobench-fixtures-v1/ (shared by every test package; API 31+;
+     *  below 31 in the test package's cache); returns a copy in the caller's cache. */
+    fun largeJpeg(size: IntSize): java.io.File
+    fun large8160x6120Jpeg(): java.io.File; fun large12MpJpeg(): java.io.File            // 4000 x 3000
+}
+data class FixtureUri(val uri: Uri, val displayName: String, val mimeType: String, val size: IntSize)
+object FixtureUris {
+    /** content:// from testing's provider (authority "<test package>.pbtest"), DISPLAY_NAME = Limits.TEST_NAME_PREFIX + name; no MediaStore row. */
+    fun of(context: Context, name: String, bytes: ByteArray, mimeType: String): FixtureUri
+    fun ofFile(context: Context, name: String, file: java.io.File, mimeType: String): FixtureUri
+    fun png(context: Context, name: String, bitmap: Bitmap): FixtureUri
+    fun clear(context: Context)
+}
+object MediaStoreFixtures {
+    fun insert(context: Context, bytes: ByteArray, name: String, mimeType: String, relativePath: String = "Pictures/PhotoBenchTest/"): Uri
+    fun rowsWithPrefix(context: Context, relativePath: String = Limits.SAVE_RELATIVE_PATH): List<Uri>
+    fun deleteWithPrefix(context: Context)           // every row this package owns whose name starts with the prefix
+}
+```
+
+#### 4.6.4 Reading results (T05 C10, T04, T09 7)
+
+```kotlin
+object PixelProbe {
+    fun colourAt(b: Bitmap, x: Int, y: Int): Int
+    fun matches(a: Int, b: Int, tolerance: Int): Boolean
+    fun centroidOf(b: Bitmap, colour: Int, tolerance: Int, region: IntRect? = null): Vec2?
+    fun boundsOf(b: Bitmap, colour: Int, tolerance: Int, region: IntRect? = null): IntRect?
+    fun countOf(b: Bitmap, colour: Int, tolerance: Int, region: IntRect? = null): Int
+    fun meanAbsDiff(a: Bitmap, b: Bitmap): Double
+    fun reduceTo(b: Bitmap, width: Int, height: Int): Bitmap
+    data class Stats(val mean: Double, val sd: Double)
+    fun greyStats(b: Bitmap, region: IntRect? = null): Stats
+}
+object SavedFiles {
+    fun copyToCache(context: Context, uri: Uri): java.io.File      // streamed
+    fun decode(file: java.io.File, maxLongSide: Int? = null): Bitmap   // ARGB_8888, orientation NOT applied, gain map removed (API 34+)
+    fun sizeOf(file: java.io.File): IntSize
+    fun sha256(file: java.io.File): String
+}
+object CleanCheck {
+    /** Both independent readers: ContainerWalker.findings and AndroidX ExifInterface (every tag it knows absent; orientation alone when allowed). */
+    fun findings(file: java.io.File, allowOrientation: Boolean = false): List<String>
+    fun assertClean(file: java.io.File, expectIcc: Boolean?, allowOrientation: Boolean = false)   // AssertionError naming kinds, never values
+}
+object Screen { fun capture(): Bitmap }                 // UiAutomation.takeScreenshot()
+```
+
+#### 4.6.5 Device and timing helpers (T05 C10, T04, T07 8)
+
+```kotlin
+object NativeHeapProbe { fun start(periodMs: Long = 5): Session; class Session { val baseline: Long; val peak: Long; fun stop() } }
+object FrameStats {
+    fun reset(packageName: String)
+    data class Stats(val frames: Int, val medianMs: Double, val p95Ms: Double, val maxMs: Double, val refreshHz: Double)
+    fun read(packageName: String): Stats
+}
+object InputInjector {
+    fun drag(path: List<Vec2>, durationMs: Long, rateHz: Int)     // real MotionEvents through UiAutomation, paced in real time
+    fun pinch(center: Vec2, fromSpanPx: Double, toSpanPx: Double, durationMs: Long, rateHz: Int = 60)
+}
+object DeviceShell {
+    fun run(command: String): String                   // the shell user
+    fun copyFile(path: String, to: java.io.File)       // "cat <path>", streamed
+    fun writeFile(path: String, from: java.io.File)    // API 31+; else UnsupportedOperationException
+}
+```
+
+#### 4.6.6 The operator's photos, for `@PhoneSuite` classes (T04 M9, T05, T06, T09 M4)
+
+The scripts pass one argument, `photoDir` (a device folder under `/data/local/tmp/`); every phone-suite class reads only through this object, which logs file name and pixel size only.
+
+```kotlin
+object PhonePhotos {
+    val dir: String?; val available: Boolean
+    fun names(): List<String>
+    fun describe(name: String): String                 // "name WxH"
+    fun copy(context: Context, name: String): PhonePhoto   // a copy in the test package's cache; close() deletes it
+    fun largest(context: Context): PhonePhoto?         // the one with the most pixels, for the PF-3 benches
+}
+class PhonePhoto(val uri: Uri, val file: java.io.File, val name: String, val size: IntSize) : java.io.Closeable
+```
+
+#### 4.6.7 Fakes (T04, T05 C10, T07 8, T09 7)
+
+```kotlin
+object FakeMarkPainter : MarkPainter                     // draws nothing, hits nothing
+object PassThroughStripper : MetadataStripper            // copies input to output, Stripped with no kinds
+class RecordingStripper(private val inner: MetadataStripper = PassThroughStripper) : MetadataStripper { val calls: List<StripPolicy> }
+class FakePicturePicker(results: List<List<Uri>>) : PicturePicker { val requests: List<Int> }   // launch() delivers the next queued result
+class FileMediaSaver(dir: java.io.File) : MediaSaver { val saved: List<SavedPicture> }          // into dir, file:// URIs, never overwrites
+```
+
+#### 4.6.8 Share receiver (T08 7, T09 7)
+
+`ShareReceiverActivity` in `testing`'s manifest (merged into each test APK only), exported, filtering `ACTION_SEND` and `ACTION_SEND_MULTIPLE` for `image/*`; started, it reads every URI it was given and publishes `Received(uris, sha256s, mimeType)` in a companion `StateFlow`. It shares the test package's user id, so it does not prove a grant across apps (an inspection, reconcile.md).
+
+#### 4.6.9 Debug host base (M2, M6)
+
+```kotlin
+abstract class HostActivity : androidx.activity.ComponentActivity() {
+    /** Wrap it in your module's theme yourself (ui/common's PhotoBenchTheme, or testing-ui's HostTheme). */
+    @androidx.compose.runtime.Composable abstract fun Content(extras: HostExtras)
+}
+class HostExtras(intent: android.content.Intent) {
+    fun string(key: String): String?                    // any "pb.*" extra the module defines
+    val theme: String                                   // "pb.theme": light | dark | system (default)
+    val orientation: String?                            // "pb.orientation": portrait | landscape; applied by the base
+}
+```
+
+The base adds a small "Recreate" button in a corner (bare Material 3, tagged `pb.host.recreate`) and logs `PB_HOST ready` when first drawn.
+
+### 4.7 `testing-ui`: what T13 provides
+
+`HostTheme`, `ToolTestHost`, `ToolTestHostState`, `rememberToolTestHostState`, `ToolTestTags` (T06 R1), specified in T13's plan. T00 writes only the build file.
+
+### 4.8 `scripts/` (Node 24, no dependencies)
+
+Shared code in `scripts/lib/`: `paths.mjs`, `gradle.mjs`, `devices.mjs`, `instrument.mjs`, `modules.mjs`, `manifest-check.mjs` (exported `checkReleaseManifest(apkPath)`, also called by T12's `tools/release-check.mjs`, T12 R-2). Exit codes: 0 pass, 1 fail, 2 bad usage; `device-suite.mjs` also 3 for "skipped, saying why".
+
+| Command | What it does |
+|---|---|
+| `node scripts/check-task.mjs <id> [--device] [--class <Class[#method]>] [--on <role>]` | M3 |
+| `node scripts/check-task.mjs <id> --device --phone-suite-dry-run [--arg key=value ...]` | Only the module's `@PhoneSuite` classes, on the emulator, with the arguments; prints their lines; judges pass/fail only (T05 C11.2, T04) |
+| `node scripts/deps-check.mjs [--selftest]` | M3 |
+| `node scripts/device.mjs list` | Role, model, Android version, state; refused ones "refused: <why>", no serial |
+| `node scripts/device.mjs shot --on <role> --task <id> --out <file>` | PNG; under `.tmp/` for an emulator; outside the repository for `real-phone` |
+| `node scripts/device.mjs host <id> --on <role> [--module <dir>] [--extra key=value ...]` | Build, install, start the debug host (T05 C11.5) |
+| `node scripts/device.mjs input --on <role> --task <id> tap <x> <y>` / `swipe <x1> <y1> <x2> <y2> <ms>` / `longpress <x> <y> <ms>` / `path "<x>,<y>,<t>;..."` | Screen px; `path` replays one finger with `input motionevent` at the given ms offsets (T05 C11.4, T07 9) |
+| `node scripts/device.mjs install\|uninstall --on <role> --task <id> <apk\|package>` | Only packages starting `com.highsierralabs.photobench` |
+| `node scripts/device.mjs shell --on <role> --task <id> -- <args...>` | Emulators: anything but `pm uninstall` of another package and `reboot` (so `screenrecord`, `settings put global sysui_demo_allowed`, demo-mode broadcasts, `uiautomator dump`, `input`, `content`, `cp`: T10, T12 R-1); `real-phone`: the allow-list of M2 |
+| `node scripts/device.mjs push\|pull\|rm --on <role> --task <id> <paths>` | Remote paths only under `/data/local/tmp/photobench-`; `pull` refused on `real-phone` |
+| `node scripts/device.mjs instrument --on <role> --task <id> --module <dir> [--class ...] [--annotation ...] [--not-annotation ...] [--arg key=value ...] [--no-restart]` | Install and run a module's test APK; exit 1 on any failed or crashed case; `--no-restart` passed to `am instrument` (T10 A-2) |
+| `node scripts/device.mjs two-phase --on <role> --task <id> --module <dir> --class <Class>` | `phase1` with `--no-restart`, `input keyevent HOME`, `am kill <target package>`, `phase2` with `--no-restart`; one result |
+| `node scripts/device.mjs release <id>` | Give back the task's leases |
+| `node scripts/emu.mjs up\|down\|status <role> [--window]` | M2 |
+| `node scripts/gate.mjs [--no-device]` | M7 |
+| `node scripts/device-suite.mjs --avd tablet --smoke \| --avd api29 --smoke \| --phone` | M8 |
+
+`check-task --device` and the gate run each module with `-e notAnnotation com.highsierralabs.photobench.testing.PhoneSuite,com.highsierralabs.photobench.testing.TwoPhase`, then each `@TwoPhase` class (found with `-e annotation ...TwoPhase -e log true`) through `two-phase`.
+
+## 5. Plan of work
+
+Milestones in order of risk, everything the first wave needs first (M1 to M6). Every Gradle command is run with the JDK named in the same call until M3's scripts do it. Never `connectedAndroidTest`, never `./gradlew --stop`.
+
+**M1. The module skeleton, isolated parallel builds, the catalog additions.** Goal: all fifteen modules configure and build, and two Gradle runs at once in this tree neither collide nor queue.
+
+Work:
+
+1. `settings.gradle.kts`: the fourteen paths of §4.1 beside `:app`.
+2. Catalog: `kotlinx-coroutines-android` and `kotlinx-coroutines-test` at the version `./gradlew :app:dependencyInsight --dependency kotlinx-coroutines-core --configuration debugRuntimeClasspath` reports (expected 1.9.0; another one is used with a decision-log entry); the `android-lint` plugin alias. Nothing else.
+3. Root `build.gradle.kts` (D-T00-02): `allprojects`: when `pb.buildRoot` is set, `layout.buildDirectory` = `<pb.buildRoot>/<module dir>` (root: `_root`); a distinct `group` per parent path (`:core:join` and `:feature:join` share a leaf name). `subprojects`: `plugins.withId("com.android.library")` / `("com.android.application")` set compileSdk (the minor form), minSdk 29, Java 17, the runner; `withId("org.jetbrains.kotlin.jvm")` sets Java 17, `jvmTarget` 17 and `java.awt.headless=true` for every `Test` task; an explicit Kotlin module name `photobench-<path with dashes>` where the compiler options expose it.
+4. One build file per module: plugins, `namespace`, `buildFeatures.compose`, the dependencies of §4.1 one per line (`implementation(project(":x"))`, `api(project(":x"))`). `core/model` also `java-test-fixtures`; the four core modules `com.android.lint`; `core/meta`'s test task `maxHeapSize = "256m"`.
+5. `app/build.gradle.kts`: the module dependencies and `androidTestImplementation(project(":testing-ui"))`; the release hook waits for M7.
+6. `gradle.properties`: keep `-Xmx3g`; add `org.gradle.parallel=true`.
+7. To prove the skeleton: one Kotlin file each in `core/model` (`Limits.kt`), its `testFixtures`, `contracts` and `testing`, and one JVM test in `core/model`.
+
+Proof steps (key lines under Progress):
+
+- a. `./gradlew help` configures fifteen projects. `./gradlew :feature:editor:assembleDebug :core:geometry:build :feature:editor:assembleDebugAndroidTest :ui:common:assembleDebug :testing-ui:assembleDebug`: **does an Android library and a Kotlin JVM module with no `src/` at all build?** If a library needs a manifest: the root block points it at `gradle/empty-manifest/AndroidManifest.xml` only when `src/main/AndroidManifest.xml` does not exist. If a JVM module fails: the same "only when absent" switch for its source folder. If `assembleDebugAndroidTest` makes no APK for a module without androidTest sources, the scripts report it as "no device tests".
+- b. `testing` compiles against a class from `api(testFixtures(project(":core:model")))`. Fallback: add `core/model/src/testFixtures/kotlin` as an extra test source folder where needed (T00 owns those build files); `deps-check` is told.
+- c. `./gradlew :app:assembleDebug` packs `core:join` and `feature:join` without a duplicate class, coordinate or `META-INF/*.kotlin_module`.
+- d. **Isolation.** Two runs started within a second of each other from two shells:
+  - A: `./gradlew -Ppb.buildRoot=.tmp/TA/b --project-cache-dir .tmp/TA/gc -Pkotlin.project.persistent.dir=.tmp/TA/kotlin "-Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" -Dorg.gradle.daemon.idletimeout=600000 -Pkotlin.compiler.execution.strategy=in-process --max-workers=4 :testing:assembleDebugAndroidTest :core:model:test`
+  - B: the same with `TB` and `:contracts:assembleDebug :testing:assembleDebug`.
+  - Pass when: both `BUILD SUCCESSFUL`; outputs only under `.tmp/TA/b` and `.tmp/TB/b`; no module folder gained `build/`, and the root `.gradle/` and `.kotlin/` were not written (listings before and after); with `--info`, neither waited more than a few seconds on "Waiting to acquire"; the pair's wall time under 1.5 times the longer alone; `./gradlew --status` (read only) shows two busy daemons during and two idle after, gone ten minutes later; a second A run is incremental; the pair's peak memory recorded (five at once must stay under about 25 GB).
+  - **Decision rule:** all pass: isolated runs. Any fails and two different fixes do not cure it: the fallback, a lock file `.tmp/gradle.lock` (holder and start time, stale after 30 minutes) around a plain run, printing "waiting for the Gradle lock held by T06 since 14:02". Logged and in the handoff.
+- e. The longest path under `.tmp/TB/b`; over 240 characters: shorten and record.
+
+**M2. One device at a time, by role; the debug host; two-phase runs; the new AVDs.** Goal: scripts that reach only the devices they may, an instrumented test run on one named target, a host started by `am start` and photographed, the two-phase runner, and the two new AVDs booted once.
+
+Work:
+
+1. `scripts/lib/paths.mjs`: JDK from `JAVA_HOME`, else `C:/Program Files/Android/Android Studio/jbr`; SDK from `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `sdk.dir` in `local.properties` (unescaped), else `%LOCALAPPDATA%/Android/Sdk`; aapt2 from the highest `build-tools/*`. Nothing found is written anywhere. Gradle through `cmd.exe /d /s /c gradlew.bat ...` (Node 24 refuses a `.bat` without a shell).
+2. `scripts/lib/devices.mjs`:
+   - `adb devices -l` gives serials, states, `model:`. An `emulator-*` serial is asked `emu avd name`: `Medium_Phone_API_36.1` = `phone`, `PB_Tablet_API_36.1` = `tablet`, `PB_Phone_API_29` = `api29`; any other AVD refused.
+   - A physical device is `real-phone` only when its `model:` is exactly `Pixel_9_Pro_XL`; then one `getprop ro.product.model` confirms "Pixel 9 Pro XL". **Nothing is run on any other physical device**: `Pixel_XL`, unauthorized, offline or modelless are refused from the `adb devices -l` line alone ("refused: old Pixel XL (off limits)" / "refused: unknown device", no serial).
+   - Serials stay in memory; every call is `adb -s`; no output, file or log carries a physical serial.
+   - **Lease** (reconcile.md, T05 C11.6): screen-driving or installing commands need `--task <id>` (or `PB_TASK`) and hold `.tmp/device-lease/<role>.json` (task, pid, expiry): 10 minutes, renewed by each command of that task; another task waits ("phone is held by T06 until 14:12"), polling every 5 s, up to `--wait` minutes (default 20), then exits 1; a dead, expired holder is taken over with a `QUALIFY` line.
+   - `real-phone` shell allow-list: `am instrument`, `am start|force-stop` of a `com.highsierralabs.photobench` package, `screencap`, `dumpsys gfxinfo|meminfo|display` (of such a package or none), `getprop`, `ls|rm -rf|mkdir -p` under `/data/local/tmp/photobench-`. Everything else refused with the reason.
+3. `scripts/lib/instrument.mjs`: `install -r -t`; `am instrument -w -r` with `-e class`, `annotation`, `notAnnotation`, `--arg` pairs, and `--no-restart` when asked; parse `INSTRUMENTATION_STATUS: class=/test=/stack=`, codes `1` start, `0` pass, `-1` error, `-2` failure, `-3` ignored, `-4` assumption failure, `INSTRUMENTATION_RESULT: shortMsg=`, `INSTRUMENTATION_CODE:`, `INSTRUMENTATION_FAILED`, and `TestReport` lines (printed verbatim). Fail on an error, a failure, a crash, a missing final code or a timeout (8 minutes a module; killed). Ignored and assumption-failed cases print `QUALIFY skipped: Class#method (reason)`; zero cases `QUALIFY no device tests`. `am instrument` exits 0 whatever happened: the parse is the verdict. The two-phase runner: list `@TwoPhase` classes (`-e annotation ... -e log true`); for each, `phase1` with `--no-restart`; `input keyevent 3`; `am kill <target package>` (read from the test APK's instrumentation `targetPackage` with `aapt2 dump xmltree`); `phase2` with `--no-restart`; one result for the pair. Whether `--no-restart` keeps saved state on API 36 is T10 M1's proof; T00 proves only that the commands run in order.
+4. `scripts/emu.mjs`: `up <role>` starts `emulator.exe -avd <name> -port <p> -no-snapshot-save -no-boot-anim -no-audio -gpu auto` (`-no-window` unless `--window`), ports phone 5554, tablet 5556, api29 5558, detached; records `.tmp/emu/<role>.json`; waits for `sys.boot_completed` and a responsive `pm path android` (6 minutes on a first boot, else 3); sets the animation scales to 0 (emulators only). Already running: says so, records nothing. `down` stops only what it recorded and waits up to 60 s for the emulator and its `-kill` helpers (about 20 s). `status` per role.
+5. `scripts/device.mjs` with the subcommands of §4.8; `host` takes `--module testing` until M3.
+6. In `testing`: `src/androidTest/AndroidManifest.xml` declaring `com.highsierralabs.photobench.testing.DebugHostActivity` (exported), a first `HostActivity`, `HostSmokeTest.hostShowsTheCard`, and a scratch `@TwoPhase` class `TwoPhaseSmokeTest` (phase1 writes a marker file in the test package's files dir; phase2 checks it exists and that the process id changed).
+
+Proof:
+
+- `node --test scripts/test/` passes `devices.test.mjs` (recorded `adb devices -l` lines: `Pixel_XL` refused with no command issued, `Pixel_9_Pro_XL` accepted, unauthorized refused, unknown AVD refused, two emulators resolved; the lease waits, renews, takes over a dead holder) and `instrument.test.mjs` (hand-written transcripts: all pass; a failure; a crash; no final code; ignored and assumption cases; status lines; the two-phase sequence).
+- Phone AVD running: `node scripts/device.mjs instrument --on phone --task T00 --module testing` reports the cases passed; a broken expected colour makes it exit 1; `two-phase ... --class ...TwoPhaseSmokeTest` passes.
+- **Host:** `node scripts/device.mjs host T00 --module testing --on phone --extra pb.scene=card`, then `shot ... --out .tmp/T00/host-card.png`; opened and described. If `am start` is refused: (1) check `android:exported` in the merged test manifest with `aapt2 dump xmltree`; (2) declare the host in the module's `src/debug/` (manifest and Kotlin) instead, still the module's own `src/`, merged into the app's debug build but never release; (3) stop and report.
+- `emu.mjs up tablet`, `shot`, `down tablet`, and the same for `api29`: first boots succeed; times and what the screenshots show recorded; no emulator process left.
+
+**M3. The per-task check, the dependency rules, the rest of device.mjs.** Goal: `check-task` and `deps-check` as every executor will use them.
+
+Work:
+
+1. `scripts/lib/modules.mjs`: module dirs from `settings.gradle.kts`; kind from the plugins; a plan's modules are the dirs for which its `ownsMatcher` accepts `<dir>/src/main/kotlin/x.kt` (T05 to `feature/editor`, T10 to `app`, T13 to `ui/common` and `testing-ui`, T00 to `core/model`, `contracts`, `testing`; T11 and T12 to none).
+2. `scripts/lib/gradle.mjs`: M1's isolated settings (or the lock fallback); `--console=plain`; the JDK in the child's environment; results from `.tmp/<id>/b/<module>/test-results/**/TEST-*.xml`.
+3. `scripts/check-task.mjs`: (1) the plan set parses, the plan's status printed; (2) `deps-check`; (3) one Gradle run: JVM `:m:test`; Android library `:m:testDebugUnitTest :m:assembleDebug :m:assembleDebugAndroidTest`; app the same plus its debug APK; (4) with `--device`: each Android module of the plan through `instrument` on the role (default `phone`) under the lease, excluding `PhoneSuite` and `TwoPhase`, then its `@TwoPhase` classes through `two-phase`; with `--phone-suite-dry-run`, only its `@PhoneSuite` classes with the `--arg` pairs; (5) for T00 also `node --test scripts/test/`; (6) the summary: per module JVM and device counts, every `QUALIFY` again, the time; exit 0 only when nothing failed. A plan with no module runs (1) and (2).
+4. `scripts/deps-check.mjs` parses each build file. Rules, each failure with file and line:
+   - R1 `core/*`: no Android application or library plugin (`com.android.lint` allowed); main configurations name no project but `:core:model`.
+   - R2 `contracts`: only `:core:model`. R3 `ui/common`: only `:contracts`/`:core:model` on main; `:testing` on androidTest only.
+   - R4 `imaging`: only `:contracts`/`:core:model` on main. `feature/*`: main only `core/*`, `:contracts`, `:ui:common`; androidTest may add `:imaging`, `:testing`, `:testing-ui`; never another feature.
+   - R5 nothing depends on `:app`.
+   - R6 `:testing`, `:testing-ui` and `testFixtures(...)` only on test configurations, except inside `testing` (`api(testFixtures(:core:model))`) and `testing-ui` (`api(:testing)`); `testing`'s projects only `:core:model`, `:contracts`; `testing-ui`'s only `:testing`, `:contracts`, `:ui:common`.
+   - R7 every external dependency is a `libs.` alias; every catalog library's group starts with `androidx.` or `org.jetbrains.kotlinx` or is `junit`; `junit` and `kotlinx-coroutines-test` only on test configurations or in `testing`.
+   - R8 no string coordinate in a build file.
+   - `--selftest`: each rule over a planted bad build file in a temporary folder.
+5. `device.mjs host <id>` by task; `device.mjs input` (§4.8).
+
+Proof: `node --test scripts/test/` passes `modules.test.mjs` and `deps-check.test.mjs`; `deps-check` passes and `--selftest` catches all eight; `check-task T00` exits 0; `check-task T05` on the empty module exits 0 with "QUALIFY no JVM tests" and "QUALIFY no device tests"; `check-task T11` prints "no module"; a planted feature-on-feature edge in a scratch copy fails `deps-check`, then is restored; `device.mjs input --on phone --task T00 path "100,1000,0;300,1000,400;150,1000,800"` drives the host's `card` scene with `pb.touches=true` and a screenshot shows the touches.
+
+**M4. `core/model` in full.** Goal: §4.2 and §4.3 with JVM tests.
+
+Work: the files of §4.2 and §4.3. Tests:
+
+- `AffineTest`: `then` order; `inverse` and the singular case; `mapRect` of a rotated rectangle; `rotateDegrees(90)` sends (1, 0) to (0, 1); `mapX`/`mapY` equal `mapPoint`; `meanScale`.
+- `GeometryTest`: for a 400 x 300 source, all eight turn and flip combinations map the four source corners to hand-written turned-frame corners (literals, not computed by the code); `turnedFrameSize`; `identity` maps the source onto the output; 10 degrees on a square maps the centre to itself and (W', H'/2) to the hand-computed point; crop translation; `outputSize` rounds 199.5 to 200 and 199.49 to 199, never below 1; the constructor refuses 4 turns and 50 degrees; `cropAuto` defaults to true.
+- `EditDocTest`: `outputPixelSize` (member and companion agree); `sourceToOutput`; `isUnedited`; `nextMarkId`; `unedited`; `SourceRef.Join.size` equals its layout's canvas.
+- `HistoryTest`, `EditSessionTest`: push, undo to start, redo to end, push after undo clears the future, an equal push is a no-op, `replacePresent`; propose leaves the history, commit pushes once, an equal commit pushes nothing, cancel, undo and redo drop the proposal.
+- `SessionCodecTest`: round trips (every mark kind; text with `"`, `\`, a newline and an emoji; a join ref with its layout; a 200-state history sharing marks, encoded length growing linearly; 0.1 and 1e-300 bit for bit; `cropAuto` false; each `SourceRef` alone); failures (truncated, another format, version 2, a missing field, a wrong type) each a `SessionFormatException`; 500 random corruptions never another exception.
+- `LimitsTest`: `capToPixels` keeps the aspect within a pixel, ends at or under the cap, leaves 6144 x 8160 alone, brings 70000 x 10 to `MAX_SIDE`.
+- `MetaReportTest`: `kept` for orientation 1, 6 and 3, cleanable or not.
+- `PictureFormatTest`: each format's first bytes, each HEIF brand as major and as compatible, `avif` major, `mif1` major with `avif` compatible and no HEIF brand (OTHER), `mif1` with `heic` compatible (HEIF), GIF, 4 bytes of garbage.
+- `PixelsTest`: `readRow`/`readColumn` on a 3 x 2 array.
+- `FixturesTest`: JPEGs (baseline and progressive) and a PNG made with `javax.imageio`, a WebP container round an opaque payload, each with `FabricatedMeta.FULL`: `ContainerWalker.findings` lists every kind injected; the plain JPEG has none; the image-data hash is identical before and after injection; ImageIO still decodes the injected JPEG and PNG; a JPEG whose scan contains `MPF` and `Exif` bytes by construction has no findings; a trailing image is reported; `allowOrientation` accepts orientation alone and refuses orientation plus a date; the `File` and `ByteArray` forms agree; `expectedKinds` of each preset.
+
+Proof: `node scripts/check-task.mjs T00` runs these; each class seen to fail once on a planted fault (swap `k = 1` and `k = 3` in `sourceToOriented`; let `push` keep the future; drop the escaping of `"`; make the walker search bytes for `MPF`), then restored.
+
+**M5. `contracts`.** Goal: §4.4 compiled. Work: the files of §4.4; `shareIntent`, `EncodedFile` and the matrix conversions are the only code. `ContractsSmokeTest` in `testing/src/androidTest`: an `Affine` through `copyInto` and back equals itself; `shareIntent` of two URIs is a chooser whose inner intent is `ACTION_SEND_MULTIPLE` with both in `ClipData` and the read flag. Proof: `:contracts:assembleDebug`, `deps-check`, and the fakes of M6 compiling against every interface.
+
+**M6. `testing`.** Goal: §4.6. **The first wave may start after this milestone.**
+
+Work:
+
+1. Everything in §4.6. Decoding helpers call `setGainmap(null)` on API 34 and up; `CleanCheck` uses `ContainerWalker` and ExifInterface only and reads files in streams; the fixture provider (authority from `${applicationId}` in `testing`'s manifest) serves files from the caller's cache with `DISPLAY_NAME` and `SIZE`; `Fixtures.large*` build once under `/data/local/tmp/photobench-fixtures-v1/` with the version and size in the name; `HostActivity` finished (extras, orientation, Recreate, bare Material 3).
+2. Device tests in `testing/src/androidTest/` (§6): `FixturesDeviceTest.dirtyFilesAreFlaggedByBothReaders`, `FixturesDeviceTest.orientedFixturesStoreTheCardTurned`, `LargeFixtureTest.fiftyMegapixelFixtureIsMadeOnceAndShared`, with `HostSmokeTest`, `TwoPhaseSmokeTest` and `ContractsSmokeTest`.
+
+Proof: `node scripts/check-task.mjs T00 --device` passes on the phone AVD; each device case seen to fail once on a broken copy; the host's `card`, `dirty-files` and `orientations` scenes screenshotted and described.
+
+**M7. The release build, the API lint, the gate, the walking skeleton.** Goal: `gate.mjs` green on a tree whose feature modules are empty.
+
+Work:
+
+1. `app/build.gradle.kts` release (T10 A-1): `isMinifyEnabled = true`, `isShrinkResources = true`, `proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))` plus `app/proguard-rules.pro` only if it exists; `dependenciesInfo { includeInApk = false; includeInBundle = false }`. Signing: the properties file is the one `-Ppb.keystoreProperties=<path>` names, else `keystore.properties` in `.keystores/photo-bench/` under the folder `System.getProperty("user.home")` returns at configuration time (never written as text); its keys are `storeFile` (relative to the properties file's folder), `storePassword`, `keyAlias`, `keyPassword`. Without the file, the four environment variables `PHOTO_BENCH_KEYSTORE_FILE`, `PHOTO_BENCH_KEYSTORE_PASSWORD`, `PHOTO_BENCH_KEY_ALIAS`, `PHOTO_BENCH_KEY_PASSWORD`. Without either, no signing config: AGP writes `app-release-unsigned.apk` and Gradle logs "Photo Bench: release unsigned (no keystore found)", which the gate repeats as a `QUALIFY` line. T10 only creates the keystore.
+2. API lint (reconcile.md): `app` gets `lint { checkOnly += "NewApi"; checkDependencies = true; abortOnError = true }`, so `:app:lintRelease` checks every module's main sources, the core modules included, against minSdk 29. Proof: plant `arrayListOf(1).removeFirst()` in `core/model` main (against JDK 21 it binds to `java.util.List.removeFirst`, API 35, the trap T01 §2 names); lint fails; remove it. Under 90 s on the tree: a gate member; else `device-suite.mjs --lint`, a release check (decision-log entry).
+3. `scripts/lib/manifest-check.mjs`, `checkReleaseManifest(apk)` over `aapt2 dump permissions`, `dump badging`, `dump xmltree --file AndroidManifest.xml` and `dump resources` (T10 A-4, orchestrator item 8): fail on any `uses-permission` starting `android.permission.` and on any other not in the allow-list (`com.highsierralabs.photobench.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`); `minSdkVersion:'29'`, `targetSdkVersion:'36'`; `allowBackup` false and `dataExtractionRules` set; two exported components of this package with `SEND` and `SEND_MULTIPLE` for `image/*`, labels resolving to "Photo Bench" and "Remove metadata". While the merged manifest has no component with a `SEND` filter (before T10), the backup and share-target items are `QUALIFY` lines, not failures; once any `SEND` filter exists they are checked in full.
+4. `scripts/gate.mjs`, members in the order of `architecture.md` §6, each with its time: (1) `plans-check --unowned`; (2) `deps-check` and `node --test scripts/test/`; (3) every JVM unit test in one isolated run (`.tmp/gate/b`), `--continue`, a `QUALIFY no JVM tests in :x` per module without any; (4) debug and release builds and every `assembleDebugAndroidTest`; (5) the API lint, if a member; (6) `checkReleaseManifest` on the release APK; (7) the device suite on the phone AVD: `emu.mjs up phone` when not running (remembered), the lease as task `gate`, each Android module's test APK (the app's with its APK) excluding `PhoneSuite` and `TwoPhase`, then the `@TwoPhase` classes through `two-phase`, then `emu.mjs down phone` if the gate started it; no emulator answering fails the step, `--no-device` skips it with a `QUALIFY` line. End: every `QUALIFY` again, the status lines, the total time, `QUALIFY over budget: 11m20s > 10m` when over; `GATE PASS` or `GATE FAIL`. No test is retried; a failed install is retried once with `QUALIFY retry: ...`.
+5. Walking skeleton: the gate with the phone AVD running on the tree as it stands must pass with `core:model` JVM tests run, `testing`'s device cases run, debug and release built, the manifest check clean but for its `QUALIFY` lines, and `QUALIFY` lines for every empty module and the unsigned release; then once with the emulator stopped (the gate starts and stops it), timed.
+
+Proof: both gate summaries in Progress; `node --test scripts/test/` passes `manifest-check.test.mjs` (recorded `aapt2` output with and without share targets, with a stray `android.permission.INTERNET`).
+
+**M8. The release checks and the handoff.** Goal: `device-suite.mjs` and the handoff.
+
+Work:
+
+1. `scripts/device-suite.mjs`:
+   - `--avd tablet --smoke` and `--avd api29 --smoke`: `emu.mjs up` if needed, build in `.tmp/suite/b`, run every module's tests with `--annotation ...Smoke --not-annotation ...PhoneSuite`, then `down` what it started. On `api29` a case needing API 31 assumes and is reported skipped.
+   - `--phone`: resolve `real-phone`; absent: "SKIPPED phone suite: no Pixel 9 Pro XL attached", exit 3. The photo folder from `PHOTO_BENCH_TEST_PHOTOS`, else `photos.dir` in `local.test.properties`; absent or empty: run the `@PhoneSuite` classes without `photoDir` (they skip their photo cases), `QUALIFY no test photo folder`. Otherwise: remove any leftover `/data/local/tmp/photobench-photos/`; push each `.jpg`, `.jpeg`, `.png`, `.webp`, `.heic` at the folder's top level, logging "name WxH" (from the container header, nothing else); run every module's `@PhoneSuite` classes with `-e photoDir /data/local/tmp/photobench-photos`; print the `PF1` and `OUT4` lines as written; judge each `PF3` line (`PF3 case=<n> photo=<name> size=<W>x<H> frames=<n> refreshHz=<f> median=<ms> p95=<ms> max=<ms> settle=<ms>`) against `architecture.md` §5 as restated in reconcile.md: median at most one display frame, 95th percentile at most two, no frame over 50 ms (one frame = 1000 / refreshHz), settle under 250 ms; print `PF3 <case> PASS|FAIL (...)`. In a `finally` (also on Ctrl-C): remove the folder, check with `ls` that it is gone, uninstall the `*.test` packages the suite installed, print "photos removed from the phone: yes". Never `pull` from the phone; never a screenshot there.
+2. The handoff (§6, last block).
+
+Proof: `--avd tablet --smoke` and `--avd api29 --smoke` run (with no `@Smoke` cases yet: `QUALIFY no smoke tests`); `--phone` run once with the phone absent exits 3 saying so (if the phone is attached, the orchestrator decides, A8; T00 does not run it on its own); `pf3-judge.test.mjs` (lines at 60 and 120 Hz, a missing field, p95 just over two frames).
+
+## 6. Validation and acceptance
+
+Commands, each must exit 0:
+
+- `node scripts/plans-check.mjs --unowned`; `node scripts/deps-check.mjs`; `node scripts/deps-check.mjs --selftest`.
+- `node --test scripts/test/` (`devices`, `instrument`, `modules`, `deps-check`, `gate-report`, `manifest-check`, `pf3-judge`).
+- `node scripts/check-task.mjs T00` (JVM: `AffineTest`, `GeometryTest`, `EditDocTest`, `HistoryTest`, `EditSessionTest`, `SessionCodecTest`, `LimitsTest`, `MetaReportTest`, `PictureFormatTest`, `PixelsTest`, `FixturesTest`).
+- `node scripts/check-task.mjs T00 --device` on the phone AVD.
+- `node scripts/check-task.mjs T05` on the empty `feature/editor`: exit 0 with the two `QUALIFY` lines.
+- `node scripts/gate.mjs`: `GATE PASS`, under ten minutes on this tree.
+- `./gradlew :core:model:test --tests "*.GeometryTest"` runs one class.
+
+Device cases. All are **self-tests of the test tooling** (orchestrator item 9): they prove the tools other plans' cases rely on, and use no commitment's count. Each seen to fail once on a broken copy, then restored.
+
+| Case | Self-test of | Reads | Break to see it fail |
+|---|---|---|---|
+| `FixturesDeviceTest.dirtyFilesAreFlaggedByBothReaders`: the clean-file checker rejects `Fixtures.ultraHdrLikeJpeg()`, `pngWithEverything()`, `webpWithEverything()` for every kind each carries, and accepts `plainJpeg()` and the files before injection | `CleanCheck` and `ContainerWalker` | File bytes through ExifInterface and the walker | Make `CleanCheck` ignore ExifInterface's GPS tags and skip `APP13` |
+| `FixturesDeviceTest.orientedFixturesStoreTheCardTurned`: for 1..8, the stored pixels decoded without orientation have the corner colours where that orientation puts them; the tag reads back as n | the orientation fixtures | Decoded pixels | Write the tag but store the card upright for orientation 6 |
+| `LargeFixtureTest.fiftyMegapixelFixtureIsMadeOnceAndShared`: the 8160 x 6120 file has that size, a second call returns the shared copy without rebuilding | `Fixtures.largeJpeg` | File and header | A random part in the shared file name |
+| `HostSmokeTest.hostShowsTheCard` | the host path | Screen pixels | Draw the card's red corner blue |
+| `TwoPhaseSmokeTest` | the two-phase runner | A marker file and the process id | Skip the `am kill` step (phase2 sees the same process) |
+| `ContractsSmokeTest.affineAndShareIntent` | the contract code | Values | Leave out `FLAG_GRANT_READ_URI_PERMISSION` |
+
+What must be visible: the host's scenes (M2, M6) at phone portrait and landscape, opened and described in Progress.
+
+The handoff to the orchestrator (end of Progress and in the report): every command of `AGENTS.md` §1 run once with its exit code and last lines (`./gradlew :app:assembleDebug`, `./gradlew buildEnvironment`, `node scripts/plans-check.mjs --unowned`, `node scripts/gate.mjs`, `node scripts/check-task.mjs T05` and `--device`, `node scripts/deps-check.mjs`, `node scripts/emu.mjs up|down|status phone`, `node scripts/device.mjs list`, `shot`, `host T00 --module testing`, `input`, `two-phase`, `node scripts/device-suite.mjs --avd tablet --smoke`, `--avd api29 --smoke`, `--phone`, `./gradlew :core:geometry:test --tests "*.CropSolverTest"` (no such class: what Gradle says)); the isolation verdict with times and memory; the host path that worked; M1's Gradle facts; the lint verdict and time; every place §4 changed during the work.
+
+Human checks: the host scenes look as described; the tablet and Android 10 emulators boot to a screen that is not black.
+
+## 7. Idempotence and recovery
+
+- Every script may be re-run. Isolated outputs are under `.tmp/<id>/`; deleting the folder resets a task's build; `.tmp/gate/`, `.tmp/suite/`, `.tmp/emu/`, `.tmp/device-lease/` likewise.
+- **Never `./gradlew --stop`**; isolated daemons end after ten idle minutes; only the orchestrator stops daemons, between waves.
+- A lease left by a crashed script expires in ten minutes; `node scripts/device.mjs release <id>` frees it.
+- `emu.mjs down` stops only what `emu.mjs up` started.
+- Device fixtures: `node scripts/device.mjs rm --on phone --task T00 /data/local/tmp/photobench-fixtures-v1`; the next test rebuilds them.
+- Test files carry the `pbtest_` prefix; `MediaStoreFixtures.deleteWithPrefix` in setup and teardown; uninstalling a test package removes the rows it owns (API 30 and up).
+- The phone suite cleans up in `finally` and removes leftovers at its start.
+
+## 8. Progress
+
+- [ ] M1 The module skeleton, isolated parallel builds, the catalog additions
+- [ ] M2 One device at a time, by role; the debug host; two-phase runs; the new AVDs
+- [ ] M3 The per-task check, the dependency rules, the rest of device.mjs
+- [ ] M4 `core/model` in full, with its test fixtures
+- [ ] M5 `contracts`
+- [ ] M6 `testing` (the first wave may start after this)
+- [ ] M7 The release build, the API lint, the gate, the walking skeleton
+- [ ] M8 The release checks and the handoff
+
+Failed repairs: none
+
+## 9. Surprises and discoveries
+
+None yet.
+
+## 10. Decision log
+
+All 2026-12-17, at planning. Numbers are starting values the executor may move with an entry here.
+
+- **D-T00-01** Isolation first (M1), device plumbing second (M2): what every parallel task leans on, and the least certain.
+- **D-T00-02** Shared configuration in the root build file's `subprojects` block with `plugins.withId`, not `buildSrc`: the plugins are on the root classpath already; module files stay short and hold what `deps-check` reads. Fallback: the values in each file.
+- **D-T00-03** Build root `.tmp/<id>/b`, shorter Windows paths than §8's `.tmp/<id>/build`.
+- **D-T00-04** Isolated runs: `-Xmx2g -XX:MaxMetaspaceSize=1g`, idle timeout 10 minutes, Kotlin in-process, `--max-workers=4`.
+- **D-T00-05** APKs built with Gradle, run with `adb -s` and `am instrument` (`AGENTS.md` §3).
+- **D-T00-06** A per-role device lease: siblings' cases and screenshots on one emulator would take the screen from each other.
+- **D-T00-07** The real phone is recognised from the `adb devices -l` line before anything runs on any physical device.
+- **D-T00-08** Files beyond `architecture.md` §4's list: `Primitives.kt`, `Affine.kt`, `PixelGrid.kt`; in `contracts`, `AndroidAffine.kt`, `PicturePicker.kt`, `Share.kt`.
+- **D-T00-09** Seams instead of Gradle edges: `imaging` has none to `core/meta`, `core/join` or `ui/common`; features use `imaging` on androidTest only; `testing` has none to `ui/common`.
+- **D-T00-10** `History` has no depth limit; the codec writes each distinct mark once.
+- **D-T00-11** Where plans asked for the same thing by different names, one name (the table in §11). For the shapes that T04 and T10 (implementer and integrator) and the orchestrator now share with the first draft of this plan (`SourceRef.File` with `key`, `SourceRef.Join(doc, layout)`, `SessionStore` over `SessionState`, the composable picker launcher), those names; for the tool seam, T05's C1; for geometry, T01's fields; for metadata, T02's report; for joins, T03's types; for marks, T06's; `@PhoneSuite` (most plans) and `photoDir` (one argument for every phone-suite class).
+- **D-T00-12** `Double` for everything geometric in `core/model`, marks included (T05 C4 and T06 R3 asked Float): T01 computes in Double, the codec round-trips Double exactly, nothing converts inside the model.
+- **D-T00-13** Grid notation rows x columns (`JoinGrid(rows, cols)`), as T03 and reconcile.md decided.
+- **D-T00-14** 1 KB = 1000 bytes.
+- **D-T00-15** `Geometry.outputSize` rounds (T01 CCR-1.2); T01 snaps committed crops to whole pixels.
+- **D-T00-16** T00's own device tests and host in `testing/src/androidTest` with a bare Material 3 theme.
+- **D-T00-17** No HEIC fixture: `Bitmap.compress` has no HEIC and `androidx.heifwriter` is not in the catalog. `Fixtures.heic()` returns null with its reason; T04 M8 tries once, and a working recipe can come into `testing` later.
+- **D-T00-18** Release minified with R8 from the start; `proguard-rules.pro` once T10 writes it; unsigned without a keystore, said by the gate.
+- **D-T00-19** The gate in its own build root (`.tmp/gate/b`).
+- **D-T00-20** Size: about 13 to 14 hours (M1 2, M2 2.5, M3 1.5, M4 2, M5 0.5, M6 2.5, M7 1.5, M8 1); the first wave can start after M6 (about 11 hours in).
+- **D-T00-21** A join ref carries its layout (`SourceRef.Join(doc, layout)`), so `imaging` needs no layout seam; T04 and T10 both assume it. The session file holds the layout too.
+- **D-T00-22** Large fixtures made once per device under `/data/local/tmp/photobench-fixtures-v1/`, shared by every test package.
+- **D-T00-23** Fixtures served by a provider in `testing` (no MediaStore row); `MediaStoreFixtures` only where a real MediaStore source is the point.
+- **D-T00-24** The manifest check reports backup flags and share targets as `QUALIFY` until the merged manifest has a `SEND` filter, then checks them in full, so the walking skeleton is green honestly.
+- **D-T00-25** No `Preferences`, `Sharer`, `MetadataInspector` or `JoinLayouter` contract: T08 keeps its own settings store; `shareIntent` covers sharing; T09 uses `core/meta` directly; the join's layout travels in the ref.
+- **D-T00-26** No whole file in a `ByteArray` in any contract (the orchestrator's decision): the stripper is `File` to `File`, exports are `EncodedFile`s, saving takes a file or a stream, `openInput` replaces reading the original into memory, and `testing`'s readers take files.
+- **D-T00-27** One `Imaging` for the process with `open(uri, session)`; `Services` carries the flow's `session`, so a feature opens into the flow's session without knowing where it lives.
+
+## 11. Contract change requests
+
+T00 writes the contracts and files none. This section records where every request of the other plans went, what was declined, and every name a plan assumed that differs from the contract.
+
+### Placed
+
+| Plan, request | Where |
+|---|---|
+| T01 CCR-1.1 | §4 general rules: root `com.highsierralabs.photobench` |
+| T01 CCR-1.2, T05 C3 | §4.2.3: conventions agree with T01 §2.1 |
+| T01 CCR-1.3, T05 C4 | §4.2.1, §4.2.2 (Double) |
+| T01 CCR-1.4, T03 CCR-3.3 | §4.2.11 |
+| T01 CCR-1.5 | §4.2.4: member and companion `outputPixelSize` |
+| T02 CCR-2.1, T09 1 | §4.2.8: `kept` computed |
+| T02 CCR-2.2, T04 C-1, T08 3, T09 5 | §4.4.4: `save(file)`, `saveStream(..., write)` |
+| T02 CCR-2.3 | §4.1, M1 |
+| T02 CCR-2.4, T09 7 | §4.6.3 |
+| T03 CCR-3.1, 3.2, T07 1, 2 | §4.2.6 |
+| T03 CCR-3.4, T07 3, T04 C-2 | §4.2.7, §4.4.3 |
+| T04 C-1 (stripper, encoded files) | §4.2.8, §4.4.3, §4.4.4 |
+| T04 C-3, T08 1, 2 | §4.4.3: `plan`, `ExportRequest`, `ExportProgress`, `PngTarget` |
+| T04 C-4 | §4.2.4: `key` relative to `SessionStore.root` |
+| T04 C-5 | §4.2.8: one sniff rule |
+| T05 C1 | §4.4.7 |
+| T05 C2 | §4.2.9 |
+| T05 C5 | §4.4.2, §4.4.3 |
+| T05 C6 | §4.4.1 |
+| T05 C7, C8, C9, T06 R4, T07 6, 7, T08 6 | T13 §4 |
+| T05 C10, T07 8, T08 7 | §4.6 |
+| T05 C11, T07 9, T09 8, T12 R-1 | §4.8, M2, M3, M8 |
+| T05 C12, T06 R5, T07 10, T08 8, T09 9 | §4.1 |
+| T06 R1 | T13 §4 (`testing-ui`) |
+| T06 R2 | §4.4.6 |
+| T06 R3 | §4.2.5, §4.2.10 |
+| T07 4, T10 A-5 | §4.4.8: no cap of nine, `NO_LIMIT` |
+| T07 5, T09 4 | §4.4.3: `OpenResult`, `openInput` |
+| T08 4 | §4.2.4: `displayName` |
+| T08 5, T09 6 | §4.4.8: `shareIntent` |
+| T09 2, 3 | §4.2.4, §4.2.10 |
+| T10 A-1 | M7 item 1 |
+| T10 A-2 | §4.6.1 `@TwoPhase`, §4.8 `--no-restart`, `two-phase`, M2 |
+| T10 A-4, T12 R-2 | M7 item 3, `manifest-check.mjs` |
+| reconcile.md: coroutines-test, lint NewApi, lease, `--stop`, sessions in `noBackupFilesDir` | M1, M7, M2, §7, §4.4.5 |
+
+### Declined or changed
+
+- **T10 A-3** (an `e2e` test module) is the orchestrator's decision if `--no-restart` fails in T10 M1; it needs owned paths T00 does not have.
+- **T02 CCR-2.2's `write: (OutputStream) -> Boolean` returning `Uri?`:** one form, `saveStream(..., write: suspend (OutputStream) -> Unit): SavedPicture`, a throw abandons the row. T02 does not call `MediaSaver`.
+- **Float (T05 C4, T06 R3):** Double (D-T00-12).
+- **`Preferences`/`AndroidPreferences`, `Sharer`/`SystemSharer`, `MetadataInspector`, `JoinLayouter`** (the first draft's, assumed by T10 and T04's earlier text): not in the contracts (D-T00-25). T10 binds the stripper to T04's factory and nothing else.
+- **T05 C10's card "returned as a Uri and pixel size":** `TestPictures.card` returns a `Bitmap`; `FixtureUris.png(context, name, bitmap)` makes the `FixtureUri`.
+- **T05 C10's `PhonePhoto.fromArguments` reading `pbPhoto`:** `PhonePhotos.largest(context)` reading `photoDir`.
+
+### Names a plan assumed and the contract's actual name
+
+| Plan | Assumed | Contract's actual name |
+|---|---|---|
+| T01 | `Geometry.orientedSize(source)` | `turnedFrameSize(source)` (and `sourceToOriented` for the unstraightened map) |
+| T01 | `EditDoc.outputPixelSize(source: IntSize)` | `EditDoc.outputPixelSize()` and `EditDoc.outputPixelSize(base, scaleX, scaleY)` |
+| T01, T05 | `Vec2` and the crop as Float | `Vec2(x: Double, y: Double)`, `RectD` |
+| T02 | `Meta.sniff` rule of its own | may call `PictureFormat.sniff`; its own rule needs one line: AVIF is checked first and covers a compatible `avif` brand with no HEIF brand (T02 M5 says only "AVIF (`avif`) is OTHER") |
+| T03 | `JoinCell(id, file: StoredFileRef, size: IntSize, trim, fill)` | `JoinCell(id, source: SourceRef.File, trim, fill)`; size is `source.size` |
+| T03 | `Imaging.reducedGrid`, `originalStrip` | `Imaging.loadPixels`, `loadRegionPixels` |
+| T03 | `Pixels(width, height, argb, sourceWidth, sourceHeight)` (from T07) | `Pixels(width, height, argb, sourceSize: IntSize)` |
+| T04 | `ImagingFactory.create(...)` returning `ImagingParts(imaging, mediaSaver, sessions)` | T04's own API, kept; `Services` adds `picker` and `session` (§4.4.9) |
+| T04, T10 | `Imaging.open(uri, session)` → `Opened(SourceRef.File)`, `Unsupported(mimeType)`, `Failed(reason)` | `Opened(ref, bytes)`, `Unsupported(mimeType, detected, deviceCannotDecode)`, `Unreadable(reason)` |
+| T04 | `Imaging.readOriginal(ref): ByteArray` | `Imaging.openInput(ref): InputStream` |
+| T04 | `PictureSource.preview(maxLongSide)`, `drawInto(canvas, sourceToCanvas)`, `Preview.sourceToBitmap` | `Imaging.loadPreview(source, maxLongSide)`; `PictureSource.prepare(scale, purpose): PreparedPicture` with `draw(canvas, sourceToCanvas)`; `Preview : PreparedPicture` |
+| T04 | `Imaging.paint(canvas, doc, preview, outputToCanvas)` and `paintFrame(canvas, doc, preview, frameToCanvas, withMarks)` | one `paint(canvas, doc, preview, frame: ToolFrame, frameToCanvas)` (TURNED draws marks too) |
+| T04 | `ExportRequest(format, quality, targetBytes)`; `Encoded(bytes, ...)`, `TargetUnreachable(targetBytes, bytesAtFloor, offer: DownscaleOffer)`; progress as a `Float` | `ExportRequest.Quality/JpegTarget/PngTarget`; `Encoded(file: EncodedFile)`; `Unreachable(floorBytes, offer: Encoded?)`; `ExportProgress` |
+| T04, T08 | `OutputPlan(width, height, uncappedWidth, uncappedHeight, capped)` | `OutputPlan(size, uncapped, capped)` |
+| T04 | `MediaSaver.save(bytes, displayName, mimeType)` | `save(file: EncodedFile, displayName)`, `saveStream(displayName, mimeType, size, write)` |
+| T04 | `MetadataStripper.strip(bytes, StripPolicy.EXPORT)` | `strip(input: File, output: File, policy): StripResult` |
+| T04 | `SessionStore` codec inside `write`, `read` null on failure | as assumed, plus `root` |
+| T04 | `doc.outputSize()`, `geometry.sourceToFrame`, `Limits.fitUnderCap`, `capScale`, `PREVIEW_LONG_SIDE_MIN` | `doc.outputPixelSize()`, `geometry.sourceToTurned(size)`, `Limits.capToPixels(size)`, `PREVIEW_LONG_SIDE` |
+| T04 | `SourceRef.Join(doc, layout)` with `layout.canvasSize`, `naturalSize` | `SourceRef.Join(doc, layout)` with `layout.canvas`, `natural` |
+| T04, T10 | `@PhoneOnly`, `TestPhotos` (`copyToCache`, `deleteCopies`, `describe`, `available`) | `@PhoneSuite`, `PhonePhotos` (`copy(...)`: a `Closeable PhonePhoto`; `describe`, `available`, `largest`) |
+| T04, T10 | `Fixtures.large(FIFTY_MP)` | `Fixtures.large8160x6120Jpeg()` (and `largeJpeg(size)`) |
+| T04 | `TestPictures.testCard(1200, 800)`, `CORNERS`, `colorCard`, `checkerboard(4096, 4096, 1)` | `TestPictures.card(w, h)`, `CARD_CORNERS`, `colourCard`, `checkerboard(4096)` |
+| T04 | `SavedFiles.pixel`, `SavedFiles.lumaStats`, byte-array readers | `PixelProbe.colourAt`, `PixelProbe.greyStats`; `SavedFiles` and `CleanCheck` take files |
+| T04, T10 | `MediaStoreFixtures.savedUnder`, `deleteOwned` | `rowsWithPrefix`, `deleteWithPrefix` |
+| T04 | `HostActivity.services()` | `HostActivity.Content(extras)`; the host builds its `Services` from `ImagingFactory` |
+| T04, T05, T06 | `ToolFrame.Output`, `ToolFrame.Turned` | `ToolFrame.OUTPUT`, `ToolFrame.TURNED` |
+| T05, T06 | `EditorScaffold(topBar, picture, controls, rail, modifier)` | `BenchScaffold(...)` (T13) |
+| T05 | `EditorSnapshot.start(source, sourceSize)` | `sourceSize` is `source.size` (T05 may keep its own signature) |
+| T05 | Icons as drawables in `feature/editor` | ui/common's `pb_ic_*` set |
+| T05, T06 | `PhonePhoto.fromArguments(context)`, argument `pbPhoto` | `PhonePhotos.largest(context)`, argument `photoDir` |
+| T05, T06 | `PF3 ... p95=<ms> max=<ms> settle=<ms>`, judged p95 <= 16.7 ms | `PF3 case=<n> photo=<name> size=<W>x<H> frames=<n> refreshHz=<f> median=<ms> p95=<ms> max=<ms> settle=<ms>`, judged median <= 1 frame, p95 <= 2 frames, max <= 50 ms |
+| T06 | `strokeWidth: Float`, `Text.size: Float`, `Backing { None, Outline, Box }` | Double; `Backing { NONE, OUTLINE, BOX }` |
+| T06 | `ToolTestHost` in `testing` | in `testing-ui` (T13) |
+| T07 | `JoinDoc.Cell.id`; `JoinLayout.naturalSize`, `outputSize` | `JoinCell.id`; `JoinLayout.natural`, `canvas` |
+| T07 | `PicturePicker.pickImages(maxItems)` (suspend), implemented by T10 | `PicturePicker.rememberLauncher(maxItems, onResult)`, implemented by T13's `SystemPicturePicker`; a pending add or replace kept in the ViewModel still applies |
+| T07, T09 | `Imaging.open(uri)` | `Imaging.open(uri, services.session)` |
+| T08 | `SaveFormat` | `OutputFormat` |
+| T08 | `MediaSaver.save(file, displayName, mimeType, width, height)`; `SavedPicture(..., width, height, ...)`; `Encoded(file, format, quality, width, height, bytes)` | `save(file, displayName)` (format and size are in `EncodedFile`); `SavedPicture(..., size: IntSize?, ...)`; `Encoded(file: EncodedFile)` |
+| T08 | `EncodedFile.delete()` on a type it owns | `EncodedFile` is a `contracts` class with `delete()` |
+| T09 | `MetaReport` format `UNKNOWN` | `PictureFormat.OTHER` |
+| T09 | `EditDoc.unedited(source, sourceSize)` | `EditDoc.unedited(source)` |
+| T09 | `saveStream(displayName, mimeType, width, height, write)` | `saveStream(displayName, mimeType, size: IntSize?, write)` |
+| T09 | `MetaReader.report(InputStream)`, `MetaStripper.strip(input, output)` (assumed of T02) | T02's `Meta.report(ByteSource)`, `Meta.strip(ByteSource, OutputStream, StripMode)` |
+| T10 | `PicturePicker.rememberLauncher`, `Sharer`, `AndroidPreferences`, `MetadataInspector`, `SystemSharer` in `Services` | `Services(imaging, mediaSaver, sessions, picker, session)`; sharing through `shareIntent` |
+| T10 | `EditDoc.initial(ref)` | `EditDoc.unedited(ref)` |
+| T10 | `BenchTags.TOOLS`, `BenchTags.PICTURE` | `BenchTags.CONTROLS`, `BenchTags.PICTURE` (T13) |
+| T10 | `NoMarksPainter` | `FakeMarkPainter` |
+| T10 | `Limits.JOIN_MAX_PICTURES`, `Limits.fitUnderCap` | `Limits.JOIN_MAX_CELLS`, `Limits.capToPixels` |
+| T10 | `CleanCheck.assertClean(bytes, ...)` | `CleanCheck.assertClean(file, ...)` |
+| all | `@PhoneOnly` | `@PhoneSuite` (`com.highsierralabs.photobench.testing.PhoneSuite`) |
+
+## 12. Outcomes and retrospective
+
+Not started.

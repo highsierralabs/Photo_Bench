@@ -91,6 +91,13 @@ the whole run stood idle in the waits below.
 - 17:12, design 1 approved; 36 active minutes (the planners worked through the wait, so
   none of it is idle)
 
+- 17:45, the five planners have reported; their contract requests are folded into T00's
+  plan; T13 (shared UI) cut out of T00 (D-20); decisions D-17 to D-28 recorded; T00 set
+  `ready` and its executor (Opus) started, with a second Opus agent bringing the other
+  plans in line with the contracts' final names. Wave 1 is to start when T00 reports its
+  M6 (contracts and test support final), while T00 finishes the gate and the release
+  checks; 69 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
@@ -136,6 +143,13 @@ say in. One line each, with where the reasoning is.
 | Date | Decision | Where it is recorded |
 |---|---|---|
 | 2026-12-17 | No opening question was asked: the brief settles them | Kickoff, above |
+| 2026-12-17 | Join layouts for 5, 7 and 8 pictures, which no listed layout fits exactly: grids with an empty slot (background colour), or a short last row scaled up in tight mode | `architecture.md` D-17 |
+| 2026-12-17 | Straightening never replaces a crop made by hand: it is kept while it fits, else shrunk about its centre | `architecture.md` D-18 |
+| 2026-12-17 | The approved exception "a cleaned copy of a picture stored sideways keeps its orientation field" is read as any orientation other than upright (upside-down and mirrored too) | `architecture.md` D-19 |
+| 2026-12-17 | Marks behave as paint on the picture: a later flip mirrors text, an unlocked resize stretches marks | `architecture.md` D-25 |
+| 2026-12-17 | Tap-to-swap is tap a cell, Swap, tap another, because a plain tap selects a cell for its crop | `architecture.md` D-26 |
+| 2026-12-17 | Android backup is switched off for the app, so session files and preferences never reach a cloud backup | `architecture.md` D-22 |
+| 2026-12-17 | The foundation task was cut in two (T13 takes the shared UI) to shorten the serial start | `architecture.md` D-20 |
 
 ## Incidents
 
