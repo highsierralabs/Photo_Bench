@@ -105,7 +105,7 @@ class ViewerListingTest {
             L.assertValue(l, "FocalLength", "4.35 mm")
             L.assertValue(l, "ColorSpace", "sRGB")
             L.assertValue(l, "ExifVersion", "2.32")
-            L.assertValue(l, "DateTime", ViewerPlanted.DATE_TIME)
+            L.assertValue(l, "DateTime", "2002-03-04 05:06:07 " + ViewerPlanted.OFFSET_TIME) // M8: shown for reading, with its offset
             L.assertValue(l, "Make", ViewerPlanted.MAKE)
             L.assertValue(l, "0xBEEF", ViewerPlanted.UNKNOWN_TAG_VALUE)
             for (ref in listOf("GPSLatitudeRef", "GPSLongitudeRef", "GPSAltitudeRef")) {

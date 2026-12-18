@@ -1,6 +1,7 @@
 package com.highsierralabs.photobench.core.meta
 
 import com.highsierralabs.photobench.core.model.MetaKind
+import com.highsierralabs.photobench.core.model.MetaReport
 import com.highsierralabs.photobench.core.model.PictureFormat
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -78,6 +79,35 @@ data class StripSummary(
     val removed: Set<MetaKind>,
     val orientationKept: Int?,
 )
+
+/**
+ * (v1.1 fixes, M8) Finer facts behind two of a report's kinds, for the clean screen's wording only. Kinds, never a value.
+ * Every CAMERA in [MetaReport.kinds] comes with at least one of the first four; XMP without [XMP_CONTENT] means every XMP
+ * packet found holds no property.
+ */
+enum class KindDetail {
+    /** CAMERA: what took the picture: Make, Model, LensMake, LensModel, LensSpecification, PNG "Source". */
+    CAMERA_MODEL,
+
+    /** CAMERA: how it was taken: the Exif IFD's capture settings (exposure, aperture, ISO, focal length, flash, white balance, ...). */
+    CAMERA_SETTINGS,
+
+    /** CAMERA: BodySerialNumber, LensSerialNumber or ImageUniqueID. */
+    CAMERA_SERIAL,
+
+    /** CAMERA: an EXIF maker note. */
+    MAKER_NOTES,
+
+    /**
+     * XMP: at least one XMP packet holds a property (an element or attribute inside `rdf:RDF` beyond `rdf:about` and the
+     * namespaces), or could not be read or scanned. Absent while XMP is in the kinds: every packet is empty, such as
+     * `<x:xmpmeta><rdf:RDF/></x:xmpmeta>`.
+     */
+    XMP_CONTENT,
+}
+
+/** (v1.1 fixes, M8) A [MetaReport] with the [KindDetail]s found by the same walk. [Meta.report] is this report alone. */
+data class DetailedReport(val report: MetaReport, val details: Set<KindDetail>)
 
 /** Thrown inside a walk; turned into [MetaResult.Failed] at the public boundary. */
 internal class MetaException(val failure: MetaFailure, val detail: String) : RuntimeException(detail)

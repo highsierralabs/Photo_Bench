@@ -177,7 +177,7 @@ internal object Webp {
             return
         }
         if (size > Png.READ_CAP) {
-            if (name == "EXIF") found.exif(null) else kinds += MetaKind.XMP
+            if (name == "EXIF") found.exif(null) else found.xmpUnread()
             sink?.block(BlockKind.UNKNOWN, "${name.trimEnd()} chunk too large to read", total)
             r.skip(size)
             return
@@ -190,7 +190,7 @@ internal object Webp {
             val off = if (Hints.startsWith(d, 0, n, "Exif\u0000\u0000")) 6 else 0
             found.exif(Tiff.read(d, off, n - off))
         } else {
-            Hints.xmp(d, 0, n, kinds)
+            Hints.xmp(d, 0, n, found)
         }
     }
 }

@@ -14,7 +14,10 @@ import java.util.concurrent.CancellationException
  * - JPEG: EXIF (IFD0, Exif, GPS, Interop; IFD1's thumbnail as a block; the maker note as a block), XMP and extended XMP as
  *   text, IPTC-IIM datasets from APP13, COM comments; content credentials (APP11), gain map (MPF, ISO 21496-1, the image after
  *   the primary EOI) and every other APPn but JFIF, ICC and Adobe as blocks with their size.
- * - PNG: tEXt, zTXt and iTXt (XMP and raw profiles decoded), eXIf, tIME; caBX, gmAP/gdAT and other ancillary chunks as blocks.
+ * - PNG: tEXt, zTXt and iTXt (XMP and raw profiles decoded; other keywords in the group of their meaning, `Png.textGroup`),
+ *   eXIf, tIME; caBX, gmAP/gdAT and other ancillary chunks as blocks.
+ * - Dates (v1.1 fixes): EXIF date-times as `YYYY-MM-DD HH:MM:SS` with their OffsetTime, IPTC dates and times likewise;
+ *   anything that does not parse as written.
  * - WebP: EXIF and XMP chunks (in ANMF frames too); C2PA and unknown chunks as blocks.
  * - HEIF and OTHER: [MetaListing.empty] (the clean screen reads HEIC through ExifInterface).
  *

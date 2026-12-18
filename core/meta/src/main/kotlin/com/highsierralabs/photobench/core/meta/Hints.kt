@@ -17,10 +17,91 @@ internal object Hints {
         "c2pa" to MetaKind.CONTENT_CREDENTIALS,
     ).map { (s, k) -> s.toByteArray(Charsets.ISO_8859_1) to k }
 
-    /** XMP plus every hint the packet's bytes [off, off+len) contain. */
-    fun xmp(b: ByteArray, off: Int, len: Int, into: MutableSet<MetaKind>) {
+    /**
+     * XMP plus every hint the packet's bytes [off, off+len) contain; [KindDetail.XMP_CONTENT] into found's details unless
+     * the packet is empty ([xmpHasContent]). An extended XMP segment is a piece of a packet: always content.
+     */
+    fun xmp(b: ByteArray, off: Int, len: Int, found: Found, extended: Boolean = false) {
+        val into = found.kinds
         into += MetaKind.XMP
         for ((needle, kind) in XMP_HINTS) if (kind !in into && contains(b, off, len, needle)) into += kind
+        if (KindDetail.XMP_CONTENT !in found.details && (extended || xmpHasContent(b, off, len))) found.details += KindDetail.XMP_CONTENT
+    }
+
+    /**
+     * (M8) Whether an XMP packet at b[off, off+len) holds a property. A bounded, byte-wise scan of the markup, not a parser:
+     * processing instructions (`<?xpacket ...?>`), comments, whitespace, a BOM, and the wrappers `x:xmpmeta`, `x:xapmeta`
+     * and `rdf:RDF` (any prefix, any attributes) are not content; nor is an `rdf:Description` whose only attributes are
+     * namespaces (`xmlns...`) and `rdf:about`. Anything else is content: another element, another attribute, text, CDATA.
+     * A packet whose markup ends inside a tag counts as content (it cannot be told empty).
+     */
+    fun xmpHasContent(b: ByteArray, off: Int, len: Int): Boolean {
+        val end = off + len
+        var i = off
+        fun at(k: Int): Int = if (k < end) b[k].toInt() and 0xFF else -1
+        fun startsAt(k: Int, s: String): Boolean = k + s.length <= end && (s.indices).all { b[k + it] == s[it].code.toByte() }
+        fun find(from: Int, s: String): Int {
+            var k = from
+            while (k + s.length <= end) { if (startsAt(k, s)) return k; k++ }
+            return -1
+        }
+        fun space(c: Int) = c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D
+        fun nameEnd(from: Int): Int { var k = from; while (k < end && !space(at(k)) && at(k) != '>'.code && at(k) != '/'.code && at(k) != '='.code) k++; return k }
+        fun local(from: Int, to: Int): String {
+            var s = from
+            for (k in from until to) if (b[k] == ':'.code.toByte()) s = k + 1
+            return String(b, s, to - s, Charsets.ISO_8859_1)
+        }
+        while (i < end) {
+            val c = at(i)
+            when {
+                space(c) || c == 0 -> i++
+                c == 0xEF && at(i + 1) == 0xBB && at(i + 2) == 0xBF -> i += 3
+                c != '<'.code -> return true // text outside the wrappers' markup
+                startsAt(i, "<?") -> { val k = find(i + 2, "?>"); if (k < 0) return true; i = k + 2 }
+                startsAt(i, "<!--") -> { val k = find(i + 4, "-->"); if (k < 0) return true; i = k + 3 }
+                startsAt(i, "<!") -> return true // CDATA or a declaration: not an empty packet
+                startsAt(i, "</") -> { val k = find(i + 2, ">"); if (k < 0) return true; i = k + 1 }
+                else -> {
+                    val ns = i + 1
+                    val ne = nameEnd(ns)
+                    if (ne == ns) return true
+                    val name = local(ns, ne)
+                    val wrapper = name == "xmpmeta" || name == "xapmeta" || name == "RDF"
+                    if (!wrapper && name != "Description") return true
+                    // Attributes up to '>' (quoted values may hold '>').
+                    var k = ne
+                    while (true) {
+                        while (k < end && space(at(k))) k++
+                        if (k >= end) return true
+                        if (at(k) == '>'.code) { k++; break }
+                        if (at(k) == '/'.code) { if (at(k + 1) != '>'.code) return true; k += 2; break }
+                        val an = k
+                        val ae = nameEnd(an)
+                        if (ae == an) return true
+                        val attr = String(b, an, ae - an, Charsets.ISO_8859_1)
+                        val aLocal = local(an, ae)
+                        k = ae
+                        while (k < end && space(at(k))) k++
+                        if (at(k) == '='.code) {
+                            k++
+                            while (k < end && space(at(k))) k++
+                            val q = at(k)
+                            if (q != '"'.code && q != '\''.code) return true
+                            var j = k + 1
+                            while (j < end && at(j) != q) j++
+                            if (j >= end) return true
+                            k = j + 1
+                        }
+                        val structural = attr == "xmlns" || attr.startsWith("xmlns:") || (name == "Description" && aLocal == "about") ||
+                            (wrapper && name != "RDF" && aLocal == "xmptk")
+                        if (!structural) return true
+                    }
+                    i = k
+                }
+            }
+        }
+        return false
     }
 
     fun contains(b: ByteArray, off: Int, len: Int, needle: ByteArray): Boolean {

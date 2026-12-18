@@ -97,8 +97,8 @@ internal object Jpeg {
                         }
                         0xE1 -> when (id) {
                             "Exif" -> found.exif(if (n >= 6) Tiff.read(scratch, 6, n - 6) else null)
-                            XMP_ID -> Hints.xmp(scratch, id.length + 1, n - id.length - 1, kinds)
-                            EXT_XMP_ID -> Hints.xmp(scratch, id.length + 1, n - id.length - 1, kinds)
+                            XMP_ID -> Hints.xmp(scratch, id.length + 1, n - id.length - 1, found)
+                            EXT_XMP_ID -> Hints.xmp(scratch, id.length + 1, n - id.length - 1, found, extended = true)
                             else -> kinds += MetaKind.OTHER
                         }
                         0xE2 -> when (id) {

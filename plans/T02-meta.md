@@ -142,6 +142,12 @@ Proof: `WebpStripTest` (simple lossy, simple lossless, extended with ICCP+EXIF+X
 - **Bounds:** at most 2,000 fields and 200 blocks (beyond: not listed, `complete = false`); every read already bounded by the walks (64 KiB segment, 1 MiB chunk, 1 MiB inflate); IIM and 8BIM walks check every length against their buffer. No `println`, no logging, no value in any exception message or `toString`.
 Proof (`ListerTests.kt`): `ViewerListingTest` - for `ViewerFixtures.jpeg` (ImageIO base, with and without a real thumbnail JPEG), `.png` and `.webp`, `missingFrom(listing)` is empty, `complete` is true, the GPS fields read `12.5`, `-140.25` and `1234.5 m above sea level`, ExposureTime `1/250 s`, the IPTC names, every field in its KDoc group, and no planted value in `listing.toString()`. `ListerRobustnessTest` - every prefix of each viewer fixture and 2,000 seeded mutations each: never throws, a prefix ending before the walk's end says `complete = false`; a cyclic IFD, a count of 0x7FFFFFFF, an IFD offset past the end, a zTXt bomb (64 MiB of zeros deflated) and an IPTC dataset longer than its resource finish fast with `complete = false` or a bounded value. `ListerEmptyTest` - an ImageIO JPEG and PNG and a simple WebP with no metadata give an empty listing, complete; HEIF and OTHER give `MetaListing.empty`; an `IOException` from the stream passes out. The 41 earlier tests still pass. One new case seen to fail on a broken copy (the GPS ref sign ignored), then pass.
 
+**M8. Version 1.1 fixes and polish (2026-12-18; the stranger's report, item 1.9; screenshots `shot-104.png`, `shot-105.png`).** Three polish items (P), JVM only. Work:
+- **P1, dates for reading.** The lister shows an EXIF date-time (`DateTime`, `DateTimeOriginal`, `DateTimeDigitized`) written `YYYY:MM:DD HH:MM:SS` as `YYYY-MM-DD HH:MM:SS`, followed by ` ` and the offset when the matching OffsetTime field (`OffsetTime`, `OffsetTimeOriginal`, `OffsetTimeDigitized`) reads `+HH:MM` or `-HH:MM`; `GPSDateStamp` `YYYY:MM:DD` as `YYYY-MM-DD`; IPTC dates `CCYYMMDD` as `YYYY-MM-DD` and times `HHMMSS±HHMM` as `HH:MM:SS ±HH:MM`. Only the separators change: the digits are the file's, nothing is converted to another zone or calendar. A value that does not match the pattern exactly (a range check included: month 01-12, day 01-31, hour 00-23, minute 00-59, second 00-60) is shown as written. String building only: no `java.text`, no `DateTimeFormatter`, no locale. The OffsetTime fields stay listed on their own.
+- **P2, PNG text keys by meaning.** `PNG:<type>:<keyword>` fields go where a reader looks: `Author`, `Copyright` -> IDENTITY; `Software` -> SOFTWARE; `Creation Time` (and ImageMagick's `date:create`, `date:modify`, `date:timestamp`) -> DATES; `Source` (the device, per the PNG spec) -> CAMERA; `Title`, `Description`, `Comment`, `Disclaimer`, `Warning` and every unknown keyword -> COMMENTS. Keyword match ignores case. Keys unchanged. This departs from the literal text of `MetaGroup`'s KDoc ("COMMENTS: ... PNG tEXt, zTXt and iTXt chunks other than XMP and raw profiles"): a KDoc-only CCR-2.5 below, no signature changes. JPEG and WebP: no keyed text outside EXIF (grouped by tag already), IPTC and XMP (each its own group by the contract); nothing moves there.
+- **P3, what T09's summary needs.** `MetaReport.kinds` (core/model, frozen) has one CAMERA kind and one XMP kind. Additive, in core/meta's own API: `enum class KindDetail { CAMERA_MODEL, CAMERA_SETTINGS, CAMERA_SERIAL, MAKER_NOTES, XMP_CONTENT }`, `data class DetailedReport(report: MetaReport, details: Set<KindDetail>)`, and `Meta.detailedReport(source)`, the same walk as `Meta.report` (which now returns its `report` part, unchanged). CAMERA in kinds always comes with at least one camera detail; XMP in kinds without `XMP_CONTENT` means every XMP packet found holds no property (an empty `<rdf:RDF/>`, a bare `rdf:Description`); a packet that cannot be read or scanned counts as content. Never a value.
+Proof: `ListerPolishTest` (new, in `ListerTests.kt`): the date forms and their fallbacks; PNG keywords in their groups; `DetailedReportTest` (new): make-and-model only gives CAMERA_MODEL alone, settings give CAMERA_SETTINGS, the stranger's empty packet (rebuilt in the test) gives XMP without XMP_CONTENT, the viewer fixture's packet gives XMP_CONTENT, and for every earlier fixture `report` equals `detailedReport().report` and CAMERA implies a camera detail. `ViewerListingTest`'s pinned `DateTime` value moves to the new form. Each new case seen to fail on the code as it was.
+
 ## 6. Validation and acceptance
 
 Commands (each Gradle call preceded, in the same shell call, by `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
@@ -220,6 +226,37 @@ Failed repairs: none (the three first-run failures were faults in tests, each fi
 
 Failed repairs (M7): none.
 
+### Version 1.1 fixes and polish, M8 (2026-12-18)
+
+- Started 09:25 PST (`date`).
+- [x] M8 written into §5 before code.
+- [x] Tests first (`PolishTests.kt`, `ListerPolishTest`, 6 cases), run on the code as it was: `JVM FAIL ...ListerPolishTest#`
+  `exifDatesReadAsDatesWithTheirOffset`, `#theViewerFixturesDatesCarryTheirOffsets`, `#unparsableDatesAreShownAsWritten` (the
+  leap-second case), `#iptcDatesAndTimesReadAsDates`, `#pngTextKeysAreGroupedByMeaning`; "core/meta: JVM 57/62 passed",
+  "CHECK FAIL T02". (`theFormatDoesNotDependOnTheLocale` passed before and after: it guards, it does not show a change.)
+- [x] P1 and P2 written (`Listing.kt`: `Text.exifDateTime/exifDate/exifOffset/iptcDate/iptcTime`, `Png.textGroup` for the
+  PNG fields, IPTC date and time datasets; `ExifLister.kt`: DATES fields held until IFD0 and the Exif IFD are read, then
+  written in file order with the paired offset; GPSDateStamp; `Png.kt`: `textGroup`, and `textKind` follows it). Then
+  `ViewerListingTest#valuesAreFormattedForReading` failed on its pinned `DateTime` (the old look); brought up to date in one
+  line. 62/62.
+- [x] P3 written (`Api.kt` `KindDetail`, `DetailedReport`; `Meta.detailedReport`, `report` its first part; `Plan.kt`
+  `Found.details`, `xmpUnread`, `textKind`, `detailSet`; `Tiff.kt` camera details; `Hints.xmp` takes the `Found` and
+  scans the packet, `Hints.xmpHasContent`). `DetailedReportTests.kt`, `DetailedReportTest` (5 cases). 67/67, CHECK PASS.
+- [x] Seen to fail on a broken copy (planted, then restored from a backup under `.tmp/T02/bak`): camera tags all classed
+  CAMERA_SETTINGS (the old "model and settings" as one) and `xmpHasContent` always true -> `JVM FAIL ...DetailedReportTest#`
+  `theDetailedReportIsTheReportForEveryFixture`, `#anEmptyXmpPacketIsXmpWithoutContent`, `#eachCameraDetail`,
+  `#makerAndModelAloneAreTheModelNotTheSettings`; "core/meta: JVM 63/67 passed", "CHECK FAIL T02". Restored: 67/67, CHECK PASS.
+- [x] The stranger's sample (`holiday_sideways_with_location.jpg`, a generated picture, read in place by a scratch test
+  that was deleted after; nothing copied): `detailedReport` kinds HDR_GAIN_MAP, DATES, XMP, CONTENT_CREDENTIALS,
+  OTHER_EMBEDDED, COMMENTS, CAMERA, ORIENTATION with details `[CAMERA_MODEL]` only (no settings, no XMP content); the lister
+  lists Make, Model, Orientation, DateTime (19 characters, now `YYYY-MM-DD HH:MM:SS`), XMP (the 58-character markup), COM.
+- [x] Acceptance (09:39): `node scripts/check-task.mjs T02` -> "core/meta: JVM 67/67 passed", "CHECK PASS T02" (10 s). API lint
+  (`runLintCore('T02')`, NewApi at minSdk 29 over every `core/*/src/main`): `{"code":0,"errors":[]}`. Search of
+  `core/meta/src/main` for `java.awt`, `javax.`, `java.nio.file`, `println`, `Log.`, `java.text`, `DateTimeFormatter`: no
+  match (comments aside).
+
+Failed repairs (M8): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17: **A defect in T00's test fixtures (not fixed here, reported).** `FabricatedMeta.expectedKindsFor(WEBP)` removes `HDR_GAIN_MAP` (`core/model/src/testFixtures/.../FabricatedMeta.kt` line 63), but for a `gainMapMetadata = true` meta `WebpFixtures.container` writes `Payloads.xmpPacket(meta)` (`WebpFixtures.kt` line 28), and that packet carries the `hdrgm:` namespace and `hdrgm:Version` (`Bytes.kt` line 144), which this plan's XMP hints report as `HDR_GAIN_MAP`. So `Meta.report` of `WebpFixtures.container(..., FabricatedMeta.FULL)` says `expectedKindsFor(WEBP) + HDR_GAIN_MAP`. A device case in T04 or T09 that compares a WebP report with `expectedKindsFor(WEBP)` for FULL will see one kind more. Suggested fix (T00's): subtract `HDR_GAIN_MAP` for WebP only when the XMP packet is not written or `gainMapMetadata` is false. This task's table adds the kind and says why (`Samples.webpFixtures`).
@@ -231,6 +268,12 @@ Failed repairs (M7): none.
   `webp()` near line 334) does not look inside ANMF either: its `findings` cannot see a frame's unknown sub-chunk, and
   `imageDataHash` of an animated WebP hashes no frame bitstream (only top-level VP8 and VP8L). This module's own walker
   now covers frames; a device check that relies on `ContainerWalker` for an animated WebP proves less than it says.
+
+- 2026-12-18 (M8, inferred, not tested): on the device the stranger's viewer showed the empty packet as "XMP packet
+  (empty)", but on the JVM the lister shows that same file's packet as its 58-character markup. "(empty)" is what
+  `ListingSink.field` writes for an empty value, so the bytes the app read on the device probably held no text there: a
+  Photo Picker copy may differ from the file pushed (MediaProvider can redact bytes). Not checked; a device case (T09's or
+  T10's) would tell. Either way `xmpHasContent` treats NULs as space, so a zeroed packet is also XMP without content.
 
 ## 10. Decision log
 
@@ -290,9 +333,43 @@ Failed repairs (M7): none.
   negative and "below sea level"; PNG tIME as `yyyy-MM-dd HH:mm:ss UTC`; an empty value as "(empty)"; enum codes not known
   as "Unknown (n)". `ImageMagick` raw profiles (`Raw profile type exif|app1|iptc|xmp`) are decoded from hex, at most 1 MiB.
 
+- 2026-12-18 (M8, the date format): the lister writes an EXIF date-time `YYYY:MM:DD HH:MM:SS` as `YYYY-MM-DD HH:MM:SS`,
+  plus ` ±HH:MM` from its OffsetTime field (DateTime/OffsetTime, DateTimeOriginal/OffsetTimeOriginal,
+  DateTimeDigitized/OffsetTimeDigitized) when that reads exactly `+HH:MM` or `-HH:MM` (hours 00-23, minutes 00-59);
+  GPSDateStamp `YYYY:MM:DD` as `YYYY-MM-DD`; IPTC dates (1:70, 2:30, 2:37, 2:47, 2:55, 2:62) `CCYYMMDD` as `YYYY-MM-DD`,
+  times (1:80, 2:35, 2:38, 2:60, 2:63) `HHMMSS±HHMM` as `HH:MM:SS ±HH:MM` and `HHMMSS` as `HH:MM:SS`. Ranges checked: month
+  01-12, day 01-31, hour 00-23, minute 00-59, second 00-60 (a leap second is valid EXIF). Anything else is shown as written.
+  ISO 8601 order with a space, not a `T`: readable and the same in every locale; the digits are ASCII ones from the file,
+  built by string concatenation (no `java.text`, no `DateTimeFormatter`, nothing locale-dependent). No zone conversion, and
+  SubSecTime is not folded in (it stays its own field). The OffsetTime fields stay listed on their own. Why the offset is
+  folded only into its own date: the field says which date it qualifies.
+- 2026-12-18 (M8): PNG text keywords by meaning (case ignored): Author, Copyright IDENTITY; Software SOFTWARE; Creation
+  Time and ImageMagick's date:create, date:modify, date:timestamp DATES; Source CAMERA (the PNG spec's "device used to
+  create the image"); Title, Description, Comment, Disclaimer, Warning and unknown keywords COMMENTS. Labels stay the
+  keyword. This supersedes the M7 entry "every PNG text chunk ... is in COMMENTS" and departs from `MetaGroup`'s KDoc text:
+  CCR-2.5. The report's kind for a keyword now follows the same function (so `author` and `date:create` are AUTHOR and DATES
+  in the report too, where they were OTHER; an unknown keyword stays OTHER). JPEG and WebP: nothing moves (no keyed text
+  outside EXIF, IPTC and XMP, which have their own groups).
+- 2026-12-18 (M8): The summary's need is met in core/meta's own API, additively, not in `MetaReport` (frozen):
+  `KindDetail` and `DetailedReport` in `Api.kt`, `Meta.detailedReport(source): MetaResult<DetailedReport>` (one walk, the
+  same `MetaReport` as `Meta.report`, which now unwraps it). CAMERA splits into CAMERA_MODEL (Make, Model, LensMake,
+  LensModel, LensSpecification, PNG Source), CAMERA_SETTINGS (the Exif IFD's capture settings), CAMERA_SERIAL
+  (BodySerialNumber, LensSerialNumber, ImageUniqueID) and MAKER_NOTES; XMP_CONTENT is set when a packet holds a property or
+  could not be read (inflate failure, a chunk over the cap, a raw profile not scanned, an extended XMP segment). The scan is
+  byte-wise and bounded, not an XML parser; a packet cut inside a tag counts as content. Details are only reported with
+  their kind (`Found.detailSet`).
+
 ## 11. Contract change requests
 
-Filed at planning; T00's plan settled all four (2026-12-17). Each request's fate is at its start. None open.
+- **CCR-2.5** [open, KDoc only, T00's] **(`core/model`, `MetaListing.kt`, the `MetaGroup` KDoc):** M8 puts PNG text
+  keywords in the group of their meaning. The KDoc's lines should read, additively: IDENTITY "... Artist, Copyright,
+  ImageUniqueID; PNG text Author and Copyright"; SOFTWARE "... HostComputer; PNG text Software"; DATES "... PNG tIME; PNG
+  text Creation Time (and date:create, date:modify, date:timestamp)"; CAMERA "... LensSpecification; PNG text Source";
+  COMMENTS "JPEG COM segments; PNG tEXt, zTXt and iTXt chunks with any other keyword (Title, Description, Comment,
+  Disclaimer, Warning, unknown keywords); EXIF UserComment and ImageDescription". No signature changes; `ViewerFixtures`
+  plants Comment, Description and Title only, which stay in COMMENTS. Not blocking: the code and its tests are done.
+
+Filed at planning; T00's plan settled the first four (2026-12-17). Each request's fate is at its start. CCR-2.5 (above) is open.
 
 - **CCR-2.1** [folded (T00 §4.2.8); `PictureFormat` also carries its `mimeType` and the one `sniff` rule; `MetaReport.kept` is computed from `cleanable` and `orientation`] **(`core/model`, `MetaReport.kt`):** `enum class PictureFormat { JPEG, PNG, WEBP, HEIF, OTHER }`; `enum class MetaKind { LOCATION, CAMERA, DATES, THUMBNAIL, SOFTWARE, AUTHOR, COMMENTS, XMP, IPTC, CONTENT_CREDENTIALS, HDR_GAIN_MAP, OTHER_EMBEDDED, ORIENTATION, OTHER }` (adds `IPTC`, which OUT-4 names and §4's list lacks, and `OTHER`, so nothing removed goes unreported; maker notes are reported as CAMERA); `enum class CleanBlocker { NOT_LOSSLESS, TRUNCATED, MALFORMED, UNSUPPORTED_FEATURE }`; `data class MetaReport(format: PictureFormat, kinds: Set<MetaKind>, orientation: Int, colourProfile: Boolean, metadataBytes: Long, cleanable: Boolean, blocker: CleanBlocker?)`. No field ever holds a metadata value. Why: T09 words the kinds and must say "the colour profile is kept" and why a file cannot be cleaned.
 - **CCR-2.2** [folded as `MediaSaver.saveStream(displayName, mimeType, size: IntSize?, write: suspend (OutputStream) -> Unit): SavedPicture` (T00 §4.4.4): a throw or a cancellation inside `write` removes the row, instead of a `Boolean` result and a `Uri?`. This module does not call `MediaSaver`; T09 does] **(`contracts`, `MediaSaver.kt`):** besides "save encoded bytes", a streaming form `save(displayName, mimeType, write: (OutputStream) -> Boolean): Uri?` that writes into the pending row and deletes the row when `write` returns false or throws. Why: the stripper streams a 25 MB clean straight into MediaStore and must be able to abandon a copy cleanly; "save bytes" alone forces T09 to hold the whole copy in memory.
@@ -323,3 +400,15 @@ seen to fail on a broken copy. Not verified: real photos (none read here; the ph
 the orchestrator's); Shift_JIS UserComment and big-endian UNICODE UserComment (no fixture); the lister on Android 10
 itself (the API lint passes; T10's smoke runs it); T09's binding to `MetaLister` (T09's or T10's). Defects outside my
 paths: none found.
+
+### Version 1.1 fixes and polish, M8: outcomes (2026-12-18, 09:25 to 09:41 PST)
+
+Done, all three polish items; nothing left. P1: the viewer's dates read `2001-02-03 04:05:06`, with ` -03:30` when the
+paired OffsetTime is valid; IPTC dates and times and GPSDateStamp likewise; anything unparsable as written; no locale in
+play (Decision log, the date format). P2: PNG text keywords in the group of their meaning; unknown ones in COMMENTS; the
+report's kinds follow the same function; nothing applies to JPEG or WebP; KDoc-only CCR-2.5 open for T00. P3: additive
+`Meta.detailedReport` with `KindDetail` (CAMERA_MODEL, CAMERA_SETTINGS, CAMERA_SERIAL, MAKER_NOTES, XMP_CONTENT) for T09's
+summary; `Meta.report` unchanged in what it returns. 11 new JVM cases (67 in all); the new cases failed on the code as it
+was (P1, P2) or on a broken copy (P3), then passed. Not verified: the look on a device (no emulator in this brief; T09's
+viewer and summary are where it shows); why the device viewer showed the stranger's packet as "(empty)" while the JVM shows
+its markup (Surprises, M8; inferred, not tested); T09's use of `detailedReport` (theirs).

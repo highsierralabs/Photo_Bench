@@ -60,6 +60,29 @@ internal class Found(val format: PictureFormat, val sink: ListingSink? = null) {
     var colourProfile = false
     var dropped = 0L
 
+    /** (M8) The finer facts behind CAMERA and XMP; see [detailSet]. */
+    val details = HashSet<KindDetail>()
+
+    /** An XMP packet that was not read or scanned: XMP, and counted as content (it cannot be told empty). */
+    fun xmpUnread() {
+        kinds += MetaKind.XMP
+        details += KindDetail.XMP_CONTENT
+    }
+
+    /** A kind from a PNG text keyword, with its detail (PNG "Source" names the device; an XMP or raw profile not scanned). */
+    fun textKind(kind: MetaKind) {
+        when (kind) {
+            MetaKind.XMP -> xmpUnread()
+            MetaKind.CAMERA -> { kinds += kind; details += KindDetail.CAMERA_MODEL }
+            else -> kinds += kind
+        }
+    }
+
+    /** The details whose kind the report carries. */
+    fun detailSet(): Set<KindDetail> = details.filterTo(HashSet()) { d ->
+        if (d == KindDetail.XMP_CONTENT) MetaKind.XMP in kinds else MetaKind.CAMERA in kinds
+    }
+
     /** Records the first EXIF block's TIFF info (later blocks add kinds only). */
     fun exif(info: TiffInfo?) {
         if (info == null) {
@@ -68,6 +91,7 @@ internal class Found(val format: PictureFormat, val sink: ListingSink? = null) {
             return
         }
         kinds += info.kinds
+        details += info.details
         if (exif == ExifState.NONE) {
             exif = ExifState.READ
             orientation = info.orientation

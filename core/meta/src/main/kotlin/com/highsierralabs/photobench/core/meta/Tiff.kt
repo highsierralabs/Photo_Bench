@@ -3,7 +3,7 @@ package com.highsierralabs.photobench.core.meta
 import com.highsierralabs.photobench.core.model.MetaKind
 
 /** What one EXIF block says: the kinds it carries (values never kept) and its orientation (1..8, 1 when absent). */
-internal class TiffInfo(val kinds: Set<MetaKind>, val orientation: Int)
+internal class TiffInfo(val kinds: Set<MetaKind>, val orientation: Int, val details: Set<KindDetail> = emptySet())
 
 /**
  * A bounded reader of an EXIF TIFF block held in memory: both byte orders; IFD0, the Exif IFD (0x8769), the GPS IFD
@@ -44,6 +44,14 @@ internal object Tiff {
         0xA432, 0xA460, 0xA461, 0xA462,
     )
 
+    /** (M8) What a CAMERA tag is: the model, a serial number, or the maker note; any other CAMERA tag is a capture setting. */
+    private val CAMERA_DETAIL: Map<Int, KindDetail> = mapOf(
+        0x010F to KindDetail.CAMERA_MODEL, 0x0110 to KindDetail.CAMERA_MODEL, 0xA432 to KindDetail.CAMERA_MODEL,
+        0xA433 to KindDetail.CAMERA_MODEL, 0xA434 to KindDetail.CAMERA_MODEL,
+        0xA431 to KindDetail.CAMERA_SERIAL, 0xA435 to KindDetail.CAMERA_SERIAL, 0xA420 to KindDetail.CAMERA_SERIAL,
+        0x927C to KindDetail.MAKER_NOTES,
+    )
+
     /** Pointer tags in IFD0 that are structure, not content. */
     private val IFD0_STRUCTURE: Set<Int> = setOf(TAG_ORIENTATION, TAG_EXIF_IFD, TAG_GPS_IFD, TAG_INTEROP_IFD)
 
@@ -58,6 +66,11 @@ internal object Tiff {
         if (t.u16(2) != 42) return null
         val ifd0 = t.u32(4)
         val kinds = HashSet<MetaKind>()
+        val details = HashSet<KindDetail>()
+        fun camera(tag: Int) {
+            kinds += MetaKind.CAMERA
+            details += CAMERA_DETAIL[tag] ?: KindDetail.CAMERA_SETTINGS
+        }
         val visited = HashSet<Long>()
         var budget = MAX_ENTRIES
         var orientation = 1
@@ -97,12 +110,12 @@ internal object Tiff {
                 TAG_GPS_IFD -> gpsPtr = t.u32(e[3].toInt() + 8)
             }
             val k = IFD0_KINDS[tag]
-            if (k != null) kinds += k else if (tag !in IFD0_STRUCTURE) kinds += MetaKind.OTHER
+            if (k == MetaKind.CAMERA) camera(tag) else if (k != null) kinds += k else if (tag !in IFD0_STRUCTURE) kinds += MetaKind.OTHER
         }
         if (exifPtr >= 0) entries(exifPtr)?.forEach { e ->
             val tag = e[0].toInt()
             val k = IFD0_KINDS[tag]
-            if (k != null) kinds += k else if (tag in CAPTURE_SETTINGS) kinds += MetaKind.CAMERA
+            if (k == MetaKind.CAMERA || (k == null && tag in CAPTURE_SETTINGS)) camera(tag) else if (k != null) kinds += k
         }
         if (gpsPtr >= 0) entries(gpsPtr)?.let { if (it.isNotEmpty()) kinds += MetaKind.LOCATION }
         val ifd1 = nextOf(ifd0)
@@ -110,7 +123,7 @@ internal object Tiff {
 
         if (orientation != 1) kinds += MetaKind.ORIENTATION
         if (kinds.isEmpty()) kinds += MetaKind.OTHER
-        return TiffInfo(kinds, orientation)
+        return TiffInfo(kinds, orientation, details)
     }
 
     private class Block(val b: ByteArray, val off: Int, val len: Int, val le: Boolean) {

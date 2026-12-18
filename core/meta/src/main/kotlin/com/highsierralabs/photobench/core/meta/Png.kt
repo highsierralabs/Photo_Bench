@@ -1,6 +1,7 @@
 package com.highsierralabs.photobench.core.meta
 
 import com.highsierralabs.photobench.core.model.BlockKind
+import com.highsierralabs.photobench.core.model.MetaGroup
 import com.highsierralabs.photobench.core.model.MetaKind
 import java.util.zip.CRC32
 import java.util.zip.Inflater
@@ -102,7 +103,7 @@ internal object Png {
             val head = minOf(len, 80L).toInt()
             r.read(scratch, 0, head)
             r.skip(len - head)
-            if (name == "eXIf") found.exif(null) else kinds += textKind(keyword(scratch, head))
+            if (name == "eXIf") found.exif(null) else found.textKind(textKind(keyword(scratch, head)))
             sink?.block(BlockKind.UNKNOWN, "$name chunk too large to read", 12 + len)
             return
         }
@@ -122,35 +123,35 @@ internal object Png {
                 val off = if (Hints.startsWith(d, 0, n, "Exif\u0000\u0000")) 6 else 0
                 found.exif(Tiff.read(d, off, n - off))
             }
-            "tEXt" -> kinds += textKind(keyword(d, n))
+            "tEXt" -> found.textKind(textKind(keyword(d, n)))
             "zTXt" -> {
                 val kw = keyword(d, n)
                 val k = textKind(kw)
                 if (k == MetaKind.XMP && kw.length + 2 <= n) {
-                    inflate(d, kw.length + 2, n - kw.length - 2)?.let { Hints.xmp(it, 0, it.size, kinds) } ?: kinds.add(MetaKind.XMP)
+                    inflate(d, kw.length + 2, n - kw.length - 2)?.let { Hints.xmp(it, 0, it.size, found) } ?: found.xmpUnread()
                 } else {
-                    kinds += k
+                    found.textKind(k)
                 }
             }
             "iTXt" -> {
                 val kw = keyword(d, n)
                 val k = textKind(kw)
                 if (k != MetaKind.XMP) {
-                    kinds += k
+                    found.textKind(k)
                     return
                 }
                 // keyword\0 flag method language\0 translated\0 text
                 var i = kw.length + 1
-                if (i + 2 > n) { kinds += MetaKind.XMP; return }
+                if (i + 2 > n) { found.xmpUnread(); return }
                 val compressed = d[i].toInt() != 0
                 i += 2
                 while (i < n && d[i].toInt() != 0) i++
                 i++
                 while (i < n && d[i].toInt() != 0) i++
                 i++
-                if (i > n) { kinds += MetaKind.XMP; return }
-                if (compressed) inflate(d, i, n - i)?.let { Hints.xmp(it, 0, it.size, kinds) } ?: kinds.add(MetaKind.XMP)
-                else Hints.xmp(d, i, n - i, kinds)
+                if (i > n) { found.xmpUnread(); return }
+                if (compressed) inflate(d, i, n - i)?.let { Hints.xmp(it, 0, it.size, found) } ?: found.xmpUnread()
+                else Hints.xmp(d, i, n - i, found)
             }
         }
     }
@@ -162,14 +163,32 @@ internal object Png {
     }
 
     private fun textKind(keyword: String): MetaKind = when (keyword) {
-        "Author", "Copyright" -> MetaKind.AUTHOR
-        "Creation Time" -> MetaKind.DATES
-        "Software" -> MetaKind.SOFTWARE
-        "Comment", "Description", "Title", "Disclaimer", "Warning" -> MetaKind.COMMENTS
-        "Source" -> MetaKind.CAMERA
         "XML:com.adobe.xmp", "Raw profile type xmp" -> MetaKind.XMP
         "Raw profile type iptc" -> MetaKind.IPTC
-        else -> MetaKind.OTHER
+        else -> when (textGroup(keyword)) {
+            MetaGroup.IDENTITY -> MetaKind.AUTHOR
+            MetaGroup.DATES -> MetaKind.DATES
+            MetaGroup.SOFTWARE -> MetaKind.SOFTWARE
+            MetaGroup.CAMERA -> MetaKind.CAMERA
+            else -> if (keyword.lowercase() in COMMENT_KEYWORDS) MetaKind.COMMENTS else MetaKind.OTHER
+        }
+    }
+
+    private val COMMENT_KEYWORDS = setOf("comment", "description", "title", "disclaimer", "warning")
+
+    /**
+     * (M8) The viewer's group for a PNG text keyword other than XMP and raw profiles, by what the PNG specification's
+     * keywords mean (case ignored): Author and Copyright IDENTITY, Software SOFTWARE, Creation Time (and ImageMagick's
+     * date:create, date:modify, date:timestamp) DATES, Source (the device) CAMERA; Title, Description, Comment, Disclaimer,
+     * Warning and every unknown keyword COMMENTS. The report's kind for the same keyword follows the same meaning (an
+     * unknown keyword is OTHER there).
+     */
+    internal fun textGroup(keyword: String): MetaGroup = when (keyword.lowercase()) {
+        "author", "copyright" -> MetaGroup.IDENTITY
+        "software" -> MetaGroup.SOFTWARE
+        "creation time", "date:create", "date:modify", "date:timestamp" -> MetaGroup.DATES
+        "source" -> MetaGroup.CAMERA
+        else -> MetaGroup.COMMENTS
     }
 
     /** Inflates at most [READ_CAP] bytes; null when the data is not a valid zlib stream. */

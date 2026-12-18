@@ -39,18 +39,27 @@ object Meta {
      * (truncated, malformed, an unsupported feature) gives Ok with cleanable false, its blocker, and the kinds seen
      * before the fault; so does an EXIF block whose orientation cannot be read (MALFORMED).
      */
-    fun report(source: ByteSource): MetaResult<MetaReport> = guard {
+    fun report(source: ByteSource): MetaResult<MetaReport> = when (val d = detailedReport(source)) {
+        is MetaResult.Ok -> MetaResult.Ok(d.value.report)
+        is MetaResult.Failed -> d
+    }
+
+    /**
+     * (v1.1 fixes, M8) [report] with the [KindDetail]s the same walk found: whether CAMERA is the model, the settings, a
+     * serial number or a maker note, and whether an XMP packet holds anything. One walk, the same results as [report].
+     */
+    fun detailedReport(source: ByteSource): MetaResult<DetailedReport> = guard {
         when (val p = pass1(source, headersOnly = false)) {
             is Pass1.Unrecognised -> notJpegPngWebp(p.format)
-            is Pass1.Heif -> MetaResult.Ok(MetaReport(PictureFormat.HEIF, emptySet(), 1, false, 0, false, CleanBlocker.NOT_LOSSLESS))
+            is Pass1.Heif -> MetaResult.Ok(DetailedReport(MetaReport(PictureFormat.HEIF, emptySet(), 1, false, 0, false, CleanBlocker.NOT_LOSSLESS), emptySet()))
             is Pass1.Broken -> {
                 val f = p.found
-                MetaResult.Ok(MetaReport(f.format, f.kinds.toSet(), f.orientation, f.colourProfile, f.dropped, false, blockerOf(p.error.failure)))
+                MetaResult.Ok(DetailedReport(MetaReport(f.format, f.kinds.toSet(), f.orientation, f.colourProfile, f.dropped, false, blockerOf(p.error.failure)), f.detailSet()))
             }
             is Pass1.Done -> {
                 val f = p.found
                 val readable = f.exif != ExifState.UNREADABLE
-                MetaResult.Ok(MetaReport(f.format, f.kinds.toSet(), f.orientation, f.colourProfile, f.dropped, readable, if (readable) null else CleanBlocker.MALFORMED))
+                MetaResult.Ok(DetailedReport(MetaReport(f.format, f.kinds.toSet(), f.orientation, f.colourProfile, f.dropped, readable, if (readable) null else CleanBlocker.MALFORMED), f.detailSet()))
             }
         }
     }

@@ -37,7 +37,18 @@ internal class ExifLister(private val b: ByteArray, private val off: Int, privat
         sink.damaged = true
     }
 
+    /** (M8) The DATES fields of IFD0 and the Exif IFD, held until both are read so a date can carry its OffsetTime. */
+    private val dates = ArrayList<Pair<Entry, Def>>()
+
     fun run() {
+        try {
+            walk()
+        } finally {
+            flushDates()
+        }
+    }
+
+    private fun walk() {
         if (len < 8 || off < 0 || off + len > b.size) return damaged()
         le = when {
             b[off] == 'I'.code.toByte() && b[off + 1] == 'I'.code.toByte() -> true
@@ -121,7 +132,27 @@ internal class ExifLister(private val b: ByteArray, private val off: Int, privat
         }
         val def = MAIN[e.tag]
         if (def == null) sink.field(MetaGroup.EXIF_OTHER, Text.hex4(e.tag), "Tag ${Text.hex4(e.tag)}", raw(e))
+        else if (def.group == MetaGroup.DATES) dates += e to def
         else sink.field(def.group, def.key, def.label, format(e, def))
+    }
+
+    /**
+     * (M8) The held DATES fields, in file order. A date-time written "YYYY:MM:DD HH:MM:SS" is shown "YYYY-MM-DD HH:MM:SS",
+     * with " +HH:MM" from its OffsetTime field when that one is valid; anything else as written (Text.exifDateTime).
+     */
+    private fun flushDates() {
+        if (dates.isEmpty()) return
+        val held = dates.toList()
+        dates.clear()
+        for ((e, def) in held) {
+            var v = format(e, def)
+            if (def.f == F.DATETIME) {
+                val partner = OFFSET_OF[e.tag]
+                val o = held.firstOrNull { it.first.tag == partner }?.let { (oe, od) -> format(oe, od) }
+                v = Text.exifDateTime(v, o) ?: v
+            }
+            sink.field(def.group, def.key, def.label, v)
+        }
     }
 
     private fun gps(es: List<Entry>) {
@@ -220,11 +251,12 @@ internal class ExifLister(private val b: ByteArray, private val off: Int, privat
 
     private fun format(e: Entry, def: Def): String {
         if (e.count == 0L) return "(empty)"
-        if (def.f != F.TEXT && def.f != F.VERSION && def.f != F.USER_COMMENT && def.f != F.XP && def.f != F.COMPONENTS &&
+        if (def.f != F.TEXT && def.f != F.DATETIME && def.f != F.DATE && def.f != F.VERSION && def.f != F.USER_COMMENT && def.f != F.XP && def.f != F.COMPONENTS &&
             def.f != F.ENUM && !isNumeric(e.type)) return raw(e)
         val first = { nums(e, 1).firstOrNull() }
         return when (def.f) {
-            F.TEXT -> if (e.type == ASCII || e.type == UNDEFINED) text(e) else raw(e)
+            F.TEXT, F.DATETIME -> if (e.type == ASCII || e.type == UNDEFINED) text(e) else raw(e)
+            F.DATE -> if (e.type == ASCII || e.type == UNDEFINED) text(e).let { Text.exifDate(it) ?: it } else raw(e)
             F.NUM -> joined(e)
             F.EXPOSURE -> first()?.let(::exposure) ?: raw(e)
             F.FNUM -> first()?.let { "f/" + plain(it) } ?: raw(e)
@@ -364,7 +396,7 @@ internal class ExifLister(private val b: ByteArray, private val off: Int, privat
         sink.field(MetaGroup.LOCATION, "GPSAltitude", "Altitude", if (below) "-$s m below sea level" else "$s m above sea level")
     }
 
-    private enum class F { TEXT, NUM, EXPOSURE, FNUM, MM, EV, M, DEGREES, VERSION, USER_COMMENT, XP, FLASH, LENS, ENUM, COMPONENTS, GPS_TIME, DOTTED }
+    private enum class F { TEXT, DATETIME, DATE, NUM, EXPOSURE, FNUM, MM, EV, M, DEGREES, VERSION, USER_COMMENT, XP, FLASH, LENS, ENUM, COMPONENTS, GPS_TIME, DOTTED }
 
     private class Def(val key: String, val label: String, val group: MetaGroup, val f: F)
 
@@ -391,6 +423,9 @@ internal class ExifLister(private val b: ByteArray, private val off: Int, privat
         const val TAG_MAKER_NOTE = 0x927C
         const val TAG_IPTC = 0x83BB
         const val TAG_XMP = 0x02BC
+
+        /** (M8) Each date-time tag's OffsetTime tag. */
+        val OFFSET_OF: Map<Int, Int> = mapOf(0x0132 to 0x9010, 0x9003 to 0x9011, 0x9004 to 0x9012)
 
         fun typeSize(type: Int): Long = when (type) {
             BYTE, ASCII, SBYTE, UNDEFINED -> 1
@@ -434,7 +469,7 @@ internal class ExifLister(private val b: ByteArray, private val off: Int, privat
             0x0128 to d("ResolutionUnit", "Resolution unit", O, F.ENUM),
             0x012D to d("TransferFunction", "Transfer function", O, F.NUM),
             0x0131 to d("Software", "Software", S),
-            0x0132 to d("DateTime", "Date and time (modified)", D),
+            0x0132 to d("DateTime", "Date and time (modified)", D, F.DATETIME),
             0x013B to d("Artist", "Artist", I),
             0x013C to d("HostComputer", "Host computer", S),
             0x013E to d("WhitePoint", "White point", O, F.NUM),
@@ -459,8 +494,8 @@ internal class ExifLister(private val b: ByteArray, private val off: Int, privat
             0x8834 to d("ISOSpeedLatitudeyyy", "ISO speed latitude yyy", P, F.NUM),
             0x8835 to d("ISOSpeedLatitudezzz", "ISO speed latitude zzz", P, F.NUM),
             0x9000 to d("ExifVersion", "EXIF version", O, F.VERSION),
-            0x9003 to d("DateTimeOriginal", "Date and time taken", D),
-            0x9004 to d("DateTimeDigitized", "Date and time digitised", D),
+            0x9003 to d("DateTimeOriginal", "Date and time taken", D, F.DATETIME),
+            0x9004 to d("DateTimeDigitized", "Date and time digitised", D, F.DATETIME),
             0x9010 to d("OffsetTime", "Time zone (modified)", D),
             0x9011 to d("OffsetTimeOriginal", "Time zone (taken)", D),
             0x9012 to d("OffsetTimeDigitized", "Time zone (digitised)", D),
@@ -554,7 +589,7 @@ internal class ExifLister(private val b: ByteArray, private val off: Int, privat
             0x001A to d("GPSDestDistance", "Destination distance", L, F.NUM),
             0x001B to d("GPSProcessingMethod", "Positioning method", L, F.USER_COMMENT),
             0x001C to d("GPSAreaInformation", "Area information", L, F.USER_COMMENT),
-            0x001D to d("GPSDateStamp", "GPS date", L),
+            0x001D to d("GPSDateStamp", "GPS date", L, F.DATE),
             0x001E to d("GPSDifferential", "Differential correction", L, F.ENUM),
             0x001F to d("GPSHPositioningError", "Horizontal positioning error", L, F.M),
         )

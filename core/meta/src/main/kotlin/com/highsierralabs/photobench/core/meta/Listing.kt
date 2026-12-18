@@ -119,6 +119,64 @@ internal object Text {
         return sb.toString()
     }
 
+    // ------------------------------------------------------------------ dates (M8)
+    // Only separators change: the digits are the file's; no zone, calendar or locale is applied (no java.text, no
+    // DateTimeFormatter). A value not exactly of the form, or with a field out of range, gives null: the caller shows it as
+    // written.
+
+    private fun digits(s: String, from: Int, n: Int): Int {
+        if (from + n > s.length) return -1
+        var v = 0
+        for (k in from until from + n) {
+            val c = s[k]
+            if (c !in '0'..'9') return -1
+            v = v * 10 + (c - '0')
+        }
+        return v
+    }
+
+    private fun dateOk(month: Int, day: Int) = month in 1..12 && day in 1..31
+    private fun timeOk(h: Int, m: Int, s: Int) = h in 0..23 && m in 0..59 && s in 0..60
+
+    /** EXIF "YYYY:MM:DD HH:MM:SS" as "YYYY-MM-DD HH:MM:SS", with " " and [offset] when that is a valid "+HH:MM"/"-HH:MM". */
+    fun exifDateTime(s: String, offset: String? = null): String? {
+        if (s.length != 19 || s[4] != ':' || s[7] != ':' || s[10] != ' ' || s[13] != ':' || s[16] != ':') return null
+        if (digits(s, 0, 4) < 0 || !dateOk(digits(s, 5, 2), digits(s, 8, 2))) return null
+        if (!timeOk(digits(s, 11, 2), digits(s, 14, 2), digits(s, 17, 2))) return null
+        val base = s.substring(0, 4) + "-" + s.substring(5, 7) + "-" + s.substring(8)
+        val o = offset?.let(::exifOffset)
+        return if (o != null) "$base $o" else base
+    }
+
+    /** EXIF "YYYY:MM:DD" (GPSDateStamp) as "YYYY-MM-DD". */
+    fun exifDate(s: String): String? {
+        if (s.length != 10 || s[4] != ':' || s[7] != ':') return null
+        if (digits(s, 0, 4) < 0 || !dateOk(digits(s, 5, 2), digits(s, 8, 2))) return null
+        return s.substring(0, 4) + "-" + s.substring(5, 7) + "-" + s.substring(8)
+    }
+
+    /** An EXIF OffsetTime "+HH:MM" or "-HH:MM", as written, when valid. */
+    fun exifOffset(s: String): String? {
+        if (s.length != 6 || (s[0] != '+' && s[0] != '-') || s[3] != ':') return null
+        return if (digits(s, 1, 2) in 0..23 && digits(s, 4, 2) in 0..59) s else null
+    }
+
+    /** IPTC-IIM "CCYYMMDD" as "YYYY-MM-DD". */
+    fun iptcDate(s: String): String? {
+        if (s.length != 8 || digits(s, 0, 4) < 0 || !dateOk(digits(s, 4, 2), digits(s, 6, 2))) return null
+        return s.substring(0, 4) + "-" + s.substring(4, 6) + "-" + s.substring(6)
+    }
+
+    /** IPTC-IIM "HHMMSS±HHMM" as "HH:MM:SS ±HH:MM" (and "HHMMSS" as "HH:MM:SS"). */
+    fun iptcTime(s: String): String? {
+        if (s.length != 6 && s.length != 11) return null
+        if (!timeOk(digits(s, 0, 2), digits(s, 2, 2), digits(s, 4, 2))) return null
+        val t = s.substring(0, 2) + ":" + s.substring(2, 4) + ":" + s.substring(4, 6)
+        if (s.length == 6) return t
+        if ((s[6] != '+' && s[6] != '-') || digits(s, 7, 2) !in 0..23 || digits(s, 9, 2) !in 0..59) return null
+        return t + " " + s[6] + s.substring(7, 9) + ":" + s.substring(9)
+    }
+
     /** "0x" and four upper-case hex digits (MetaField's key rule for an unknown tag). */
     fun hex4(tag: Int): String = "0x" + Integer.toHexString(tag and 0xFFFF).uppercase().padStart(4, '0')
 
@@ -406,7 +464,7 @@ internal class ListingSink {
         when {
             kw == "XML:com.adobe.xmp" -> xmp("XMP", src, off, len)
             kw.startsWith("Raw profile type ") -> rawProfile(kw.substring(17).lowercase(), src, off, len, total)
-            else -> field(MetaGroup.COMMENTS, "PNG:$type:$kw", kw, if (utf8) Text.utf8(src, off, len) else Text.latin1(src, off, len))
+            else -> field(Png.textGroup(kw), "PNG:$type:$kw", kw, if (utf8) Text.utf8(src, off, len) else Text.latin1(src, off, len))
         }
     }
 
@@ -578,6 +636,16 @@ internal object Iptc {
             return if (len == 3 && b[off].toInt() == 0x1B && b[off + 1].toInt() == 0x25 && b[off + 2].toInt() == 0x47) "UTF-8" else Text.hex(b, off, len)
         }
         if (rec > 2 && !Text.printable(b, off, len)) return Text.hex(b, off, len)
-        return Text.utf8(b, off, len)
+        val s = Text.utf8(b, off, len)
+        val key = rec * 1000 + ds
+        return when (key) {
+            in DATES -> Text.iptcDate(s) ?: s
+            in TIMES -> Text.iptcTime(s) ?: s
+            else -> s
+        }
     }
+
+    /** (M8) The IIM date datasets (CCYYMMDD) and time datasets (HHMMSS±HHMM), as record * 1000 + dataset. */
+    private val DATES = setOf(1070, 2030, 2037, 2047, 2055, 2062)
+    private val TIMES = setOf(1080, 2035, 2038, 2060, 2063)
 }
