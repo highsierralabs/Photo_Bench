@@ -116,6 +116,9 @@ class EditorViewModel(private val services: Services, initial: EditorSnapshot) :
     fun undo() = holder.undo()
     fun redo() = holder.redo()
 
+    /** (v1.1, ED-9) Back to the opened document, one undoable step; handled like [undo] as to pending work and the tool. */
+    fun reset() = holder.reset()
+
     /** Selecting the active tool deselects it; an id the screen does not offer is ignored. The view fits the new frame. */
     fun selectTool(id: String?) {
         val before = holder.toolId

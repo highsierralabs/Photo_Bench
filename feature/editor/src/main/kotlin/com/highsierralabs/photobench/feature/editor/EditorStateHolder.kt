@@ -68,6 +68,18 @@ class EditorStateHolder(initial: EditorSnapshot) {
         set(session.redo())
     }
 
+    /** (v1.1, ED-9) Whether Reset would add a step: the committed document differs from the one the history was opened with. */
+    val canReset: Boolean get() = session.canReset
+
+    /**
+     * (v1.1, ED-9) Back to the document as opened, as one undoable step (History.reset: push(first)). Pending work is
+     * treated as by [undo]: the active session's finishPending first, then the proposal is dropped. The tool stays.
+     */
+    fun reset() {
+        finishPending()
+        set(session.reset())
+    }
+
     /** null deselects. An id the screen does not offer is ignored (returns false). Selecting the active tool deselects it. */
     fun selectTool(id: String?): Boolean {
         val known = knownTools

@@ -66,6 +66,9 @@ object EditorTags {
     const val BACK: String = "pb.editor.back"
     const val UNDO: String = "pb.editor.undo"
     const val REDO: String = "pb.editor.redo"
+
+    /** (v1.1, ED-9) The top bar's Reset: back to the document as opened. */
+    const val RESET: String = "pb.editor.reset"
     const val SAVE: String = "pb.editor.save"
     const val REMOVE_METADATA: String = "pb.editor.removeMetadata"
     const val FIT: String = "pb.editor.fit"
@@ -82,7 +85,7 @@ internal val LocalEditorProbe = compositionLocalOf<EditorProbe?> { null }
 
 /**
  * The editor (ED-1 to ED-4, ED-6, PL-1): the picture in a zoomable viewport, painted only through Imaging.paint (D-01); the
- * top bar (Back, Undo, Redo, Save); the tool rail; the active tool's overlay over the picture and its controls under it (or
+ * top bar (Back, Undo, Redo, Reset (v1.1, ED-9), Save); the tool rail; the active tool's overlay over the picture and its controls under it (or
  * beside it on a wide window, BenchScaffold's rule). [tools] is the rail in order; a snapshot's tool id that matches none is
  * ignored.
  */
@@ -111,6 +114,7 @@ fun EditorScreen(
 
     val canUndo by remember { derivedStateOf { vm.session.canUndo } }
     val canRedo by remember { derivedStateOf { vm.session.canRedo } }
+    val canReset by remember { derivedStateOf { vm.session.canReset } }
     val contentSize by remember(frame) { derivedStateOf { ViewMatrices.frameSize(vm.committed, frame) } }
     val loading = vm.preview == null
     val cleanable by remember { derivedStateOf { vm.removeMetadataSource } }
@@ -124,10 +128,12 @@ fun EditorScreen(
                 TopBar(
                     canUndo = canUndo && !loading,
                     canRedo = canRedo && !loading,
+                    canReset = canReset && !loading,
                     canSave = !loading,
                     onBack = { if (vm.back()) onEvent(EditorEvent.Back) },
                     onUndo = { vm.undo() },
                     onRedo = { vm.redo() },
+                    onReset = { vm.reset() },
                     onSave = { onEvent(EditorEvent.Save(vm.prepareSave())) },
                 )
             },
@@ -186,10 +192,12 @@ fun EditorScreen(
 private fun TopBar(
     canUndo: Boolean,
     canRedo: Boolean,
+    canReset: Boolean,
     canSave: Boolean,
     onBack: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onReset: () -> Unit,
     onSave: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -202,6 +210,10 @@ private fun TopBar(
         }
         IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag(EditorTags.REDO)) {
             Icon(painterResource(BenchIcons.Redo), stringResource(CommonR.string.pb_redo))
+        }
+        // ED-9: asks nothing; Undo takes it back. Not BenchIcons.Reset, which is the geometry tool's "reset crop".
+        IconButton(onClick = onReset, enabled = canReset, modifier = Modifier.testTag(EditorTags.RESET)) {
+            Icon(painterResource(BenchIcons.ResetAll), stringResource(CommonR.string.pb_reset))
         }
         Spacer(Modifier.weight(1f))
         FilledTonalButton(onClick = onSave, enabled = canSave, modifier = Modifier.padding(end = 4.dp).testTag(EditorTags.SAVE)) {

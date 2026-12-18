@@ -17,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -157,7 +159,7 @@ class HostSetup(app: Application, private val picture: String, private val size:
  * T05's debug host: the real editor (EditorScreen with editorOwnTools()) over real Imaging from T04's factory with a
  * session it creates. `node scripts/device.mjs host T05 --on phone [--extra key=value ...]`. Extras: pb.picture = card
  * (default) | neutral | file:<device path>; pb.size = WxH (default 3000x2000); pb.tool = geometry | resize; pb.scene =
- * straightened | cropped | turned; pb.probe = true logs one `PB_PROBE {json}` line per layout change (window px); pb.theme and
+ * straightened | cropped | turned; pb.hostRoom = true (the editor below the Recreate button); pb.probe = true logs one `PB_PROBE {json}` line per layout change (window px); pb.theme and
  * pb.orientation are the base's.
  */
 class DebugHostActivity : HostActivity() {
@@ -183,7 +185,14 @@ class DebugHostActivity : HostActivity() {
                 val vm = viewModel<EditorViewModel>(key = "pb.editor", factory = EditorViewModel.factory(services, initial))
                 EditorHostProbe.vm = vm
                 CompositionLocalProvider(LocalServices provides services) {
-                    EditorScreen(vm, editorOwnTools(), onEvent = { EditorHostProbe.events += it }, probe = EditorHostProbe.probe)
+                    // pb.hostRoom = true moves the editor down below the base's Recreate button, so a screenshot shows the
+                    // whole top bar (Save included) at the window's full width (v1.1, M7).
+                    val room = if (extras.string("pb.hostRoom") == "true") {
+                        Modifier.padding(top = 64.dp)
+                    } else {
+                        Modifier
+                    }
+                    EditorScreen(vm, editorOwnTools(), onEvent = { EditorHostProbe.events += it }, modifier = room, probe = EditorHostProbe.probe)
                 }
                 if (extras.string("pb.probe") == "true") {
                     LaunchedEffect(vm) {
