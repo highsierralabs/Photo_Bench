@@ -61,15 +61,24 @@ class LicenceTextTest {
     }
 }
 
-/** A-3: the help screen's two new lines. */
+/** A-3: the help screen's two new lines (the name line reworded in the 1.1 fixes, stranger report 1.6). */
 class HelpTextTest {
     private val strings = File("src/main/res/values/strings.xml").readText()
     private val about = File("src/main/kotlin/com/highsierralabs/photobench/AboutScreen.kt").readText()
 
     @Test
     fun theHelpSaysTheNameIsKeptAndWhereRemoveMetadataIs() {
-        // The same sentence as the clean screen's notice (T09 C-3).
-        assertTrue(strings.contains("<string name=\"about_privacy_name\">The file name is kept. Rename the copy if the name itself gives something away.</string>"))
+        // What really happens (1.6): kept when the picture comes with a name; a Photo Picker picture has none, so the copy
+        // gets a dated name and the save screen of an edit or a join lets you name it. The clean screen's notice (T09) uses
+        // the same sense: "The file name is kept when the picture comes with one".
+        val name = Regex("<string name=\"about_privacy_name\">(.*?)</string>").find(strings)!!.groupValues[1]
+        assertEquals(
+            "The file name is kept when the picture comes with one, as when it is shared in from another app. " +
+                "A picture chosen in the Photo Picker comes with none, so its copy gets a dated name; " +
+                "in an edit or a join, the save screen lets you name it. " +
+                "Rename the copy if the name itself gives something away.",
+            name,
+        )
         val share = Regex("<string name=\"about_share_targets\">(.*?)</string>").find(strings)!!.groupValues[1]
         assertTrue(share, share.contains("one Photo Bench tile with a small arrow") && share.contains("Remove metadata is behind the arrow"))
         // Both are shown on the help screen.

@@ -43,7 +43,7 @@
     <string name="about_privacy_sees">It sees only the pictures you choose in it or share to it. It asks for no storage or photo permission.</string>
     <string name="about_privacy_copies">While you work on a picture, a copy of it is kept inside the app, so that an interrupted session can be restored. That copy is not in your gallery and is not backed up. It is deleted when you leave the picture, or after 7 days at most.</string>
     <string name="about_privacy_metadata">Every picture it saves has its metadata removed: location, camera, dates, software, author, comments, thumbnails, XMP, IPTC and Content Credentials. The colour profile is kept, so colours look the same.</string>
-    <string name="about_privacy_name">The file name is kept. Rename the copy if the name itself gives something away.</string>
+    <string name="about_privacy_name">The file name is kept when the picture comes with one, as when it is shared in from another app. A picture chosen in the Photo Picker comes with none, so its copy gets a dated name; in an edit or a join, the save screen lets you name it. Rename the copy if the name itself gives something away.</string>
     <string name="about_limits_heading">Limits</string>
     <string name="about_limits_hdr">Ultra HDR is not kept. Edited and cleaned Pixel photos are standard dynamic range: they look the same in most apps, but lose the extra brightness on HDR screens.</string>
     <string name="about_limits_heic">HEIC pictures cannot be cleaned without re-encoding, so Remove metadata offers a high-quality JPEG copy instead.</string>

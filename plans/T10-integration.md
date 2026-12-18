@@ -250,6 +250,22 @@ T09 M5, T13 M7).
 - Acceptance: `check-task T10` and `check-task T10 --device --on phone` pass; each new case and the new check seen to fail
   once on its planted fault, then pass; the release facts above; screenshots opened and described.
 
+**M10. Version 1.1 fixes and polish.** Written 2026-12-18 09:26 (start 09:25 by `date`; limit 75 minutes, so 10:40). Device role
+`phone2`, shared with T06 through the lease (released the moment I stop looking). Source: the second stranger's report
+(`stranger-2/REPORT.md`), items 1.6 and 2.12. Two items, nothing else in `app/` changes:
+- **P [1.6] About says "The file name is kept".** Pictures chosen in the Photo Picker come with no file name (C-2: the
+  picker hides it) and their copies get a dated name, so the line overstates. New `about_privacy_name`: the name is kept when
+  the picture comes with one (shared in from another app), otherwise the copy gets a dated name, and the save screen lets
+  you name it. Short. T09 words the same point on the Remove metadata screen in parallel ("The file name is kept when the
+  picture comes with one"), so the About line uses that sense; no code reads the string except `AboutScreen`. `HelpTextTest`
+  pins the old text and is updated with it. Before and after screenshots of the About screen, opened.
+- **P [2.12] "Edit a picture" opens a picker that allows several pictures.** To check: what the home asks the picker for
+  (`rememberLauncher(1)` -> `SystemPicturePicker` -> `PickVisualMedia` or `PickMultipleVisualMedia`), what the picker then
+  shows on the AVD (the report's `shot-003.png` shows a selection counter, Preview and Done), and what happens when more than
+  one is picked. If the editor flow is for one picture, ask for one; log what was found and done.
+- Acceptance: `check-task T10` exits 0 (JVM tests include the updated `HelpTextTest`); About screen before and after,
+  opened; the picker looked at on `phone2`.
+
 **Defects found elsewhere.** A case that fails because of another module's code is not worked round here: no copy of its code, no cast, no local patch. The executor records it under Surprises as "Defect in Tnn: <one line>", with the failing case, what it expected and saw, the file and line in that module, and the smallest way to see it (a debug host scene or a single test); tells the orchestrator in its next report; and carries on with the milestones the defect does not block. The orchestrator reopens that plan (`in-progress`) and has its executor fix it; this task reruns the case afterwards. If the defect blocks every remaining milestone, this plan goes `blocked` with the reason in Progress.
 
 ## 6. Validation and acceptance
@@ -562,6 +578,43 @@ planted-fault pass):
   (`p-join-reset`); the clean screen (`l-clean`) with an (i) per card, the viewer (`p-viewer`, `l-viewer`). For the polish
   list (none in `app/`), in Outcomes.
 
+### Version 1.1 fixes and polish, M10 (2026-12-18, role phone2; start 09:25 by `date`)
+
+- [x] M10 written into §5 before code (09:26).
+- [x] **P [1.6] About line.** `about_privacy_name` in `app/src/main/res/values/strings.xml` now reads: "The file name is
+  kept when the picture comes with one, as when it is shared in from another app. A picture chosen in the Photo Picker
+  comes with none, so its copy gets a dated name; in an edit or a join, the save screen lets you name it. Rename the copy
+  if the name itself gives something away." (The old line was "The file name is kept. Rename the copy if the name itself
+  gives something away."; the join's and the editor's save screens have the name field, the clean screen has none, so the
+  save-screen clause names "an edit or a join".) `HelpTextTest` pinned the old text and now pins the new one. Seen to fail
+  once: with the old string put back in `strings.xml` (temporarily, restored at once), `check-task T10` printed `JVM FAIL
+  ...HelpTextTest#theHelpSaysTheNameIsKeptAndWhereRemoveMetadataIs`, `app: JVM 21/22 passed`; with the new string,
+  `app: JVM 22/22 passed`, `CHECK PASS T10`.
+- [x] **P [2.12] "Edit a picture" and several pictures: nothing to change.** What was found, on phone2 with three generated
+  pictures put into its media store (removed afterwards):
+  - The home asks for one: `HomeScreen` calls `picker.rememberLauncher(1)`, which `pickRequestFor(1, ...)` turns into
+    `PickRequest.Single`, i.e. `ActivityResultContracts.PickVisualMedia()`. Its intent, read from the pinned
+    `activity-1.13.0` bytecode (`javap -c`), is `android.provider.action.PICK_IMAGES` with the image type and the launch
+    tab and accent colour extras, and no `EXTRA_PICK_IMAGES_MAX`. `dumpsys activity` on the device showed that same
+    action going to the Google Photo Picker.
+  - The picker of this image shows a check mark, a counter and a Done bar even for that request (`picker-edit-tap1.png`:
+    one tile checked, "1", Preview, Done). A second tap does not add a picture: it moves the check to the second tile
+    and the counter stays "1" (`picker-edit-tap2.png`). Done then opened the editor on that second picture
+    (`editor-after-done.png`, the red card). So it is single selection with a confirm step, which is what the stranger
+    saw and read as "allows several pictures".
+  - For contrast, "Join pictures" on the same picker: two taps give two check marks and "2" (`picker-join-tap2.png`).
+  - If a picker ever did return several for the single request, `PickVisualMedia.parseResult` hands back the first and
+    `AppViewModel.onPickedOne` takes one (`uris.take(1)`).
+  - Decision: no code change (the multiple form is used only for Join and Remove metadata, as designed). Changing the
+    picker's confirm step is not ours: it is the system's.
+- [x] Screenshots (phone2, `.tmp/T10/v11fix/`, all opened): `about-before.png` (the old line at the top of the Privacy
+  text, "The file name is kept. Rename the copy if the name itself gives something away."), `about-after.png` and `about-after2.png` (the new paragraph
+  whole, six lines instead of two, between the metadata paragraph and Limits; nothing cut or overlapping; the second shot is
+  scrolled up a little so its first words show). The emulator lease was held by T06 for about 9 minutes, so the after shot
+  waited; released at 09:40.
+- [x] `node scripts/check-task.mjs T10`: `app: JVM 22/22 passed`, `CHECK PASS T10` (31 s). No device run (nothing the
+  device cases cover changed: the only edit in `app/src/main` is one string).
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. **The shell cannot hand the app a readable picture for a multiple share.** `am start --grant-read-uri-permission`
@@ -616,6 +669,16 @@ planted-fault pass):
   sheet's drag handle takes it, showing a "Drag handle" tooltip; the keyboard's own check key does not `[O]`.
 
 ## 10. Decision log
+
+- 2026-12-18 (M10). **P 2.12: "Edit a picture" already asks the picker for one picture; no change.** The plan's M2 chose
+  `rememberLauncher(1)` (a single pick) on purpose and nothing in this log chose otherwise. The picker's check mark,
+  counter and Done bar are its own confirm step: a second tap moves the check, the counter stays at 1 (seen on phone2).
+  Evidence in Progress (M10).
+- 2026-12-18 (M10). **P 1.6: the About line names the cases** (shared in with a name; Photo Picker without one; the save
+  screen of an edit or a join lets you name the copy) and keeps its old last sentence, so the privacy advice is not lost.
+  It does not promise a rename control on the clean screen (stranger 1.7 is T09's), which is why the save-screen clause
+  says "an edit or a join". T09 words the clean screen's notice with the same sense ("kept when the picture comes with
+  one").
 
 - 2026-12-18 (M9). **ED-9's case is the external check** `checks/restore-v11.mjs`: Reset then Undo through the app in the
   join and in the editor, both after a process death, in one flow. It counts as ED-9's third case (with T05's and T07's)
@@ -699,6 +762,15 @@ app's own instrumentation is the app's package, while the provider is declared i
 - **Noted for T02 and T00, not a request** [settled: the contract is `MetadataStripper.strip(input: File, output: File, policy)` (T00 §4.2.8), T02 implements it as `FileStripper` (T02 §4), and there is no `MetadataInspector` (T00 D-T00-25)]: T00 §4.2.6 defines `MetadataStripper.strip(ByteArray, policy)` and `MetadataInspector.inspect(ByteArray)`; T02 §4 publishes `Meta.strip(ByteSource, OutputStream, mode)` and `Meta.report`. This task adapts whichever exists; T04's request C-1 asks for the streaming form in the contract.
 
 ## 12. Outcomes and retrospective
+
+### Version 1.1 fixes and polish (M10, 2026-12-18)
+
+Done: P 1.6 (the About line says what really happens to a file name; `HelpTextTest` updated and seen to fail on the old
+string) and P 2.12 (checked: the single request is what is sent and the picker keeps one selection, so nothing was
+changed). One string and one test line changed in `app/`. Left: nothing. Not verified: the About line on a real phone; the
+Photo Picker's behaviour on other picker versions (this emulator's Google Photo Picker only; on the Android 10 fallback
+document picker "Edit a picture" is a plain single pick, inferred and not run). Defects outside `app/`: none. Started 09:25, finished 09:40 by
+`date`.
 
 ### Version 1.1 (M9, 2026-12-18)
 
