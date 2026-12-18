@@ -52,6 +52,21 @@ asked about exists and holds nine files.
 
 | Design | Tag | Approved | The operator's words |
 |---|---|---|---|
+| 1 | `photo-bench-design-1` | 2026-12-17 17:12 | "Approve and build (Recommended)", the first option of the approval question, chosen without a note |
+
+The question, word for word: "Photo Bench: approve design 1 and start the autonomous
+build? The design is in C:\highsierralabs\Photo_Bench (architecture.md, AGENTS.md,
+plans/). Approving creates the private GitHub repo highsierralabs/Photo_Bench, pushes the
+design, and starts the build (13 tasks, Opus subagents, one Codex review round plus one
+confirmation). I return only if an agreed row (A1-A11) must change. Three additions of
+mine to check: C2PA content credentials are stripped as metadata; a cleaned copy of a
+sideways-stored picture keeps only its EXIF orientation field so it opens upright; JUnit
+4 (EPL-1.0) is used for tests only and never ships." Options: approve and build; change
+something; stop here. The summary given with it listed the five design additions to the
+requirements, the stack, the prototype's figures, the task order, what cannot be verified
+here, the two incidents, and the agreed list A1 to A11 word for word.
+
+No change was asked for before approving.
 
 ## Clock
 
@@ -71,6 +86,11 @@ the whole run stood idle in the waits below.
   Its packages and the pushed photos were removed from the phone, the emulator stopped.
   28 active minutes
 
+- 17:07, design 1 committed (`9865f02`) and put to the operator; five planners writing
+  plan bodies; 31 active minutes
+- 17:12, design 1 approved; 36 active minutes (the planners worked through the wait, so
+  none of it is idle)
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
@@ -84,6 +104,9 @@ the whole run stood idle in the waits below.
 
 **Waits on the operator.** One line each: asked at, answered at, what was asked, and
 from when to when nothing of the run was working. Only that idle part comes out.
+
+- Asked 17:08, answered 17:12: the approval of design 1. Planners were working
+  throughout: no idle time.
 
 ## Design changes
 

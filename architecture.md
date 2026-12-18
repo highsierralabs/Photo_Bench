@@ -4,7 +4,7 @@ Photo Bench is a personal Android image editor for the operator's own phone and 
 open a picture or several, make a few common edits or join them, save a clean copy with
 no metadata, and send it on. Offline and private: no accounts, no cloud, no network.
 
-Status: design 1, put to the operator for approval, not yet approved.
+Status: approved by the operator, 2026-12-17, tag `photo-bench-design-1`.
 
 Evidence tags: `[O]` observed in this build on this machine (the prototype's commands and
 figures are in §2.2); `[W]` from a source listed in `AGENTS.md`; `[I]` inferred, not
@@ -398,8 +398,8 @@ tree, a report that leaves the machine, or a tracked file (the brief, section 5)
 
 ## 7. What is agreed
 
-Proposed to the operator; not yet approved. The rows below change only with the
-operator's approval. Everything else in this file is a starting value: the build may
+Approved by the operator on 2026-12-17 (tag `photo-bench-design-1`). The rows below
+change only with the operator's approval. Everything else in this file is a starting value: the build may
 change it and records why in the decision log (§9).
 
 | Id | Agreed | Where |
