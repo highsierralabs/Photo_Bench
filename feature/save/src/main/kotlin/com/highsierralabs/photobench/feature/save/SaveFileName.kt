@@ -21,12 +21,18 @@ internal const val MAX_BASE_CHARS: Int = 100
  *
  * Collisions are the MediaSaver's to resolve: it never overwrites and returns the name it stored.
  */
-fun saveFileName(sourceDisplayName: String?, isJoin: Boolean, format: OutputFormat, now: LocalDateTime): String {
-    val ext = format.extension
-    if (isJoin) return "Join_${STAMP.format(now)}.$ext"
+fun saveFileName(sourceDisplayName: String?, isJoin: Boolean, format: OutputFormat, now: LocalDateTime): String =
+    "${saveBaseName(sourceDisplayName, isJoin, now)}.${format.extension}"
+
+/**
+ * [saveFileName] without its suffix: the default the name field is prefilled with (M5, OUT-7). It always passes
+ * [SaveName]'s rules (no refused character, no leading dot, at most 107 characters).
+ */
+internal fun saveBaseName(sourceDisplayName: String?, isJoin: Boolean, now: LocalDateTime): String {
+    if (isJoin) return "Join_${STAMP.format(now)}"
     val base = sourceDisplayName?.let { baseOf(it) }
-    if (base.isNullOrBlank() || base.all { it in '0'..'9' }) return "Photo_${STAMP.format(now)}_edited.$ext"
-    return "${base}_edited.$ext"
+    if (base.isNullOrBlank() || base.all { it in '0'..'9' }) return "Photo_${STAMP.format(now)}_edited"
+    return "${base}_edited"
 }
 
 /** The name without its last extension, made safe and cut to [MAX_BASE_CHARS]; null when nothing usable is left. */
@@ -38,6 +44,7 @@ internal fun baseOf(displayName: String): String? {
         for (ch in stem) append(if (ch.isLetterOrDigit() || ch == ' ' || ch in "-_.()") ch else '_')
     }
     val cut = if (safe.length > MAX_BASE_CHARS) safe.substring(0, MAX_BASE_CHARS) else safe
-    val trimmed = cut.trim()
+    // A leading dot would hide the file and is refused in the name field (M5): never part of a default.
+    val trimmed = cut.trim().trimStart('.').trim()
     return trimmed.ifEmpty { null }
 }

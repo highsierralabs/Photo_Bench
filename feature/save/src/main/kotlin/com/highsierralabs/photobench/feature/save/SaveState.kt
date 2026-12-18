@@ -72,7 +72,8 @@ internal sealed interface SavePhase {
 
     data class Saving(val step: SaveStep, val fraction: Float) : SavePhase
 
-    data class Saved(val picture: SavedPicture) : SavePhase
+    /** asked: the name handed to the saver; the stored name ([SavedPicture.displayName]) may carry a number. */
+    data class Saved(val picture: SavedPicture, val asked: String? = null) : SavePhase
 
     data class Failed(val message: String) : SavePhase
 }
@@ -82,8 +83,13 @@ internal data class SaveUiState(
     val plan: OutputPlan?,
     val isJoin: Boolean,
     val phase: SavePhase,
+    /** The file name field (M5): not in [SaveInputs], so it is never kept for process death (PL-4) nor remembered. */
+    val name: NameField = NameField.of(""),
 ) {
     val running: Boolean get() = phase is SavePhase.Estimating || phase is SavePhase.Saving
+
+    /** The suffix beside the name field, from the format choice. */
+    val suffix: String get() = "." + inputs.format.extension
 
     /** Controls that change the output are locked while a save runs or after it is done. */
     val controlsLocked: Boolean get() = phase is SavePhase.Saving || phase is SavePhase.Saved

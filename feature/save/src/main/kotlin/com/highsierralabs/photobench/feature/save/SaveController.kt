@@ -82,8 +82,16 @@ internal class SaveController(
     fun setDocument(d: EditDoc) {
         if (d == doc) return
         doc = d
-        _state.update { it.copy(plan = imaging.plan(d), isJoin = d.source is SourceRef.Join) }
+        // The default's date stamp (a join, a nameless picture) is taken now, so the name shown is the name asked for.
+        val defaultBase = saveBaseName((d.source as? SourceRef.File)?.displayName, d.source is SourceRef.Join, now())
+        _state.update { it.copy(plan = imaging.plan(d), isJoin = d.source is SourceRef.Join, name = it.name.withDefault(defaultBase)) }
         restart(debounce = true)
+    }
+
+    /** The name field's text as typed (M5). Changes nothing else: no estimate depends on the name. */
+    fun setName(text: String) {
+        if (_state.value.controlsLocked) return
+        _state.update { it.copy(name = it.name.edited(text)) }
     }
 
     fun setFormat(f: OutputFormat) = change { it.copy(format = f) }
@@ -283,22 +291,24 @@ internal class SaveController(
     /** Save: quality mode encodes once and saves; Fits saves the held encode. */
     fun save() {
         val d = doc ?: return
+        val base = _state.value.name.base ?: return // a refused name: Save is disabled
         when (val p = phase) {
-            is SavePhase.Editing -> if (!inputs.targetOn) saveFresh(d)
-            is SavePhase.Fits -> saveHeld(d, p.encoded, p)
+            is SavePhase.Editing -> if (!inputs.targetOn) saveFresh(d, base)
+            is SavePhase.Fits -> saveHeld(p.encoded, p, base)
             else -> Unit
         }
     }
 
     /** "Save scaled": the offer's own encode. */
     fun saveScaled() {
-        val d = doc ?: return
+        if (doc == null) return
+        val base = _state.value.name.base ?: return
         val p = phase as? SavePhase.Unreachable ?: return
         val offer = p.offer ?: return
-        saveHeld(d, offer, p)
+        saveHeld(offer, p, base)
     }
 
-    private fun saveFresh(d: EditDoc) {
+    private fun saveFresh(d: EditDoc, base: String) {
         val i = inputs
         val g = newRun()
         beforeSave = null
@@ -310,7 +320,7 @@ internal class SaveController(
             when (r) {
                 is ExportResult.Encoded -> {
                     try {
-                        write(g, d, r.file, i)
+                        write(g, r.file, i, base)
                     } finally {
                         r.file.delete()
                     }
@@ -324,19 +334,20 @@ internal class SaveController(
         }
     }
 
-    private fun saveHeld(d: EditDoc, file: EncodedFile, from: SavePhase) {
+    private fun saveHeld(file: EncodedFile, from: SavePhase, base: String) {
         val i = inputs
         val g = newRun(keepHeld = true)
         beforeSave = from
         set(g, SavePhase.Saving(SaveStep.WRITING, 0.9f))
         job = scope.launch {
-            write(g, d, file, i)
+            write(g, file, i, base)
         }
     }
 
-    private suspend fun write(g: Int, d: EditDoc, file: EncodedFile, i: SaveInputs) {
+    /** base: the name field's (M5), as it was when Save was pressed; the suffix is the file's format. */
+    private suspend fun write(g: Int, file: EncodedFile, i: SaveInputs, base: String) {
         set(g, SavePhase.Saving(SaveStep.WRITING, 0.9f))
-        val name = saveFileName((d.source as? SourceRef.File)?.displayName, d.source is SourceRef.Join, file.format, now())
+        val name = "$base.${file.format.extension}"
         val picture = try {
             saver.save(file, name)
         } catch (e: CancellationException) {
@@ -350,7 +361,7 @@ internal class SaveController(
         beforeSave = null
         store.write(SaveSettings(file.format, i.quality, i.targetOn, i.targetBytes ?: TargetInput.DEFAULT_BYTES))
         if (file.format != i.format) setInputs(i.copy(format = file.format))
-        set(g, SavePhase.Saved(picture))
+        set(g, SavePhase.Saved(picture, name))
         saved.trySend(picture)
     }
 
@@ -378,7 +389,7 @@ internal class SaveController(
         dropHeld()
         beforeSave = null
         doc = null
-        _state.value = SaveUiState(remembered(), null, false, SavePhase.Editing())
+        _state.value = SaveUiState(remembered(), null, false, SavePhase.Editing()) // the name starts afresh too
         onInputs(_state.value.inputs)
     }
 

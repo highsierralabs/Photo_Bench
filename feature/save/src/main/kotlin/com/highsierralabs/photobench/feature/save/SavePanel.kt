@@ -21,8 +21,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -106,6 +116,12 @@ object SaveTags {
     const val PNG_SMALLER = "pb.save.pngSmaller"
     const val RESULT_NAME = "pb.save.result.name"
     const val RESULT_FACTS = "pb.save.result.facts"
+    /** The line saying the asked name was taken and a number was added (M5). */
+    const val RESULT_TAKEN = "pb.save.result.taken"
+    /** The file name field (M5), the suffix beside it, and the message under it (a refusal or what an empty field saves as). */
+    const val NAME = "pb.save.name"
+    const val NAME_SUFFIX = "pb.save.name.suffix"
+    const val NAME_MESSAGE = "pb.save.name.message"
     const val SHARE = "pb.save.share"
     const val DONE = "pb.save.done"
 }
@@ -154,6 +170,7 @@ fun SavePanel(doc: EditDoc, onSaved: (SavedPicture) -> Unit, onClose: () -> Unit
 
 private const val VM_KEY = "pb.save.panel"
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SavePanelContent(
     state: SaveUiState,
@@ -166,31 +183,93 @@ private fun SavePanelContent(
         val bounded = constraints.hasBoundedHeight
         // Given an exact height (a side panel), the controls take what the footer leaves, so the buttons sit at the bottom.
         val exact = bounded && constraints.minHeight == constraints.maxHeight
-        Column(if (exact) Modifier.fillMaxWidth().fillMaxHeight() else Modifier.fillMaxWidth()) {
-            Header(onClose)
-            val body: @Composable ColumnScope.() -> Unit = {
-                if (state.phase is SavePhase.Saved) Result(state.phase) else Controls(state, c)
+        // Typing the name in a short panel (a side panel above the keyboard in landscape, M5): only the footer is shown (the
+        // status line, the field and the buttons), and it scrolls, so the message under the field and Save stay reachable
+        // where the keyboard leaves less room than they need. Done closes the keyboard and brings the whole panel back. The
+        // field keeps its place in the composition in both forms, so it keeps the focus and the keyboard.
+        var nameFocused by remember { mutableStateOf(false) }
+        val typing = nameFocused && WindowInsets.isImeVisible
+        val compact = typing && bounded && maxHeight < COMPACT_BELOW
+        val bodyScroll = rememberScrollState()
+        val compactScroll = rememberScrollState()
+        val outer = when {
+            compact -> Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(compactScroll)
+            exact -> Modifier.fillMaxWidth().fillMaxHeight()
+            else -> Modifier.fillMaxWidth()
+        }
+        Column(outer) {
+            if (!compact) {
+                Header(onClose)
+                val body: @Composable ColumnScope.() -> Unit = {
+                    if (state.phase is SavePhase.Saved) Result(state.phase) else Controls(state, c)
+                }
+                if (bounded) {
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f, fill = exact).verticalScroll(bodyScroll)
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = body,
+                    )
+                } else {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
+                }
+                HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             }
-            if (bounded) {
-                Column(
-                    Modifier.fillMaxWidth().weight(1f, fill = exact).verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    content = body,
-                )
-            } else {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
-            }
-            HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             // The footer never scrolls away: the cap notice, what the save will be (or why it cannot), progress, the buttons.
             if (state.phase !is SavePhase.Saved) {
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CapNotice(state)
+                    if (!compact) CapNotice(state)
                     Status(state, c)
+                    NameRow(state, c) { nameFocused = it }
                 }
             }
             Actions(state, c, onClose, onShare)
         }
+    }
+}
+
+/** Below this height a panel being typed into shows only its footer (M5). */
+private val COMPACT_BELOW = 300.dp
+
+/**
+ * The file name (M5, OUT-7): the base as text, the suffix beside it from the format choice. Prefilled with the default and
+ * following it until edited; a refused name says why under the field (and Save is disabled); an empty one says what it
+ * will be saved as. Done on the keyboard closes it.
+ */
+@Composable
+private fun NameRow(state: SaveUiState, c: SaveController, onFocus: (Boolean) -> Unit) {
+    val n = state.name
+    val check = n.check
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val locked = state.controlsLocked
+    LaunchedEffect(locked) { if (locked) focus.clearFocus() }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        OutlinedTextField(
+            value = n.text,
+            onValueChange = { c.setName(it) },
+            label = { Text(SaveWording.NAME_LABEL) },
+            placeholder = { Text(n.defaultBase, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            singleLine = true,
+            isError = check is NameCheck.Refused,
+            supportingText = when (check) {
+                is NameCheck.Refused -> ({ Text(check.message, modifier = Modifier.testTag(SaveTags.NAME_MESSAGE)) })
+                NameCheck.Empty -> ({ Text(SaveWording.nameEmpty(n.defaultBase + state.suffix), modifier = Modifier.testTag(SaveTags.NAME_MESSAGE)) })
+                is NameCheck.Ok -> null
+            },
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                focus.clearFocus()
+                keyboard?.hide()
+            }),
+            enabled = !locked,
+            modifier = Modifier.weight(1f).onFocusChanged { onFocus(it.isFocused) }.testTag(SaveTags.NAME),
+        )
+        Text(
+            state.suffix,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = 8.dp, top = 24.dp).testTag(SaveTags.NAME_SUFFIX),
+        )
     }
 }
 
@@ -408,6 +487,10 @@ private fun Result(p: SavePhase.Saved) {
             Text(SaveWording.savedName(p.picture), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag(SaveTags.RESULT_NAME))
             Text(SaveWording.savedFacts(p.picture), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag(SaveTags.RESULT_FACTS))
+            SaveWording.takenName(p.asked, p.picture)?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(SaveTags.RESULT_TAKEN))
+            }
         }
     }
 }
@@ -417,6 +500,8 @@ private fun Result(p: SavePhase.Saved) {
 private fun Actions(state: SaveUiState, c: SaveController, onClose: () -> Unit, onShare: (SavedPicture) -> Unit) {
     val i = state.inputs
     val target = i.targetBytes ?: TargetInput.DEFAULT_BYTES
+    // A refused name disables every button that saves (M5); the controller refuses too.
+    val nameOk = !state.name.refused
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -429,16 +514,16 @@ private fun Actions(state: SaveUiState, c: SaveController, onClose: () -> Unit, 
                         Text(SaveWording.FIND_SIZE)
                     }
                 }
-                SaveButton(enabled = !i.targetOn) { c.save() }
+                SaveButton(enabled = !i.targetOn && nameOk) { c.save() }
             }
             is SavePhase.Estimating -> {
                 OutlinedButton(onClick = { c.stop() }, modifier = Modifier.testTag(SaveTags.STOP)) { Text(SaveWording.STOP) }
                 SaveButton(enabled = false) {}
             }
-            is SavePhase.Fits -> SaveButton(enabled = true) { c.save() }
+            is SavePhase.Fits -> SaveButton(enabled = nameOk) { c.save() }
             is SavePhase.Unreachable -> {
                 if (p.offer != null) {
-                    Button(onClick = { c.saveScaled() }, modifier = Modifier.testTag(SaveTags.SAVE_SCALED)) {
+                    Button(onClick = { c.saveScaled() }, enabled = nameOk, modifier = Modifier.testTag(SaveTags.SAVE_SCALED)) {
                         Icon(painterResource(BenchIcons.Save), contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(SaveWording.SAVE_SCALED)

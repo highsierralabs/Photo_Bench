@@ -94,5 +94,36 @@ internal object SaveWording {
 
     fun savedName(p: SavedPicture): String = "Saved to $SAVE_PATH as ${p.displayName}"
 
+    /** When the stored name is not the one asked for (the saver numbered a taken name), or null. */
+    fun takenName(asked: String?, p: SavedPicture): String? =
+        if (asked == null || asked == p.displayName) null
+        else "$asked was taken, so a number was added."
+
+    // The name field (M5, OUT-7).
+    const val NAME_LABEL = "File name"
+    const val NAME_CONTROL = "A file name cannot hold control characters."
+    const val NAME_DOT = "A file name cannot start with a dot."
+
+    /** "A file name cannot hold a colon (:)." */
+    fun nameRefusedChar(c: Char): String {
+        val what = when (c) {
+            '/' -> "a slash"
+            '\\' -> "a backslash"
+            ':' -> "a colon"
+            '*' -> "an asterisk"
+            '?' -> "a question mark"
+            '"' -> "a quotation mark"
+            '<', '>' -> "an angle bracket"
+            '|' -> "a vertical bar"
+            else -> "the character"
+        }
+        return "A file name cannot hold $what ($c)."
+    }
+
+    fun nameTooLong(n: Int): String = "At most ${SaveName.MAX_CHARS} characters (this is $n)."
+
+    /** Under an empty field: what it will be saved as. */
+    fun nameEmpty(defaultName: String): String = "Left empty, it is saved as $defaultName"
+
     fun savedFacts(p: SavedPicture): String = p.size?.let { "${Formats.bytes(p.bytes)}, ${Formats.dimensions(it)}" } ?: Formats.bytes(p.bytes)
 }

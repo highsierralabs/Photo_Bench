@@ -18,7 +18,7 @@ reads:
   - plans/T00-foundation.md
   - plans/T13-ui-common.md
   - plans/T04-imaging.md
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # T08: The save sheet
@@ -81,6 +81,10 @@ A user can save the picture as JPEG with a quality or as PNG, with the choice re
   controls slot is one); given an exact height (`Modifier.height(...)`, a side panel) the controls fill what the footer
   leaves, so the buttons sit at the bottom. Width at most 480 dp.
 - The panel needs an Activity context (Share calls `startActivity` on `LocalContext`) and `LocalServices`.
+- Version 1.1 (M5): `SaveTags.NAME` (the field), `NAME_SUFFIX`, `NAME_MESSAGE` (the supporting text, merged into the
+  field's node: read it with `useUnmergedTree = true`), `RESULT_TAKEN`. No public signature changed; `saveFileName` gives
+  the same names as before, except that a default never starts with a dot (`..x.jpg` gave `..x_edited.jpg`, now
+  `x_edited.jpg`).
 
 ## 5. Plan of work
 
@@ -129,6 +133,36 @@ Proof: `SaveFileNameTest` and `SaveSettingsStoreTest` pass; the device cases of 
 
 **M4. Acceptance.** All §6 cases; each device case seen to fail on its planted fault; the human-check list in the report.
 
+**M5. Version 1.1 (DC-01): the name field (OUT-7, `architecture.md` §11.1 "Rename").** Goal: the panel shows the file name
+it will use in a text field the user can change; the name handed to `MediaSaver` is the one shown; the result says the name
+stored.
+- **The field.** A single-line text field "File name" in the footer, directly above the buttons (so it is never scrolled
+  away and Save is always beside it), with the suffix (`.jpg` / `.png`, from the format choice) as text beside it, outside
+  the field. Prefilled with the default base: `saveFileName` (D-32) without its suffix (a new internal `saveBaseName`; the
+  public `saveFileName` becomes base + suffix, unchanged for every input it had, except that a default base never starts
+  with a dot). The date stamp of a join's or a nameless picture's default is taken when the document is set, not when the
+  save is written, so the name shown is the name asked for.
+- **Rules** (`SaveName`, pure): leading and trailing spaces trimmed; refused, with one short message under the field and
+  Save (and Save scaled) disabled: any of `/ \ : * ? " < > |` (the message names the character), a control character, a
+  leading dot, more than 120 characters (after trimming). An empty field (after trimming) saves under the default name; the
+  field says so in its supporting text ("Left empty, it is saved as <default>.jpg") and its placeholder is the default.
+- **Untouched follows the default.** Until the user edits the text, the field holds the current default (a new document
+  gives a new default); a format change changes only the suffix beside it. Once edited (even cleared) the text stays.
+- **Keyboard.** IME action Done clears the focus and hides the keyboard. With the keyboard up the panel keeps its height
+  where its host does; while the field is focused, the keyboard is up and the panel is under 300 dp tall (a side panel
+  above a landscape keyboard), it shows only its footer (status line, field, buttons) as one scrolling column, so the
+  message and Save stay reachable by a scroll where they do not fit; the field keeps its place in the composition, so it
+  keeps the focus. The debug host's side panel already loses the keyboard's height (its `safeDrawing` padding includes the
+  keyboard), as the app's side panel does.
+- **Saving.** The controller passes `<name>.<suffix>` to `MediaSaver.save`; the result line shows `SavedPicture.displayName`;
+  when it differs from the name asked for, a second line says the asked name was taken and a number was added. The sheet
+  never numbers a name itself (T04's saver does).
+- **Not restored after process death** (PL-4, text being typed): the name lives in the controller only, not in the
+  `SavedStateHandle`; a rotation keeps it (the ViewModel survives); the other inputs behave as before.
+
+Proof: `SaveNameTest` (JVM) and `SaveNameDeviceTest` (device) pass (§6); screenshots of the sheet with the field in
+portrait and landscape, with and without the keyboard, opened and described.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T08` exits 0.
@@ -151,6 +185,21 @@ Proof: `SaveFileNameTest` and `SaveSettingsStoreTest` pass; the device cases of 
 | `SavePanelTargetTest.unreachableTargetOffersDownscale` | OUT-3 (2 of 3) | Target 50 KB on the same picture: the panel shows the floor's size and the offer's dimensions, quality and size; Save scaled; the file is at most 50 KB and has the offered dimensions | "Save scaled" writes the unscaled floor encode |
 | `SavePanelTargetTest.pngWithTargetExplainsAndOffers` | OUT-3 (3 of 3) | PNG with a 1 MB target: the explanation and both offers are shown and nothing is encoded; "Save as JPEG under 1 MB" leads to `Fits` and a saved JPEG at most 1 MB | The PNG branch is skipped and an estimate runs as PNG |
 | `SavePanelCapTest.capNoticeBeforeSaveAndSavedDimensions` | PF-2 (1 of 3, with T07's `JoinCapTest`) | A document whose output is over the cap (a generated 4,000 x 3,000 card with `scaleX = scaleY = 2.4` in `EditDoc`, about 69 MP); the notice is on screen before Save, with the two sizes equal to `Imaging.plan(doc)`'s `uncapped` and `size`; after Save the file's dimensions equal the notice's scaled size | The notice shows the uncapped size twice |
+
+**Version 1.1 (M5, OUT-7):**
+
+- JVM `SaveNameTest`: each refused character (`/ \ : * ? " < > |`) refused with a message naming it; a control character;
+  a leading dot (also after leading spaces); 120 characters accepted, 121 refused; leading and trailing spaces trimmed;
+  empty and blank fields save under the default; the suffix follows the format; the untouched field follows a new
+  document's default and a format change leaves the text alone; an edited field keeps its text; the saver is handed the
+  shown name plus suffix; Save and Save scaled do nothing while the name is refused; the result's taken-name line.
+- Device `SaveNameDeviceTest.typedNameIsStoredAndATakenNameIsNumbered` (OUT-7, 1 of 3 with T10's end-to-end case): type a
+  name in the field, save; the MediaStore row's `DISPLAY_NAME` is that name plus `.jpg` and the result says it; Done, open
+  again, the same name, save: the stored name carries a number and the result says the asked name was taken. Planted
+  fault: the controller passes the default name, not the field's.
+- Device `SaveNameDeviceTest.refusedCharacterDisablesSave` (OUT-7, 2 of 3): type a name with `:`; the message under the
+  field names it and Save is disabled; nothing is saved; removing it enables Save. Planted fault: the rule lets `:` pass.
+- `node scripts/check-task.mjs T08 --device --on phone2` exits 0.
 
 `ShareReceiverActivity` is in the same test APK and shares its user id, so its read does not prove the grant works across apps; a test inside one package cannot show that, so sharing into a second app on the emulator is an inspection (`architecture.md` §6, OUT-6).
 
@@ -212,6 +261,39 @@ If `SavePanelCapTest`'s 64 MP export runs the emulator out of memory, that is a 
     reached at 3,000 x 2,000: at the lowest quality (40) it is 406 KB." and "Scaled to 974 x 649 it fits at quality 80:
     49.3 KB (49,267 bytes). A smaller picture at good quality." with Save scaled; in landscape the two lines fit the side
     panel's footer above the button. S-2 is not visible in the host (its pictures are named `pbtest_*`).
+
+- [x] M5 Version 1.1 (DC-01): the name field (2026-12-18). Milestone written before code. `SaveName.kt` (rules,
+  `NameField`), `saveBaseName`, the field in the footer (`NameRow`), the compact form while typing in a short panel, the
+  taken-name line; `SaveNameTest` 13/13 (JVM), `SaveNameDeviceTest` 2/2 (device).
+  - The first check-task run failed to compile `imaging` (`MediaStoreSaver.kt:51`, T04 mid-write); a retry a few minutes
+    later built. The first device run of `refusedCharacterDisablesSave` failed on a check fault: the supporting text is
+    merged into the text field's semantics node, so its tag is found only in the unmerged tree (fixed in the test).
+  - Evidence, `node scripts/check-task.mjs T08 --device --on phone2` (55 s): `JVM 40/40 passed`, `device 8/8 passed`,
+    `CHECK PASS T08`; new report lines:
+    ```
+    refused: "bad:name" says a colon is refused, Save disabled, nothing saved; fixed, Save enabled
+    renamed: typed "pbtest_renamed Lake Tahoe", stored pbtest_renamed Lake Tahoe.jpg
+    taken: asked "pbtest_renamed Lake Tahoe.jpg" again, stored pbtest_renamed Lake Tahoe (1).jpg, result says it was taken
+    ```
+    The six 1.0 cases' lines are unchanged.
+  - Planted faults (`device.mjs instrument --class ...#method`, one at a time, undone after; `grep PLANTED`: none left):
+    `typedNameIsStoredAndATakenNameIsNumbered` with `save()` passing the default name: `the row is named as typed, plus
+    the suffix expected:<pbtest_[renamed Lake Tahoe].jpg> but was:<pbtest_[small_edited].jpg>`;
+    `refusedCharacterDisablesSave` with the rule letting `:` through: timeout waiting for the message (5 s).
+  - Seen (`.tmp/T08/v11/*.png`, opened with the Read tool), phone2, light: portrait (`p-field`) the field "File name"
+    prefilled `pbtest_card_edited` with `.jpg` beside it, directly above Save, the controls scrolling above it. Portrait
+    with the keyboard (`p-kbd-refused`, typed `x:y` by `input text`): the tools rise over the picture, field red, "A file
+    name cannot hold a colon (:)." under it, Save greyed, all above the keyboard, whose action key is a check mark. Done
+    (`p-done`) closed the keyboard; the panel came back at the same height. Empty field with the keyboard
+    (`p-kbd-empty`): the default as grey placeholder and "Left empty, it is saved as pbtest_small_edited.jpg", Save
+    enabled. Typed `pbtest_Lake`, Done, Save (`p-saved`): "Saved to Pictures/Photo Bench as pbtest_Lake.jpg"; the same
+    again (`p-saved-taken`): "... as pbtest_Lake (1).jpg" and "pbtest_Lake.jpg was taken, so a number was added."
+    Landscape (`l-field`): the side panel's footer holds the field and Save, the controls scroll above. Landscape with the
+    keyboard (`l-kbd-refused`): about 75 dp are left above the keyboard; the compact form shows the red field at the top
+    and the start of the message; a slow swipe up in the panel (`l-kbd-scrolled`) showed the message and the greyed Save
+    with the keyboard still up; three backspaces made the name valid (`l-kbd-fixed`: Save enabled); Done (`l-done`)
+    restored the whole panel. Before the compact form scrolled (first try, `l-kbd`), Save could not be reached with the
+    landscape keyboard up.
 
 Failed repairs: none. (One check fault fixed: the first device run compared MediaStore URIs, which name the volume
 `external_primary` in the saver and `external` in `MediaStoreFixtures`: the check compares row ids now.)
@@ -289,6 +371,12 @@ skips the device run when a JVM test fails), then the fault undone (`grep -rc PL
 - An encode can outlive its run: if an export returns just as its coroutine is cancelled, the result is lost and the file
   stays in the export cache (the `withContext` resumption throws). The export cache is emptied at app start (T04's
   `deleteOlderThan`), so this is a bounded leak; a held encode also stays behind when the process is killed.
+- (v1.1) An `OutlinedTextField`'s supporting text is merged into the field's semantics node: a test tag on it is found
+  only with `useUnmergedTree = true`.
+- (v1.1) On the phone emulator in landscape the keyboard leaves about 75 dp above it in the debug host (about 120 dp in
+  the app's full-height side panel, estimated from the same keyboard, not seen): less than a field (64 dp) and a button
+  row (72 dp) together. Gboard there does not switch to its full-screen extract editor for this field.
+- (v1.1) T04's saver numbers a taken name as `name (1).jpg` (seen on phone2 2026-12-18; it was `name_2.jpg` in 1.0).
 - A 6 MP soft-noise PNG saved in under 2 s on the emulator, so the Saving state is short there; a 50 MP PNG is the case
   where it matters (13 to 17 s on the phone, not measured here).
 
@@ -356,6 +444,21 @@ Numbers are starting values the executor may move with an entry here.
   `architecture.md` §6: every file saved in the device suite); with `PassThroughStripper` that shows `Bitmap.compress`
   writes nothing to remove at these settings.
 
+- 2026-12-18 (M5). The name field sits in the footer above the buttons, not among the scrolling controls: it is part of
+  the act of saving, and there it can never be scrolled away from Save. The suffix is plain text beside the field (M3's
+  `suffix` slot hides it while the field is empty and unfocused).
+- 2026-12-18 (M5). "Touched" means edited at least once: a cleared field stays empty (and saves under the default) rather
+  than refilling itself; a new document refills only an untouched field.
+- 2026-12-18 (M5). The default's date stamp is taken when the document is set (it was taken at the write): the name shown
+  is then exactly the one asked for.
+- 2026-12-18 (M5). The refusal message names the character ("a colon (:)"); the rules are checked in the order
+  character, control, leading dot, length, so one message shows at a time. A typed `.jpg` is not stripped (the saver
+  strips a known extension from the wish; the result shows what was stored).
+- 2026-12-18 (M5). While typing in a panel under 300 dp tall with the keyboard up, only the footer shows, scrolling (a
+  first version that only left out the header could not reach Save in landscape). Autocorrect is off for the field.
+- 2026-12-18 (M5). When the stored name differs from the one asked for, the result adds "<asked> was taken, so a number
+  was added." (`architecture.md` §11.3: "the result says so").
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan and T13's plan settled all eight (2026-12-17). Each request's fate is at its start. None open.
@@ -394,6 +497,21 @@ Not verified, and why:
   the panel, `p-light-back-*.png`); back during a save is unit-tested (`cancelDuringSaveReturnsToEditing`).
 - A cancel landing in the instant after MediaStore published the row: the file would exist while the panel shows the
   cancel (window of one main-thread dispatch); not tested.
+
+Version 1.1 (M5, 2026-12-18): the name field of OUT-7 as planned: prefilled with the default, the suffix beside it
+following the format, refused names explained and Save disabled, an empty field saving under the default, the stored
+name in the result with a line when it was numbered; 13 JVM cases, 2 device cases (each seen to fail on its planted
+fault), `check-task T08 --device --on phone2` green (40 JVM, 8 device).
+
+Not verified (v1.1):
+- The app's own containers with the keyboard up (T10's): the portrait `ModalBottomSheet` (height 60% of the screen) and the
+  landscape side panel. The panel itself behaves in the debug host as described; how the modal sheet pads for the
+  keyboard at Material 3 1.4.0 was not checked here.
+- Android 10 (the api29 smoke is the orchestrator's) and the operator's phone; dark theme with the field (light only).
+- Process death with a typed name: the name is not in the `SavedStateHandle` by construction (a JVM case checks
+  `SaveInputs` carries none); no case kills the process.
+- Typing with a real keyboard in a device case: the cases type through Compose's text actions; the real keyboard was
+  used only by hand (`input text`, backspace, Done) for the screenshots.
 
 Retrospective: the first layout put the result lines at the end of the scrolling column, where in target mode they were
 below the visible part on a phone; only the screenshots showed it. The footer that never scrolls fixed it in every state.
