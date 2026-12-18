@@ -118,6 +118,8 @@ fun EditorScreen(
     androidx.compose.runtime.CompositionLocalProvider(LocalEditorProbe provides probe) {
         BenchScaffold(
             modifier = modifier.testTag(EditorTags.ROOT),
+            // A tool's controls keep one height across its states (T11): only a change of tool may move the picture.
+            steadyKey = vm.toolId,
             topBar = {
                 TopBar(
                     canUndo = canUndo && !loading,

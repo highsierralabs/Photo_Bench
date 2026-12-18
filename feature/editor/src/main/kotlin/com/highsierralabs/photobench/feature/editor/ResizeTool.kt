@@ -1,8 +1,8 @@
 package com.highsierralabs.photobench.feature.editor
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,6 +73,7 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
     /** Typed numbers are not applied implicitly: Apply is the step the result line is shown for (ED-1). */
     override fun finishPending() = Unit
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     override fun Controls(modifier: Modifier) {
         val doc = host.committed
@@ -82,39 +83,25 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
         // A new crop or an applied scale starts the form again from the document.
         var form by rememberSaveable(base, doc.scaleX, doc.scaleY, stateSaver = FormSaver) { mutableStateOf(ResizeForm.from(doc, lockChoice)) }
         Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(form.fromLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // T11: what it will be and Apply first, so Apply is in view in phone landscape's side panel (it was below the
+            // fold); "Original size" beside the lock; the percent chips wrapped instead of scrolled (100% was cut off).
+            val result = form.resultLine
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField(form.widthText, stringResource(R.string.pb_resize_width), "pb.resize.width", Modifier.weight(1f)) { form = form.typeWidth(it) }
-                Text("x", style = MaterialTheme.typography.bodyLarge)
-                NumberField(form.heightText, stringResource(R.string.pb_resize_height), "pb.resize.height", Modifier.weight(1f)) { form = form.typeHeight(it) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = form.locked, onCheckedChange = { form = form.withLock(it); lockChoice = it }, modifier = Modifier.testTag("pb.resize.lock"))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.pb_resize_lock), style = MaterialTheme.typography.bodyMedium)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                NumberField(form.percentText, stringResource(R.string.pb_resize_percent), "pb.resize.percent", Modifier.width(104.dp), decimal = true) {
-                    form = form.typePercent(it)
-                }
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (p in listOf(25, 50, 75, 100)) {
-                    FilterChip(
-                        selected = form.percentText == p.toString(),
-                        onClick = { form = form.choosePercent(p) },
-                        label = { Text("$p%") },
-                        modifier = Modifier.testTag("pb.resize.percent.$p"),
+                Column(Modifier.weight(1f)) {
+                    Text(form.fromLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        result ?: (form.error ?: ""),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (result == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.testTag("pb.resize.result"),
                     )
                 }
-                }
+                Button(
+                    onClick = { form.applyTo(host.committed)?.let { host.commit(it) } },
+                    enabled = form.canApply && form.applyTo(doc) != doc,
+                    modifier = Modifier.testTag("pb.resize.apply"),
+                ) { Text(stringResource(CommonR.string.pb_apply)) }
             }
-            val result = form.resultLine
-            Text(
-                result ?: (form.error ?: ""),
-                style = MaterialTheme.typography.titleMedium,
-                color = if (result == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag("pb.resize.result"),
-            )
             form.capNotice?.let {
                 Text(
                     it,
@@ -124,16 +111,32 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { form.applyTo(host.committed)?.let { host.commit(it) } },
-                    enabled = form.canApply && form.applyTo(doc) != doc,
-                    modifier = Modifier.testTag("pb.resize.apply"),
-                ) { Text(stringResource(CommonR.string.pb_apply)) }
+                NumberField(form.widthText, stringResource(R.string.pb_resize_width), "pb.resize.width", Modifier.weight(1f)) { form = form.typeWidth(it) }
+                Text("x", style = MaterialTheme.typography.bodyLarge)
+                NumberField(form.heightText, stringResource(R.string.pb_resize_height), "pb.resize.height", Modifier.weight(1f)) { form = form.typeHeight(it) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = form.locked, onCheckedChange = { form = form.withLock(it); lockChoice = it }, modifier = Modifier.testTag("pb.resize.lock"))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.pb_resize_lock), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 TextButton(
                     onClick = { host.commit(host.committed.copy(scaleX = 1.0, scaleY = 1.0)) },
                     enabled = doc.scaleX != 1.0 || doc.scaleY != 1.0,
                     modifier = Modifier.testTag("pb.resize.reset"),
                 ) { Text(stringResource(R.string.pb_resize_reset)) }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+                NumberField(form.percentText, stringResource(R.string.pb_resize_percent), "pb.resize.percent", Modifier.width(104.dp), decimal = true) {
+                    form = form.typePercent(it)
+                }
+                for (p in listOf(25, 50, 75, 100)) {
+                    FilterChip(
+                        selected = form.percentText == p.toString(),
+                        onClick = { form = form.choosePercent(p) },
+                        label = { Text("$p%") },
+                        modifier = Modifier.align(Alignment.CenterVertically).testTag("pb.resize.percent.$p"),
+                    )
+                }
             }
         }
     }
