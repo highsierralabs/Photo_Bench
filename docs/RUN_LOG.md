@@ -376,7 +376,12 @@ Times read from the clock, 2026-12-18.
 
 - 06:54, version 1.1 starts: the operator's message read, the code looked at for what
   each request touches, four questions asked.
-- About 07:00, answered (DC-01). `architecture.md` §1, §7 and §11 written for design 2.
+- By 06:57, answered (DC-01). `architecture.md` §1, §7 and §11 written for design 2.
+- 07:15, T00's milestone M9 committed (`a90e88f`) after the orchestrator's own `check-task T00` (CHECK PASS, 82 script tests). 07:18, wave 2 started: T02, T04, T05, T06, T07, T08, T09 (Opus 5.5) and T13 (Sonnet 5.5) in parallel, on four phone emulators.
+- 07:22 to 07:43, wave 2 checked and committed one task at a time, each after the orchestrator's own `check-task` (JVM; the executors' device runs stand as theirs) and a look at its screenshots: T13 `ae93a83`, T05 `087df7b`, T04 `e678999`, T07 `b419bcd`, T02 `7c7b73d`, T08 `8fb55c1`, T06 `bd4ab79`, T09 `00028f2`. 07:44, T10 (Opus 5.5) started on integration. 07:44, the reviewer probed again: `codex exec -m gpt-6.3-astra` answered `ok`, header `model: gpt-6.3-astra`.
+- Polish list so far (from the screenshots and the executors' notes): a 3x3 join now shows 36 handles and is crowded, most of all in landscape (T07); the File name field offers word suggestions (T08); the viewer shows EXIF dates as written, `2002:03:04 05:06:07` (T02); in phone landscape the circle's Outline/Filled row is below the fold of the side panel, as the text backing row already was (T06); the Reset-all icon's arrowhead reads heavy at 24 dp (T13).
+- About 08:38, T10 reported done: no change to `app/src/main` was needed. It added three device cases (`V11Test.kt`: circles through the app into a PNG, a renamed and numbered save, the viewer from the "Remove metadata" alias with 0 of 25 planted strings in logcat), `checks/restore-v11.mjs` (Reset, then Undo, after a process death, in the join and the editor), and five planted faults, each failing its case. Its whole `check-task T10 --device` passed (device 16/16, 654 s). One earlier run failed `LayoutTest` once ("turned: Back did not close the save panel"); it did not happen again in three runs, and the cause is unknown. The release APK is 1.1.0, versionCode 2, with no `android.permission`. 08:40, the orchestrator's own `check-task T10` passed (JVM 22/22), and `plans-check --unowned` is OK. Committed as `97d73e7`. After the compaction at about 08:40 this session runs on Opus 5.5 (it ran on Fable 5.2 before); the orchestrator still hands out every task.
+- T10 added to the polish list: the circle label is cramped in landscape (T06); in landscape with the keyboard up, Save is half hidden until the panel is scrolled (T08); the portrait save sheet has a large empty band (T08); the (i) also shows on pictures with no metadata (T09); PNG "Author" is grouped under Comments (T02). The emulator's app holds 375 leftover session folders from device cases (`finishAll` does not end flows): test residue, not a product defect.
 
 ## Design changes
 
@@ -385,7 +390,7 @@ a section below the table for each.
 
 | Id | Raised | Agreed item | What | State | Design tag after |
 |---|---|---|---|---|---|
-| DC-01 | 2026-12-18, by the operator | A2 (new rows ED-8, ED-9, JN-8, OUT-7, OUT-8, as A2b), A3 (circles are no longer a non-goal), A10 (a 1.1.0 release file), A11 (a review count of its own for 1.1) | Version 1.1: five additions asked for after the operator's hand check of 1.0.0 | Approved 2026-12-18, about 07:00 | `photo-bench-design-2` |
+| DC-01 | 2026-12-18, by the operator | A2 (new rows ED-8, ED-9, JN-8, OUT-7, OUT-8, as A2b), A3 (circles are no longer a non-goal), A10 (a 1.1.0 release file), A11 (a review count of its own for 1.1) | Version 1.1: five additions asked for after the operator's hand check of 1.0.0 | Approved 2026-12-18, between 06:54 and 06:57 | `photo-bench-design-2` |
 
 ### DC-01: version 1.1
 
@@ -500,6 +505,7 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
+| I-07 | 2026-12-18, about 07:20 | T13's executor re-ran its own untracked icon generator, which still held old paths for three icons, and overwrote `pb_ic_flip_horizontal.xml`, `pb_ic_flip_vertical.xml` and `pb_ic_replace.xml` (redrawn by hand in T11) | A few minutes | It restored them from the committed text; the orchestrator checked all three equal to HEAD (`git diff --quiet`), and the tree had no uncommitted change to them before, so nothing was lost |
 | I-06 | 2026-12-17 and 18 | Two commits put a plan file under a `RUN:` subject with run files (`2a13987` and `b6e4df5`, the status line of `plans/T11-polish.md` and `plans/T12-release.md`), against the rule that a plan's paths are committed under its id. Found by the orchestrator reading its own log | Nothing but the record: the history is pushed and is not rewritten | Left as it is. The plans' later commits carry their ids |
 | I-05 | 2026-12-18 03:11 | The tablet smoke pass failed at its first step: the release build, installed on the tablet emulator for the screenshots, has another signer than the debug app the pass installs | One run (about a minute) | The release build was removed from that emulator and the pass run again: 12 cases passed. `AGENTS.md` already said a debug build does not install over a release build |
 | I-04 | 2026-12-18 02:54 | The orchestrator started the phone suite without naming the photo folder, so the real-photo cases were skipped (the suite said so in its first line) and the frame-time cases ran on the generated 12 MP picture | One run (four minutes); it left a useful reading, the three gestures on a 12 MP picture | Run again with the folder named, twice. The photos were pushed, used and removed by the suite each time |
