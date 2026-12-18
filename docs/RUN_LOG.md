@@ -222,6 +222,10 @@ the whole run stood idle in the waits below.
   (table under "Planted faults"). The four gaps went to their owners as one crude case
   each (three to T04, one to T10). 417 active minutes
 
+- 23:37, the three imaging checks that close planted-fault gaps landed (`b954ead`)
+- 23:45, the markup and editor fixes landed after the orchestrator's own runs (markup 47
+  JVM and 4 device; editor 41 JVM and 8 device). 429 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
@@ -306,6 +310,10 @@ say in. One line each, with where the reasoning is.
 | 2026-12-17 | Tap-to-swap is tap a cell, Swap, tap another, because a plain tap selects a cell for its crop | `architecture.md` D-26 |
 | 2026-12-17 | Android backup is switched off for the app, so session files and preferences never reach a cloud backup | `architecture.md` D-22 |
 | 2026-12-17 | The foundation task was cut in two (T13 takes the shared UI) to shorten the serial start | `architecture.md` D-20 |
+| 2026-12-17 | PF-3 is judged on non-debuggable builds; the target itself did not move | `architecture.md` D-29, D-30 |
+| 2026-12-17 | Mark sizes are units of the picture (whole numbers, 1/400 of its long side): a stroke drawn zoomed in looks thicker on screen than one drawn at fit | `architecture.md` D-31 |
+| 2026-12-17 | A join with empty slots starts in tight mode; a picture the Photo Picker delivers without a name is saved as `Photo_<date>_<time>`; the size limit is not remembered between pictures | `architecture.md` D-32 |
+| 2026-12-17 | The file name is kept on clean copies and edits (OUT-5 asks for it), and camera file names carry the date and time of the picture: the app now says so, and it is a known limit | `plans/T09-clean.md`, fixes before review |
 
 ## Incidents
 
