@@ -90,12 +90,20 @@ class ViewportState internal constructor(initialZoom: Float, initialCentre: Vec2
     fun screenToContent(p: Offset): Vec2 =
         contentToScreen.inverse()?.mapPoint(Vec2(p.x.toDouble(), p.y.toDouble())) ?: Vec2.ZERO
 
-    internal fun setContent(content: IntSize, marginPx: Float, maxZoom: Float) {
+    internal fun setContent(content: IntSize, marginPx: Float, maxZoom: Float, refit: Boolean = true) {
         marginValue = marginPx
         maxZoomValue = maxOf(1f, maxZoom)
         if (content != contentValue) {
+            val old = contentValue
             contentValue = content
-            fit()
+            if (refit || old.isEmpty || content.isEmpty || !isZoomed) {
+                fit()
+            } else {
+                // T11: the same place stays in view (the content point at the centre, in proportion) and the zoom is kept.
+                centreValue = Vec2(centreValue.x * content.width / old.width, centreValue.y * content.height / old.height)
+                zoomValue = zoomValue.coerceIn(1f, maxZoomValue)
+                clamp()
+            }
         } else {
             zoomValue = zoomValue.coerceIn(1f, maxZoomValue)
             clamp()
@@ -134,7 +142,8 @@ fun rememberViewportState(): ViewportState = rememberSaveable(saver = ViewportSt
  * then reads what the overlay consumed and applies [ViewportGestureRules]: two fingers zoom and pan whatever was consumed;
  * one unconsumed finger past slop pans when zoomed; a consumed one is the overlay's.
  *
- * A change of contentSize refits; a change of the viewport's own size (rotation, IME) keeps the relative zoom and the content
+ * A change of contentSize refits (with refitOnContentChange false and the view zoomed in, it keeps the zoom and the same
+ * place in view instead: the join, whose canvas changes with every gap or trim); a change of the viewport's own size (rotation, IME) keeps the relative zoom and the content
  * point at the centre, clamped. No fling, no double-tap.
  */
 @Composable
@@ -144,11 +153,12 @@ fun ZoomableViewport(
     modifier: Modifier = Modifier,
     margin: Dp = 24.dp,
     maxZoom: Float = 8f,
+    refitOnContentChange: Boolean = true,
     draw: DrawScope.(contentToScreen: Affine) -> Unit,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val marginPx = with(LocalDensity.current) { margin.toPx() }
-    SideEffect { state.setContent(contentSize, marginPx, maxZoom) }
+    SideEffect { state.setContent(contentSize, marginPx, maxZoom, refitOnContentChange) }
     val backdrop = BenchColors.backdrop
     Box(
         modifier
