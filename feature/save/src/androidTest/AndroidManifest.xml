@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- T08 debug host, started by scripts/device.mjs host T08 (module feature/save); the device cases run in it too. -->
+        <activity
+            android:name="com.highsierralabs.photobench.feature.save.DebugHostActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+    </application>
+
+</manifest>

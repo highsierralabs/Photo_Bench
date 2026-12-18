@@ -1,7 +1,7 @@
 ---
 id: T08-save
 title: The save sheet
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done         # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T00, T04, T13]
 owns:
   - plans/T08-save.md
@@ -70,6 +70,17 @@ A user can save the picture as JPEG with a quality or as PNG, with the choice re
   - `onClose` fires on Done, on the close button, and on back while nothing is running. While an estimate or a save runs, back cancels it first.
 - `fun saveFileName(sourceDisplayName: String?, isJoin: Boolean, format: OutputFormat, now: java.time.LocalDateTime): String` (public for T10's end-to-end checks; pure). See M3.
 - Nothing else public.
+
+### As built (2026-12-17)
+
+- `SavePanel(doc, onSaved, onClose, modifier)` and `saveFileName(sourceDisplayName, isJoin, format, now)` exactly as above.
+- Also public: `object SaveTags` (the panel's test tags, for T10's end-to-end checks: `pb.save.save`, `pb.save.status`,
+  `pb.save.result.name`, `pb.save.share`, `pb.save.done`, ...).
+- Layout: header, scrolling controls, a footer that never scrolls (cap notice, status, progress, buttons). The footer is
+  pinned only under a bounded height: inside a scrolling container pass `Modifier.heightIn(max = ...)` (`BenchScaffold`'s
+  controls slot is one); given an exact height (`Modifier.height(...)`, a side panel) the controls fill what the footer
+  leaves, so the buttons sit at the bottom. Width at most 480 dp.
+- The panel needs an Activity context (Share calls `startActivity` on `LocalContext`) and `LocalServices`.
 
 ## 5. Plan of work
 
@@ -158,16 +169,104 @@ If `SavePanelCapTest`'s 64 MP export runs the emulator out of memory, that is a 
 
 ## 8. Progress
 
-- [ ] M1 The estimate and save state machine
-- [ ] M2 The panel
-- [ ] M3 Remembered choice, name, result and Share
-- [ ] M4 Acceptance
+- [x] M1 The estimate and save state machine (2026-12-17). `SaveController` (plain class over a CoroutineScope, the
+  ViewModel holds it) with the phases of M1; a generation counter drops late progress and late results of a superseded run
+  (a late result is deleted). `SaveStateMachineTest` 11/11 over `GatedImaging` (every export suspends on a gate the test
+  opens) and `RecordingSaver`: `qualityModeSavesOnce`, `targetModeEstimatesAfterDebounce` (no export at 399 ms, one at
+  401 ms; three quick preset changes make one estimate), `changeDuringEstimateCancelsAndRestarts` (target, typed value,
+  invalid value runs nothing, new document), `stopLeavesTargetModeOnWithFindSize`, `fitsSavesTheHeldEncodeWithoutEncodingAgain`
+  (one export call; the saver got the held file, its bytes and quality), `unreachableSavesTheOffersEncode` (and no offer:
+  nothing to save), `pngWithTargetShowsExplanationAndNoEncode` (and both offers), `cancelDuringSaveReturnsToEditing` (and a
+  held encode whose write is cancelled stays held: back to Fits), `failureShowsMessageAndRetry` (export Failed, saver throws,
+  export throws, Try again in target mode estimates), `heldEncodesAreDeletedOnChangeAndClose`, `savedEventsFireOncePerFile`.
+- [x] M2 The panel (2026-12-17). `SavePanel` with header (title, Close), scrolling controls (format, PNG line, quality,
+  Limit file size, presets and Other with KB | MB, dimensions) and a footer that never scrolls (cap notice, status line,
+  progress, buttons). Debug host `DebugHostActivity` (extras in its KDoc). Screenshots under `.tmp/T08/shots/` (`p-` portrait,
+  `l-` landscape, `-light-`/`-dark-`, one per state), described under "What was seen" below.
+- [x] M3 Remembered choice, name, result and Share (2026-12-17). `PrefsSaveSettingsStore` (`save_settings`), written only
+  on success, read when the panel opens (and when a released panel opens again); `saveFileName`; result view; Share through
+  `shareIntent` from the panel's context. `SaveFileNameTest` 6/6, `SaveSettingsStoreTest` 3/3 (with a map-backed
+  SharedPreferences, so the real store's read path is tested too), `TargetInputTest` 4/4.
+- [x] M4 Acceptance (2026-12-17): see §6 evidence below.
 
-Failed repairs: none
+Failed repairs: none. (One check fault fixed: the first device run compared MediaStore URIs, which name the volume
+`external_primary` in the saver and `external` in `MediaStoreFixtures`: the check compares row ids now.)
+
+### Evidence (2026-12-17)
+
+Final run, `node scripts/check-task.mjs T08 --device --on phone4` (after the footer, exact-height, Other-into-view and comma
+changes): `JVM 24/24 passed`, `device 6/6 passed`, `CHECK PASS T08` (46 s). Its report lines (identical to the first passing
+run's):
+
+```
+cap: notice 9600x7200 -> 9237x6928 before saving; saved 9237x6928, 1066353 bytes
+target 500000: shown and saved 496248 bytes at q47; q48=509849
+target 1000000: shown and saved 973146 bytes at q70; q71=1011382
+target 2000000: shown and saved 1964203 bytes at q86; q87=2059910
+50 KB: floor 406 KB; offer 974x649 at q80, 49267 bytes; saved 49267 bytes at 974x649
+saved pbtest_card_edited.jpg 356779 bytes, 4000x3000, source hash unchanged
+shared pbtest_card_edited.jpg: ACTION_SEND, EXTRA_STREAM and ClipData carry the row, read grant set, receiver hash equal
+PNG remembered: preference PNG, reopened panel after recreate shows PNG
+PNG with 1 MB: explanation and both offers, export cache empty; as JPEG: 973146 bytes at q70
+```
+
+Each device case seen to fail on its planted fault (run alone with `node scripts/device.mjs instrument --task T08 --on phone4
+--class ...`, which builds the test APK without the JVM tests; several faults are also caught by JVM tests, and check-task
+skips the device run when a JVM test fails), then the fault undone (`grep -rc PLANTED feature/save/src`: none left):
+
+| Case | Planted fault | Failure seen |
+|---|---|---|
+| `defaultJpegSavesNewFileAndShares` | `SaveSettings.quality` default 80 | `expected:<Quality [92]> but was:<Quality [80]>` |
+| `pngIsRememberedAcrossRecreate` | `remembered()` returns the defaults (store never read on open) | PNG not selected in the reopened panel (assertIsSelected on `pb.save.format.png`) |
+| `threeTargetsFit` | the Fits line says quality - 1 | `quality 47 gives 496248, not over 500000: the shown quality is not the highest that fits` |
+| `unreachableTargetOffersDownscale` | Save scaled exports at the floor (40) at full size and saves that | `405538 > 50,000` |
+| `pngWithTargetExplainsAndOffers` | the PNG branch skipped; an estimate runs as `PngTarget` | timeout waiting for the explanation (60 s) |
+| `capNoticeBeforeSaveAndSavedDimensions` | the notice shows the uncapped size twice | `expected ... saved at 9,[237 x 6,928] ... but was ... saved at 9,[600 x 7,200]` |
+
+### What was seen (screenshots opened with the Read tool)
+
+- Portrait, light, every state (`p-light-*.png`): the panel sits under the picture and fits inside the 45% the scaffold
+  gives it; the button row is visible without scrolling in every state. Editing: JPEG | PNG, "Quality 92" and a plain slider,
+  Limit file size, "4,000 x 3,000 (12 MP)", Save. Estimating: "Finding the highest quality under 2 MB: step 3 of 7 (quality
+  54 gave 2.29 MB)" (full-range noise), Stop, Save disabled. Fits: "It will be 496 KB (496,248 bytes) at quality 47, 3,000 x
+  2,000." Unreachable (Other, 50 KB): "50 KB cannot be reached at 3,000 x 2,000: at the lowest quality (40) it is 406 KB." and
+  "Scaled to 974 x 649 it fits at quality 80: 49.3 KB (49,267 bytes)." with Save scaled. PNG with a target: the explanation
+  and the two offers as the buttons. Saving: "Writing to Pictures/Photo Bench", a progress bar near full, Cancel, the
+  controls greyed. Saved: check mark, "Saved to Pictures/Photo Bench as pbtest_card_edited.png", "59.9 KB, 4,000 x 3,000",
+  Share and Done. Failed (`pb.fail=save`): the saver's message in the error colour, Try again. Cap: the notice "This
+  picture is 9,600 x 7,200 (69 MP). It will be saved at 9,237 x 6,928 to stay under the 64 MP limit." in a tonal box above
+  Save, and the dimensions line reads the capped size.
+- Landscape, light and dark (`l-*.png`): the panel is the scaffold's side panel beside the picture; with an exact height
+  the buttons sit at its bottom; the controls scroll above the footer (with a PNG target about one row of controls shows,
+  the rest scrolls). Saving a 6 MP PNG showed "Encoding as PNG" with a bar moving with the bytes written, then "Saved ...
+  pbtest_noise_edited_3.png, 16.7 MB, 3,000 x 2,000" (the `_3` is MediaSaver's free-name rule after earlier host saves).
+  Dark: the tonal and filled buttons invert as Material 3's dark scheme does; every text is legible.
+- Estimating (`*-estimating.png`, host extra `pb.slowSearchMs=4000` so a step can be seen): "Finding the highest quality
+  under 2 MB: step 2 of 7 (quality 69 gave 935 KB)" with a determinate bar, Stop, Save disabled.
+- Back on the device during an estimate: the estimate stopped, "Stopped. Find size runs the search again.", Find size and a
+  disabled Save (`p-light-back-stopped.png`); a second back closed the panel (`p-light-back-closed.png`).
+- Other: choosing it scrolls the field into view (`p-light-other.png`); typing "0.75" with the decimal keyboard up (the
+  panel stays above it, the picture shrinks) restarted the estimate as "under 750 KB" (`p-light-other-typed.png`).
+- Seen and fixed: the M3 slider with 89 steps drew 89 tick dots (now continuous, rounded); in target mode the status lines
+  and the PNG offers were pushed below the visible part of the panel (now in a footer that never scrolls); the Other field's
+  range line was cut off at 168 dp (now shown only when the value is refused, field 176 dp).
 
 ## 9. Surprises and discoveries
 
-None yet.
+- `testing`'s `TestPictures.noise` (full-range noise) is 1.96 MB at quality 42 at 6 MP (observed in the host), so 500 KB
+  and 1 MB cannot be reached on it at full size: the target cases use `SoftNoise` (this module's androidTest: a gradient
+  with +-28 noise), 3,000 x 2,000, which spans 496 KB at q47 to 1.96 MB at q86.
+- `MediaStoreSaver` returns URIs on the volume `external_primary`; `MediaStoreFixtures.rowsWithPrefix` returns them on
+  `external`. The same row, unequal `Uri`s: compare row ids.
+- `advanceUntilIdle()` in `kotlinx-coroutines-test` does not run work in `backgroundScope`; `runCurrent()` and
+  `advanceTimeBy` do. A test that drives a controller in `backgroundScope` must use those.
+- `android.net.Uri` has a package-private constructor: a JVM test can make one with a subclass in package `android.net`
+  (`src/test/kotlin/android/net/TestUri.kt`), so `SavedPicture` can be built without Robolectric or a mock library.
+- An encode can outlive its run: if an export returns just as its coroutine is cancelled, the result is lost and the file
+  stays in the export cache (the `withContext` resumption throws). The export cache is emptied at app start (T04's
+  `deleteOlderThan`), so this is a bounded leak; a held encode also stays behind when the process is killed.
+- A 6 MP soft-noise PNG saved in under 2 s on the emulator, so the Saving state is short there; a 50 MP PNG is the case
+  where it matters (13 to 17 s on the phone, not measured here).
 
 ## 10. Decision log
 
@@ -183,6 +282,49 @@ Numbers are starting values the executor may move with an entry here.
 - 2026-12-17. The PNG slowness line shows above 20 MP.
 - 2026-12-17 (revised when the plan was aligned with T00). Unit tests use a gated fake `Imaging` and `kotlinx-coroutines-test`, which T00 added to the catalog at the version Compose brings (T00 §4.1, M1).
 - 2026-12-17 (plan aligned with T00's contracts and T13's plan). `OutputFormat` replaces `SaveFormat`; `MediaSaver.save(file, displayName)` takes the MIME type and size from the `EncodedFile`; `SavedPicture.size` is an `IntSize?`; `Unreachable`'s offer may be null; sharing is `shareIntent` and `startActivity` (no sharer service); the formats and the cap notice are `ui/common`'s `Formats`; icons are `ui/common`'s `pb_ic_*`; the share receiver and the MediaStore helpers are `testing`'s.
+
+- 2026-12-17 (executor). The state machine is `SaveController`, a plain class over a `CoroutineScope`, held by
+  `SaveViewModel` (which adds the `SavedStateHandle`): the JVM tests drive it with a test scope and no ViewModel. The
+  ViewModel has one fixed key (`pb.save.panel`) and is told the document with `setDocument`; a new document cancels and
+  restarts like any other change, instead of a ViewModel per document, which would keep the old one's held encode until the
+  activity ends. The panel releases the controller (cancel, delete what is held, read the store again) when it leaves the
+  composition other than for a configuration change.
+- 2026-12-17 (executor). The panel's footer never scrolls: the cap notice, the status line, the progress bar and the buttons.
+  Seen on the phone: in target mode the result lines were below the visible part of a scrolling column. PF-2's notice is in
+  the footer for the same reason. With a PNG target the two offers are the buttons ("Make it smaller and keep PNG",
+  "Save as JPEG under 1 MB"), not a disabled Save.
+- 2026-12-17 (executor). The pinned footer needs a bounded height: `ui/common`'s `BenchScaffold` puts its controls in a
+  `verticalScroll`, which measures children with an unbounded height. Under an unbounded height the panel lays out in one
+  column (no crash, footer last); a host that wants the footer pinned passes `Modifier.heightIn(max = ...)`, as the debug
+  host does (45% of the height under the picture, the side panel's height beside it). Noted for T10.
+- 2026-12-17 (executor). "Save as JPEG under ..." switches the visible format to JPEG and estimates at once (no debounce);
+  a successful save then remembers JPEG, since that is what the user saw and saved. Read as the plan's "for this save":
+  nothing is remembered until the save succeeds.
+- 2026-12-17 (executor). Cancel during the write of a held encode returns to Fits (or Unreachable) with the encode still
+  held, not to Editing: the measured file is still valid, and estimating again would cost the search. Cancel of a quality
+  mode save returns to Editing as planned.
+- 2026-12-17 (executor). Try again returns to the controls; in target mode it estimates again at once.
+- 2026-12-17 (executor). The downscale search after an unreachable quality search is shown as its own line ("2 MB cannot be
+  reached at full size. Finding a smaller size that fits: step 2 of 6 ..."): T04 reports both searches as `SEARCHING` with
+  `step` counting from 1 again, which is how the panel tells them apart.
+- 2026-12-17 (executor). Sizes in sentences use `Formats.bytes` (three significant digits: "2.40 MB", "49.3 KB"), so the
+  plan's "2.4 MB" reads "2.40 MB"; the exact count follows in brackets where a promise is made (Fits, the offer).
+- 2026-12-17 (executor). A typed target is rounded down to whole bytes ("12.3409 KB" is 12,340). With nothing remembered the
+  target is the 2 MB preset. "Other" opens with the current preset's value in the field.
+- 2026-12-17 (executor). Back while the panel is shown: stops what runs, else closes (`BackHandler` always on). The close
+  button stops what runs, then closes.
+- 2026-12-17 (executor). The target-size device cases use `SoftNoise` (this module's androidTest), not `TestPictures.noise`:
+  on full-range noise 500 KB and 1 MB cannot be reached at full size (§9). The debug host's test card is a PNG fixture
+  (lossless source) so the pixel probes measure only the save's own JPEG.
+- 2026-12-17 (executor). Given an exact height the controls fill what the footer leaves (seen in landscape: with only a
+  maximum height the panel wrapped its content and the buttons floated mid-panel). Choosing Other scrolls its field into
+  view. A comma typed in the field is taken as the decimal point (the decimal keyboard offers one; "1,5" was silently
+  refused before).
+- 2026-12-17 (executor). The debug host's `pb.slowSearchMs` (androidTest only) delays each reported search step, to look at
+  Estimating; nothing in main has a delay.
+- 2026-12-17 (executor). Each saved file in the device cases is also read with `CleanCheck.assertClean` (OUT-4's two readers,
+  `architecture.md` §6: every file saved in the device suite); with `PassThroughStripper` that shows `Bitmap.compress`
+  writes nothing to remove at these settings.
 
 ## 11. Contract change requests
 
@@ -204,4 +346,24 @@ Filed at planning; T00's plan and T13's plan settled all eight (2026-12-17). Eac
 
 ## 12. Outcomes and retrospective
 
-Not started.
+Delivered (2026-12-17): `feature/save` with the public `SavePanel` and `saveFileName` of §4 (plus `SaveTags`), the state
+machine of M1, the panel of M2, the remembered choice, the name, the result and Share of M3, a debug host, 24 JVM tests
+and the six device cases of §6, each seen to fail on its planted fault.
+
+Not verified, and why:
+- A tablet or other wide window: the tablet emulator is not this task's; "beside the picture" was seen on the phone in
+  landscape (the scaffold's BESIDE placement), not at tablet sizes.
+- Sharing into a second app, and the chooser itself: the case stubs the chooser with Espresso-Intents and delivers the
+  inner intent to the test APK's own receiver, which shares the package's user id (§6 note); an inspection for the
+  orchestrator.
+- 50 MP timings (the search's 4 s, PNG's 13 to 17 s) and how the progress lines feel: phone-only human checks (§6). On the
+  emulator a 6 MP search and a 6 MP PNG each took a few seconds; the cap case (64 MP JPEG) saved inside its 300 s wait.
+- Process death with the panel open: the inputs are kept in the `SavedStateHandle`, but no case kills the process
+  (`am instrument` force-stops the package, AGENTS.md); not exercised.
+- Back during a save (only back during an estimate was tried on the device: it stopped the estimate, a second back closed
+  the panel, `p-light-back-*.png`); back during a save is unit-tested (`cancelDuringSaveReturnsToEditing`).
+- A cancel landing in the instant after MediaStore published the row: the file would exist while the panel shows the
+  cancel (window of one main-thread dispatch); not tested.
+
+Retrospective: the first layout put the result lines at the end of the scrolling column, where in target mode they were
+below the visible part on a phone; only the screenshots showed it. The footer that never scrolls fixed it in every state.
