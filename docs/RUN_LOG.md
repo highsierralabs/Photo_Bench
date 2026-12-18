@@ -419,6 +419,8 @@ Times read from the clock, 2026-12-18.
   - the portrait markup panel, only 65 px tighter (more would make the picture jump between kinds).
   
   Open: the viewer showed an empty XMP packet where the file holds 58 characters, for a picture picked in the Photo Picker. 09:49, gate run 2 started on `2d0223f`; 09:50, an investigator (Opus 5.5, phone4) started on what the picker hands the app.
+- 09:49 to 10:01, gate run 2 over `2d0223f`: GATE PASS in 11 min 54 s (over budget, QUALIFY). JVM 684/684; device app 16/16, testing 8/8 plus one two-phase, ui/common 3/3, testing-ui 1/1, imaging 9/9, editor 10/10, markup 6/6, join 10/10, save 8/8, clean 4/4; `restore` and `restore-v11` passed.
+- About 10:03, review round 1 for v1.1 (the review count's round 1) sent to Codex `gpt-6.3-astra` on packet 4: `git archive` of HEAD without `docs/`, `plans/` and `.githooks/`, plus `V11.diff` (the diff since `photo-bench-v1.0.0` over code, tests and checks, 709,829 bytes). Scanned for home paths, the account name and the machine name: none. The request is `review-4.md` in the review folder. The picker investigation runs beside it; whatever it finds joins the repair batch.
 - The planted-fault pass for v1.1 (§11.3) is T10's: five faults in the app's wiring (a painter that skips circles, a saver with a fixed name, no lister, the editor's and the join's history cut to the present on restore), each failing its case with a specific message, each removed and checked by SHA-256.
 
 ## Design changes
