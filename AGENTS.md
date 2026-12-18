@@ -260,11 +260,18 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 
 ### What the second wave learned `[O]` (2026-12-17)
 
-- `device.mjs input tap` sends its down and up in one millisecond at one position, which
-  the shared pointer code read as the system taking the pointer: a tool overlay got a
-  cancel, not a tap. Use `input swipe x y x y 60` for a tap from a script; device cases
-  use `InputInjector.drag(listOf(p, p), 60, 60)` `[O: T06, T07]`. (T13's follow-up looks
-  for a stronger signal; see its plan.)
+- **Telling a system cancel from a release.** Compose 1.11.4 delivers a pointer the system
+  takes as a synthetic release built without a platform event
+  (`PointerEvent.motionEvent` is null), consumed on arrival, at the previous time and
+  position; every real event carries its `MotionEvent` until the dispatch returns (read
+  from the pinned AAR's bytecode and seen on the emulator). Use
+  `change.isSyntheticCancel(event)` from `ui/common`, inside the dispatch and before
+  consuming; `toolPointerInput` does. The first version went by time and position alone
+  and swallowed `input tap` (down and up in one millisecond); since the follow-up a
+  scripted tap reaches a tool as a tap. A Compose upgrade must re-check both facts
+  `[O: T13]`.
+- A claimed drag now delivers the lift position before it ends: touch resampling can make
+  the last reported move overshoot a fast lift by a few pixels `[O: T05, T13]`.
 - The system lets a window exclude at most 200 dp per side from the back gesture. Cover
   each handle's whole edge strip, kept within 180 dp, not small boxes at the handle points;
   an edge stroke outside the excluded band still triggers back `[O: T05, T06]`.
