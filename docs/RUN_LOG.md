@@ -315,6 +315,37 @@ the whole run stood idle in the waits below.
 - 02:47, T12's second part started (one Opus executor: the signed APK from the committed
   tree, the screenshots and the moving picture from it, the README and the build page),
   with the release checks beside it: the Android 10 smoke pass first
+- 02:52, the Android 10 smoke pass: 12 cases passed, one skipped (per-app night mode
+  needs Android 12)
+- 02:54, the phone suite on the operator's Pixel 9 Pro XL with non-debuggable test
+  builds, started without the photo folder named (incident I-04): on the generated 12 MP
+  picture the three gestures read crop 6 / 9 / 19 ms, straighten 7 / 9 / 36, freehand 7 /
+  10 / 25 (median, 95th percentile, slowest frame, at 120 Hz), all inside the target
+- 02:58, the phone suite again with the nine photos: every saved file clean by both
+  readers, edited and unedited, with no gain map (36 lines, all PASS); all nine cleaned
+  losslessly; 50 MP figures as before (a 6144x8160 photo saved edited in 1.5 s at a 333
+  MB peak, a 2 MB target found in 3.2 s, the 3x3 join in 2.4 s at 428 MB). **PF-3 on a
+  50 MP photo: crop 9 / 10 / 36 and straighten 10 / 12 / 26, both over the median target
+  of 8.3 ms; freehand 8 / 10 / 21, inside. The suite printed FAIL**
+- 03:06, T12's second part reported after 19 minutes: the signed APK (3,040,047 bytes)
+  with its four release checks passing on the phone and tablet emulators, seven stills
+  and a 22.7 s moving picture from public-domain photographs, the README and the build
+  page. The orchestrator read both documents and looked at five of the stills
+- 03:09, a third phone-suite run after seven minutes' rest: crop 6 / 8 / 20, inside;
+  **straighten 10 / 11 / 28, over the median target again**; freehand 8 / 10 / 27,
+  inside; the rest as at 02:58. The suite printed FAIL on that one case. Decision D-35:
+  the target stays, the verdict is reported as printed, the release is not held (the
+  commitment, no visible lag, is judged met at about 100 frames a second; the product
+  has had its last review round). This build's own app was then removed from the phone
+- 03:15, the tablet smoke pass: 12 cases passed, after a first try that could not install
+  the debug app over the release build the screenshots had left there (incident I-05)
+- 03:23, **the gate passed over the release candidate** (`a6f67f7`: the product, the
+  release file and both documents in place): 538 JVM tests, 82 script tests, the builds,
+  the API lint, the release manifest check, 58 device cases and the two-phase run, the
+  external check; 7 min 45 s. `tools/release-check.mjs` on the release file: four PASS
+  lines; `docs-check` and `notices --check` pass
+- 03:28, the closeout written. 652 active minutes, weekly meter 74%, session
+  cost 431.50 USD (what it covers is not established)
 
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
@@ -410,6 +441,7 @@ say in. One line each, with where the reasoning is.
 | 2026-12-18 | Two review findings are kept as limits and not repaired: the size search can settle below the highest fitting quality on a picture whose JPEG size does not rise with quality (never over the target; shown only on near-flat synthetic pictures), and a finished save sheet is not restored after process death (the editor and the saved file are) | `architecture.md` D-34 |
 | 2026-12-18 | The resize arithmetic now fills the rounded output size exactly, and a quarter turn after an unlocked resize turns the resized picture instead of squeezing it | `architecture.md` D-33 |
 | 2026-12-18 | Three matters of taste left as they are after polish, for the operator to change if wanted: the home screen's actions sit at the bottom in portrait; a join of nine shows a handle on every seam (about 24); the top bar keeps its full height in phone landscape | `plans/T11-polish.md`, "Left" |
+| 2026-12-18 | The release was not held for one missed target: straightening a 50 MP photo on the phone ran at a median of 10 ms a frame against the design's 8.3 ms, in both final runs. The target was not moved; the phone suite's FAIL line for that case is reported as printed | `architecture.md` D-35; "Closeout" below |
 
 ## Incidents
 
@@ -417,6 +449,9 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
+| I-06 | 2026-12-17 and 18 | Two commits put a plan file under a `RUN:` subject with run files (`2a13987` and `b6e4df5`, the status line of `plans/T11-polish.md` and `plans/T12-release.md`), against the rule that a plan's paths are committed under its id. Found by the orchestrator reading its own log | Nothing but the record: the history is pushed and is not rewritten | Left as it is. The plans' later commits carry their ids |
+| I-05 | 2026-12-18 03:11 | The tablet smoke pass failed at its first step: the release build, installed on the tablet emulator for the screenshots, has another signer than the debug app the pass installs | One run (about a minute) | The release build was removed from that emulator and the pass run again: 12 cases passed. `AGENTS.md` already said a debug build does not install over a release build |
+| I-04 | 2026-12-18 02:54 | The orchestrator started the phone suite without naming the photo folder, so the real-photo cases were skipped (the suite said so in its first line) and the frame-time cases ran on the generated 12 MP picture | One run (four minutes); it left a useful reading, the three gestures on a 12 MP picture | Run again with the folder named, twice. The photos were pushed, used and removed by the suite each time |
 | I-03 | 2026-12-18 01:29 | The `phone2` emulator's process ended in the middle of a gate run, after five modules' device cases had passed on it; the restore check then failed with "the home did not appear" and the gate reported FAIL. No crash record was found in the emulator's log or the Windows application log; 26 GB of memory was free. Cause not known | One gate run (7 min 23 s) | The emulator was started again and the gate passed on the unchanged tree (01:38). The gate names a device that stops answering, so the failure was not read as a product fault |
 | I-02 | 2026-12-17, between 16:47 and 17:04 | The prototype agent, after a failed `adb push` (Git Bash had rewritten the device path), ran a `find` over the phone's shell-visible storage to make sure no photo had landed in the wrong place. Its output listed file names from the phone's own camera folder into the agent's session. Names only: no contents, no EXIF, nothing written to any file | No data left the machine beyond the agent's own model context; no file holds the names | Later briefs say to check only the folder the task itself wrote to. The path rewriting is recorded in `AGENTS.md` (`MSYS_NO_PATHCONV`) |
 | I-01 | 2026-12-17 16:48 | `sdkmanager --version`, run to confirm the command-line tools install, turned out to be a wrapper for Google's new `android` CLI, which on that first call unpacked itself into the user's `.android` folder, showed its terms notice and, by its own statement, collects usage data (commands and flags, no parameters) unless `--no-metrics` is passed. One call went out without the flag | Nothing lost. One usage record of a version query may have been sent to Google | Every later call passes `--no-metrics`; `AGENTS.md` says so. The CLI's files in `.android` are left for the operator to keep or remove |
@@ -428,4 +463,108 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 ## Closeout
 
-Not yet written.
+**The run ended complete, with one target of the design's own missed and reported.** Every
+commitment of `architecture.md` §1 is met and shown, or is one the approved design names
+as not verifiable here, with this to be said first: on the operator's phone the straighten
+drag on a 50 MP photo ran at a median of 10 ms a frame in both final runs, over the §5
+target of 8.3 ms, so the phone suite printed FAIL for that case (D-35). The commitment
+behind it (PF-3: no visible lag, no freeze) is judged met; the judgment is the
+orchestrator's, and the operator's finger on a 50 MP photo is the check that counts.
+
+| | |
+|---|---|
+| How the run ended | Complete. No design change was asked for; no blocker is open; the review the agreement calls for is done. One release check carries a FAIL line: the phone suite's PF-3 straighten case, by 1.7 ms on the median (D-35) |
+| Closeout written | 2026-12-18 03:28, from the clock as this row is written. The release comes after this commit: the tag and the push carry their own times |
+| Active time | 652 minutes from 16:36 on 2026-12-17; no ceiling was set. The one wait on the operator (four minutes, the design approval) was worked through, so nothing comes out |
+| Review | 3 requests of the 3 agreed (one round, its confirmation, the reserve's confirmation), all by Codex CLI on `gpt-6.3-astra` as its own header reported. Findings counted once: 11 defects there from the start (9 repaired, 2 kept as limits, D-34); 2 repairs that were incomplete or broke something beside them, repaired a second time and confirmed; 1 further defect found by an executor during the repairs and repaired (D-33); no fault in a check. Rounds 2 and 3 added 9 lesser findings and limits that were not repaired (three "partly" verdicts, two regressions, four outside the repairs); all are in `docs/BUILD.md`, "Known limits". Before the review: the stranger's pass (28 items repaired) and 12 planted faults (8 caught, 4 gaps closed) |
+| Release tag | `photo-bench-v1.0.0` |
+| Gate | `node scripts/gate.mjs`: PASS over the release candidate `a6f67f7` at 03:23 (538 JVM tests, 82 script tests, builds, API lint, release manifest, 58 device cases and the two-phase run on two emulators, the external restore check; 7 min 45 s; qualifications: the HEIC fixture carries no EXIF, the restore check drives the debug build). It runs again over the closeout commit before the tag, and the closing report gives that result |
+| Release checks | `node tools/release-check.mjs docs/release/photo-bench-1.0.0.apk`: four PASS lines (signature, version, manifest, installs over itself) on the candidate. `node scripts/device-suite.mjs --avd tablet --smoke`: PASS, 12 cases. `--avd api29 --smoke`: PASS, 12 cases, one skipped. `--phone --release-like` with the nine photos, twice: OUT-4, OUT-5 and PF-1 pass; **PF-3 FAIL on the straighten case both times** (median 10 ms against 8.3), crop over once (9 ms) and inside once (6 ms), freehand inside both times. The smoke passes and the phone suite ran between 02:47 and 03:15 on trees whose product files are those of the candidate (no product path differs from `9282400` on); they are not run again before the tag |
+| Usage at finish | Weekly meter 74% (53% at the start), read from Claude Code's usage log at 2026-12-18 03:28. Session cost 431.50 USD on the same meter; what it covers is not established |
+| Build cost | 10 h 52 min elapsed, all active; 3,949 API responses; 4,833,891 output tokens; 431.50 USD metered (coverage not established); taken at 2026-12-18 03:28. The tables are in `docs/BUILD.md`, "Build cost" |
+| Tools installed on the machine | In the Android SDK folder: build-tools 36.0.0 (fetched by the Android Gradle plugin), command-line tools 24.0, the system image `android-29/google_apis/x86_64`. Emulators made: `PB_Tablet_API_36.1`, `PB_Phone_API_29`, `PB_Phone2_API_36.1`, `PB_Phone3_API_36.1`, `PB_Phone4_API_36.1` (the gate needs `Medium_Phone_API_36.1`, which was there before, and `PB_Phone2`; the two smoke passes need the tablet and the Android 10 one; `PB_Phone3` and `PB_Phone4` are spare). Outside the SDK: Google's `android` CLI unpacked itself into the user's `.android` folder (I-01); the keystore folder `.keystores/photo-bench` in the user's home; Gradle's caches. Nothing was added to `PATH` and no setting of the machine was changed |
+
+**Design drift** (`git diff photo-bench-design-1 -- architecture.md`, 75 lines added, 34
+removed): no design change request was raised, and no requirement of §1 or row of §7
+changed. What moved: the module map gained `testing-ui` and the shared-UI task T13 (D-20,
+D-21); §4's contract table was rewritten to the contracts' final names at
+reconciliation; the verification rows of OUT-5, OUT-6 and PL-3 were made more exact; the
+session folder moved from the cache to the no-backup files directory (D-14); decisions
+D-17 to D-35 were added. Starting values that moved: none of §5's targets (PF-3's was
+kept twice, D-29 and D-35); the gate was split over two emulators to stay inside its ten
+minutes.
+
+**Verified, and how.**
+
+- Every requirement with a device row in §6, by the gate's 58 device cases on Android 16
+  phone emulators (exported pixels, saved bytes read by two parsers, MediaStore rows, the
+  intents sent), and by 538 JVM tests for the pure parts.
+- OUT-4 and OUT-5 on the operator's nine real photos, on the phone: every saved file
+  clean, edited and unedited; every lossless clean byte-identical in its image data.
+- PF-1 on the phone: 50 MP photos through open, preview, export, a target-size save and a
+  3x3 join, with peaks of 333 to 428 MB and no failure.
+- PF-3 on the phone, non-debuggable test builds: the figures above.
+- PL-3 on the release file: no `android.permission` entry, backup off.
+- PL-4: `recreate()` in device cases; a killed process three ways by
+  `checks/restore.mjs` (debug build).
+- The release file: signed with the release key, version 1.0.0, installs over itself and
+  starts, on a phone and a tablet emulator.
+- Tablet layout and Android 10: a smoke pass of 12 cases each.
+- By the orchestrator's own eyes on the release build on an emulator: the home, editor,
+  markup, join, save and clean screens at phone size; the text paths the review repaired
+  (type, Undo, Save; a pending edit through a rotation).
+
+**Not verified, and why.**
+
+- The operator's real tablet (never attached); Android 11 to 15; other makers' phones.
+- A real finger: every gesture was scripted. Two-finger gestures were not driven at all.
+- The release APK's own frame times (the benches run in test hosts).
+- A HEIC from a camera, and a HEIC's metadata report on a device (nothing here writes
+  metadata into a HEIC).
+- A share read by another real app; a real site's upload limit.
+- An animated WebP decoded on a device after a clean (JVM bytes only).
+- The restore check on the release build (it needs the debug build's extra way in).
+
+**Unfinished or uncertain.** Each with what would settle it.
+
+- **Straighten on a 50 MP photo, 10 ms a frame against 8.3.** Whether it is a real cost of
+  the last tasks (the case read 8 ms on the evening of the 17th) or a reading on the edge
+  of a one-millisecond bucket was not established. The operator's hand settles whether it
+  matters; a profile of that drag on the phone would settle where the time goes. A repair
+  is a product change and needs a review round the agreement no longer holds.
+- **The limits the review left** (eight groups in `docs/BUILD.md`), of which the two most
+  likely to be met are the size search on unusual pictures and the trim panel's timing
+  cases. Each would be a small task with its own check.
+- **Polish matters of taste** left as they are: where the home screen's actions sit in
+  portrait, the number of seam handles on a join of nine, the top bar's height in phone
+  landscape. Weakest state: placing text in phone landscape.
+
+**Waiting on the operator.**
+
+1. **Back up the keystore folder** (`.keystores/photo-bench` in your home folder: the
+   keystore and its passwords file). Without it no update can be installed over 1.0.0.
+2. **Install it:** open `docs/release/photo-bench-1.0.0.apk` on the phone and the tablet
+   (the test builds were removed from the phone; nothing of Photo Bench is on it now).
+3. **Try by hand, in this order:**
+   - straighten a 50 MP photo with a finger: does the picture keep up? (the one missed
+     target); then drag a crop handle and draw freehand on the same photo;
+   - every tool on a 50 MP photo: crop presets, a quarter turn, flip, resize, text, arrow;
+   - pinch to zoom and move with two fingers, in the editor and in a join (never driven
+     by a script);
+   - a short tap and a slow lift on a text and on a seam handle (real-finger feel);
+   - share one photo, then several, from Google Photos to Photo Bench; share to "Remove
+     metadata" from the share sheet;
+   - a join of screenshots with the seams trimmed by hand, then "Trim empty space";
+   - a save under a size limit, then upload it where a real limit applies;
+   - text in phone landscape (the keyboard covers most of the picture);
+   - on the tablet: both orientations, the tools beside the picture;
+   - a HEIC photo if you have one.
+4. **Decisions made for you**, listed above under that heading: say which you want changed.
+5. **A licence**, if the repository is ever to be shown to anyone: none has been chosen.
+6. **The workspace's `CLAUDE.md`:** a row for Photo Bench is proposed in the closing
+   report; it was not edited.
+7. **Housekeeping, yours to decide:** the spare emulators `PB_Phone3_API_36.1` and
+   `PB_Phone4_API_36.1` can be deleted in Android
+   Studio's device manager; Google's `android` CLI files in the `.android` folder (I-01);
+   the review files outside the repository, in the go-claude-go reviews folder under
+   `photo-bench`.

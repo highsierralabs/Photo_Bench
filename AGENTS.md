@@ -132,7 +132,12 @@ Surprises in its plan and says so in its report; the orchestrator carries it her
 
 ## 2. How this run is governed
 
-This build is run autonomously by an orchestrator under the `go-claude-go` skill. The
+Version 1.0.0 was released on 2026-12-18 and the autonomous run that built it has ended:
+from here on, commit and push only when the operator asks, and read "the orchestrator"
+below as whoever the operator has put in charge of a change. What follows is how the
+build was governed; its rules about what is agreed still hold.
+
+This build was run autonomously by an orchestrator under the `go-claude-go` skill. The
 rows under "What is agreed" in `architecture.md` (§7) change only with the operator's
 approval. An agent that finds one of them has to change records the evidence in its plan,
 sets the plan `blocked`, and reports to the orchestrator first thing; it does not decide
@@ -476,9 +481,10 @@ Never claim a check you did not run. A check proves only what it tested.
 
 - Branch `main`, direct commits. Subjects open with the plan's id (`T05: ` or `T05 M2: `)
   or `RUN: `; ASCII only, at most 72 characters; no AI attribution (the hook refuses it).
-- The orchestrator commits, by path, each finished unit; agents never write to git.
-- The remote is the private repository `highsierralabs/Photo_Bench`; the orchestrator
-  pushes at milestones. Nothing is public and there is no licence file. The `pre-push`
+- Commit and push only when the operator asks (since the release, 2026-12-18); by path,
+  never `git add -A`. In parallel work only the committing agent writes to git.
+- The remote is the private repository `highsierralabs/Photo_Bench`; a push
+  is the operator's to ask for. Nothing is public and there is no licence file. The `pre-push`
   hook scans every tracked file, binary ones as bytes, for home paths, machine names and
   credentials: treat every tracked file as if it were published.
 - Hooks: `git config core.hooksPath .githooks` in a fresh clone.
