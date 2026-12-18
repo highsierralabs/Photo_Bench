@@ -71,6 +71,15 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.platform.PlatformTextInputSession
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.createSavedStateHandle
@@ -192,12 +201,17 @@ private fun SavePanelContent(
         val compact = typing && bounded && maxHeight < COMPACT_BELOW
         val bodyScroll = rememberScrollState()
         val compactScroll = rememberScrollState()
+        // M6: in the compact form the plain Save (quality mode, or Fits) sits beside the field, and the footer is centred in
+        // what the keyboard leaves, so Save is whole without a scroll and the field is not pressed under the status bar.
+        // Other actions (Stop, the offers, the PNG choices) stay in their row below, reached by a scroll where they must.
+        val p = state.phase
+        val inlineSave = compact && ((p is SavePhase.Editing && !state.inputs.targetOn) || p is SavePhase.Fits)
         val outer = when {
-            compact -> Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(compactScroll)
+            compact -> Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(compactScroll).heightIn(min = maxHeight)
             exact -> Modifier.fillMaxWidth().fillMaxHeight()
             else -> Modifier.fillMaxWidth()
         }
-        Column(outer) {
+        Column(outer, verticalArrangement = if (compact) Arrangement.Center else Arrangement.Top) {
             if (!compact) {
                 Header(onClose)
                 val body: @Composable ColumnScope.() -> Unit = {
@@ -220,10 +234,11 @@ private fun SavePanelContent(
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!compact) CapNotice(state)
                     Status(state, c)
-                    NameRow(state, c) { nameFocused = it }
+                    NameRow(state, c, inlineSave) { nameFocused = it }
                 }
             }
-            Actions(state, c, onClose, onShare)
+            // Comes after the field, so leaving it out never moves the field in the composition (it keeps the focus).
+            if (!inlineSave) Actions(state, c, onClose, onShare)
         }
     }
 }
@@ -234,16 +249,20 @@ private val COMPACT_BELOW = 300.dp
 /**
  * The file name (M5, OUT-7): the base as text, the suffix beside it from the format choice. Prefilled with the default and
  * following it until edited; a refused name says why under the field (and Save is disabled); an empty one says what it
- * will be saved as. Done on the keyboard closes it.
+ * will be saved as. Done on the keyboard closes it and saves, as Save would (M6): `SaveController.save` does nothing
+ * unless the plain Save is on offer and the name is valid, so a refused name, a search or an offer only closes the
+ * keyboard. A file name wants no suggestions, autocorrect or capitals ([NoSuggestions]); spaces and emoji stay possible.
+ * [inlineSave]: the compact form's Save beside the field.
  */
 @Composable
-private fun NameRow(state: SaveUiState, c: SaveController, onFocus: (Boolean) -> Unit) {
+private fun NameRow(state: SaveUiState, c: SaveController, inlineSave: Boolean, onFocus: (Boolean) -> Unit) {
     val n = state.name
     val check = n.check
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val locked = state.controlsLocked
     LaunchedEffect(locked) { if (locked) focus.clearFocus() }
+    NoSuggestions {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         OutlinedTextField(
             value = n.text,
@@ -257,10 +276,16 @@ private fun NameRow(state: SaveUiState, c: SaveController, onFocus: (Boolean) ->
                 NameCheck.Empty -> ({ Text(SaveWording.nameEmpty(n.defaultBase + state.suffix), modifier = Modifier.testTag(SaveTags.NAME_MESSAGE)) })
                 is NameCheck.Ok -> null
             },
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Text,
+                imeAction = ImeAction.Done,
+            ),
             keyboardActions = KeyboardActions(onDone = {
                 focus.clearFocus()
                 keyboard?.hide()
+                c.save()
             }),
             enabled = !locked,
             modifier = Modifier.weight(1f).onFocusChanged { onFocus(it.isFocused) }.testTag(SaveTags.NAME),
@@ -270,7 +295,35 @@ private fun NameRow(state: SaveUiState, c: SaveController, onFocus: (Boolean) ->
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(start = 8.dp, top = 24.dp).testTag(SaveTags.NAME_SUFFIX),
         )
+        if (inlineSave) {
+            // Level with the field's outline (it starts 8 dp down, under the label, and is 56 dp tall).
+            SaveButton(enabled = !state.name.refused, modifier = Modifier.padding(start = 8.dp, top = 16.dp)) { c.save() }
+        }
     }
+    }
+}
+
+/**
+ * The name field's keyboard shows no suggestions (M6): Compose 1.11.4's `KeyboardOptions` has no switch for
+ * `TYPE_TEXT_FLAG_NO_SUGGESTIONS`, so the request to the input method is intercepted and the flag added to its EditorInfo.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun NoSuggestions(content: @Composable () -> Unit) {
+    InterceptPlatformTextInput(
+        interceptor = object : PlatformTextInputInterceptor {
+            override suspend fun interceptStartInputMethod(request: PlatformTextInputMethodRequest, nextHandler: PlatformTextInputSession): Nothing {
+                val noSuggestions = object : PlatformTextInputMethodRequest {
+                    override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
+                        request.createInputConnection(outAttributes).also {
+                            outAttributes.inputType = outAttributes.inputType or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                        }
+                }
+                nextHandler.startInputMethod(noSuggestions)
+            }
+        },
+        content = content,
+    )
 }
 
 @Composable
@@ -566,8 +619,8 @@ private fun Actions(state: SaveUiState, c: SaveController, onClose: () -> Unit, 
 }
 
 @Composable
-private fun SaveButton(enabled: Boolean, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, modifier = Modifier.testTag(SaveTags.SAVE).semantics { role = Role.Button }) {
+private fun SaveButton(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(onClick = onClick, enabled = enabled, modifier = modifier.testTag(SaveTags.SAVE).semantics { role = Role.Button }) {
         Icon(painterResource(BenchIcons.Save), contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(stringResource(CommonR.string.pb_save))

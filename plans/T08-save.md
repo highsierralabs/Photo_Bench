@@ -163,6 +163,36 @@ stored.
 Proof: `SaveNameTest` (JVM) and `SaveNameDeviceTest` (device) pass (§6); screenshots of the sheet with the field in
 portrait and landscape, with and without the keyboard, opened and described.
 
+**M6. Version 1.1 fixes and polish (2026-12-18, the stranger's report, `.tmp/RUN/v11-fix-common.md`).** All polish (P);
+no repair on this list. Started 09:25 by the clock.
+- P1 **No suggestions on the name field.** Keyboard options: autocorrect off, capitalisation none, text keyboard (so
+  spaces and the emoji key stay); suggestions off by `TYPE_TEXT_FLAG_NO_SUGGESTIONS`, which Compose 1.11.4's
+  `KeyboardOptions` cannot set: the field is wrapped in `InterceptPlatformTextInput` (compose-ui, read from the pinned
+  AAR) whose request adds the flag to the `EditorInfo`. Seen: the keyboard's suggestion strip before and after.
+- P2 [2.10] **Done.** The IME action stays Done. Done saves when the name is valid and the plain Save is the action on
+  offer (quality mode, or Fits in target mode); otherwise (a refused name, a search running, an offer or PNG choice,
+  saving) it only closes the keyboard. Device: `typedNameIsStoredAndATakenNameIsNumbered` saves its first file by Done;
+  `refusedCharacterDisablesSave` presses Done on a refused name and nothing is saved.
+- P3 [3.6] **Landscape with the keyboard.** In the compact form (typing in a panel under 300 dp) the field and the
+  button sit in one row, and the footer is centred in the space above the keyboard, so Save is whole without a scroll
+  and the field is not pressed under the status bar. Seen: debug host landscape with the keyboard, before and after.
+- P4 **Portrait band.** The app's portrait sheet (T10's `SaveSheet`, T11's one-height rule) is an exact 60% of the
+  screen; with the size limit off the controls end well above the pinned footer. Looked at first in the debug host's
+  new `pb.sheet=modal` (the app's sheet, rebuilt in the host); decided in the Decision log.
+- P5 [2.10] **Leading spaces.** Checked whether the result line names the stored (trimmed) name; decided in the
+  Decision log.
+- **Left.**
+  - "Limit file size" starting off on every open is the 1.0 design (S-1): a matter of taste for the operator.
+  - P4, the portrait band: a matter of taste for the operator, and its lever is outside these paths. The band's size
+    is the host's: the app gives the panel an exact 60% of the screen (`app/.../AppRoot.kt` `SaveSheet`, T10's path,
+    T11's "one height for every state"), and the tallest common state fills it exactly (seen in the host's app-like
+    sheet: the limit on with PNG, the dimensions line clipped under the divider, `before-p-sheet-target.png`). Inside an
+    exact height the panel can only move the empty space (under the buttons, or by floating the footer up so the buttons
+    jump when the limit is turned on), not remove it. Removing it means a sheet whose height follows the state (the app
+    passing `Modifier.heightIn(max = ...)`, under which the panel already wraps its content), which is what T11 turned
+    away from because the switch then moves under the finger. Steady sheet with room kept, or a sheet that grows: the
+    operator's call, then T10's one-line change.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T08` exits 0.
@@ -295,6 +325,30 @@ If `SavePanelCapTest`'s 64 MP export runs the emulator out of memory, that is a 
     restored the whole panel. Before the compact form scrolled (first try, `l-kbd`), Save could not be reached with the
     landscape keyboard up.
 
+- [x] M6 Version 1.1 fixes and polish (2026-12-18, 09:25 to 09:47 by the clock). `SavePanel.kt` (keyboard options,
+  `NoSuggestions`, Done saves, the compact row), `SaveNameDeviceTest` (first save by Done; Done on a refused name saves
+  nothing), the debug host's `pb.sheet=modal`. Screenshots `.tmp/T08/v11fix/*.png`, phone4, light, all opened.
+  - Runs: `node scripts/check-task.mjs T08 --device --on phone4` (09:33, 75 s; again at the end, 51 s): `JVM 40/40
+    passed`, `device 8/8 passed`, `CHECK PASS T08`; report lines unchanged.
+  - Changed case seen to fail: with `c.save()` taken out of the Done action (PLANTED, undone, `grep PLANTED`: none),
+    `typedNameIsStoredAndATakenNameIsNumbered`: `ComposeTimeoutException: Condition still not satisfied after 180000 ms`.
+  - P1: the focused field's EditorInfo (`dumpsys input_method` through `device.mjs shell`) read `inputType=0x1` with
+    the interceptor switched off and `0x80001` (TEXT | NO_SUGGESTIONS) with it, `imeOptions=0x2000006` (Done) both
+    times. On screen the emulator's Gboard showed no word suggestions on the letter keys in either build
+    (`before-l-typed-suggestions.png`, `after-l-typed.png`), so the difference is not visible there; with the flag set
+    it still showed "and | I | in" once, on the symbols page right after a colon (`after-l-refused.png`). The space bar
+    and the emoji key are there in both.
+  - P2: the keyboard's check key with a valid name saved at once (`after-l-done-saved.png`: "Saved to Pictures/Photo
+    Bench as pbtest_small_edited.jpg"); with `pbtest_small_edi:ted` it closed the keyboard, the panel came back whole
+    with the red message and a greyed Save, nothing saved (`after-l-refused-done.png`).
+  - P3: before (`before-l-kbd.png`), the field pressed to the panel's top and Save cut off by the keyboard; after
+    (`after-l-kbd.png`), field, `.jpg` and a whole Save in one row, centred in the ~85 dp the host leaves above the
+    keyboard. With a refused name (`after-l-refused.png`) the row shows the red field and a greyed Save; the message's
+    first line is cut by the keyboard in the host (it scrolls; the app's panel has about 40 dp more).
+  - P4 (left, see Plan of work M6): `before-p-sheet.png` (a ~200 dp band above the footer with PNG and the limit off),
+    `before-p-sheet-target.png` (the same sheet full with the limit on).
+  - Portrait under the picture (`after-p.png`, `after-p-kbd.png`) unchanged: not the compact form.
+
 Failed repairs: none. (One check fault fixed: the first device run compared MediaStore URIs, which name the volume
 `external_primary` in the saver and `external` in `MediaStoreFixtures`: the check compares row ids now.)
 
@@ -377,6 +431,13 @@ skips the device run when a JVM test fails), then the fault undone (`grep -rc PL
   the app's full-height side panel, estimated from the same keyboard, not seen): less than a field (64 dp) and a button
   row (72 dp) together. Gboard there does not switch to its full-screen extract editor for this field.
 - (v1.1) T04's saver numbers a taken name as `name (1).jpg` (seen on phone2 2026-12-18; it was `name_2.jpg` in 1.0).
+- (v1.1 M6) Compose 1.11.4's `KeyboardOptions(autoCorrectEnabled = false)` only leaves out `TYPE_TEXT_FLAG_AUTO_CORRECT`;
+  it never sets `TYPE_TEXT_FLAG_NO_SUGGESTIONS`. `InterceptPlatformTextInput` (compose-ui, experimental) can add it, and
+  the legacy `OutlinedTextField(value: String)` goes through it (EditorInfo `0x1` -> `0x80001`, read with `dumpsys
+  input_method`). The emulator's Gboard shows no word suggestions on letters either way, so a screenshot cannot show
+  the difference there.
+- (v1.1 M6) `node scripts/device.mjs shell --on <role> --task <id> -- dumpsys input_method` prints the focused field's
+  `inputType` and `imeOptions`: a way to check keyboard options without looking at the keyboard.
 - A 6 MP soft-noise PNG saved in under 2 s on the emulator, so the Saving state is short there; a 50 MP PNG is the case
   where it matters (13 to 17 s on the phone, not measured here).
 
@@ -459,6 +520,24 @@ Numbers are starting values the executor may move with an entry here.
 - 2026-12-18 (M5). When the stored name differs from the one asked for, the result adds "<asked> was taken, so a number
   was added." (`architecture.md` §11.3: "the result says so").
 
+- 2026-12-18 (M6, P1). Suggestions are turned off with `InterceptPlatformTextInput` around the name row, adding
+  `TYPE_TEXT_FLAG_NO_SUGGESTIONS` to the EditorInfo (compose-ui 1.11.4, read with javap from the pinned AAR; marked
+  experimental). Not `KeyboardType.Password` or a URI keyboard: those change the keys (and a password field is treated as
+  secret by keyboards), and the brief keeps spaces and emoji. Capitalisation is set to None outright.
+- 2026-12-18 (M6, P2). **Done saves** when the name is valid and the plain Save is on offer (quality mode, or Fits): the
+  key shows a check mark, the stranger expected it to save, and a save never overwrites anything (a stray one adds a
+  file the user can delete). It is the same call as the Save button (`SaveController.save`, which already does nothing
+  for a refused name, with the limit on before a fit, or in any other phase), so a refused name, a running search, an
+  offer or the PNG choices only close the keyboard. Save scaled is never taken by Done: a smaller picture is a choice to
+  make by its own button.
+- 2026-12-18 (M6, P3). While typing in a short panel (the compact form, M5) the plain Save sits in the field's row and
+  the footer is centred in what the keyboard leaves; other actions keep their row under the field. The field stays first
+  in the row and Save comes after it, so the field keeps its place in the composition (and the focus).
+- 2026-12-18 (M6, P5). Leading spaces: left as is. The result line names the stored name: spaces typed before
+  `pbtest_small_edited` and Done gave "Saved to Pictures/Photo Bench as pbtest_small_edited (1).jpg" (numbered because
+  an earlier look had taken the name; the taken line named the trimmed `pbtest_small_edited.jpg`), so the user sees
+  what was stored. A line under the field while typing would flash on and off with every trailing space between words.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan and T13's plan settled all eight (2026-12-17). Each request's fate is at its start. None open.
@@ -512,6 +591,13 @@ Not verified (v1.1):
   `SaveInputs` carries none); no case kills the process.
 - Typing with a real keyboard in a device case: the cases type through Compose's text actions; the real keyboard was
   used only by hand (`input text`, backspace, Done) for the screenshots.
+
+Version 1.1 fixes and polish (M6, 2026-12-18): P1 to P3 done (no suggestions flag, Done saves where Save would, the
+compact row with Save beside the field); P5 checked and left (the result names the stored, trimmed name); P4 and the
+switch starting off left for the operator (Plan of work M6, "Left"). Not verified: that the operator's phone keyboard
+hides suggestions (the emulator's Gboard showed none on letters with or without the flag, and one strip after a colon
+with it); the app's own landscape side panel with the new row (seen in the debug host only, about 85 dp above the
+keyboard against about 126 dp in the app); dark theme.
 
 Retrospective: the first layout put the result lines at the end of the scrolling column, where in target mode they were
 below the visible part on a phone; only the screenshots showed it. The footer that never scrolls fixed it in every state.

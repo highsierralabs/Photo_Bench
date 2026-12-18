@@ -48,9 +48,8 @@ class SaveNameDeviceTest : SaveCaseSupport() {
         assertEquals(".jpg", text(SaveTags.NAME_SUFFIX))
         val typed = "${Limits.TEST_NAME_PREFIX}renamed Lake Tahoe"
         typeName(typed)
-        compose.onNodeWithTag(SaveTags.NAME).performImeAction() // Done closes the keyboard
-        compose.waitForIdle()
-        click(SaveTags.SAVE)
+        // Done on the keyboard saves, as Save does (M6); the second save below goes by the Save button.
+        compose.onNodeWithTag(SaveTags.NAME).performImeAction()
         val p = waitSaved()
         assertUnderSaveFolder(p)
         val (stored, _) = rowFacts(p.uri)
@@ -88,6 +87,8 @@ class SaveNameDeviceTest : SaveCaseSupport() {
         compose.waitUntil(5_000) { message() != null }
         assertEquals("A file name cannot hold a colon (:).", message())
         compose.onNodeWithTag(SaveTags.SAVE).assertIsNotEnabled()
+        // Done on a refused name only closes the keyboard (M6).
+        compose.onNodeWithTag(SaveTags.NAME).performImeAction()
         Thread.sleep(1_000)
         compose.waitForIdle()
         assertTrue("nothing saved", SaveHost.saved.isEmpty())

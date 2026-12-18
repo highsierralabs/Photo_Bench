@@ -70,7 +70,8 @@ import kotlin.math.min
  * noise, for sizes) | cap (the 4,000 x 3,000 card at scale 2.4, over the pixel cap); `pb.format` = jpeg | png,
  * `pb.targetOn` = true | false, `pb.target` = bytes, `pb.quality` = n: written into the remembered choice before the panel
  * opens (`pb.reset=true` clears it first; the panel opens with "Limit file size" off whatever is remembered, S-1, so
- * `pb.targetOn` only sets the stored flag and the device cases turn the switch on by hand); `pb.fail=save`: the saver throws; `pb.slowSearchMs=n`: each search step waits n ms (to look at Estimating); `pb.theme`, `pb.orientation` (the base).
+ * `pb.targetOn` only sets the stored flag and the device cases turn the switch on by hand); `pb.fail=save`: the saver throws; `pb.slowSearchMs=n`: each search step waits n ms (to look at Estimating); `pb.sheet=modal`: in portrait the panel
+ * opens in a modal bottom sheet at 60% of the screen height, as the app's phone sheet does; `pb.theme`, `pb.orientation` (the base).
  * When the panel is closed a button opens it again. Logs `PB_SAVE saved <name> <bytes>` for each saved file.
  */
 class DebugHostActivity : HostActivity() {
@@ -109,6 +110,7 @@ class DebugHostActivity : HostActivity() {
                 val insets = WindowInsets.safeDrawing
                 val usable = maxHeight - with(density) { (insets.getTop(density) + insets.getBottom(density)).toDp() } - TOP_BAR
                 val under = maxHeight * 0.45f
+                val sheetHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).dp
                 BenchScaffold(
                     topBar = {
                         Text("T08 save host", style = MaterialTheme.typography.labelLarge,
@@ -120,7 +122,9 @@ class DebugHostActivity : HostActivity() {
                     controls = { placement ->
                         if (s != null && d != null) {
                             CompositionLocalProvider(LocalServices provides s) {
-                                if (open) {
+                                if (open && extras.string("pb.sheet") == "modal" && placement == ToolPlacement.UNDER) {
+                                    AppLikeSheet(d, onClose = { open = false }, height = sheetHeight)
+                                } else if (open) {
                                     val max = if (placement == ToolPlacement.UNDER) under else usable
                                     SavePanel(
                                         doc = d,
@@ -138,6 +142,21 @@ class DebugHostActivity : HostActivity() {
                         }
                     },
                 )
+            }
+        }
+    }
+
+    /**
+     * `pb.sheet=modal` (portrait): the panel as the app shows it on a phone (T10's `SaveSheet`, AppRoot.kt): a modal
+     * bottom sheet, expanded, with the panel at an exact 60% of the screen height. For looking only.
+     */
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @Composable
+    private fun AppLikeSheet(doc: EditDoc, onClose: () -> Unit, height: androidx.compose.ui.unit.Dp) {
+        val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = state) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                SavePanel(doc, onSaved = { pic -> SaveHost.saved += pic }, onClose = onClose, modifier = Modifier.height(height))
             }
         }
     }
