@@ -63,7 +63,8 @@ import kotlin.math.sin
  * module's CanvasMarkPainter. `node scripts/device.mjs host T06 --on phone2 --extra key=value ...`. Extras:
  * pb.picture = neutral (default) | dark | card | file:<device path>; pb.size = WxH (default 4000x3000); pb.geometry = none
  * (default) | rotated (a crop, a quarter turn and +7 degrees); pb.marks = none (default) | sample (one mark of each kind,
- * and two circles) | backings | circles (a cyan outline circle and a yellow filled one);
+ * and two circles) | backings | circles (a cyan outline circle and a yellow filled one)
+ * | cropped-ring (review finding 4: a ring of which only an arc is in the crop);
  * pb.zoom = <factor> zooms the viewport about its centre once (one-finger input cannot pinch);
  * pb.probe = true logs `PB_PROBE {json}` with the viewport and the picture on screen; pb.theme and pb.orientation are the
  * base's, as is the Recreate button.
@@ -135,6 +136,7 @@ class HostModel : ViewModel() {
                     "sample" -> doc = doc.copy(marks = HostMarks.sample(doc))
                     "backings" -> doc = doc.copy(marks = HostMarks.backings(doc))
                     "circles" -> doc = doc.copy(marks = HostMarks.circles(doc))
+                    "cropped-ring" -> doc = HostMarks.croppedRing(doc)
                 }
                 loaded = Loaded(doc, preview, parts.imaging)
             }.onFailure { error = "The picture could not be made: ${it.javaClass.simpleName} ${it.message}" }
@@ -250,6 +252,19 @@ object HostMarks {
         val ring = Mark.Circle(ids, place(d, Vec2(0.16 * w, 0.2 * h)), CYAN, 0.012 * w, 0.08 * w, false)
         val disc = Mark.Circle(ids + 1, place(d, Vec2(0.84 * w, 0.42 * h)), YELLOW, 0.012 * w, 0.07 * w, true)
         return listOf(ring, disc)
+    }
+
+    /**
+     * (Review round 1, finding 4) A cyan outline circle at the picture's centre, radius 0.4 of its shorter side, with the
+     * picture cropped to the square from 0.7 to 0.9 of each side: only an arc of the ring is in the crop, and none of its
+     * four axis places is.
+     */
+    fun croppedRing(d: EditDoc): EditDoc {
+        val w = d.sourceSize.width.toDouble()
+        val h = d.sourceSize.height.toDouble()
+        val c = d.copy(geometry = d.geometry.copy(crop = RectD(0.7 * w, 0.7 * h, 0.9 * w, 0.9 * h), cropAuto = false))
+        val ring = Mark.Circle(c.nextMarkId(), Affine.translate(0.5 * w, 0.5 * h), CYAN, 0.006 * w, 0.4 * minOf(w, h), false)
+        return c.copy(marks = listOf(ring))
     }
 
     /** Texts in each backing (rows) in white, yellow and red (columns), at the default 28 dp on a phone at fit. */

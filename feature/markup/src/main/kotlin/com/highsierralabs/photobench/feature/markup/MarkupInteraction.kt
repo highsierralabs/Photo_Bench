@@ -8,7 +8,13 @@ import com.highsierralabs.photobench.core.model.IntSize
 import com.highsierralabs.photobench.core.model.Mark
 import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.Vec2
+import kotlin.math.PI
+import kotlin.math.acos
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 enum class MarkKind { TEXT, ARROW, LINE, FREEHAND, CIRCLE }
 
@@ -212,21 +218,118 @@ class MarkupInteraction(
         return committedMark(id) as? Mark.Circle
     }
 
-    private fun handleCandidates(m: Mark.Circle): List<Vec2> {
+    /** The screen point of a circle's ring at a local angle (radians): local (radius cos a, radius sin a). */
+    private fun ringPoint(m: Mark.Circle, a: Double): Vec2 {
         val k = m.affine then host.sourceToScreen
-        val r = m.radius
-        return listOf(Vec2(r, 0.0), Vec2(-r, 0.0), Vec2(0.0, r), Vec2(0.0, -r)).map { k.mapPoint(it) }
+        // The four axis places exactly (no rounding of cos and sin), as before the review repair.
+        val local = when (a) {
+            0.0 -> Vec2(m.radius, 0.0)
+            PI -> Vec2(-m.radius, 0.0)
+            PI / 2 -> Vec2(0.0, m.radius)
+            -PI / 2 -> Vec2(0.0, -m.radius)
+            else -> Vec2(m.radius * cos(a), m.radius * sin(a))
+        }
+        return k.mapPoint(local)
+    }
+
+    private fun onVisible(vis: RectD, p: Vec2): Boolean {
+        val e = ON_EDGE_PX
+        return p.x >= vis.left - e && p.x <= vis.right + e && p.y >= vis.top - e && p.y <= vis.bottom + e
     }
 
     /**
-     * Where a circle's resize handle sits: the screen point of local (radius, 0), else (-radius, 0), (0, radius),
-     * (0, -radius), the first one on the picture's visible part; the first when none is. An index into those four.
+     * Where a circle's resize handle sits, as a local angle: local (radius, 0), else (-radius, 0), (0, radius), (0, -radius),
+     * the first one on the picture's visible part; when none is (a crop or a zoom left only an arc in sight; review round 1,
+     * finding 4), the middle of the longest visible arc of the ring, at any angle; 0 when no part of the ring is visible.
      */
-    fun handleIndex(m: Mark.Circle): Int {
+    fun handleAngle(m: Mark.Circle): Double {
         val vis = visiblePicture()
-        val e = ON_EDGE_PX
-        val i = handleCandidates(m).indexOfFirst { it.x >= vis.left - e && it.x <= vis.right + e && it.y >= vis.top - e && it.y <= vis.bottom + e }
-        return if (i < 0) 0 else i
+        for (a in AXIS_ANGLES) if (onVisible(vis, ringPoint(m, a))) return a
+        return visibleArcMiddle(m, vis) ?: 0.0
+    }
+
+    /**
+     * The middle (local angle) of the longest arc of a circle's ring that lies on a screen rectangle, or null when none does.
+     * The ring on screen is c + u cos a + v sin a; its crossings with the rectangle's four edge lines are solved exactly, and
+     * each arc between two successive crossings is in or out as a whole. An arc of length zero (the ring touching a corner)
+     * counts when its point is on the rectangle.
+     */
+    private fun visibleArcMiddle(m: Mark.Circle, vis: RectD): Double? {
+        val k = m.affine then host.sourceToScreen
+        val c = k.mapPoint(Vec2.ZERO)
+        val u = k.mapPoint(Vec2(m.radius, 0.0)) - c
+        val v = k.mapPoint(Vec2(0.0, m.radius)) - c
+        fun at(a: Double): Vec2 = c + u * cos(a) + v * sin(a)
+        val cuts = ArrayList<Double>()
+        // p cos a + q sin a = value, that is amp cos(a - phi) = value.
+        fun solve(p: Double, q: Double, value: Double) {
+            val amp = hypot(p, q)
+            if (amp < 1e-12) return
+            val ratio = value / amp
+            if (ratio < -1.0 || ratio > 1.0) return
+            val phi = atan2(q, p)
+            val d = acos(ratio)
+            for (a in listOf(phi + d, phi - d)) cuts += ((a % TWO_PI) + TWO_PI) % TWO_PI
+        }
+        solve(u.x, v.x, vis.left - c.x)
+        solve(u.x, v.x, vis.right - c.x)
+        solve(u.y, v.y, vis.top - c.y)
+        solve(u.y, v.y, vis.bottom - c.y)
+        if (cuts.isEmpty()) return null
+        cuts.sort()
+        val n = cuts.size
+        val start = DoubleArray(n) { cuts[it] }
+        val len = DoubleArray(n) { i -> if (i + 1 < n) cuts[i + 1] - cuts[i] else cuts[0] + TWO_PI - cuts[i] }
+        val inside = BooleanArray(n) { i -> len[i] > 0.0 && contains(vis, at(start[i] + len[i] / 2)) }
+        if (inside.all { it }) return 0.0
+        // The longest run of arcs in a row that are in (around the circle), from an arc that follows one that is out.
+        val first = (0 until n).first { !inside[(it - 1 + n) % n] }
+        var bestStart = 0.0
+        var bestLen = -1.0
+        var runStart = 0.0
+        var runLen = -1.0
+        for (j in 0 until n) {
+            val i = (first + j) % n
+            if (inside[i]) {
+                if (runLen < 0.0) { runStart = start[i]; runLen = 0.0 }
+                runLen += len[i]
+                if (runLen > bestLen) { bestStart = runStart; bestLen = runLen }
+            } else {
+                runLen = -1.0
+            }
+        }
+        if (bestLen > 0.0) return bestStart + bestLen / 2
+        // Only touching: a crossing whose point is on the rectangle.
+        return cuts.firstOrNull { onVisible(vis, at(it)) }
+    }
+
+    /**
+     * (Review round 1, finding 4) The radius range, local units, that keeps a circle's ring crossing the picture's visible
+     * part when its centre is not on it: from the local distance of the visible part's nearest point to that of its
+     * farthest corner (the visible part inset by the handle's touch radius). Null when the centre is on the visible part (the R1 cap, [maxRadius], applies) or it is not known.
+     */
+    private fun visibleRadiusRange(affine: Affine): ClosedFloatingPointRange<Double>? {
+        val k = affine then host.sourceToScreen
+        val vis = visiblePicture()
+        if (vis.isEmpty || contains(vis, k.mapPoint(Vec2.ZERO))) return null
+        val inv = k.inverse() ?: return null
+        // Taken on the visible part inset by the handle's touch radius (at most a quarter of a side), so at either end of the
+        // range an arc of the ring stays in sight, not only a point touching a corner.
+        val e = minOf(HANDLE_TOUCH_DP * density(), vis.width / 4, vis.height / 4)
+        val r = RectD(vis.left + e, vis.top + e, vis.right - e, vis.bottom - e)
+        val corners = listOf(Vec2(r.left, r.top), Vec2(r.right, r.top), Vec2(r.right, r.bottom), Vec2(r.left, r.bottom)).map { inv.mapPoint(it) }
+        val far = corners.maxOf { it.length }
+        // The centre (local origin) is outside the visible part's image, a parallelogram: the nearest point is on an edge.
+        var near = Double.POSITIVE_INFINITY
+        for (i in 0 until 4) {
+            val a = corners[i]
+            val b = corners[(i + 1) % 4]
+            val ab = b - a
+            val l2 = ab.x * ab.x + ab.y * ab.y
+            val t = if (l2 <= 0.0) 0.0 else (-(a.x * ab.x + a.y * ab.y) / l2).coerceIn(0.0, 1.0)
+            near = minOf(near, (a + ab * t).length)
+        }
+        return near..far
     }
 
     /**
@@ -288,18 +391,18 @@ class MarkupInteraction(
     }
 
     /** The resize handle of a circle on screen. */
-    fun circleHandle(m: Mark.Circle): Vec2 = handleCandidates(m)[handleIndex(m)]
+    fun circleHandle(m: Mark.Circle): Vec2 = ringPoint(m, handleAngle(m))
 
     /**
      * The selected circle's handle on screen, or null when no circle is selected. Placed by the committed circle; [live]
-     * puts it at the shown circle's edge on the same side, so the drawn handle follows a resize or a move as it happens.
+     * puts it on the shown circle's ring at the same angle, so the drawn handle follows a resize or a move as it happens.
      */
     fun handle(live: Boolean = false): Vec2? {
         val c = selectedCircle() ?: return null
-        val i = handleIndex(c)
-        if (!live) return handleCandidates(c)[i]
+        val a = handleAngle(c)
+        if (!live) return ringPoint(c, a)
         val shown = host.shown.marks.firstOrNull { it.id == c.id } as? Mark.Circle ?: c
-        return handleCandidates(shown)[i]
+        return ringPoint(shown, a)
     }
 
     private fun onHandle(at: Vec2): Boolean {
@@ -339,8 +442,12 @@ class MarkupInteraction(
     /** The radius a handle drag gives, local units: the start radius plus the change of the finger's distance from the centre. */
     private fun resizedRadius(g: Gesture.Resize, at: Vec2): Double {
         val r = g.mark.radius + ((at - g.centre).length - g.d0) / g.scale
+        val minR = MIN_RADIUS_DP * density() / g.scale
+        // A centre off the visible picture (review round 1, finding 4): the ring keeps crossing the visible picture.
+        val range = visibleRadiusRange(g.mark.affine)
+        if (range != null) return r.coerceIn(minOf(maxOf(range.start, minR), range.endInclusive), range.endInclusive)
         // At least the smallest radius; at most the radius whose ring still crosses the visible picture (v1.1 fix R1).
-        return minOf(maxOf(r, MIN_RADIUS_DP * density() / g.scale), maxRadius(g.mark.affine))
+        return minOf(maxOf(r, minR), maxRadius(g.mark.affine))
     }
 
     /** Fill on or off: the style of new circles, and a selected circle restyled (one entry). */
@@ -786,6 +893,10 @@ class MarkupInteraction(
 
         /** How far outside the visible picture a handle place may lie and still count as on it (rounding), screen px. */
         const val ON_EDGE_PX: Double = 0.5
+
+        /** The handle's four preferred places, local angles: +x, -x, +y, -y (the order they are tried in). */
+        private val AXIS_ANGLES = listOf(0.0, PI, PI / 2, -PI / 2)
+        private const val TWO_PI = 2 * PI
 
         fun replace(doc: EditDoc, m: Mark): EditDoc = doc.copy(marks = doc.marks.map { if (it.id == m.id) m else it })
 
