@@ -226,6 +226,18 @@ the whole run stood idle in the waits below.
 - 23:45, the markup and editor fixes landed after the orchestrator's own runs (markup 47
   JVM and 4 device; editor 41 JVM and 8 device). 429 active minutes
 
+- 00:07 (2026-12-18), the save, clean and app fixes landed (14 items, with the fourth
+  planted-fault gap: the undo history across a kill)
+- 00:18, **the gate passed over the tree with every fix before review**: 513 JVM tests, 82
+  script tests, the builds, the API lint, the release manifest check, 58 device cases and
+  the two-phase run over two emulators, and the external check (now three passes: editor,
+  join, and a relaunch after a share-started session). Qualifications: the HEIC fixture
+  carries no EXIF; the restore check drives the debug build only; **10 min 18 s, 18 s over
+  the budget**, with the two device queues uneven (6 min 06 s and 7 min 59 s) because the
+  restore check grew to 4 minutes after the split was last weighed; the gate reweighs its
+  queues from this run's times, and the next run is read against the budget again.
+  Committed and pushed. 462 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
