@@ -37,13 +37,33 @@ internal object HandlePlacement {
     /**
      * A handle is drawn, and active, only on an edge at least this long on screen (the seam's stretch of it for a seam
      * handle) and on a picture at least [MIN_DEPTH_DP] deep across it. Below that it is neither drawn nor hit (v1.1 fixes,
-     * R1; it was 64 dp, which hid every top and bottom handle of a column of screenshots on a phone).
+     * R1; it was 64 dp, which hid every top and bottom handle of a column of screenshots on a phone). It must also have
+     * range: see [range] (an untrimmed edge of a picture under [KEEP_DP] deep has none until the user zooms in).
      */
     const val MIN_EDGE_DP: Float = 24f
     const val MIN_DEPTH_DP: Float = 16f
 
     /** A handle drag keeps at least this much of its picture on screen, at the drag's start (R2; with [Drags]' share). */
     const val KEEP_DP: Double = 24.0
+
+    /** [KEEP_DP] in canvas px at screenPerCanvas screen px per canvas px: what a drag started at this zoom keeps. */
+    fun keepCanvasPx(density: Float, screenPerCanvas: Double): Double =
+        if (screenPerCanvas > 0.0) KEEP_DP * density / screenPerCanvas else 0.0
+
+    /** NOW: a drag started at this zoom moves the edge. ZOOM: only a closer zoom gives it room. NONE: at no zoom. */
+    private enum class Range { NOW, ZOOM, NONE }
+
+    /**
+     * Whether a handle on [edge] of [cell] can move (review round 1, finding 5): a trimmed edge can always untrim; an
+     * untrimmed one only when the drag's floor ([TrimDrag.floorLimit], with keepCanvas from [keepCanvasPx]) lies above 0.
+     * So a handle that is shown always has range, and the show rule and the drag's floor are one computation.
+     */
+    private fun range(doc: JoinDoc, layout: JoinLayout, cell: Int, edge: Edge, keepCanvas: Double): Range {
+        val t = doc.cells.getOrNull(cell)?.trim?.of(edge) ?: return Range.NONE
+        if (t > 0) return Range.NOW
+        if (TrimDrag.floorLimit(doc, cell, edge, layout, keepCanvas) > t) return Range.NOW
+        return if (TrimDrag.floorLimit(doc, cell, edge, layout, 0.0) > t) Range.ZOOM else Range.NONE
+    }
 
     /** The pill's length: a quarter of its edge, from [PILL_MIN_DP] to [PILL_MAX_DP]; 7 dp thin. */
     const val PILL_MIN_DP: Double = 14.0
@@ -81,9 +101,14 @@ internal object HandlePlacement {
         val dst = HashMap<Int, IntRect>()
         for (p in layout.cells) dst[p.index] = p.dst
         val out = ArrayList<Pair<JoinHandle, Boolean>>()
+        // The floor a drag started now would get (GestureController.start passes the same share), in canvas px of layout.
+        val keepNow = keepCanvasPx(density, sx)
         fun add(kind: HandleKind, cell: Int, edge: Edge, centre: Vec2, vertical: Boolean, edgePx: Double, depthPx: Double) {
+            val range = range(doc, layout, cell, edge, keepNow)
+            // No range at any zoom: nothing to reach, so neither shown nor counted for the zoom hint (review round 1, 5).
+            if (range == Range.NONE) return
             val len = pillLengthDp(edgePx / density) * density
-            out += JoinHandle(kind, cell, edge, centre, vertical, len) to (edgePx >= minEdge && depthPx >= minDepth)
+            out += JoinHandle(kind, cell, edge, centre, vertical, len) to (edgePx >= minEdge && depthPx >= minDepth && range == Range.NOW)
         }
         for (s in seams(doc, layout)) {
             for (side in listOf(s.a, s.b)) {
@@ -174,26 +199,35 @@ internal object HandlePlacement {
      * The back gesture's exclusion for the handles near the window's side edges (AGENTS.md: cover each handle's edge
      * strip, within 180 dp a side), in viewport px. A handle whose target (centre plus or minus [half]) comes within [zone]
      * of the left edge ([leftEdge], the window's left in viewport px) gets a strip from that edge to the far side of its
-     * target, 2 * half tall; the same on the right. End and crop handles first, then seam handles, until a side holds
-     * [cap]; the rest go without. A handle away from both edges needs none.
+     * target, 2 * half tall, clipped to [view]'s height; the same on the right. Only a handle whose target overlaps [view]
+     * (the viewport, in its own px) counts, and a side's handles are served nearest the edge first (end and crop handles
+     * before seam handles at an equal distance), each charged its clipped height, until the side holds [cap]; the rest go
+     * without (review round 1, finding 6: off-screen handles in cell order spent it before a visible one at the edge). A
+     * handle away from both edges needs none. A null view counts every handle.
      */
-    fun exclusions(handles: List<JoinHandle>, leftEdge: Double, rightEdge: Double, zone: Double, half: Double, cap: Double): List<RectD> {
+    fun exclusions(handles: List<JoinHandle>, leftEdge: Double, rightEdge: Double, zone: Double, half: Double, cap: Double, view: RectD? = null): List<RectD> {
         val out = ArrayList<RectD>()
-        var usedL = 0.0
-        var usedR = 0.0
-        val tall = 2 * half
-        for (h in handles.sortedBy { if (it.kind == HandleKind.SEAM) 1 else 0 }) {
-            val top = h.centre.y - half
-            val bottom = h.centre.y + half
-            if (h.centre.x - half < leftEdge + zone && usedL + tall <= cap + 1e-6) {
-                out += RectD(leftEdge, top, h.centre.x + half, bottom)
-                usedL += tall
-            }
-            if (h.centre.x + half > rightEdge - zone && usedR + tall <= cap + 1e-6) {
-                out += RectD(h.centre.x - half, top, rightEdge, bottom)
-                usedR += tall
+        val vTop = view?.top ?: Double.NEGATIVE_INFINITY
+        val vBottom = view?.bottom ?: Double.POSITIVE_INFINITY
+        val vLeft = view?.left ?: Double.NEGATIVE_INFINITY
+        val vRight = view?.right ?: Double.POSITIVE_INFINITY
+        val onScreen = handles.filter {
+            it.centre.y + half > vTop && it.centre.y - half < vBottom && it.centre.x + half > vLeft && it.centre.x - half < vRight
+        }
+        fun serve(qualifies: (JoinHandle) -> Boolean, distance: (JoinHandle) -> Double, strip: (JoinHandle, Double, Double) -> RectD) {
+            var used = 0.0
+            val order = onScreen.filter(qualifies).sortedWith(compareBy<JoinHandle>({ distance(it) }, { if (it.kind == HandleKind.SEAM) 1 else 0 }))
+            for (h in order) {
+                val top = max(h.centre.y - half, vTop)
+                val bottom = min(h.centre.y + half, vBottom)
+                val tall = bottom - top
+                if (tall <= 0.0 || used + tall > cap + 1e-6) continue
+                out += strip(h, top, bottom)
+                used += tall
             }
         }
+        serve({ it.centre.x - half < leftEdge + zone }, { it.centre.x - leftEdge }) { h, t, b -> RectD(leftEdge, t, h.centre.x + half, b) }
+        serve({ it.centre.x + half > rightEdge - zone }, { rightEdge - it.centre.x }) { h, t, b -> RectD(h.centre.x - half, t, rightEdge, b) }
         return out
     }
 

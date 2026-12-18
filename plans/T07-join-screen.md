@@ -225,6 +225,25 @@ Acceptance (M6):
 - **P [2.8]** a hint line under Add and Trim, "Tap a picture to crop it. Press and hold to move it.", while nothing is
   selected; the cell bar's note ends "Press and hold a picture to move it."; the pan hint stays as it was.
 
+**M8. Version 1.1 review repairs (review round 1, findings 5 and 6, 2026-12-18).** Written before code; started 10:14
+(clock). Role `phone`. Rules: `.tmp/RUN/v11-repair-common.md`; findings in the review's `### 5.` and `### 6.`.
+
+- **F5 a shown handle with no range.** A handle showed on a picture 16 dp deep, but the drag's floor keeps 24 dp (or 10%),
+  so a picture between those got a visible, active handle that trims nothing (a row of one 400x1000 and three 1800x1000
+  at a 312 dp fit: the first picture 21.5 dp wide). Fix: **a handle shows only when it can move**: its trim is above 0
+  (it can untrim), or the drag's floor at this zoom (`TrimDrag.floorLimit` with the same screen share the drag will get)
+  lies above its trim. One computation for both. A handle that the screen floor blocks is counted in `dropped`, so the
+  "Zoom in to reach the handles of small pictures" hint shows and zooming in does reach it; a handle that has no range at
+  any zoom (an untrimmed edge of a picture already at its 10% floor from the other side) is left out and not counted.
+  Test `HandleRangeTest` (JVM): every shown handle in the reviewer's row trims when dragged inward; the hidden one is
+  counted and appears, with range, at 2x zoom.
+- **F6 exclusion spent off screen.** `HandlePlacement.exclusions` spent 48 dp a handle in cell order, off-screen handles
+  included. Fix: only handles whose target overlaps the viewport and lies within the edge zone count, nearest the edge
+  first (seam handles after end and crop handles at an equal distance), and each strip is clipped to the viewport and
+  charged by its clipped height. `EdgeExclusions` passes the viewport's size. Test `ExclusionBudgetTest` (JVM): the
+  reviewer's zoomed, panned 3x3; the visible bottom-left handle gets a strip.
+- `node scripts/check-task.mjs T07 --device --on phone` passes.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T07` exits 0 (compile and JVM tests).
@@ -467,6 +486,36 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   passed", "CHECK PASS T07" (84 s).
 - Failed repairs (M7): none.
 
+### Version 1.1 review repairs, M8 (2026-12-18, 10:14 to 10:25 by the clock)
+
+- [x] **F5 shown handle with no range.** Test `HandleRangeTest` (new, 3 cases), failing on the code as it stood:
+  `everyShownHandleCanTrim...` "selected null: JoinHandle(kind=SEAM, cell=0, edge=RIGHT, ...) is shown but cannot trim"
+  (the reviewer's row at a 312 dp fit, density 2.625: the first picture 21.5 dp wide); `aTrimmedEdgeStaysShown...`
+  "expected:<[LEFT]> but was:<[RIGHT, LEFT]>"; `aHandleWithNoRangeAtAnyZoom...` "left end with no range: [...END, cell=0,
+  edge=LEFT...]". Passing after. Files: `Handles.kt` (`keepCanvasPx`, `range`, the show rule in `candidates`),
+  `JoinCanvas.kt` (`GestureController.start` takes the floor's share from `keepCanvasPx`). Updated for the new rule:
+  `TrimFloorTest.theFloorAlsoKeepsWhatTheScreenShows` (after the drag to the floor the right handle is left out and
+  counted, and is back at 2x; it asserted LEFT and RIGHT shown), `HandlePlacementTest.handlesHiddenWithoutRoom` (the
+  sliver's left edge, under its 10% floor, is neither shown nor counted: dropped 3, was ">= 4"; at 40 dp RIGHT shows, LEFT
+  not). Seen on `phone` with a new host scene `pb.scene=narrow` (one 300x1000 and three 1800x1000 cards), Row: portrait
+  `.tmp/T07/m8/narrow-row.png` (first picture about 19 dp wide, no handle on it, "Zoom in to reach the handles of small
+  pictures" shown); a slow drag from where its left handle was (`narrow-drag.png`) left it as it was (the stroke fell
+  inside the second picture's left seam target, 22 dp away, which trimmed that picture: the nearest-target rule as
+  before); landscape `narrow-land-row.png` (first picture about 27 dp: both handles, no hint), a slow drag from x = 78 on
+  its left handle at the screen's left edge trimmed it to the floor and the host stayed open (`narrow-land-trim.png`).
+- [x] **F6 exclusion spent off screen.** Test `ExclusionBudgetTest` (new, 2 cases), failing on the code as it stood:
+  `aVisibleHandleAtTheEdgeIsExcludedBeforeOffScreenOnes` "the visible bottom-left handle at Vec2(x=6.0, y=305.0) has a
+  strip: [RectD(left=0.0, top=-59.0, ...), RectD(left=0.0, top=-138.0, ...), ...]" (the reviewer's zoomed, panned 3x3);
+  `nearestTheEdgeFirst` AssertionError. Passing after. Files: `Handles.kt` (`exclusions` takes the viewport, counts
+  handles whose target overlaps it, nearest the edge first, clips and charges each strip by its visible height),
+  `JoinCanvas.kt` (`EdgeExclusions` passes the viewport's size). The old run also made a strip of negative width for an
+  off-screen handle past the right edge (left 378, right 360); gone with the same filter.
+- [x] `node scripts/check-task.mjs T07 --device --on phone`: "feature/join: JVM 64/64 passed", "feature/join: device 10/10
+  passed", "CHECK PASS T07" (82 s). Lease released.
+- Not verified: that the system's back gesture is actually kept off the visible handle in the reviewer's zoomed and panned
+  3x3 (scripted input has one pointer, so the pinch to that zoom was not made); the strips are checked on the JVM only.
+- Failed repairs (M8): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. `device.mjs input tap` does nothing on this screen: adb's `input tap` sends DOWN and UP in the same
@@ -604,6 +653,19 @@ All numbers are starting values the executor may move with an entry here.
   does. Why: the user chose the family; the old rule was the default-layout rule reused, not a choice made on purpose.
 - 2026-12-18 (v1.1 fixes, P 2.8). The reorder hint as a standing line under Add and Trim while nothing is selected, and
   at the end of the cell bar's note; the once-a-visit pan hint stays.
+- 2026-12-18 (v1.1 review repairs, F5; adds to R1's rule). **A handle shows only when it can move.** Besides 24 dp of
+  edge and 16 dp of depth, a handle needs range: a trimmed edge always has it (it can untrim); an untrimmed one only when
+  the drag's floor at this zoom (`TrimDrag.floorLimit` with `HandlePlacement.keepCanvasPx`, the very share
+  `GestureController.start` passes) lies above 0. Chosen over lowering the floor: the floor is R2's promise that a drag
+  never leaves a sliver the screen cannot show, and a show rule computed from the floor itself cannot drift from it. A
+  handle that only a closer zoom gives range is counted for "Zoom in to reach the handles of small pictures", which is
+  then true; one with no range at any zoom (an untrimmed edge of a picture at its 10% floor) is neither shown nor
+  counted, since zooming would not help. Lost: after an edge is dragged to the floor its picture's opposite handle goes
+  until the user zooms in (the hint says so).
+- 2026-12-18 (v1.1 review repairs, F6; replaces "end and crop handles before seam handles until 180 dp a side"). **The
+  exclusion allowance goes to handles on screen, nearest the edge first:** only handles whose 48 dp target overlaps the
+  viewport and comes within the gesture inset count; each side's are served by distance to the window edge (end and crop
+  before seam at an equal distance), each strip clipped to the viewport's height and charged that height, until 180 dp.
 
 ## 11. Contract change requests
 
@@ -624,6 +686,14 @@ Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each 
 10. [folded (T00 §4.1): main `:core:join`, `:ui:common`, lifecycle-viewmodel-compose; androidTest `:imaging` and `:testing-ui`] **Build (T00, `feature/join/build.gradle.kts`):** `core/join`, `lifecycle-viewmodel-compose`, and `imaging` for the androidTest source set and debug host only. Why: T03's maths, the ViewModel, and real services in device cases.
 
 ## 12. Outcomes and retrospective
+
+Version 1.1 review repairs (M8, 2026-12-18, 10:14 to 10:25 by the clock): findings 5 and 6 repaired, each with a JVM test
+seen to fail on the code as it stood (`HandleRangeTest`, `ExclusionBudgetTest`). A handle now shows only when a drag can
+move it, by the drag's own floor, and the zoom hint counts only handles a closer zoom would reach; the back-gesture
+allowance goes to on-screen handles nearest the edge. `check-task T07 --device --on phone`: JVM 64/64, device 10/10. The
+zoom hint was seen on screen this time (`pb.scene=narrow`, Row, portrait). Not verified: the real back gesture against
+the strips in the reviewer's zoomed, panned 3x3 (one-pointer scripted input cannot pinch there); a real finger. Left as
+known: after an edge is dragged to the floor at fit, the picture's opposite handle hides until the user zooms in.
 
 Version 1.1 fixes (M7, 2026-12-18, 09:25 to 09:41 by the clock): R1, R2, R3 repaired, each with a JVM test seen to fail on the old
 code; P 3.3, the 3x3 and P 2.8 done with before and after screenshots. `check-task T07 --device --on phone`: JVM 59/59,

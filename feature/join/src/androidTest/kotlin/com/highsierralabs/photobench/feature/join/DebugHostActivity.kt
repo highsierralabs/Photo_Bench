@@ -84,6 +84,8 @@ internal object HostPictures {
         "margins" -> marginCards(context)
         // Three phone-screenshot-sized cards (1080 x 2000), as in stranger report 2's column (v1.1 fixes, R1, R2).
         "tall" -> (0 until 3).map { i -> png(context, "tall-$i.png", tinted(TestPictures.card(1080, 2000), COLOURS[i])) }
+        // A narrow card and three wide ones (review round 1, finding 5): in a row at fit on the phone the first is about 20 dp wide.
+        "narrow" -> (0 until 4).map { i -> png(context, "narrow-$i.png", tinted(TestPictures.card(if (i == 0) 300 else 1800, 1000), COLOURS[i])) }
         "large" -> {
             // A test makes the file first, on its own thread (it uses UiAutomation's shell); by hand the host makes it here.
             val f = JoinHostProbe.largeFile ?: java.io.File(context.cacheDir, "pbtest-host-large-4000x3000.jpg").also { out ->
@@ -138,7 +140,7 @@ internal object HostPictures {
 
 /**
  * T07's debug host: `node scripts/device.mjs host T07 --on phone3 [--extra pb.count=5] [--extra pb.kind=colour]
- * [--extra pb.scene=ruled|margins|large|tall] [--extra pb.picker=system] [--extra pb.theme=dark] [--extra pb.orientation=landscape]`.
+ * [--extra pb.scene=ruled|margins|large|tall|narrow] [--extra pb.picker=system] [--extra pb.theme=dark] [--extra pb.orientation=landscape]`.
  * The join screen over generated pictures, with real Services from T04's factory and a FakePicturePicker queued with three more.
  */
 class DebugHostActivity : HostActivity() {

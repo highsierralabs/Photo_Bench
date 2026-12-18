@@ -75,10 +75,13 @@ class HandlePlacementTest {
         val ls = layout(sliver)
         val hs = HandlePlacement.place(sliver, ls, Affine.scale(1000.0 / ls.canvas.width), 1f, 1)
         assertTrue(hs.none { it.cell == 1 })
-        assertTrue(HandlePlacement.dropped(sliver, ls, Affine.scale(1000.0 / ls.canvas.width), 1f, 1) >= 4)
-        // At twice the size (14 dp) still too narrow; at 40 dp wide its left and right handles show, and top and bottom.
+        // Right, top and bottom are counted for the zoom hint. Its left edge is untrimmed and the picture is already under
+        // its 10% floor, so no drag can move it at any zoom: not shown, not counted (review round 1, finding 5; was ">= 4").
+        assertEquals(3, HandlePlacement.dropped(sliver, ls, Affine.scale(1000.0 / ls.canvas.width), 1f, 1))
+        // At twice the size (14 dp) still too narrow; at 40 dp wide its right handle (which untrims) shows, and top and bottom.
         val wide = HandlePlacement.place(sliver, ls, Affine.scale(6000.0 / ls.canvas.width), 1f, 1)
-        assertTrue(wide.any { it.cell == 1 && it.edge == Edge.LEFT })
+        assertTrue(wide.any { it.cell == 1 && it.edge == Edge.RIGHT })
+        assertTrue(wide.none { it.cell == 1 && it.edge == Edge.LEFT })
         assertTrue(wide.any { it.cell == 1 && it.edge == Edge.TOP })
     }
 }

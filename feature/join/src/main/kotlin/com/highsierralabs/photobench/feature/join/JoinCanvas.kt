@@ -178,16 +178,21 @@ private fun BoxScope.EdgeExclusions(handles: List<JoinHandle>) {
     val zone = max(gestures.getLeft(d, LayoutDirection.Ltr), gestures.getRight(d, LayoutDirection.Ltr)).toDouble()
     // The window's left and right edges in this box's px (the box fills the viewport).
     var edges by remember { mutableStateOf(0.0 to Double.NaN) }
+    // The viewport in its own px: only handles on screen spend the allowance (review round 1, finding 6).
+    var view by remember { mutableStateOf<RectD?>(null) }
     Box(
         Modifier.matchParentSize().onGloballyPositioned { c ->
             val x = c.positionInWindow().x.toDouble()
             val w = c.findRootCoordinates().size.width.toDouble()
             val next = -x to (w - x)
             if (next != edges) edges = next
+            val v = RectD(0.0, 0.0, c.size.width.toDouble(), c.size.height.toDouble())
+            if (v != view) view = v
         },
     )
-    if (edges.second.isNaN() || zone <= 0.0) return
-    for (r in HandlePlacement.exclusions(handles, edges.first, edges.second, zone, half, cap)) {
+    val shown = view
+    if (edges.second.isNaN() || zone <= 0.0 || shown == null) return
+    for (r in HandlePlacement.exclusions(handles, edges.first, edges.second, zone, half, cap, shown)) {
         Box(
             Modifier
                 .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
@@ -286,7 +291,8 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
                 dragHandle = h
                 kept = if (state.isZoomed) Kept(state.contentToScreen.sx, state.centre, vm.layoutOf(doc).canvas) else null
                 // The floor (R2): the picture keeps at least KEEP_DP on screen at this zoom, and 10% of its side.
-                val keep = HandlePlacement.KEEP_DP * density / scale()
+                // The same share HandlePlacement's show rule uses, so a handle that is shown has range (review round 1, 5).
+                val keep = HandlePlacement.keepCanvasPx(density, scale())
                 vm.trimDrag = TrimDrag(doc, h.cell, h.edge, vm.layoutOf(doc), keepCanvasPx = keep)
             }
             GestureKind.FILL -> {
