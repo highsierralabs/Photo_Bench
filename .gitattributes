@@ -1,0 +1,17 @@
+# Keep LF in the working tree on every checkout, whatever core.autocrlf says.
+* text=auto eol=lf
+
+# Windows batch files need CRLF to run.
+*.bat text eol=crlf
+
+# Binary files: never normalized, never diffed as text.
+*.jar binary
+*.apk binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.heic binary
+*.gif binary
+*.mp4 binary
+*.icc binary

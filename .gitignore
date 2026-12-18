@@ -1,0 +1,23 @@
+# Gradle and Android build output
+.gradle/
+build/
+.kotlin/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android Studio
+.idea/
+*.iml
+
+# Signing material never lives in the repository (see docs/BRIEF.md, section 7)
+*.jks
+*.keystore
+keystore.properties
+
+# Scratch, prototypes, emulator pulls, screenshots in progress
+.tmp/
+
+# Local, per-machine test configuration (where the operator's test photos are)
+local.test.properties
