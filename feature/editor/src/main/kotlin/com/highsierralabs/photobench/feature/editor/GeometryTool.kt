@@ -284,18 +284,14 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
         host.commit(doc.copy(geometry = GeometryOps.flip(doc.geometry, src, horizontal)))
     }
 
+    /**
+     * "Reset crop": the crop, turns, flip and angle back to the start, one step. Every mark keeps its place on the picture; a
+     * text mark also comes back upright and unmirrored at its own size, as markup placed it (R1 of the v1.1 fixes, see
+     * [CropReset]); the other marks stay as paint on the picture (D-25).
+     */
     fun resetAll() {
         preset = AspectPreset.FREE
-        val doc = host.committed
-        // Taking an odd number of quarter turns back is a quarter turn for the two factors too (see [turn]).
-        val odd = doc.geometry.quarterTurns % 2 == 1
-        host.commit(
-            doc.copy(
-                geometry = Geometry.identity(src),
-                scaleX = if (odd) doc.scaleY else doc.scaleX,
-                scaleY = if (odd) doc.scaleX else doc.scaleY,
-            ),
-        )
+        host.commit(CropReset.of(host.committed))
     }
 
     override fun finishPending() = Unit
@@ -365,7 +361,10 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
     @Composable
     override fun Controls(modifier: Modifier) {
         val probe = LocalEditorProbe.current
-        Column(modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        BoxWithConstraints(modifier) {
+        // The ruler's row is the width less 4 dp a side (E-3); "0°" goes in the action row only when the nudges sit beside it.
+        val beside = StraightenDial.nudgesBeside((maxWidth - 8.dp).value)
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             // Wrapped, not scrolled (T11): a scrolled row hid 9:16 past the edge with nothing to say it was there.
             FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp),
@@ -381,7 +380,7 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                     )
                 }
             }
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                 val ruler: @Composable (Modifier) -> Unit = { m ->
                     StraightenRuler(
                         modifier = m
@@ -391,7 +390,7 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                             .onGloballyPositioned { if (probe != null) probe.dialInWindow = it.boundsInWindow() },
                     )
                 }
-                if (StraightenDial.nudgesBeside(maxWidth.value)) {
+                if (beside) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         NudgeButton("-0.1", stringResource(R.string.pb_geometry_nudge_minus), "pb.geometry.nudgeMinus", -1)
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -406,7 +405,11 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             NudgeButton("-0.1", stringResource(R.string.pb_geometry_nudge_minus), "pb.geometry.nudgeMinus", -1)
-                            AngleLabel()
+                            // The narrow panel's action row has no room for "0°" beside "Reset crop": it sits by the angle.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AngleLabel()
+                                ZeroAngleButton()
+                            }
                             NudgeButton("+0.1", stringResource(R.string.pb_geometry_nudge_plus), "pb.geometry.nudgePlus", 1)
                         }
                         ruler(Modifier)
@@ -422,20 +425,35 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                 ActionIcon(BenchIcons.RotateRight, stringResource(R.string.pb_geometry_rotate_right), "pb.geometry.rotateRight") { turn(true) }
                 ActionIcon(BenchIcons.FlipHorizontal, stringResource(R.string.pb_geometry_flip_h), "pb.geometry.flipH") { flip(true) }
                 ActionIcon(BenchIcons.FlipVertical, stringResource(R.string.pb_geometry_flip_v), "pb.geometry.flipV") { flip(false) }
-                // Says what it does (E-1): sets the angle back to 0; disabled while it is 0.
+                if (beside) ZeroAngleButton()
+                // Not the top bar's Reset (everything, ED-9): this one is the crop and turn only (v1.1 polish, report 2.3).
+                val resetDescription = stringResource(R.string.pb_geometry_reset_all)
                 TextButton(
-                    onClick = { resetAngle() },
-                    enabled = !atZeroState.value,
-                    modifier = Modifier.testTag("pb.geometry.resetAngle"),
+                    onClick = { resetAll() },
+                    modifier = Modifier.testTag("pb.geometry.reset").semantics { contentDescription = resetDescription },
                 ) {
-                    Text(stringResource(R.string.pb_geometry_level))
-                }
-                TextButton(onClick = { resetAll() }, modifier = Modifier.testTag("pb.geometry.reset")) {
                     Icon(painterResource(BenchIcons.Reset), null, Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(CommonR.string.pb_reset))
+                    Text(stringResource(R.string.pb_geometry_reset_crop))
                 }
             }
+        }
+        }
+    }
+
+    /**
+     * "0°": sets the angle back to 0 and nothing more (it does not find the horizon: report 2.4, was "Level" after E-1);
+     * disabled while the angle is 0.
+     */
+    @Composable
+    private fun ZeroAngleButton() {
+        val description = stringResource(R.string.pb_geometry_reset_angle)
+        TextButton(
+            onClick = { resetAngle() },
+            enabled = !atZeroState.value,
+            modifier = Modifier.testTag("pb.geometry.resetAngle").semantics { contentDescription = description },
+        ) {
+            Text(stringResource(R.string.pb_geometry_level))
         }
     }
 

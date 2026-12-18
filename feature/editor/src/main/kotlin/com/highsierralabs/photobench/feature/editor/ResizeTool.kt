@@ -2,7 +2,6 @@ package com.highsierralabs.photobench.feature.editor
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -82,22 +84,39 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
         var lockChoice by rememberSaveable { mutableStateOf(doc.scaleX == doc.scaleY) }
         // A new crop or an applied scale starts the form again from the document.
         var form by rememberSaveable(base, doc.scaleX, doc.scaleY, stateSaver = FormSaver) { mutableStateOf(ResizeForm.from(doc, lockChoice)) }
-        Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // After Apply the picture looks the same (the fit hides a uniform scale): say what happened until the next typing (report 2.6).
+        var applied by remember { mutableStateOf<IntSize?>(null) }
+        fun edit(next: ResizeForm) {
+            form = next
+            applied = null
+        }
+        // Tighter than before (report 3.1): the panel fits phone landscape's side panel without scrolling.
+        Column(modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             // T11: what it will be and Apply first, so Apply is in view in phone landscape's side panel (it was below the
             // fold); "Original size" beside the lock; the percent chips wrapped instead of scrolled (100% was cut off).
             val result = form.resultLine
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(form.fromLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(ResizeForm.fromLineFor(doc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val done = applied
                     Text(
-                        result ?: (form.error ?: ""),
+                        if (done != null) ResizeForm.appliedLine(done) else result ?: (form.error ?: ""),
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (result == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        color = when {
+                            done != null -> MaterialTheme.colorScheme.primary
+                            result == null -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
                         modifier = Modifier.testTag("pb.resize.result"),
                     )
                 }
                 Button(
-                    onClick = { form.applyTo(host.committed)?.let { host.commit(it) } },
+                    onClick = {
+                        form.applyTo(host.committed)?.let {
+                            host.commit(it)
+                            applied = it.outputPixelSize()
+                        }
+                    },
                     enabled = form.canApply && form.applyTo(doc) != doc,
                     modifier = Modifier.testTag("pb.resize.apply"),
                 ) { Text(stringResource(CommonR.string.pb_apply)) }
@@ -111,30 +130,40 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField(form.widthText, stringResource(R.string.pb_resize_width), "pb.resize.width", Modifier.weight(1f)) { form = form.typeWidth(it) }
+                NumberField(form.widthText, stringResource(R.string.pb_resize_width), "pb.resize.width", Modifier.weight(1f)) { edit(form.typeWidth(it)) }
                 Text("x", style = MaterialTheme.typography.bodyLarge)
-                NumberField(form.heightText, stringResource(R.string.pb_resize_height), "pb.resize.height", Modifier.weight(1f)) { form = form.typeHeight(it) }
+                NumberField(form.heightText, stringResource(R.string.pb_resize_height), "pb.resize.height", Modifier.weight(1f)) { edit(form.typeHeight(it)) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = form.locked, onCheckedChange = { form = form.withLock(it); lockChoice = it }, modifier = Modifier.testTag("pb.resize.lock"))
+                Switch(checked = form.locked, onCheckedChange = { edit(form.withLock(it)); lockChoice = it }, modifier = Modifier.testTag("pb.resize.lock"))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.pb_resize_lock), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 TextButton(
-                    onClick = { host.commit(host.committed.copy(scaleX = 1.0, scaleY = 1.0)) },
+                    onClick = {
+                        host.commit(host.committed.copy(scaleX = 1.0, scaleY = 1.0))
+                        applied = null
+                    },
                     enabled = doc.scaleX != 1.0 || doc.scaleY != 1.0,
                     modifier = Modifier.testTag("pb.resize.reset"),
                 ) { Text(stringResource(R.string.pb_resize_reset)) }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
-                NumberField(form.percentText, stringResource(R.string.pb_resize_percent), "pb.resize.percent", Modifier.width(104.dp), decimal = true) {
-                    form = form.typePercent(it)
+            // One row (report 3.1: the fourth chip wrapped below the fold in phone landscape): the chips at their size, the
+            // percent field the rest, at least 72 dp.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Labelled "%" (a 72 dp field broke "Percent" over two lines); TalkBack still hears "Percent".
+                val percentName = stringResource(R.string.pb_resize_percent)
+                NumberField(
+                    form.percentText, "%", "pb.resize.percent",
+                    Modifier.weight(1f).widthIn(min = 72.dp).semantics { contentDescription = percentName }, decimal = true,
+                ) {
+                    edit(form.typePercent(it))
                 }
                 for (p in listOf(25, 50, 75, 100)) {
                     FilterChip(
                         selected = form.percentText == p.toString(),
-                        onClick = { form = form.choosePercent(p) },
+                        onClick = { edit(form.choosePercent(p)) },
                         label = { Text("$p%") },
-                        modifier = Modifier.align(Alignment.CenterVertically).testTag("pb.resize.percent.$p"),
+                        modifier = Modifier.testTag("pb.resize.percent.$p"),
                     )
                 }
             }

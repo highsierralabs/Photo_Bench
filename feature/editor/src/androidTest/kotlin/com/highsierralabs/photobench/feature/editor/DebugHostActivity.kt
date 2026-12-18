@@ -37,7 +37,6 @@ import com.highsierralabs.photobench.core.model.SourceRef
 import com.highsierralabs.photobench.core.model.Vec2
 import com.highsierralabs.photobench.imaging.ImagingFactory
 import com.highsierralabs.photobench.imaging.ImagingParts
-import com.highsierralabs.photobench.testing.FakeMarkPainter
 import com.highsierralabs.photobench.testing.FakePicturePicker
 import com.highsierralabs.photobench.testing.FixtureUris
 import com.highsierralabs.photobench.testing.PassThroughStripper
@@ -66,7 +65,7 @@ object EditorHostProbe {
     /** One per process (T04: ImagingFactory once per process). */
     @Synchronized
     fun parts(context: android.content.Context): ImagingParts =
-        partsValue ?: ImagingFactory.create(context.applicationContext, FakeMarkPainter, PassThroughStripper).also { partsValue = it }
+        partsValue ?: ImagingFactory.create(context.applicationContext, HostMarkPainter, PassThroughStripper).also { partsValue = it }
 
     /** The eight handle points of the shown crop, in window px. */
     fun handlesInWindow(vm: EditorViewModel): Map<CropHandle, Vec2> {
@@ -149,6 +148,28 @@ class HostSetup(app: Application, private val picture: String, private val size:
                     val g = GeometryOps.turn(d.geometry, src, true)
                     d.copy(geometry = GeometryOps.snap(GeometryOps.straighten(g, src, 7.5, AspectPreset.FREE), src))
                 }
+                // v1.1 fixes (R1, R2): the stranger's steps (turn right, flip, 1:1, +0.5) with a text placed upright on that
+                // picture and a filled circle reaching past its right edge.
+                "marked" -> {
+                    var g = GeometryOps.turn(d.geometry, src, true)
+                    g = GeometryOps.flip(g, src, true)
+                    g = GeometryOps.snap(GeometryOps.applyPreset(g, src, AspectPreset.R1_1), src)
+                    g = GeometryOps.snap(GeometryOps.straighten(g, src, 0.5, AspectPreset.R1_1), src)
+                    val doc = d.copy(geometry = g)
+                    val out = doc.sourceToOutput()
+                    val inv = out.inverse()!!
+                    val s = inv.meanScale
+                    val o = inv.mapPoint(Vec2(doc.outputPixelSize().width / 2.0, doc.outputPixelSize().height * 0.2))
+                    val upright = com.highsierralabs.photobench.core.model.Affine(inv.sx / s, inv.kx / s, o.x, inv.ky / s, inv.sy / s, o.y)
+                    val text = com.highsierralabs.photobench.core.model.Mark.Text(
+                        1, upright, 0xFFFFFFFF.toInt(), 3.0, "Hello Bench", src.height / 8.0, com.highsierralabs.photobench.core.model.Backing.NONE,
+                    )
+                    val circle = com.highsierralabs.photobench.core.model.Mark.Circle(
+                        2, com.highsierralabs.photobench.core.model.Affine.translate(src.width * 0.95, src.height * 0.5), 0xFFFFC0FF.toInt(), 4.0,
+                        src.height * 0.35, true,
+                    )
+                    doc.copy(marks = listOf(text, circle))
+                }
                 else -> null
             }
         }
@@ -159,7 +180,7 @@ class HostSetup(app: Application, private val picture: String, private val size:
  * T05's debug host: the real editor (EditorScreen with editorOwnTools()) over real Imaging from T04's factory with a
  * session it creates. `node scripts/device.mjs host T05 --on phone [--extra key=value ...]`. Extras: pb.picture = card
  * (default) | neutral | file:<device path>; pb.size = WxH (default 3000x2000); pb.tool = geometry | resize; pb.scene =
- * straightened | cropped | turned; pb.hostRoom = true (the editor below the Recreate button); pb.probe = true logs one `PB_PROBE {json}` line per layout change (window px); pb.theme and
+ * straightened | cropped | turned | marked; pb.hostRoom = true (the editor below the Recreate button); pb.probe = true logs one `PB_PROBE {json}` line per layout change (window px); pb.theme and
  * pb.orientation are the base's.
  */
 class DebugHostActivity : HostActivity() {

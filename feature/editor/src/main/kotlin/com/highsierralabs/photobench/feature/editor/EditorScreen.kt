@@ -49,6 +49,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.highsierralabs.photobench.contracts.EditorTool
 import com.highsierralabs.photobench.contracts.ToolFrame
+import com.highsierralabs.photobench.core.model.Affine
+import com.highsierralabs.photobench.core.model.EditDoc
 import com.highsierralabs.photobench.core.model.SourceRef
 import com.highsierralabs.photobench.ui.common.BenchIcons
 import com.highsierralabs.photobench.ui.common.BenchScaffold
@@ -139,6 +141,8 @@ fun EditorScreen(
             },
             picture = {
                 val preview = vm.preview
+                // Reused every frame: no allocation in the draw lambda (PF-3).
+                val clip = remember { android.graphics.Path() }
                 ZoomableViewport(
                     state = vm.viewport,
                     contentSize = contentSize,
@@ -147,7 +151,21 @@ fun EditorScreen(
                         .testTag(EditorTags.VIEWPORT)
                         .onGloballyPositioned { vm.viewportInWindow = it.boundsInWindow() },
                     draw = { m ->
-                        if (preview != null) drawIntoCanvas { c -> vm.imaging.paint(c.nativeCanvas, vm.shown, preview, frame, m) }
+                        if (preview != null) drawIntoCanvas { c ->
+                            val canvas = c.nativeCanvas
+                            val doc = vm.shown
+                            if (frame == ToolFrame.TURNED) {
+                                // The turned frame is painted unclipped (C5); the file clips marks at the picture's edge, so
+                                // this view does too (v1.1 fixes, R2): marks end where the straightened picture ends.
+                                val saved = canvas.save()
+                                pictureOutline(doc, m, clip)
+                                canvas.clipPath(clip)
+                                vm.imaging.paint(canvas, doc, preview, frame, m)
+                                canvas.restoreToCount(saved)
+                            } else {
+                                vm.imaging.paint(canvas, doc, preview, frame, m)
+                            }
+                        }
                     },
                 ) {
                     if (preview != null) session?.Overlay(Modifier.fillMaxSize())
@@ -276,4 +294,20 @@ private fun NoToolControls(cleanable: SourceRef.File?, placement: ToolPlacement,
             )
         }
     }
+}
+
+/**
+ * The straightened picture's outline on screen in the TURNED frame (the source rectangle through sourceToTurned, then
+ * [frameToScreen]), written into [into] (reset first; no allocation). The crop view clips its paint to it (v1.1 fixes, R2).
+ */
+internal fun pictureOutline(doc: EditDoc, frameToScreen: Affine, into: android.graphics.Path) {
+    val m = doc.geometry.sourceToTurned(doc.sourceSize) then frameToScreen
+    val w = doc.sourceSize.width.toDouble()
+    val h = doc.sourceSize.height.toDouble()
+    into.reset()
+    into.moveTo(m.mapX(0.0, 0.0).toFloat(), m.mapY(0.0, 0.0).toFloat())
+    into.lineTo(m.mapX(w, 0.0).toFloat(), m.mapY(w, 0.0).toFloat())
+    into.lineTo(m.mapX(w, h).toFloat(), m.mapY(w, h).toFloat())
+    into.lineTo(m.mapX(0.0, h).toFloat(), m.mapY(0.0, h).toFloat())
+    into.close()
 }

@@ -132,6 +132,20 @@ data class ResizeForm(
             )
         }
 
+        /**
+         * "From 1,070 x 1,070" while the scale is 1; "From 1,070 x 1,070, now 535 x 535" once a resize is applied, so the panel
+         * says what the document is after Apply (v1.1 polish, report 2.6). The crop's size is the base the fields scale.
+         */
+        fun fromLineFor(doc: EditDoc): String {
+            val base = doc.geometry.outputSize(doc.sourceSize)
+            val out = doc.outputPixelSize()
+            val from = "From ${Formats.dimensions(base)}"
+            return if (out == base) from else "$from, now ${Formats.dimensions(out)}"
+        }
+
+        /** "Resized to 535 x 535 px": shown after Apply until the next typing. */
+        fun appliedLine(size: IntSize): String = "Resized to ${Formats.dimensions(size)} px"
+
         fun side(text: String): Int? {
             val v = text.trim().toIntOrNull() ?: return null
             return if (v in 1..MAX_TYPED_SIDE) v else null
