@@ -344,7 +344,9 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
     /** OUT-5's third way in: the editor's unedited picture, already in the session. */
     fun onEditorRemoveMetadata(ref: SourceRef.File) {
         if (stack.lastOrNull()?.route != Route.EDITOR) return
-        clean = emptyList()
+        // R8b: the session written when the route is pushed must already hold the picture, or SessionMapping.fromState
+        // refuses it ("a clean flow with no picture") until the clean screen's first report.
+        clean = listOf(ref)
         push(Route.CLEAN, listOf(CleanInput.FromSession(ref)))
     }
 
@@ -369,6 +371,9 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
     fun onCleanRefs(entryId: String, refs: List<SourceRef.File>) {
         if (stack.none { it.id == entryId }) return
         if (refs == clean) return
+        // The clean screen's refs start as an empty list and are collected from the start; that report must not wipe the
+        // pictures the flow was opened with (R8b, and a restored clean flow). Refs only grow, so an empty one is never news.
+        if (refs.isEmpty() && clean.isNotEmpty()) return
         clean = refs
         persist()
     }
@@ -510,9 +515,12 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
         return StackItem("e$n", route)
     }
 
+    /** JVM cases only: a RouteEntry needs the main looper, so a case that drives this class without one sets this. */
+    internal var noEntriesForTest: Boolean = false
+
     private fun push(route: Route, initial: Any?) {
         val item = newItem(route)
-        entries[item.id] = RouteEntry(item.id, route, app, null)
+        if (!noEntriesForTest) entries[item.id] = RouteEntry(item.id, route, app, null)
         if (initial != null) initials[item.id] = initial
         stack = stack + item
         saveStack()

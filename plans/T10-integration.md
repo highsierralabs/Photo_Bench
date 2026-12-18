@@ -29,7 +29,7 @@ reads:
   - plans/T08-save.md
   - plans/T09-clean.md
   - plans/T13-ui-common.md
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # T10: The app: wiring, share targets, restore, release build
@@ -423,6 +423,39 @@ planted-fault pass):
   sheet over the dimmed editor; in landscape it is the side panel (bounds 1455..2400 of 2400 px, full height), the
   picture beside it undimmed, Save at the bottom of the panel (`fix-save-landscape.png`); the editor's own Save button is
   under the panel while it is open. Not looked at: the message bar timing out (A-5, JVM-checked only); dark mode.
+
+### Repairs after review round 1
+
+- [x] 2026-12-18 R8b, Remove metadata from the editor could leave a session that does not restore (PL-4).
+  - Test: `RemoveMetadataSessionTest` (JVM, new, `app/src/test`). It drives the real `AppViewModel`: the flow state it
+    cannot reach by a launch (session id, editor snapshot, stack `[home, editor]`) is put in place by reflection, a
+    recording `SessionStore` sits under the real process-wide `SessionWriter`, and the state the writer wrote last is read
+    back through `SessionCodec` and `SessionMapping.fromState`. Case 1
+    `theSessionRightAfterRemoveMetadataRestoresToTheCleanScreenOverTheEditor`: after `onEditorRemoveMetadata(ref)` the
+    state restores to routes `[home, editor, clean]`, the editor's document, `clean == [ref]`.
+  - Failing on the code as it stood: `RemoveMetadataSessionTest > theSessionRightAfterRemoveMetadataRestoresToTheCleanScreenOverTheEditor FAILED`
+    "the persisted session cannot be restored (a clean flow with no picture)"; `check-task T10`: `JVM 20/22 passed`.
+  - Repair 1: `onEditorRemoveMetadata` sets `clean = listOf(ref)` (was `emptyList()`), `AppViewModel.kt`. With only that,
+    case 1 passed and `JVM 21/22 passed`: the one remaining failure is the check beside it, below.
+  - The check beside it (what the clean screen's report does to a list that starts non-empty): `CleanViewModel.refs` is a
+    `StateFlow` that starts as an empty list and `AppRoot.CleanRoute` collects it from the start, so the **first report is
+    `[]`** (read from the code, not seen on a device: `prepareAll` suspends in `engine.report` before it adds the ref).
+    `onCleanRefs` took it for news (`[] != [ref]`), set `clean = []` and wrote the unrestorable session again, one frame
+    after the push: repair 1 alone left the window open. Nothing is doubled (the list is replaced, not appended: the later
+    `[ref]` equals the list); what was lost was the picture, for the length of the open. Case 2
+    `theCleanScreensFirstEmptyReportThenItsRefLoseNothingAndDoubleNothing` shows it: after `onCleanRefs(id, [])` the
+    persisted state restores with `clean == [ref]`, and still does after `onCleanRefs(id, [ref])`. It failed with repair 1
+    alone ("after the clean screen's first (empty) report the session cannot be restored", line 91).
+  - Repair 2: `onCleanRefs` ignores an empty report while `clean` is non-empty (`AppViewModel.kt`; refs only grow, and
+    `clean` is emptied explicitly by `startClean`, `pop` and `clearFlowState`). It also covers a restored clean flow, whose
+    first report was just as empty. A flow started from several pictures starts with `clean` empty and is unchanged.
+  - Passing: `app: JVM 22/22 passed`, `CHECK PASS T10` (26 s). Device cases and `checks/restore.mjs` not run (no emulator
+    role in this batch).
+  - Files: `app/src/main/kotlin/com/highsierralabs/photobench/AppViewModel.kt` (the two lines above, plus the test seam
+    `internal var noEntriesForTest`: `push` makes no `RouteEntry` when it is set, because a `RouteEntry` needs the main
+    looper, which the JVM does not have; default false, the app never sets it),
+    `app/src/test/kotlin/com/highsierralabs/photobench/RemoveMetadataSessionTest.kt` (new), this plan.
+  - Failed repairs: none.
 
 ## 9. Surprises and discoveries
 
