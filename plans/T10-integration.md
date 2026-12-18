@@ -7,6 +7,7 @@ owns:
   - plans/T10-integration.md
   - app/src/**
   - app/proguard-rules.pro
+  - checks/**
 reads:
   - architecture.md
   - AGENTS.md
@@ -32,6 +33,55 @@ updated: 2026-12-17
 ---
 
 # T10: The app: wiring, share targets, restore, release build
+
+
+## 0. Amendment by the orchestrator, 2026-12-17: how process death is checked
+
+Read this before the rest; where a later section disagrees, this wins.
+
+T00 found that an instrumented test cannot carry saved state across a process kill on the
+API 36 emulator: `am instrument --no-restart` throws a NullPointerException in the system
+whenever the target's process is not running, and a plain `am instrument` force-stops the
+package first (`AGENTS.md` §3). So:
+
+- **M1's proof 5 is dropped.** Do not spend time on `--no-restart`, and write no
+  `@TwoPhase` class. The self-instrumenting fallback module is not needed either.
+- **PL-4's process-death case is an external check**, a Node script that drives the
+  installed debug app from outside, as a user's device would: `checks/restore.mjs`. This
+  plan now owns `checks/**`. Each `checks/<name>.mjs` is run from the repository root as
+  `node checks/<name>.mjs --on <role> --task <id> --build-root <dir>`; exit 0 pass, 1 fail,
+  3 skipped (the last printed line says why); every line is passed through and lines
+  starting `QUALIFY` are repeated in the summary; 5 minutes at most. They run in the gate
+  after the device suite and in `node scripts/check-task.mjs T10 --device` after the device
+  cases. A check imports only `scripts/lib/drive.mjs` (`parseCheckArgs`, `claimRole` with
+  `release()` in a finally, `shell`, `install`, `appDebugApk(buildRoot)`, `packageOf`,
+  `APP_PACKAGE`, `launchApp`, `backgroundAndKill`, `pidOf`, `screenshot` under `.tmp/`
+  only, `dumpUi`) and Node's own modules; helpers go in `checks/lib/`, because every
+  top-level `checks/*.mjs` is run as a check. Emulators only. `scripts/lib/README.md` has
+  the detail. `launchApp` and `backgroundAndKill` have not been run against a real app
+  yet: you are their first user; a defect in them is reported, not patched.
+- **What `checks/restore.mjs` does** (one script, two passes, counted as PL-4's second
+  case): install the debug APK from the build root; put a generated picture where the app
+  can be given it (a share intent with a content URI the shell can grant, or the app's
+  own debug-only way in if you provide one behind `BuildConfig.DEBUG`; decide and log
+  it); (a) editor pass: open it, make two edits through `input` (for example a quarter
+  turn and a preset crop, found by their test tags in the UI dump, which
+  `BenchScaffold` exposes as resource ids), undo once, press Home, kill the process
+  (`backgroundAndKill`, and prove the pid changed), relaunch from the launcher intent, and
+  read back: the editor is the screen shown, undo and redo are both available, and a
+  screenshot's probe of the picture matches the one taken before the kill within a
+  margin; redo then works; (b) join pass: the same for a join of three pictures with one
+  trim. It must be seen to fail once on a planted fault (for example the app not writing
+  the session on commit).
+- PL-4's first case (configuration change, `recreate()`) stays an instrumented test as
+  planned.
+- The clean flow restores from the session the app writes (`SessionState.clean`); T09's
+  own saved-state handle keeps only what is on screen. One source of truth: the session.
+- The launcher icon: an adaptive icon in `app/src/main/res` drawn from `ui/common`'s
+  `pb_ic_*` glyphs on the theme's neutral background is yours to make (D-24 concerns the
+  icons inside screens; the app icon is the app's own).
+- The picker: `SystemPicturePicker` reports "no picker on this device" as an empty result,
+  the same as a cancel; check for a picker before launching, as your plan already does.
 
 ## 1. Purpose
 
