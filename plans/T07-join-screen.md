@@ -1,7 +1,7 @@
 ---
 id: T07-join-screen
 title: The join screen
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done         # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T00, T03, T04, T13]
 owns:
   - plans/T07-join-screen.md
@@ -78,6 +78,15 @@ A user can lay several pictures out as a row, column or grid, reorder them by dr
 - `@Composable fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier)`.
   `onNext` receives the current `JoinDoc` (`history.value.present`); the app turns it into `SourceRef.Join(doc, layout(doc))` for the editor (JN-5). `onBack` is the app's.
 - Nothing else is public. The gesture arbiter, reducer and handle placement are `internal`.
+
+### As built (2026-12-17)
+
+As promised above, with these details: `JoinStart.fromUris` gives ids "c1".."cn"; `RefusedInput` and `JoinStartResult`
+are data classes in package `com.highsierralabs.photobench.feature.join`. `JoinViewModel.factory(services, initial)` returns
+a `ViewModelProvider.Factory`; use it with `viewModel(factory = ...)`. The screen reads `services.picker` from the
+`Services` given to the factory (not from `LocalServices`). `JoinScreen` puts its own top bar (Back, Undo, Redo, Next) in
+`BenchScaffold`. The debug host lives in `feature/join/src/androidTest` (scenes `cards` with `pb.count` and
+`pb.kind=card|colour`, `ruled`, `margins`, `large`; `pb.picker=system`).
 
 ## 5. Plan of work
 
@@ -180,17 +189,66 @@ If the 12 MP export in `JoinCapTest` runs the emulator out of memory, that is a 
 
 ## 8. Progress
 
-- [ ] M1 Gesture arbitration on one surface
-- [ ] M2 State, reducer and history
-- [ ] M3 The screen
-- [ ] M4 Trim empty space
-- [ ] M5 Acceptance
+- [x] M1 Gesture arbitration on one surface (2026-12-17). `GestureArbiter` (pure) + one `pointerInput` in the viewport's
+  overlay (`JoinCanvas.kt`); `GestureArbiterTest` 12/12. Tried on phone3 through the debug host (screenshots in
+  `.tmp/T07/m1/`): a long press then a drag of cell 1 onto cell 4 moved it to place 4 and the ones between shifted
+  (`reorder.png`); a seam handle dragged left 158 screen px trimmed the left picture's right edge, label "199 px" over the
+  dark (active) pill mid-drag, the layout closed up and refit at release (`seam-mid.png`, `seam-after.png`); a 60 ms press
+  selected a cell: outline, four crop handles, cell bar (`select.png`); a crop handle 40 px from the left screen edge
+  dragged inward trimmed the left edge and the activity stayed open (`edge-crop.png`). `input tap` did nothing: see
+  Surprises.
+- [x] M2 State, reducer and history (2026-12-17). `JoinReducer` (pure), `JoinViewModel` (history as `StateFlow`, a proposal
+  outside it, commit on finger up / slider release / button); `JoinReducerTest` 10/10, `DragToTrimTest` 5/5,
+  `HandlePlacementTest` 4/4. `check-task T07`: JVM 31/31, CHECK PASS.
+- [x] M3 The screen (2026-12-17). Device cases `JoinLayoutExportTest`, `JoinArrangeTest` (2), `JoinTrimTest` (2),
+  `JoinCapTest` pass (see M5). Looked at on phone3 (screenshots in `.tmp/T07/look/`, opened): 5 pictures in 2x3 fill,
+  portrait, light (`p5-portrait.png`: the empty sixth slot is background with a "+", the selected-cell outline); 9 in 3x3,
+  landscape, dark (`p9-land-dark.png`: tools beside the picture, every seam handled); 2 in a row, portrait, dark
+  (`p2-dark.png`); swap mode (`swap.png`: handles hidden, "Tap the picture to swap with" and Cancel); a lifted cell
+  mid-reorder (`lift.png`: 90% size with a shadow over the outlined target, a pale placeholder where it was); the cap
+  notice under a 3x3 of 12 MP cards, landscape (`cap-land.png`: "This join is 12,000 x 9,000 (108 MP). It will be saved at
+  9,237 x 6,927 ..."). Also `m1/*.png`. A trim made while zoomed in keeps the zoom across its commit (checked in
+  `JoinTrimTest`, 1.109 kept; 0.876 = fit with the keeping disabled).
+- [x] M4 Trim empty space (2026-12-17). `JoinEmptySpaceTest` passes. Looked at: `look/panel.png` (hatched strips on the
+  three inner margins, none on the outer white margin or the too-noisy one, "Found 3 bands on 2 seams."),
+  `look/panel-seam.png` (a tapped seam drawn as a dark line, "This seam" enabled).
+- [x] M5 Acceptance (2026-12-17). Final `node scripts/check-task.mjs T07 --device --on phone3`: JVM 31/31, device 7/7,
+  CHECK PASS (57 s). Each device case seen to fail on its planted fault, all seven planted at once in one run, then
+  restored from copies (`grep PLANT` finds nothing):
+  `JoinLayoutExportTest`: "the gap set on the slider expected:<40> but was:<0>" (gap ignored);
+  `dragAndTapSwapReorder`: "after the drag of card 1 onto place 3: place 2: ffffff00, expected ffff0000" (drop at the end);
+  `addRemoveReplace`: "timed out waiting for: the replacement's preview" (Replace appended, place 1 never changed);
+  `seamHandleTrimsFacingEdgeOnly`: "the left card's right edge is trimmed ...: Trim(0, 0, 0, 0)" (the right card trimmed);
+  `cellFourEdgeCrop`: "the TOP crop trimmed more than the 40 px band: Trim(left=70, top=13, right=58, bottom=0)" (bottom
+  writes top); `previewApplyUndo`: "undo restores the doc before Apply" failed with the trims still in (no history entry);
+  `noticeAndExportDimensions`: the notice text did not match (natural printed twice). Memory side reading: native heap
+  with nine 12 MP previews on screen 104 to 115 MB above the start (bound 200 MB).
 
-Failed repairs: none
+Failed repairs: none. (Two device-harness faults were found and fixed in the checks, not the product: the cap scene built
+its 12 MP file on the main thread through UiAutomation's shell and hung the run, and the waits did not idle the Compose
+test rule, so the host's LaunchedEffect never ran; see Surprises.)
 
 ## 9. Surprises and discoveries
 
-None yet.
+- 2026-12-17. `device.mjs input tap` does nothing on this screen: adb's `input tap` sends DOWN and UP in the same
+  millisecond at the same place, which is exactly what `ui/common`'s `isSyntheticCancel()` takes for a system cancel
+  (the back gesture). The overlay therefore treats it as a cancel, as `toolPointerInput` would. A 60 ms press
+  (`input swipe x y x y 60`) is a tap. A finger's down and up are never in the same millisecond, so this matters for
+  scripts only; the device cases tap with a 60 ms press (`Touch.tap`). Reported to the orchestrator for T13 and
+  `AGENTS.md`. `[O]`
+- 2026-12-17. In fill mode the dragged seam handle does not stay under the finger: a fill grid's slots share one aspect
+  (the geometric mean of the trimmed pictures, T03), so trimming one picture by 199 source px narrowed every slot a
+  little and moved its edge by about a quarter of the finger's travel; the label shows the trim in px. Rows, columns and
+  tight grids follow the finger (the live layout is anchored at the dragged picture's opposite edge, `liveToStart`). `[O]`
+- 2026-12-17. Under `createEmptyComposeRule`, a host's `LaunchedEffect` runs on the rule's test dispatcher and only moves
+  when the test idles the rule (`rule.waitForIdle()`); a wait loop that only sleeps sees "Making pictures..." forever.
+  `viewModelScope` (Dispatchers.Main) is not affected. `JoinHost` idles the rule in its waits. `[O]`
+- 2026-12-17. `Fixtures.large12MpJpeg()` must be called from the test thread before the host starts: called from the host's
+  main thread (it runs shell commands through UiAutomation) it hung the run. It also needs instrumentation, so a host
+  started by hand makes its own 12 MP card instead. `[O]`
+- 2026-12-17. In a 3x3 of 4:3 pictures on a phone at fit, cells are about 76 x 57 dp, so the vertical seams' handles are
+  hidden (under 64 dp) until the user zooms in; the horizontal ones show. As the plan's rule says; noted for the human
+  check. `[O]`
 
 ## 10. Decision log
 
@@ -207,6 +265,36 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-17. Count limits: `Limits.JOIN_MIN_CELLS` to `JOIN_MAX_CELLS` (2 to 9 pictures). Remove disabled at 2, Add at 9.
 - 2026-12-17. When the count changes and the layout no longer fits, `layoutsFor(n).first()` is chosen and a snackbar says so.
 - 2026-12-17 (plan aligned with T00's contracts and T13's plan). T03's real names replace the assumed ones; `JoinStart.fromUris` takes the flow's `SessionId` (because `Imaging.open` copies into a session) and also returns the pictures it opened, so T10 can open a single one in the editor without opening it twice; the picker is `PicturePicker.rememberLauncher` (implemented by T13, not T10); icons are `ui/common`'s `pb_ic_*`; the cap notice is `Formats.capNotice(..., CapSubject.JOIN)`; the debug host extends `HostActivity` and gets real services from `ImagingFactory`.
+
+- 2026-12-17 (executor). **The screen's canvas is the capped layout `layout(doc)`, not the natural one.** T03's note (wave-1
+  notes) says a picture trimmed to a sliver makes the natural canvas explode and must not be used as a screen space; the
+  capped layout is bounded, is exactly what is saved (WYSIWYG for gap and border, which are output px), and is
+  `trimForDrag`'s own default `startLayout`. The cap notice still compares `natural` with `canvas`.
+- 2026-12-17 (executor). **During a handle drag the viewport keeps the start layout's frame** (its content size), because
+  `ZoomableViewport` refits whenever its content size changes; the live layout is drawn into that frame by
+  `liveToStart`: the cap's content scale undone and the dragged picture's opposite edge held still, so the dragged edge
+  follows the finger. At finger up the doc commits and the viewport refits to the new canvas (zoom returns to fit). Lost:
+  a zoom kept across a trim commit; see Outcomes.
+- 2026-12-17 (executor). Hit test order on a down: handles (nearest centre within 24 dp), then the cell under the finger
+  (from the frame layout's slots, `cellAt`), else background. A plain cell is not consumed on its down, so the viewport
+  can pan when zoomed; a handle and the selected fill cell are consumed at once; a long press (the platform's
+  `longPressTimeoutMillis`, via `withTimeoutOrNull` in the pointer loop) turns any cell into a reorder and consumes from
+  then on. Handles are hidden in swap mode, while a cell is lifted and while the empty-space panel is open. The selected
+  cell's seam handles give way to its four crop handles (they trim the same edges). Every handle has a 48 dp
+  `systemGestureExclusion` box.
+- 2026-12-17 (executor). Seam handles sit on the picture's facing edge (its `dst`), 12 dp inside, at the middle of the
+  stretch the seam covers; in fit mode that is the picture's edge, not the slot's, since the picture is what is trimmed.
+- 2026-12-17 (executor). Reorder drops only onto a cell (an empty slot or the background returns the picture). A tap on
+  an empty slot opens Add. "Reset crop" clears the trims and centres the fill offset. Swap keeps the selection on the
+  picture that moved.
+- 2026-12-17 (executor). Preview cache keyed by the stored file's key (`SourceRef.File.key`), not the cell id, so an id
+  reused after an undo never shows another picture; previews not in the committed doc are released at each commit, undo
+  and redo, and reload when an undo brings a picture back.
+- 2026-12-17 (executor). After "Apply" the panel closes and the result is committed as one entry; the main controls (with
+  Undo) come back. Detection grids are released when the panel closes. Text is English in code (as `Formats` is); no
+  string resources in this module.
+- 2026-12-17 (executor). Cell ids: `JoinStart` gives "c1".."cn"; a new cell (Add, Replace) gets "c" + one more than the
+  largest number in use.
 
 ## 11. Contract change requests
 
@@ -228,4 +316,24 @@ Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each 
 
 ## 12. Outcomes and retrospective
 
-Not started.
+Done 2026-12-17, in about 3.5 hours. Every milestone is built and checked: the one-surface gesture rule (pure arbiter, 12
+unit cases, tried on the emulator), the reducer and history, the screen with all of M3's controls, "Trim empty space"
+with preview, tolerance, one seam or all, refinement on full-resolution strips and one undo step, and the cap notice.
+`check-task T07 --device`: JVM 31/31, device 7/7; each device case seen to fail on its planted fault.
+
+Not verified, and why:
+- How the gestures feel under a real finger (long-press delay, handle reach on small cells, a 3x3 reorder on a phone): the
+  emulator takes scripted input only. Human check.
+- The back gesture on a real edge swipe: `input motionevent` and UiAutomation injection may not go through the system
+  gesture navigation the way a finger does, so the `systemGestureExclusion` boxes are untested against a real back swipe
+  (a crop handle 40 px from the edge dragged inward worked and the activity stayed open).
+- A tablet or a wide window other than phone landscape (which is already "beside"): the tablet AVD is not this task's.
+- The real system picker (`pb.picker=system`): wired, not opened; the cases use `FakePicturePicker`.
+- A result arriving after a rotation for Replace: `pendingReplace` lives in the ViewModel, but no check rotates mid-pick.
+- Process death: T10 builds the ViewModel from the restored history (D-28); not exercised here.
+- The empty-space preview on real screenshots and on dark pictures (human check, `architecture.md` §6).
+- PF-3 frame times: not measured (the phone suite's).
+
+Left as known limits: in fill mode a seam handle moves less than the finger (T03's shared cell aspect; the label shows
+the trim); a commit that changes the canvas refits the viewport unless a handle drag began zoomed in (layout buttons,
+gap, undo refit to fit).

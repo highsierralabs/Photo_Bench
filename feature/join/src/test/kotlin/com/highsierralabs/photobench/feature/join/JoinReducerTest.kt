@@ -1,0 +1,145 @@
+package com.highsierralabs.photobench.feature.join
+
+import com.highsierralabs.photobench.core.join.Edge
+import com.highsierralabs.photobench.core.join.layoutsFor
+import com.highsierralabs.photobench.core.model.FillOffset
+import com.highsierralabs.photobench.core.model.GridMode
+import com.highsierralabs.photobench.core.model.History
+import com.highsierralabs.photobench.core.model.JoinDoc
+import com.highsierralabs.photobench.core.model.JoinGrid
+import com.highsierralabs.photobench.core.model.Limits
+import com.highsierralabs.photobench.core.model.Trim
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class JoinReducerTest {
+    private val four = TestDocs.doc(4, JoinGrid(2, 2))
+    private fun ids(d: JoinDoc) = d.cells.map { it.id }
+
+    /** Applying then undoing restores the previous value exactly. */
+    private fun undoable(before: JoinDoc, after: JoinDoc) {
+        assertNotEquals("the action changed nothing", before, after)
+        val h = History.of(before).push(after)
+        assertEquals(before, h.undo().present)
+        assertEquals(after, h.undo().redo().present)
+    }
+
+    @Test
+    fun moveShiftsTheOnesBetween() {
+        val d = JoinReducer.move(four, 0, 2)
+        assertEquals(listOf("c2", "c3", "c1", "c4"), ids(d))
+        assertEquals(listOf("c4", "c1", "c2", "c3"), ids(JoinReducer.move(four, 3, 0)))
+        assertSame(four, JoinReducer.move(four, 1, 1))
+        undoable(four, d)
+    }
+
+    @Test
+    fun swapExchangesTwo() {
+        val d = JoinReducer.swap(four, 1, 3)
+        assertEquals(listOf("c1", "c4", "c3", "c2"), ids(d))
+        undoable(four, d)
+    }
+
+    @Test
+    fun addAppendsWithNewIdsAndSwitchesLayout() {
+        val r = JoinReducer.add(four, listOf(TestDocs.ref(10, 300, 300)))
+        assertEquals(listOf("c1", "c2", "c3", "c4", "c5"), ids(r.doc))
+        assertEquals("2x2 no longer fits 5", layoutsFor(5).first(), r.doc.grid)
+        assertEquals(layoutsFor(5).first(), r.layoutSwitchedTo)
+        undoable(four, r.doc)
+        // The same picture twice gets two ids.
+        val twice = JoinReducer.add(four, listOf(TestDocs.ref(10, 300, 300), TestDocs.ref(10, 300, 300)))
+        assertEquals(6, twice.doc.cells.map { it.id }.toSet().size)
+        // A grid still offered stays.
+        val three = TestDocs.doc(3, JoinGrid(2, 2))
+        val r4 = JoinReducer.add(three, listOf(TestDocs.ref(11, 300, 300)))
+        assertEquals(JoinGrid(2, 2), r4.doc.grid)
+        assertNull(r4.layoutSwitchedTo)
+    }
+
+    @Test
+    fun addDisabledAtNine() {
+        val nine = TestDocs.doc(9, JoinGrid(3, 3))
+        assertFalse(JoinReducer.canAdd(nine))
+        assertSame(nine, JoinReducer.add(nine, listOf(TestDocs.ref(20, 10, 10))).doc)
+        val eight = TestDocs.doc(8, JoinGrid(3, 3))
+        assertEquals(9, JoinReducer.add(eight, (0 until 4).map { TestDocs.ref(30 + it, 10, 10) }).doc.cells.size)
+    }
+
+    @Test
+    fun removeDisabledAtTwo() {
+        val two = TestDocs.doc(2, JoinGrid(1, 2))
+        assertFalse(JoinReducer.canRemove(two))
+        assertSame(two, JoinReducer.remove(two, 0).doc)
+        val r = JoinReducer.remove(four, 1)
+        assertEquals(listOf("c1", "c3", "c4"), ids(r.doc))
+        assertNull("2x2 is offered for 3", r.layoutSwitchedTo)
+        undoable(four, r.doc)
+        val five = TestDocs.doc(5, JoinGrid(2, 3))
+        val r2 = JoinReducer.remove(JoinReducer.remove(five, 0).doc, 0)
+        assertEquals(3, r2.doc.cells.size)
+        assertEquals(JoinGrid(1, 3), r2.layoutSwitchedTo)
+    }
+
+    @Test
+    fun replaceKeepsThePlaceAndResetsTrims() {
+        val trimmed = JoinReducer.applyTrims(four, mapOf(2 to Trim(5, 6, 7, 8))).let {
+            it.copy(cells = it.cells.toMutableList().also { c -> c[2] = c[2].copy(fill = FillOffset(0.5, -0.5)) })
+        }
+        val d = JoinReducer.replace(trimmed, 2, TestDocs.ref(40, 333, 222))
+        assertEquals(4, d.cells.size)
+        assertEquals("s-test/src-40.jpg", d.cells[2].source.key)
+        assertEquals(Trim(), d.cells[2].trim)
+        assertEquals(FillOffset(), d.cells[2].fill)
+        assertFalse("a new id", d.cells[2].id in ids(trimmed))
+        assertEquals(ids(trimmed).filterIndexed { i, _ -> i != 2 }, ids(d).filterIndexed { i, _ -> i != 2 })
+        undoable(trimmed, d)
+    }
+
+    @Test
+    fun layoutOnlyFromOffered() {
+        assertSame(four, JoinReducer.setLayout(four, JoinGrid(3, 3)))
+        val d = JoinReducer.setLayout(four, JoinGrid(1, 4))
+        assertEquals(JoinGrid(1, 4), d.grid)
+        undoable(four, d)
+    }
+
+    @Test
+    fun modeGapBackgroundBorder() {
+        undoable(four, JoinReducer.setMode(four, GridMode.TIGHT))
+        undoable(four, JoinReducer.setGap(four, 40))
+        assertEquals(Limits.JOIN_MAX_GAP, JoinReducer.setGap(four, 5000).gap)
+        assertEquals(0, JoinReducer.setGap(four, -3).gap)
+        undoable(four, JoinReducer.setBackground(four, 0xFF000000.toInt()))
+        undoable(four, JoinReducer.setBorder(four, true))
+    }
+
+    @Test
+    fun trimsBandsAndResetCrop() {
+        val d = JoinReducer.applyTrims(four, mapOf(0 to Trim(1, 2, 3, 4), 9 to Trim(9, 9, 9, 9)))
+        assertEquals(Trim(1, 2, 3, 4), d.cells[0].trim)
+        undoable(four, d)
+        val b = JoinReducer.applyBands(d, mapOf(0 to mapOf(Edge.RIGHT to 10, Edge.TOP to 5)))
+        assertEquals(Trim(1, 7, 13, 4), b.cells[0].trim)
+        undoable(d, b)
+        // Bands never leave less than one px.
+        val huge = JoinReducer.applyBands(four, mapOf(0 to mapOf(Edge.LEFT to 5000, Edge.RIGHT to 5000)))
+        assertTrue(huge.cells[0].trim.left + huge.cells[0].trim.right <= 1199)
+        val reset = JoinReducer.resetCrop(b, 0)
+        assertEquals(Trim(), reset.cells[0].trim)
+        undoable(b, reset)
+    }
+
+    @Test
+    fun gapMaximumAndText() {
+        val m = JoinReducer.maxGap(four)
+        assertTrue(m in 64..Limits.JOIN_MAX_GAP)
+        assertEquals("1.2% (96 px)", gapText(96, 8000))
+        assertEquals("0.0% (0 px)", gapText(0, 8000))
+    }
+}

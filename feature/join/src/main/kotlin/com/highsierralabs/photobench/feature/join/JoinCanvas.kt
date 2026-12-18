@@ -1,0 +1,507 @@
+package com.highsierralabs.photobench.feature.join
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.highsierralabs.photobench.contracts.Preview
+import com.highsierralabs.photobench.core.join.Edge
+import com.highsierralabs.photobench.core.join.cellAt
+import com.highsierralabs.photobench.core.model.Affine
+import com.highsierralabs.photobench.core.model.Argb
+import com.highsierralabs.photobench.core.model.CellPlacement
+import com.highsierralabs.photobench.core.model.GridMode
+import com.highsierralabs.photobench.core.model.JoinLayout
+import com.highsierralabs.photobench.core.model.RectD
+import com.highsierralabs.photobench.core.model.Vec2
+import com.highsierralabs.photobench.ui.common.ViewportState
+import com.highsierralabs.photobench.ui.common.ZoomableViewport
+import com.highsierralabs.photobench.ui.common.argbColor
+import com.highsierralabs.photobench.ui.common.isSyntheticCancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+internal object JoinColours {
+    /** The opaque stripes of the empty-space preview (an unusual red, so a probe finds it on any picture). */
+    const val HATCH: Int = 0xFFE0115F.toInt()
+    const val HATCH_FILL: Int = 0x55E0115F
+    const val PLACEHOLDER: Int = 0xFF9E9E9E.toInt()
+}
+
+/** The join on the viewport with this screen's one gesture surface as its overlay (plan §5 M1, M3). */
+@Composable
+internal fun JoinViewport(
+    vm: JoinViewModel,
+    state: ViewportState,
+    onAddRequested: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current.density
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val haptics = LocalHapticFeedback.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val addNow by rememberUpdatedState(onAddRequested)
+    val display = vm.display
+    ZoomableViewport(
+        state = state,
+        contentSize = display.frame.canvas,
+        modifier = modifier
+            .testTag(JoinTags.VIEWPORT)
+            .onGloballyPositioned { val p = it.positionInWindow(); vm.viewportOrigin = Vec2(p.x.toDouble(), p.y.toDouble()) },
+        draw = { m ->
+            vm.lastContentToScreen = m
+            drawJoin(vm, vm.display, m, density, primary, onPrimary)
+        },
+        overlay = {
+            val controller = remember(vm, state) { GestureController(vm, state) }
+            controller.density = density
+            controller.onAdd = { addNow() }
+            controller.onLift = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+            controller.onHint = {
+                scope.launch {
+                    vm.showHint = true
+                    delay(2500)
+                    vm.showHint = false
+                }
+            }
+            // Runs after the viewport's own SideEffect, which refits when the canvas changes at a trim's commit.
+            val frameSize = display.frame.canvas
+            SideEffect { controller.keepZoom(frameSize) }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(controller) {
+                        val arbiter = GestureArbiter(viewConfiguration.touchSlop, viewConfiguration.longPressTimeoutMillis) { controller.hit(it) }
+                        var lastTime = 0L
+                        try {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val dl = arbiter.deadline
+                                    val event = if (dl == null) {
+                                        awaitPointerEvent(PointerEventPass.Main)
+                                    } else {
+                                        withTimeoutOrNull(max(1L, dl - lastTime)) { awaitPointerEvent(PointerEventPass.Main) }
+                                    }
+                                    if (event == null) {
+                                        controller.dispatch(arbiter.tick(dl ?: lastTime))
+                                        continue
+                                    }
+                                    for (c in event.changes) {
+                                        val id = c.id.value
+                                        val at = Vec2(c.position.x.toDouble(), c.position.y.toDouble())
+                                        lastTime = c.uptimeMillis
+                                        when {
+                                            c.changedToDownIgnoreConsumed() -> {
+                                                controller.dispatch(arbiter.down(id, at, c.uptimeMillis))
+                                                if (arbiter.consuming) c.consume()
+                                            }
+                                            c.changedToUpIgnoreConsumed() -> {
+                                                val was = arbiter.consuming
+                                                controller.dispatch(if (c.isSyntheticCancel()) arbiter.systemCancel() else arbiter.up(id, at, c.uptimeMillis))
+                                                if (was) c.consume()
+                                            }
+                                            c.pressed && c.positionChangedIgnoreConsumed() -> {
+                                                controller.dispatch(arbiter.move(id, at, c.uptimeMillis))
+                                                if (arbiter.consuming) c.consume()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } finally {
+                            controller.dispatch(arbiter.systemCancel())
+                        }
+                    },
+            )
+            EdgeExclusions(controller.handles())
+        },
+    )
+}
+
+/** The back gesture takes drags that start at the left and right edges: keep it off the handles (wave 1's note). */
+@Composable
+private fun BoxScope.EdgeExclusions(handles: List<JoinHandle>) {
+    val d = LocalDensity.current
+    val half = with(d) { 24.dp.toPx() }
+    for (h in handles) {
+        Box(
+            Modifier
+                .offset { IntOffset((h.centre.x - half).roundToInt(), (h.centre.y - half).roundToInt()) }
+                .size(48.dp)
+                .systemGestureExclusion(),
+        )
+    }
+}
+
+/** Turns the arbiter's events into the screen's actions. Main thread. */
+internal class GestureController(private val vm: JoinViewModel, private val state: ViewportState) {
+    var density: Float = 1f
+    var onAdd: () -> Unit = {}
+    var onLift: () -> Unit = {}
+    var onHint: () -> Unit = {}
+    private var kind: GestureKind? = null
+    private var dragHandle: JoinHandle? = null
+
+    /** The view at the start of a handle drag made while zoomed in: screen px per canvas px, the centre, the canvas. */
+    private class Kept(val scale: Double, val centre: Vec2, val size: com.highsierralabs.photobench.core.model.IntSize)
+    private var kept: Kept? = null
+
+    /**
+     * After a trim made while zoomed in commits, the canvas changes and the viewport refits to it; this puts the zoom back
+     * (the same screen px per canvas px) and the centre at the same relative place. A layout button or an undo still refits.
+     */
+    fun keepZoom(frame: com.highsierralabs.photobench.core.model.IntSize) {
+        val k = kept ?: return
+        if (vm.trimDrag != null) return
+        kept = null
+        if (frame == k.size || frame.isEmpty || k.size.isEmpty) return
+        val fitScale = state.contentToScreen.sx
+        if (!(fitScale > 0.0)) return
+        val vp = state.viewportSize
+        state.zoomBy((k.scale / fitScale).toFloat(), Offset(vp.width / 2f, vp.height / 2f))
+        val want = Vec2(k.centre.x * frame.width / k.size.width, k.centre.y * frame.height / k.size.height)
+        val s = state.contentToScreen.sx
+        val now = state.centre
+        state.panBy(Offset(((now.x - want.x) * s).toFloat(), ((now.y - want.y) * s).toFloat()))
+    }
+
+    /** The handles as drawn now, in viewport px. */
+    fun handles(): List<JoinHandle> {
+        if (vm.swapMode || vm.panel != null || vm.lift != null) return emptyList()
+        val d = vm.display
+        return HandlePlacement.place(vm.shown, d.drawn, d.drawnToFrame then state.contentToScreen, density, vm.selectedIndex)
+    }
+
+    fun hit(at: Vec2): Hit {
+        if (vm.panel != null) return Hit.Background
+        HandlePlacement.nearest(handles(), at, (HandlePlacement.TOUCH_RADIUS_DP * density).toDouble())?.let { return Hit.Handle(it) }
+        val i = cellUnder(at)
+        if (i < 0) return Hit.Background
+        val doc = vm.shown
+        val fill = !vm.swapMode && i == vm.selectedIndex && doc.mode == GridMode.FILL && JoinReducer.hasModes(doc.grid)
+        return Hit.Cell(i, fill)
+    }
+
+    private fun content(at: Vec2): Vec2 = state.screenToContent(Offset(at.x.toFloat(), at.y.toFloat()))
+
+    /** The cell whose slot is under the viewport point, in the frame layout (no gesture is changing it at a tap). */
+    private fun cellUnder(at: Vec2): Int {
+        val c = content(at)
+        return cellAt(vm.display.frame, c.x.toInt(), c.y.toInt())
+    }
+
+    private fun scale(): Double = state.contentToScreen.sx.takeIf { it > 0.0 } ?: 1.0
+
+    fun dispatch(events: List<ArbiterEvent>) {
+        for (e in events) when (e) {
+            is ArbiterEvent.Start -> start(e)
+            is ArbiterEvent.Drag -> drag(e.at)
+            is ArbiterEvent.End -> end(e.at)
+            ArbiterEvent.Cancel -> cancel()
+            is ArbiterEvent.Tap -> tap(e.at)
+            is ArbiterEvent.Pan -> if (e.onCell && !state.isZoomed && !vm.hintShown) {
+                vm.hintShown = true
+                onHint()
+            }
+        }
+    }
+
+    private fun start(e: ArbiterEvent.Start) {
+        kind = e.kind
+        vm.dragStartAt = e.at
+        val doc = vm.committed
+        when (e.kind) {
+            GestureKind.HANDLE -> {
+                val h = (e.hit as Hit.Handle).handle
+                dragHandle = h
+                kept = if (state.isZoomed) Kept(state.contentToScreen.sx, state.centre, vm.layoutOf(doc).canvas) else null
+                vm.trimDrag = TrimDrag(doc, h.cell, h.edge, vm.layoutOf(doc))
+            }
+            GestureKind.FILL -> {
+                val i = (e.hit as Hit.Cell).index
+                vm.fillDrag = FillDrag(doc, i, vm.layoutOf(doc))
+            }
+            GestureKind.REORDER -> {
+                val i = (e.hit as Hit.Cell).index
+                vm.lift = Lift(i, e.at, i)
+                onLift()
+            }
+        }
+    }
+
+    private fun drag(at: Vec2) {
+        val d = at - vm.dragStartAt
+        val s = scale()
+        when (kind) {
+            GestureKind.HANDLE -> {
+                val t = vm.trimDrag ?: return
+                val h = dragHandle ?: return
+                val delta = if (h.edge == Edge.LEFT || h.edge == Edge.RIGHT) d.x / s else d.y / s
+                vm.proposal = t.update(delta)
+            }
+            GestureKind.FILL -> vm.fillDrag?.let { vm.proposal = it.update(d.x / s, d.y / s) }
+            GestureKind.REORDER -> vm.lift?.let { vm.lift = it.copy(at = at, target = cellUnder(at)) }
+            null -> Unit
+        }
+    }
+
+    private fun end(at: Vec2) {
+        when (kind) {
+            GestureKind.HANDLE, GestureKind.FILL -> {
+                val p = vm.proposal
+                vm.trimDrag = null
+                vm.fillDrag = null
+                if (p != null) vm.commit(p) else vm.proposal = null
+            }
+            GestureKind.REORDER -> {
+                val l = vm.lift
+                vm.lift = null
+                val target = cellUnder(at)
+                if (l != null && target >= 0 && target != l.index) vm.move(l.index, target)
+            }
+            null -> Unit
+        }
+        kind = null
+        dragHandle = null
+    }
+
+    private fun cancel() {
+        vm.cancelGesture()
+        kind = null
+        dragHandle = null
+    }
+
+    private fun tap(at: Vec2) {
+        if (vm.panel != null) {
+            vm.selectSeam(nearestSeam(at))
+            return
+        }
+        val i = cellUnder(at)
+        if (vm.swapMode) {
+            if (i >= 0) vm.swapWith(i) else vm.cancelSwap()
+            return
+        }
+        if (i >= 0) {
+            vm.select(i)
+            return
+        }
+        val c = content(at)
+        val frame = vm.display.frame
+        val onEmpty = frame.emptySlots.any { c.x >= it.left && c.x < it.right && c.y >= it.top && c.y < it.bottom }
+        if (onEmpty && JoinReducer.canAdd(vm.committed)) onAdd() else vm.select(null)
+    }
+
+    /** The seam nearest to a viewport point within 32 dp, as an index into vm.panelSeams(). */
+    private fun nearestSeam(at: Vec2): Int? {
+        val m = state.contentToScreen
+        var best: Int? = null
+        var bestD = 32.0 * density
+        for ((k, s) in vm.panelSeams().withIndex()) {
+            val a = m.mapPoint(Vec2(s.x0.toDouble(), s.y0.toDouble()))
+            val b = m.mapPoint(Vec2(s.x1.toDouble(), s.y1.toDouble()))
+            val d = if (s.vertical) {
+                if (at.y < a.y || at.y > b.y) Double.MAX_VALUE else abs(at.x - a.x)
+            } else {
+                if (at.x < a.x || at.x > b.x) Double.MAX_VALUE else abs(at.y - a.y)
+            }
+            if (d < bestD) {
+                bestD = d
+                best = k
+            }
+        }
+        return best
+    }
+}
+
+private fun RectD.offset(): Offset = Offset(left.toFloat(), top.toFloat())
+private fun RectD.size(): Size = Size(width.toFloat(), height.toFloat())
+
+/** src (source px) onto dst (screen px). */
+private fun srcToDst(src: RectD, dst: RectD): Affine {
+    val sx = dst.width / src.width
+    val sy = dst.height / src.height
+    return Affine(sx, 0.0, dst.left - src.left * sx, 0.0, sy, dst.top - src.top * sy)
+}
+
+private fun DrawScope.drawPicture(preview: Preview?, src: RectD, dst: RectD) {
+    if (dst.isEmpty || src.isEmpty) return
+    if (preview == null) {
+        drawRect(argbColor(JoinColours.PLACEHOLDER), dst.offset(), dst.size())
+        return
+    }
+    clipRect(dst.left.toFloat(), dst.top.toFloat(), dst.right.toFloat(), dst.bottom.toFloat()) {
+        drawIntoCanvas { preview.draw(it.nativeCanvas, srcToDst(src, dst)) }
+    }
+}
+
+/** A colour that shows on the join's background (for the "+" of an empty slot). */
+private fun contrastOn(argb: Int): Color {
+    val l = 0.299 * Argb.red(argb) + 0.587 * Argb.green(argb) + 0.114 * Argb.blue(argb)
+    return if (l > 140) Color(0xFF5F6368) else Color(0xFFDADCE0)
+}
+
+private fun DrawScope.drawJoin(vm: JoinViewModel, d: Display, frameToScreen: Affine, density: Float, primary: Color, onPrimary: Color) {
+    val doc = vm.shown
+    val toScreen = d.drawnToFrame then frameToScreen
+    val canvasRect = toScreen.mapRect(RectD.of(d.drawn.canvas))
+    drawRect(argbColor(doc.background), canvasRect.offset(), canvasRect.size())
+    val lift = vm.lift
+    val byIndex = HashMap<Int, CellPlacement>()
+    for (p in d.drawn.cells) {
+        byIndex[p.index] = p
+        val cell = doc.cells.getOrNull(p.index) ?: continue
+        val dst = toScreen.mapRect(p.dst.toRectD())
+        if (lift != null && lift.index == p.index) {
+            drawRect(argbColor(JoinColours.PLACEHOLDER).copy(alpha = 0.35f), dst.offset(), dst.size())
+            continue
+        }
+        drawPicture(vm.previews[cell.source.key], p.src, dst)
+    }
+    // Empty slots: background with a "+" that adds a picture.
+    if (JoinReducer.canAdd(doc)) {
+        val plus = contrastOn(doc.background)
+        for (s in d.drawn.emptySlots) {
+            val r = toScreen.mapRect(s.toRectD())
+            val arm = min(min(r.width, r.height) * 0.18, 20.0 * density).toFloat()
+            val c = Offset(r.centerX.toFloat(), r.centerY.toFloat())
+            val w = 3f * density
+            drawLine(plus, c - Offset(arm, 0f), c + Offset(arm, 0f), w)
+            drawLine(plus, c - Offset(0f, arm), c + Offset(0f, arm), w)
+        }
+    }
+    // The empty-space preview: hatched strips where bands were found.
+    vm.panel?.let { panel -> drawBands(vm, panel, d.drawn, toScreen, density, primary) }
+    // Selection, or the swap partner to choose.
+    val sel = vm.selectedIndex
+    if (sel != null && lift == null) {
+        byIndex[sel]?.let { p ->
+            val r = toScreen.mapRect(p.dst.toRectD())
+            // White outside, the scheme's primary inside: reads on light and dark pictures alike.
+            val w = 3f * density
+            drawRect(Color.White, Offset(r.left.toFloat() + w / 2, r.top.toFloat() + w / 2), Size(r.width.toFloat() - w, r.height.toFloat() - w), style = Stroke(w))
+            drawRect(primary, Offset(r.left.toFloat() + w * 1.5f, r.top.toFloat() + w * 1.5f), Size(r.width.toFloat() - 3 * w, r.height.toFloat() - 3 * w), style = Stroke(w))
+        }
+    }
+    if (lift != null) {
+        if (lift.target >= 0 && lift.target != lift.index) {
+            byIndex[lift.target]?.let { p ->
+                val r = toScreen.mapRect(p.slot.toRectD())
+                val w = 4f * density
+                drawRect(primary, Offset(r.left.toFloat() + w / 2, r.top.toFloat() + w / 2), Size(r.width.toFloat() - w, r.height.toFloat() - w), style = Stroke(w))
+            }
+        }
+        byIndex[lift.index]?.let { p ->
+            val cell = doc.cells.getOrNull(lift.index) ?: return@let
+            val r = toScreen.mapRect(p.dst.toRectD())
+            val w = r.width * 0.9
+            val h = r.height * 0.9
+            val box = RectD(lift.at.x - w / 2, lift.at.y - h / 2, lift.at.x + w / 2, lift.at.y + h / 2)
+            val sh = 6.0 * density
+            drawRect(Color.Black.copy(alpha = 0.35f), box.translate(sh, sh).offset(), box.size())
+            drawPicture(vm.previews[cell.source.key], p.src, box)
+        }
+    }
+    // Handles: pills just inside the edge they trim.
+    val handles = if (vm.swapMode || vm.panel != null || lift != null) {
+        emptyList()
+    } else {
+        HandlePlacement.place(doc, d.drawn, toScreen, density, sel)
+    }
+    val drag = vm.trimDrag
+    for (h in handles) {
+        val active = drag != null && drag.cell == h.cell && drag.edge == h.edge
+        val long = (if (active) 36f else 28f) * density
+        val thin = 7f * density
+        val size = if (h.alongVertical) Size(thin, long) else Size(long, thin)
+        val tl = Offset(h.centre.x.toFloat() - size.width / 2, h.centre.y.toFloat() - size.height / 2)
+        val fill = if (active) primary else if (h.kind == HandleKind.CROP) Color.White else Color(0xFFF1F3F4)
+        drawRoundRect(Color.Black.copy(alpha = 0.55f), tl - Offset(density, density), Size(size.width + 2 * density, size.height + 2 * density), CornerRadius(thin))
+        drawRoundRect(fill, tl, size, CornerRadius(thin / 2))
+    }
+    // A label with the trim while a handle is dragged.
+    if (drag != null) {
+        val t = doc.cells.getOrNull(drag.cell)?.trim?.of(drag.edge) ?: 0
+        val h = handles.firstOrNull { it.cell == drag.cell && it.edge == drag.edge }
+        if (h != null) drawLabel("$t px", Offset(h.centre.x.toFloat(), h.centre.y.toFloat() - 34f * density), density, primary, onPrimary)
+    }
+}
+
+private fun DrawScope.drawLabel(text: String, centre: Offset, density: Float, back: Color, fore: Color) {
+    drawIntoCanvas { c ->
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 14f * density
+            color = android.graphics.Color.argb((fore.alpha * 255).toInt(), (fore.red * 255).toInt(), (fore.green * 255).toInt(), (fore.blue * 255).toInt())
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        val w = paint.measureText(text) + 16f * density
+        val h = 24f * density
+        val x = centre.x.coerceIn(w / 2, size.width - w / 2)
+        val y = centre.y.coerceIn(h / 2, size.height - h / 2)
+        drawRoundRect(back, Offset(x - w / 2, y - h / 2), Size(w, h), CornerRadius(h / 2))
+        c.nativeCanvas.drawText(text, x, y + 5f * density, paint)
+    }
+}
+
+private fun DrawScope.drawBands(vm: JoinViewModel, panel: EmptyPanel, drawn: JoinLayout, toScreen: Affine, density: Float, primary: Color) {
+    val doc = vm.shown
+    val hatch = argbColor(JoinColours.HATCH)
+    val fill = argbColor(JoinColours.HATCH_FILL)
+    for (b in panel.bands) {
+        val p = drawn.cells.firstOrNull { it.index == b.cell } ?: continue
+        val strip = b.sourceStrip(doc) ?: continue
+        val dst = toScreen.mapRect(p.dst.toRectD())
+        val r = srcToDst(p.src, dst).mapRect(strip).intersect(dst) ?: continue
+        val l = r.left.toFloat(); val t = r.top.toFloat(); val rr = r.right.toFloat(); val bb = r.bottom.toFloat()
+        clipRect(l, t, rr, bb) {
+            drawRect(fill, Offset(l, t), Size(rr - l, bb - t))
+            val step = 9f * density
+            val w = 2.5f * density
+            var k = -(bb - t)
+            while (k < rr - l) {
+                drawLine(hatch, Offset(l + k, bb), Offset(l + k + (bb - t), t), w)
+                k += step
+            }
+        }
+    }
+    // The chosen seam.
+    val seam = panel.seam?.let { vm.panelSeams().getOrNull(it) } ?: return
+    val a = toScreen.mapPoint(Vec2(seam.x0.toDouble(), seam.y0.toDouble()))
+    val b = toScreen.mapPoint(Vec2(seam.x1.toDouble(), seam.y1.toDouble()))
+    drawLine(primary, Offset(a.x.toFloat(), a.y.toFloat()), Offset(b.x.toFloat(), b.y.toFloat()), 5f * density)
+}

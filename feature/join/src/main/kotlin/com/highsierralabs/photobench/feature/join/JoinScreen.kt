@@ -1,0 +1,359 @@
+package com.highsierralabs.photobench.feature.join
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.highsierralabs.photobench.core.join.layout
+import com.highsierralabs.photobench.core.join.layoutsFor
+import com.highsierralabs.photobench.core.model.GridMode
+import com.highsierralabs.photobench.core.model.JoinDoc
+import com.highsierralabs.photobench.core.model.JoinGrid
+import com.highsierralabs.photobench.core.model.Limits
+import com.highsierralabs.photobench.ui.common.BackgroundPalette
+import com.highsierralabs.photobench.ui.common.BenchIcons
+import com.highsierralabs.photobench.ui.common.BenchScaffold
+import com.highsierralabs.photobench.ui.common.CapSubject
+import com.highsierralabs.photobench.ui.common.ColourRow
+import com.highsierralabs.photobench.ui.common.Formats
+import com.highsierralabs.photobench.ui.common.ToolPlacement
+import com.highsierralabs.photobench.ui.common.rememberViewportState
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Test tags of the join screen. */
+internal object JoinTags {
+    const val VIEWPORT = "join.viewport"
+    const val BACK = "join.back"
+    const val UNDO = "join.undo"
+    const val REDO = "join.redo"
+    const val NEXT = "join.next"
+    const val ADD = "join.add"
+    const val TRIM = "join.trim"
+    const val GAP = "join.gap"
+    const val GAP_LABEL = "join.gap.label"
+    const val BORDER = "join.border"
+    const val BACKGROUND = "join.bg."
+    const val CAP_NOTICE = "join.capnotice"
+    const val REPLACE = "join.cell.replace"
+    const val REMOVE = "join.cell.remove"
+    const val SWAP = "join.cell.swap"
+    const val RESET = "join.cell.reset"
+    const val DESELECT = "join.cell.close"
+    const val SWAP_CANCEL = "join.swap.cancel"
+    const val TRIM_ALL = "join.trim.all"
+    const val TRIM_SEAM = "join.trim.seam"
+    const val TRIM_CANCEL = "join.trim.cancel"
+    const val TRIM_TOLERANCE = "join.trim.tolerance"
+    const val TRIM_SUMMARY = "join.trim.summary"
+    const val HINT = "join.hint"
+    fun layout(g: JoinGrid) = "join.layout.${g.rows}x${g.cols}"
+    fun mode(m: GridMode) = "join.mode.${m.name.lowercase()}"
+}
+
+/** The display name the sender gave a URI, or null. */
+private fun displayName(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    }
+}.getOrNull()
+
+/**
+ * The join screen (JN-1 to JN-7, PF-2's notice). onNext receives the committed JoinDoc (history.value.present); the app makes
+ * SourceRef.Join(doc, layout(doc)) of it for the editor (JN-5).
+ */
+@Composable
+fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val vm = viewModel
+    val context = LocalContext.current.applicationContext
+    val doc = vm.shown
+    val n = vm.committed.cells.size
+    val picker = vm.services.picker
+    val nameOf: (Uri) -> String? = { displayName(context, it) }
+    val addLauncher = picker.rememberLauncher(max(1, Limits.JOIN_MAX_CELLS - n)) { vm.onPicked(it, replace = false, nameOf) }
+    val replaceLauncher = picker.rememberLauncher(1) { vm.onPicked(it, replace = true, nameOf) }
+    val viewport = rememberViewportState()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm.messageId) {
+        val m = vm.message ?: return@LaunchedEffect
+        snackbar.currentSnackbarData?.dismiss()
+        snackbar.showSnackbar(m)
+    }
+    val add = { if (JoinReducer.canAdd(vm.committed)) addLauncher.launch() }
+    BenchScaffold(
+        modifier = modifier,
+        topBar = {
+            TopBar(
+                count = doc.cells.size,
+                canUndo = vm.historyState.canUndo && vm.panel == null,
+                canRedo = vm.historyState.canRedo && vm.panel == null,
+                onBack = onBack,
+                onUndo = vm::undo,
+                onRedo = vm::redo,
+                onNext = { onNext(vm.history.value.present) },
+            )
+        },
+        picture = {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    JoinViewport(vm, viewport, onAddRequested = add, modifier = Modifier.fillMaxSize())
+                    if (vm.showHint) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.inverseSurface,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).testTag(JoinTags.HINT),
+                        ) {
+                            Text("Press and hold a picture to move it", Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                }
+                val capped = vm.layoutOf(doc)
+                if (capped.capped) {
+                    Text(
+                        Formats.capNotice(capped.natural, capped.canvas, CapSubject.JOIN),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag(JoinTags.CAP_NOTICE),
+                    )
+                }
+            }
+        },
+        controls = { placement ->
+            val panel = vm.panel
+            when {
+                panel != null -> EmptySpaceControls(vm, panel)
+                else -> {
+                    if (vm.swapMode) SwapBar(vm) else if (vm.selectedIndex != null) CellBar(vm, onReplace = {
+                        vm.pendingReplace = vm.selectedId
+                        replaceLauncher.launch()
+                    })
+                    MainControls(vm, doc, placement, onAdd = add)
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun TopBar(count: Int, canUndo: Boolean, canRedo: Boolean, onBack: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onNext: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, modifier = Modifier.testTag(JoinTags.BACK)) { Icon(painterResource(BenchIcons.Back), "Back") }
+        Text("Join $count pictures", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag(JoinTags.UNDO)) { Icon(painterResource(BenchIcons.Undo), "Undo") }
+        IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag(JoinTags.REDO)) { Icon(painterResource(BenchIcons.Redo), "Redo") }
+        TextButton(onClick = onNext, modifier = Modifier.testTag(JoinTags.NEXT)) { Text("Next") }
+    }
+}
+
+@Composable
+private fun LabelledIcon(icon: Int, label: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .width(72.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(vertical = 6.dp)
+            .testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val c = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        Icon(painterResource(icon), null, tint = c)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = c, maxLines = 1)
+    }
+}
+
+@Composable
+private fun CellBar(vm: JoinViewModel, onReplace: () -> Unit) {
+    val doc = vm.committed
+    val fill = doc.mode == GridMode.FILL && JoinReducer.hasModes(doc.grid)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            LabelledIcon(BenchIcons.Replace, "Replace", JoinTags.REPLACE, onClick = onReplace)
+            LabelledIcon(BenchIcons.Remove, "Remove", JoinTags.REMOVE, enabled = JoinReducer.canRemove(doc), onClick = vm::removeSelected)
+            LabelledIcon(BenchIcons.Swap, "Swap", JoinTags.SWAP, onClick = vm::startSwap)
+            LabelledIcon(BenchIcons.Reset, "Reset crop", JoinTags.RESET, onClick = vm::resetSelectedCrop)
+            LabelledIcon(BenchIcons.Close, "Done", JoinTags.DESELECT) { vm.select(null) }
+        }
+        val note = when {
+            !JoinReducer.canRemove(doc) -> "A join needs at least two pictures."
+            fill -> "Drag to position. Drag the handles to crop."
+            else -> "Drag the handles to crop."
+        }
+        Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
+    }
+}
+
+@Composable
+private fun SwapBar(vm: JoinViewModel) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(BenchIcons.Swap), null)
+        Text("Tap the picture to swap with", Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyLarge)
+        TextButton(onClick = vm::cancelSwap, modifier = Modifier.testTag(JoinTags.SWAP_CANCEL)) { Text("Cancel") }
+    }
+}
+
+/** A small diagram of a grid, drawn in code (plan §5 M3). */
+@Composable
+private fun LayoutDiagram(grid: JoinGrid, selected: Boolean, onClick: () -> Unit) {
+    val ring = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val box = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val name = JoinReducer.layoutName(grid)
+    Box(
+        Modifier
+            .size(56.dp, 48.dp)
+            .border(if (selected) 2.dp else 1.dp, ring, RoundedCornerShape(8.dp))
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = name + if (selected) ", selected" else "" }
+            .testTag(JoinTags.layout(grid)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(40.dp, 30.dp)) {
+            val g = 2.dp.toPx()
+            val w = (size.width - g * (grid.cols - 1)) / grid.cols
+            val h = (size.height - g * (grid.rows - 1)) / grid.rows
+            for (r in 0 until grid.rows) for (c in 0 until grid.cols) {
+                drawRect(box, Offset(c * (w + g), r * (h + g)), Size(w, h), style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else Stroke(1.5.dp.toPx()))
+            }
+        }
+    }
+}
+
+/** "1.2% (96 px)": the gap as a share of the join's short side, one decimal, with the output px. */
+internal fun gapText(gap: Int, shortSide: Int): String {
+    val pct = if (shortSide > 0) BigDecimal(gap * 100.0 / shortSide).setScale(1, RoundingMode.HALF_UP).toPlainString() else "0.0"
+    return "$pct% ($gap px)"
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement: ToolPlacement, onAdd: () -> Unit) {
+    val committed = vm.committed
+    val pad = Modifier.padding(horizontal = 16.dp)
+    Spacer(Modifier.height(6.dp))
+    FlowRow(pad.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (g in layoutsFor(committed.cells.size)) LayoutDiagram(g, g == committed.grid) { vm.setLayout(g) }
+    }
+    if (JoinReducer.hasModes(committed.grid)) {
+        Row(pad.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((m, label) in listOf(GridMode.FILL to "Fill", GridMode.FIT to "Fit", GridMode.TIGHT to "Tight")) {
+                FilterChip(selected = committed.mode == m, onClick = { vm.setMode(m) }, label = { Text(label) }, modifier = Modifier.testTag(JoinTags.mode(m)))
+            }
+        }
+    }
+    // Gap: output px, shown as a share of the join's short side (plan §10).
+    val maxGap = remember(committed.cells, committed.grid, committed.mode) { JoinReducer.maxGap(committed) }
+    val shownLayout = vm.layoutOf(doc)
+    val short = min(shownLayout.canvas.width, shownLayout.canvas.height)
+    Row(pad.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Gap", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(40.dp))
+        Slider(
+            value = doc.gap.coerceAtMost(maxGap).toFloat(),
+            onValueChange = { vm.previewGap(it.roundToInt().coerceIn(0, maxGap)) },
+            onValueChangeFinished = vm::commitProposal,
+            valueRange = 0f..maxGap.toFloat(),
+            modifier = Modifier.weight(1f).testTag(JoinTags.GAP),
+        )
+        Text(gapText(doc.gap, short), style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(96.dp).padding(start = 8.dp).testTag(JoinTags.GAP_LABEL))
+    }
+    Row(pad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Border", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked = committed.border, onCheckedChange = vm::setBorder, enabled = committed.gap > 0, modifier = Modifier.testTag(JoinTags.BORDER))
+    }
+    Text("Background", style = MaterialTheme.typography.bodyMedium, modifier = pad.padding(top = 4.dp))
+    ColourRow(BackgroundPalette, committed.background, vm::setBackground, modifier = pad.fillMaxWidth(), tagPrefix = JoinTags.BACKGROUND)
+    Row(pad.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = onAdd, enabled = JoinReducer.canAdd(committed), modifier = Modifier.testTag(JoinTags.ADD)) {
+            Icon(painterResource(BenchIcons.Add), null)
+            Text("Add", Modifier.padding(start = 6.dp))
+        }
+        OutlinedButton(onClick = vm::openPanel, modifier = Modifier.testTag(JoinTags.TRIM)) {
+            Icon(painterResource(BenchIcons.Trim), null)
+            Text("Trim empty space", Modifier.padding(start = 6.dp))
+        }
+    }
+    if (placement == ToolPlacement.BESIDE) Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun EmptySpaceControls(vm: JoinViewModel, panel: EmptyPanel) {
+    val pad = Modifier.padding(horizontal = 16.dp)
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text("Trim empty space", style = MaterialTheme.typography.titleSmall, modifier = pad)
+        Text(panel.progress ?: panel.summary, style = MaterialTheme.typography.bodyMedium, modifier = pad.padding(top = 4.dp).testTag(JoinTags.TRIM_SUMMARY))
+        Row(pad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Tolerance ${panel.tolerance}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(104.dp))
+            Slider(
+                value = panel.tolerance.toFloat(),
+                onValueChange = { vm.setTolerance(it.roundToInt().coerceIn(0, 64)) },
+                valueRange = 0f..64f,
+                enabled = panel.progress == null,
+                modifier = Modifier.weight(1f).testTag(JoinTags.TRIM_TOLERANCE),
+            )
+        }
+        Text(
+            if (panel.seam == null) "Tap a seam to choose it." else "One seam chosen.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = pad,
+        )
+        val busy = panel.loading || panel.progress != null
+        Row(pad.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { vm.applyBands(null) }, enabled = !busy && panel.bands.isNotEmpty(), modifier = Modifier.testTag(JoinTags.TRIM_ALL)) {
+                Text("Apply to all")
+            }
+            OutlinedButton(onClick = { vm.applyBands(panel.seam) }, enabled = !busy && panel.seam != null, modifier = Modifier.testTag(JoinTags.TRIM_SEAM)) {
+                Text("This seam")
+            }
+            TextButton(onClick = vm::closePanel, modifier = Modifier.testTag(JoinTags.TRIM_CANCEL)) { Text("Cancel") }
+        }
+    }
+}
+
