@@ -7,6 +7,7 @@ import android.provider.MediaStore
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -50,13 +51,21 @@ abstract class SaveCaseSupport {
         assertTrue("rows left behind", MediaStoreFixtures.rowsWithPrefix(ctx).isEmpty())
     }
 
-    /** Starts the host with a cleared remembered choice plus the given extras; waits for the panel and the document. */
+    /**
+     * Starts the host with a cleared remembered choice plus the given extras; waits for the panel and the document. With
+     * `pb.targetOn=true` it then turns "Limit file size" on by hand: the switch starts off for every document (S-1), so a
+     * remembered target-mode is not enough.
+     */
     fun launch(vararg extras: Pair<String, String>) {
         val i = Intent(ctx, DebugHostActivity::class.java).putExtra("pb.reset", "true")
         for ((k, v) in extras) i.putExtra(k, v)
         scenario = ActivityScenario.launch(i)
         waitTag(SaveTags.PANEL)
         compose.waitUntil(60_000) { SaveHost.doc != null }
+        if (extras.any { it.first == "pb.targetOn" && it.second == "true" }) {
+            compose.onNodeWithTag(SaveTags.TARGET).assertIsOff()
+            click(SaveTags.TARGET)
+        }
     }
 
     fun has(tag: String): Boolean = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()

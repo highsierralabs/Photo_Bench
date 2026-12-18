@@ -49,8 +49,12 @@ internal class SaveController(
     private val debounceMs: Long = DEBOUNCE_MS,
 ) {
     private var doc: EditDoc? = null
-    /** The remembered choice, read when the panel opens (OUT-2). */
-    private fun remembered(): SaveInputs = SaveInputs.from(store.read())
+    /**
+     * The remembered choice, read when the panel opens (OUT-2): the format, the quality and the last target value. "Limit
+     * file size" starts off every time the panel opens on a document, so a limit chosen for one picture never runs a size
+     * search on the next one by itself (pre-review fix S-1); turning it on offers the last target again.
+     */
+    private fun remembered(): SaveInputs = SaveInputs.from(store.read()).copy(targetOn = false)
 
     private val _state = MutableStateFlow(SaveUiState(restored ?: remembered(), null, false, SavePhase.Editing()))
     val state: StateFlow<SaveUiState> = _state.asStateFlow()

@@ -1,5 +1,8 @@
 package com.highsierralabs.photobench.feature.save
 
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.highsierralabs.photobench.contracts.ExportRequest
 import com.highsierralabs.photobench.contracts.ExportResult
@@ -26,11 +29,18 @@ class SavePanelTargetTest : SaveCaseSupport() {
         val targets = listOf(500_000L, 1_000_000L, 2_000_000L)
         for ((i, target) in targets.withIndex()) {
             if (i > 0) {
-                // Done, then open again: the remembered target mode is on; choose the next preset.
+                // Done, then open again: "Limit file size" starts off after a target-mode save (S-1) and nothing
+                // estimates by itself; turn it on (the last target is offered again) and choose the next preset.
                 click(SaveTags.DONE)
                 waitTag(DebugHostActivity.OPEN_TAG)
                 click(DebugHostActivity.OPEN_TAG)
                 waitTag(SaveTags.PANEL)
+                compose.onNodeWithTag(SaveTags.TARGET).assertIsOff()
+                Thread.sleep(SaveController.DEBOUNCE_MS + 300)
+                compose.waitForIdle()
+                assertTrue("a size search ran by itself: ${text(SaveTags.STATUS)}", text(SaveTags.STATUS) == null)
+                click(SaveTags.TARGET)
+                compose.onNodeWithTag(SaveTags.PRESET_PREFIX + targets[i - 1]).assertIsSelected()
                 click(SaveTags.PRESET_PREFIX + target)
             }
             val m = waitMatch(SaveTags.STATUS, FITS)

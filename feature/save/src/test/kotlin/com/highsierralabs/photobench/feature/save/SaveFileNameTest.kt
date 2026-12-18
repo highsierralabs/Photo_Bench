@@ -35,6 +35,17 @@ class SaveFileNameTest {
     }
 
     @Test
+    fun bareNumberFromThePhotoPicker() {
+        // The Photo Picker hides file names: a bare number is no name (S-2).
+        assertEquals("Photo_20261217_090507_edited.jpg", saveFileName("281.jpg", false, OutputFormat.JPEG, now))
+        assertEquals("Photo_20261217_090507_edited.png", saveFileName("1000000123", false, OutputFormat.PNG, now))
+        // A real name that merely has digits in it is kept.
+        assertEquals("IMG_1234_edited.jpg", saveFileName("IMG_1234.jpg", false, OutputFormat.JPEG, now))
+        assertEquals("20261201_123456_edited.jpg", saveFileName("20261201_123456.jpg", false, OutputFormat.JPEG, now))
+        assertEquals("1 2_edited.jpg", saveFileName("1 2.jpg", false, OutputFormat.JPEG, now))
+    }
+
+    @Test
     fun unsafeCharacters() {
         assertEquals("a_b_c_d (1)-x_edited.jpg", saveFileName("a:b*c?d (1)-x.jpeg", false, OutputFormat.JPEG, now))
         assertEquals("evil_edited.jpg", saveFileName("../../evil.jpg", false, OutputFormat.JPEG, now))

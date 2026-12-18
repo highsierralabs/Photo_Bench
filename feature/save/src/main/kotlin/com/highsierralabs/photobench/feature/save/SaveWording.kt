@@ -70,9 +70,15 @@ internal object SaveWording {
     fun unreachable(target: Long, size: IntSize, floorBytes: Long): String =
         "${TargetInput.label(target)} cannot be reached at ${Formats.dimensions(size)}: at the lowest quality (${Limits.QUALITY_FLOOR}) it is ${Formats.bytes(floorBytes)}."
 
-    /** "Scaled to 8,400 x 6,300 it fits at quality 80: 1.97 MB (1,970,001 bytes)." */
+    /**
+     * "Scaled to 8,400 x 6,300 it fits at quality 80: 1.97 MB (1,970,001 bytes). A smaller picture at good quality."
+     * The last sentence says why the offer is a smaller picture rather than a lower quality (pre-review fix S-3).
+     */
     fun offer(size: IntSize, quality: Int?, bytes: Long): String =
-        "Scaled to ${Formats.dimensions(size)} it fits at quality ${quality ?: Limits.DOWNSCALE_OFFER_QUALITY}: ${Formats.bytes(bytes)} (${Formats.bytesExact(bytes)})."
+        "Scaled to ${Formats.dimensions(size)} it fits at quality ${quality ?: Limits.DOWNSCALE_OFFER_QUALITY}: ${Formats.bytes(bytes)} (${Formats.bytesExact(bytes)}). $OFFER_WHY"
+
+    /** Why the offer scales the picture down (S-3). */
+    const val OFFER_WHY = "A smaller picture at good quality."
 
     fun pngUnreachable(target: Long, smallestBytes: Long): String =
         if (smallestBytes > 0) "No PNG under ${TargetInput.label(target)} could be made, even scaled down: the smallest tried was ${Formats.bytes(smallestBytes)}."

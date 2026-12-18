@@ -69,7 +69,8 @@ import kotlin.math.min
  * Extras: `pb.picture` = card (4,000 x 3,000 test card, the default) | small (600 x 400 card) | noise (3,000 x 2,000 soft
  * noise, for sizes) | cap (the 4,000 x 3,000 card at scale 2.4, over the pixel cap); `pb.format` = jpeg | png,
  * `pb.targetOn` = true | false, `pb.target` = bytes, `pb.quality` = n: written into the remembered choice before the panel
- * opens (`pb.reset=true` clears it first); `pb.fail=save`: the saver throws; `pb.slowSearchMs=n`: each search step waits n ms (to look at Estimating); `pb.theme`, `pb.orientation` (the base).
+ * opens (`pb.reset=true` clears it first; the panel opens with "Limit file size" off whatever is remembered, S-1, so
+ * `pb.targetOn` only sets the stored flag and the device cases turn the switch on by hand); `pb.fail=save`: the saver throws; `pb.slowSearchMs=n`: each search step waits n ms (to look at Estimating); `pb.theme`, `pb.orientation` (the base).
  * When the panel is closed a button opens it again. Logs `PB_SAVE saved <name> <bytes>` for each saved file.
  */
 class DebugHostActivity : HostActivity() {

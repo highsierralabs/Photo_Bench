@@ -189,6 +189,30 @@ If `SavePanelCapTest`'s 64 MP export runs the emulator out of memory, that is a 
   SharedPreferences, so the real store's read path is tested too), `TargetInputTest` 4/4.
 - [x] M4 Acceptance (2026-12-17): see §6 evidence below.
 
+- [x] Fixes before review (2026-12-17, `.tmp/design/pre-review-fixes.md` S-1 to S-3).
+  - S-1, "Limit file size" starts off for every document: `SaveController.remembered()` reads format, quality and the last
+    target from the store and forces `targetOn = false` (on open and after `release()`; a rotation or a restored
+    `SavedStateHandle` keeps the panel's own switch). Check: `SaveSettingsStoreTest.limitFileSizeStartsOffForEveryNewDocument`
+    (a remembered 30 KB target-mode save; the next document opens with the switch off, no export after 1 s, quality 71 and
+    30 KB kept). Device: `SavePanelTargetTest.threeTargetsFit` now asserts after Done and reopen that the switch is off, no
+    status line after the debounce, and that turning it on selects the previous preset; `launch()` turns the switch on by
+    hand for `pb.targetOn=true`. Without the fix the JVM case failed (`SaveSettingsStoreTest.kt:67`) and the device case
+    failed on `assertIsOff` (`ToggleableState = 'On'`); with it, both pass.
+  - S-2, a bare number is no name: `saveFileName` uses `Photo_<yyyyMMdd>_<HHmmss>` (the injected `now`, local time) when
+    the base is empty or only digits (`281.jpg` -> `Photo_20261217_090507_edited.jpg`); `IMG_1234`, `20261201_123456` and
+    `1 2` are kept. Check: `SaveFileNameTest.bareNumberFromThePhotoPicker` (failed without the fix at line 40).
+  - S-3, the offer says why: "Scaled to 974 x 649 it fits at quality 80: 49.3 KB (49,267 bytes). A smaller picture at
+    good quality." Check: `SaveWordingTest.theDownscaleOfferSaysWhy` (failed without the fix; it also keeps the device
+    cases' OFFER pattern matching).
+  - Runs: with the three fixes undone `check-task T08`: `JVM 24/27 passed`, the three new cases failing; restored:
+    `node scripts/check-task.mjs T08 --device --on phone3`: `JVM 27/27 passed`, `device 6/6 passed`, `CHECK PASS T08`
+    (124 s; report lines as in the evidence below, unchanged).
+  - Seen (`.tmp/T08/fix-*.png`, host with `pb.picture=noise pb.target=50000`): portrait and landscape both open with
+    "Limit file size" off, quality slider shown and no search; after turning it on the footer reads "50 KB cannot be
+    reached at 3,000 x 2,000: at the lowest quality (40) it is 406 KB." and "Scaled to 974 x 649 it fits at quality 80:
+    49.3 KB (49,267 bytes). A smaller picture at good quality." with Save scaled; in landscape the two lines fit the side
+    panel's footer above the button. S-2 is not visible in the host (its pictures are named `pbtest_*`).
+
 Failed repairs: none. (One check fault fixed: the first device run compared MediaStore URIs, which name the volume
 `external_primary` in the saver and `external` in `MediaStoreFixtures`: the check compares row ids now.)
 
@@ -322,6 +346,12 @@ Numbers are starting values the executor may move with an entry here.
   refused before).
 - 2026-12-17 (executor). The debug host's `pb.slowSearchMs` (androidTest only) delays each reported search step, to look at
   Estimating; nothing in main has a delay.
+- 2026-12-17 (fixes before review, S-1). The remembered choice keeps the format, the quality and the last target value;
+  the "Limit file size" switch is not remembered: it starts off whenever the panel opens on a document. The last target
+  is still offered when the switch is turned on (a value, not a search, so nothing runs by itself). The store still
+  writes `target_on`; it is no longer read into the panel.
+- 2026-12-17 (fixes before review, S-2). A display name whose base is only digits (the Photo Picker's `281.jpg`) counts as
+  no name: `Photo_<yyyyMMdd>_<HHmmss>_edited`, the same base as feature/clean's names for such pictures (T09 C-2).
 - 2026-12-17 (executor). Each saved file in the device cases is also read with `CleanCheck.assertClean` (OUT-4's two readers,
   `architecture.md` §6: every file saved in the device suite); with `PassThroughStripper` that shows `Bitmap.compress`
   writes nothing to remove at these settings.

@@ -15,7 +15,9 @@ internal const val MAX_BASE_CHARS: Int = 100
  * - A single picture with a display name: `<base>_edited.<ext>`, where `<base>` is the name without its extension, every
  *   character other than a letter, a digit, a space, `-`, `_`, `.`, `(` or `)` replaced by `_`, cut to 100 characters.
  * - A join: `Join_yyyyMMdd_HHmmss.<ext>`.
- * - No display name (or nothing left of it): `Photo_yyyyMMdd_HHmmss_edited.<ext>`.
+ * - No display name, nothing left of it, or a base of digits only (the Photo Picker hides file names and gives a bare
+ *   number such as `281.jpg`): `Photo_yyyyMMdd_HHmmss_edited.<ext>`, the time of saving in local time ([now]).
+ *   The same base form as feature/clean's names for such pictures.
  *
  * Collisions are the MediaSaver's to resolve: it never overwrites and returns the name it stored.
  */
@@ -23,7 +25,7 @@ fun saveFileName(sourceDisplayName: String?, isJoin: Boolean, format: OutputForm
     val ext = format.extension
     if (isJoin) return "Join_${STAMP.format(now)}.$ext"
     val base = sourceDisplayName?.let { baseOf(it) }
-    if (base.isNullOrBlank()) return "Photo_${STAMP.format(now)}_edited.$ext"
+    if (base.isNullOrBlank() || base.all { it in '0'..'9' }) return "Photo_${STAMP.format(now)}_edited.$ext"
     return "${base}_edited.$ext"
 }
 

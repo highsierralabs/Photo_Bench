@@ -64,6 +64,30 @@ class SaveSettingsStoreTest {
     }
 
     @Test
+    fun limitFileSizeStartsOffForEveryNewDocument() = runTest {
+        // A save with a 30 KB limit was remembered whole, so the next picture ran a size search by itself (S-1).
+        val store = MemorySaveSettingsStore(SaveSettings(OutputFormat.JPEG, 71, true, 30_000))
+        val imaging = GatedImaging(tmp.root)
+        val c = SaveController(backgroundScope, imaging, RecordingSaver(), store)
+        c.setDocument(Docs.file())
+        advanceTimeBy(1_000); runCurrent()
+        val i = c.state.value.inputs
+        assertEquals("the switch starts off", false, i.targetOn)
+        assertEquals("no size search runs by itself", 0, imaging.calls.size)
+        assertEquals("the quality is remembered", 71, i.quality)
+        assertEquals("the last target is offered again when the switch is turned on", 30_000L, i.targetBytes)
+        // The same after a released panel opens on the next picture.
+        c.setTargetOn(true)
+        c.release()
+        c.setDocument(Docs.file("PXL_2.jpg"))
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(false, c.state.value.inputs.targetOn)
+        // The format stays remembered (OUT-2).
+        store.value = SaveSettings(OutputFormat.PNG, 92, true, 2_000_000)
+        assertEquals(OutputFormat.PNG, SaveController(backgroundScope, imaging, RecordingSaver(), store).state.value.inputs.format)
+    }
+
+    @Test
     fun prefsRoundTrip() {
         val prefs = MapPrefs()
         val store = PrefsSaveSettingsStore(prefs)
