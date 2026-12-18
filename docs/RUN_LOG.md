@@ -270,6 +270,21 @@ the whole run stood idle in the waits below.
 - 01:54, the one batch of repairs started: seven executors, one per owning plan (T02,
   T04, T06, T07, T09 on Opus; T05, T10 on Sonnet, one small item each), each to show its
   defect with a failing test before repairing it. 558 active minutes
+- 01:57 to 02:08, the seven executors reported (3 to 7 minutes each), each with its
+  defect shown by a failing test first; the orchestrator ran each module's check itself
+  and read the two smallest diffs. Two things beyond the findings came out of the
+  repairs and were taken into the batch: the app executor found that the clean screen's
+  first, empty report would have reopened the window finding 8 was about (one guard
+  line); the imaging executor found that the document's own map stopped a fraction of a
+  pixel short of a rounded output size, for every format, so a resized picture's last
+  row or column could be partly painted. That went to T00 as an approved change to
+  `EditDoc.sourceToOutput()` (behaviour, not signature), with one editor test and one
+  imaging device case following it
+- 02:18, **the gate passed over the repaired tree** (`89d91ad`): 535 JVM tests, 82 script
+  tests, the builds, the API lint, the release manifest check, 58 device cases and the
+  two-phase run over two emulators, the external check; 9 min 33 s, inside the budget
+  (the builds and the lint took a minute each after the change to `core/model`). The
+  confirmation round (2 of 2) was sent on a packet of that commit. 582 active minutes
 
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
@@ -311,7 +326,8 @@ testing.
 | Round | When | What was reviewed | Reviewer | Model as reported | Findings | Confirmed | Fixed in |
 |---|---|---|---|---|---|---|---|
 | Testing, not a round: the stranger's-eyes pass | 2026-12-17 22:18 to 23:04 | The signed release APK (built from `0c8499e` by the gate) on an emulator, with ten generated pictures; the tester was given what §1 promises as text and worked in a folder outside the repository | A Claude subagent (Opus) driving the emulator through adb | n/a | 9 things it called broken, 14 confusions, 8 looks, by its own count. It saw no source or design; it did see test package names in the emulator's share sheet (left by earlier test runs) | Reproduced by the orchestrator on the release build: 2 of the 9 dismissed (the straighten grid does show during a real drag; an unlocked resize is shown after Apply). 28 items went to their owners as fixes before review (the list is in the review folder), the look-and-layout items to the polish list | The "fixes before review" commits of T04 to T10 |
-| 1 of 2 (defect-seeking) | 2026-12-18 01:39 to 01:50 | A packet copy of `56b0349` outside the repository: the product, its tests, the scripts and checks, the build files, `architecture.md` and `AGENTS.md`; no `docs/`, no `plans/`, no triage, no earlier findings. The two design files carry the structure notes on the operator's test photos (marker names, pixel sizes and size ranges; no EXIF value, no file name, no picture) | Codex CLI, read-only sandbox | gpt-6.3-astra (the tool's header) | 11: ten it marked as leaving a commitment unmet, one lesser. It ran no build and no device test; it built two WebP and JPEG cases in memory | All 11 confirmed by the orchestrator reading the code. Blocking by the orchestrator's call: 1 (WebP frames copied whole, a comment inside a frame survives a clean), 2 (Save puts back a text that Undo removed), 4 (an odd-sided PNG or WebP loses its last row or column when halved), 7 (Next during a trim's measuring takes the untrimmed join). Not blocking, repaired in the same batch because cheap: 5, 6, 8, 10, 11. Limits, not repaired: 3 (the size search bisects, so on a picture whose JPEG size does not rise with quality it can settle below the highest fitting quality; shown only on near-flat synthetic pictures; never over the target) and 9 (a finished save sheet is not restored after process death) | pending |
+| 1 of 2 (defect-seeking) | 2026-12-18 01:39 to 01:50 | A packet copy of `56b0349` outside the repository: the product, its tests, the scripts and checks, the build files, `architecture.md` and `AGENTS.md`; no `docs/`, no `plans/`, no triage, no earlier findings. The two design files carry the structure notes on the operator's test photos (marker names, pixel sizes and size ranges; no EXIF value, no file name, no picture) | Codex CLI, read-only sandbox | gpt-6.3-astra (the tool's header) | 11: ten it marked as leaving a commitment unmet, one lesser. It ran no build and no device test; it built two WebP and JPEG cases in memory | All 11 confirmed by the orchestrator reading the code. Blocking by the orchestrator's call: 1 (WebP frames copied whole, a comment inside a frame survives a clean), 2 (Save puts back a text that Undo removed), 4 (an odd-sided PNG or WebP loses its last row or column when halved), 7 (Next during a trim's measuring takes the untrimmed join). Not blocking, repaired in the same batch because cheap: 5, 6, 8, 10, 11. Limits, not repaired: 3 (the size search bisects, so on a picture whose JPEG size does not rise with quality it can settle below the highest fitting quality; shown only on near-flat synthetic pictures; never over the target) and 9 (a finished save sheet is not restored after process death) | The "Review repair" commits of T00, T02, T04, T05, T06, T07, T09 and T10 (`dccf98c..89d91ad`): findings 1, 2, 4, 5, 6, 7, 8, 10 and 11 |
+| 2 of 2 (confirmation) | 2026-12-18 02:18, sent | A packet copy of `89d91ad`, with the request naming each finding, what was done for it and the changed files; asked two things only: is each fixed, did a repair break something beside it. By design it saw round 1's findings and the two decisions not to repair | Codex CLI, read-only sandbox | pending | pending | pending | pending |
 
 ## Planted faults
 
