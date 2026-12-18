@@ -132,6 +132,14 @@ the whole run stood idle in the waits below.
   test support, the new emulator roles, a gate slot for adb-driven checks). Weekly meter
   61% at 19:40; session cost 152 USD, partial (what it covers is not established)
 
+- 20:27 to 20:48, wave 2 landed, each task checked by the orchestrator's own run of its
+  check and a look at its screens, then committed: T07 join screen (31 JVM, 7 device), T06
+  markup (43 JVM, 4 device), T05 editor (39 JVM, 8 device), T08 save panel (24 JVM, 6
+  device), T09 remove metadata (23 JVM, 2 device). Executor times 42 to 63 minutes. The T00
+  follow-up landed at 19:58 (three test-support fixes, emulator roles, external checks).
+  A T13 follow-up is running: a drag must end at the lift position, and the system-cancel
+  test must not swallow a real tap. 252 active minutes
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.

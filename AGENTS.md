@@ -258,6 +258,41 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - Executors' `check-task` runs took 5 to 75 s; the whole gate 3 min 01 s with the
   emulator running (304 JVM tests, 16 device cases) `[O]`.
 
+### What the second wave learned `[O]` (2026-12-17)
+
+- `device.mjs input tap` sends its down and up in one millisecond at one position, which
+  the shared pointer code read as the system taking the pointer: a tool overlay got a
+  cancel, not a tap. Use `input swipe x y x y 60` for a tap from a script; device cases
+  use `InputInjector.drag(listOf(p, p), 60, 60)` `[O: T06, T07]`. (T13's follow-up looks
+  for a stronger signal; see its plan.)
+- The system lets a window exclude at most 200 dp per side from the back gesture. Cover
+  each handle's whole edge strip, kept within 180 dp, not small boxes at the handle points;
+  an edge stroke outside the excluded band still triggers back `[O: T05, T06]`.
+- Reading the shown document in composition, or moving exclusion rectangles every frame,
+  made a crop drag slow (median 85 ms a frame on the emulator, 31 ms after the fix): read
+  it in the draw phase `[O: T05]`.
+- An activity with text fields needs `android:windowSoftInputMode="adjustResize"`, or the
+  keyboard pans the whole window and pushes the top bar and picture off screen `[O: T05]`.
+- `--` inside an XML comment in a manifest fails the build with an opaque
+  "property 'functionalTest'" error `[O: T05]`.
+- Under `createEmptyComposeRule` a host's `LaunchedEffect` advances only when the test
+  calls `rule.waitForIdle()`; `advanceUntilIdle()` does not run `backgroundScope` work;
+  `Fixtures.large12MpJpeg()` hangs when called on a host's main thread `[O: T07, T08]`.
+- `MediaStoreSaver` returns URIs on the volume `external_primary`, `MediaStoreFixtures`
+  on `external`: one row, two unequal Uris. Compare row ids `[O: T08]`.
+- `BenchScaffold`'s controls slot scrolls with unbounded height: a panel with a pinned
+  footer (the save panel) must be given a bounded height by its host `[O: T08]`.
+- When the controls change height the viewport keeps its centre, so the picture shifts by
+  half the change in portrait; keep a tool's controls one height across its states where
+  you can `[O: T06, T08]`.
+- On the emulator a gesture's frame costs 26 to 38 ms because the picture is repainted
+  every frame at 60 Hz in software GL: the emulator says nothing about PF-3 `[O: T05, T06]`.
+- A second task holding a shared emulator's lease cost its sibling about 40 minutes of
+  waiting: release the lease the moment you stop looking `[O: T09]`.
+- A dry run of a `@PhoneSuite` class passed vacuously once because Git Bash rewrote the
+  `photoDir` path and the class skipped: set `MSYS_NO_PATHCONV=1` and read the output for
+  the lines you expect, not only the verdict `[O: T09]`.
+
 ### Pictures and metadata, from the operator's nine test photos `[O]`
 
 (Structure only: marker names and counts. No EXIF value is recorded anywhere.)
