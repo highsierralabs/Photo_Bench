@@ -300,6 +300,7 @@ testing.
 | Round | When | What was reviewed | Reviewer | Model as reported | Findings | Confirmed | Fixed in |
 |---|---|---|---|---|---|---|---|
 | Testing, not a round: the stranger's-eyes pass | 2026-12-17 22:18 to 23:04 | The signed release APK (built from `0c8499e` by the gate) on an emulator, with ten generated pictures; the tester was given what §1 promises as text and worked in a folder outside the repository | A Claude subagent (Opus) driving the emulator through adb | n/a | 9 things it called broken, 14 confusions, 8 looks, by its own count. It saw no source or design; it did see test package names in the emulator's share sheet (left by earlier test runs) | Reproduced by the orchestrator on the release build: 2 of the 9 dismissed (the straighten grid does show during a real drag; an unlocked resize is shown after Apply). 28 items went to their owners as fixes before review (the list is in the review folder), the look-and-layout items to the polish list | The "fixes before review" commits of T04 to T10 |
+| 1 of 2 (defect-seeking) | 2026-12-18 01:42, sent | A packet copy of `56b0349` outside the repository: the product, its tests, the scripts and checks, the build files, `architecture.md` and `AGENTS.md`; no `docs/`, no `plans/`, no triage, no earlier findings. The two design files carry the structure notes on the operator's test photos (marker names, pixel sizes and size ranges; no EXIF value, no file name, no picture) | Codex CLI, read-only sandbox | pending | pending | pending | pending |
 
 ## Planted faults
 
