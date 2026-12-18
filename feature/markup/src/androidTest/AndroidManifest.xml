@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- T06's debug host: the markup tool in testing-ui's stand-in host, with the real Imaging and CanvasMarkPainter.
+             Started by node scripts/device.mjs host T06 (module feature/markup). -->
+        <activity
+            android:name="com.highsierralabs.photobench.feature.markup.DebugHostActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.PhotoBench" />
+    </application>
+
+</manifest>

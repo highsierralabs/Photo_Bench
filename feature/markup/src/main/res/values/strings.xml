@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The markup tool's own words (T06). Shared words (Done, Delete) are ui/common's pb_* strings. -->
+<resources>
+    <string name="pb_markup_tool">Markup</string>
+    <string name="pb_markup_kind_text">Text</string>
+    <string name="pb_markup_kind_arrow">Arrow</string>
+    <string name="pb_markup_kind_line">Line</string>
+    <string name="pb_markup_kind_freehand">Draw</string>
+    <string name="pb_markup_backing_none">Plain</string>
+    <string name="pb_markup_backing_outline">Outline</string>
+    <string name="pb_markup_backing_box">Box</string>
+    <string name="pb_markup_text_hint">Type the text</string>
+    <string name="pb_markup_tap_for_text">Tap to place text</string>
+    <string name="pb_markup_width">Width</string>
+    <string name="pb_markup_text_size">Text size</string>
+</resources>
