@@ -3,6 +3,8 @@ package com.highsierralabs.photobench.feature.markup
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -115,6 +117,9 @@ internal object MarkupProbe {
 
 /** (ED-8) A selected circle's handle this close to a side edge moves that side's back-gesture exclusion onto it. */
 private const val HANDLE_EDGE_DP: Float = 64f
+
+/** (v1.1 polish) The narrowest kind segment that shows its icon beside its label ("Circle" needs about 68 dp). */
+private const val KIND_WITH_ICON_DP: Int = 72
 
 /** The style chosen last in this process: each new session of the tool starts from it (M-5). */
 internal val LastStyle = StyleMemory()
@@ -356,7 +361,8 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
         val imeUp = WindowInsets.isImeVisible
         val focus = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
-        Column(modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Tight spacing (v1.1 polish, P 3.1): the rows carry their own 48 dp touch targets.
+        Column(modifier.padding(horizontal = 12.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             // The kinds while nothing is selected, Delete and Done in their place while something is: the same height, so
             // selecting a mark does not move the picture.
             if (sel != null) {
@@ -404,30 +410,30 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
             val colour = sel?.colour ?: if (asText) st.style.textColour else st.style.shapeColour
             ColourRow(MarkPalette, colour, { ix.pickColour(it) }, Modifier.fillMaxWidth(), tagPrefix = MarkupTags.COLOUR_PREFIX)
             if (!(imeUp && draft != null)) {
+                // The backing or fill row sits above the size picker (v1.1 polish): in the landscape side panel it is then
+                // above the fold, and the size presets, which the slider repeats, are what scrolling reaches.
                 // Sizes are the picture's own units, whole numbers (M-4): the slider snaps to them.
                 if (asText) {
+                    val backing = (sel as? Mark.Text)?.backing ?: st.style.backing
+                    BackingRow(backing) { ix.setBacking(it) }
                     val units = (sel as? Mark.Text)?.let { ix.sizeShown(it) } ?: st.style.textSize.roundToInt()
                     SizePicker(
                         valueDp = units.toFloat(), rangeDp = 12f..96f, presetsDp = listOf(16f, 24f, 36f, 56f),
                         onChange = { ix.setTextSize(it.roundToInt().toDouble()) }, onChangeFinished = { ix.sizeFinished() },
                         modifier = Modifier.fillMaxWidth(), tag = MarkupTags.TEXT_SIZE, preview = SizePreview.LETTER, colour = colour,
                     )
-                    val backing = (sel as? Mark.Text)?.backing ?: st.style.backing
-                    BackingRow(backing) { ix.setBacking(it) }
                 } else {
+                    // A circle's fill (ED-8), in the slot of the text's backing row: the same chips, the same height.
+                    if (ix.editsCircle) FillRow((sel as? Mark.Circle)?.filled ?: st.style.circleFilled) { ix.setFilled(it) }
                     val units = sel?.let { ix.sizeShown(it) } ?: st.style.width.roundToInt()
                     SizePicker(
                         valueDp = units.toFloat(), rangeDp = 2f..24f, presetsDp = listOf(2f, 4f, 8f, 12f, 16f),
                         onChange = { ix.setWidth(it.roundToInt().toDouble()) }, onChangeFinished = { ix.sizeFinished() },
                         modifier = Modifier.fillMaxWidth(), tag = MarkupTags.WIDTH, preview = SizePreview.STROKE, colour = colour,
                     )
-                    if (ix.editsCircle) {
-                        // A circle's fill (ED-8), in the slot of the text's backing row: the same chips, the same height.
-                        FillRow((sel as? Mark.Circle)?.filled ?: st.style.circleFilled) { ix.setFilled(it) }
-                    } else {
-                        // The height of the text's backing row (a chip's touch target), kept free.
-                        Spacer(Modifier.height(48.dp))
-                    }
+                    // The other shapes keep that row's height (a chip's touch target) free, at the end, so the controls keep
+                    // one height whichever kind is chosen.
+                    if (!ix.editsCircle) Spacer(Modifier.height(48.dp))
                 }
             }
         }
@@ -459,16 +465,31 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
             Triple(MarkKind.FREEHAND, BenchIcons.Freehand, R.string.pb_markup_kind_freehand),
             Triple(MarkKind.CIRCLE, BenchIcons.Circle, R.string.pb_markup_kind_circle),
         )
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            kinds.forEachIndexed { i, (k, icon, label) ->
-                SegmentedButton(
-                    selected = kind == k,
-                    onClick = { onPick(k) },
-                    shape = SegmentedButtonDefaults.itemShape(index = i, count = kinds.size),
-                    icon = { Icon(painterResource(icon), null, Modifier.size(18.dp)) },
-                    label = { Text(stringResource(label), maxLines = 1) },
-                    modifier = Modifier.testTag(MarkupTags.kind(k)),
-                )
+        // (v1.1 polish, P 3.2) Narrow content padding, so icon and label fit a fifth of a phone's width with room to spare;
+        // where a segment is narrower than that (the landscape side panel), labels only.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val icons = maxWidth / kinds.size >= KIND_WITH_ICON_DP.dp
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                kinds.forEachIndexed { i, (k, icon, label) ->
+                    SegmentedButton(
+                        selected = kind == k,
+                        onClick = { onPick(k) },
+                        shape = SegmentedButtonDefaults.itemShape(index = i, count = kinds.size),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        // The icon inside the label with a 4 dp gap (the icon slot's own gap is 8 dp).
+                        icon = {},
+                        label = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (icons) {
+                                    Icon(painterResource(icon), null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Text(stringResource(label), maxLines = 1, softWrap = false)
+                            }
+                        },
+                        modifier = Modifier.testTag(MarkupTags.kind(k)),
+                    )
+                }
             }
         }
     }

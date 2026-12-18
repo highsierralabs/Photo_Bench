@@ -269,14 +269,21 @@ class CircleTest {
     }
 
     @Test
-    fun tapInsideALargeRingDoesNotSelectIt() {
+    fun tapInsideALargeRingSelectsItButNotWithText() {
+        // v1.1 fix (P 2.1): the inside of an outline ring selects it with every kind but Text, where a tap begins a text.
         ix.setKind(MarkKind.CIRCLE)
         drag(Vec2(400.0, 400.0), Vec2(600.0, 400.0))
-        ix.setKind(MarkKind.ARROW)
+        ix.setKind(MarkKind.TEXT)
         ix.tap(Vec2(400.0, 400.0))
-        assertNull("the inside of a 200 px ring is not the ring", store.state.selectedId)
+        assertNull("with Text chosen the inside of a 200 px ring is not the ring", store.state.selectedId)
+        assertNotNull("a text begins there", store.state.draft)
+        ix.done()
         ix.tap(Vec2(600.0, 410.0))
         assertNotNull("its ring is", store.state.selectedId)
+        ix.done()
+        ix.setKind(MarkKind.ARROW)
+        ix.tap(Vec2(400.0, 400.0))
+        assertEquals("with Arrow chosen the inside selects it", circle().id, store.state.selectedId)
     }
 
     // ------------------------------------------------------------------ state and the session

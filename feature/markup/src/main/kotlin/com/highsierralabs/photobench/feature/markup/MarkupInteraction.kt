@@ -157,13 +157,34 @@ class MarkupInteraction(
     /** The dashed outline drawn round a selected mark (or a draft): its local bounds grown by 4 dp, four corners on screen. */
     fun selectionQuad(m: Mark): List<Vec2> {
         val k = m.affine then host.sourceToScreen
-        val local = if (m is Mark.Text && m.content.isEmpty()) {
-            RectD(-0.3 * m.size, -0.625 * m.size, 0.3 * m.size, 0.625 * m.size)
-        } else {
-            localBounds(m)
-        }
-        return MarkHitTest.quad(MarkGeometry.grow(local, SELECTION_PAD_DP * density() / k.meanScale), k)
+        return MarkHitTest.quad(MarkGeometry.grow(outlineLocal(m), SELECTION_PAD_DP * density() / k.meanScale), k)
     }
+
+    /** A mark's local bounds as its outline shows them; an empty text has a caret-sized box. */
+    private fun outlineLocal(m: Mark): RectD =
+        if (m is Mark.Text && m.content.isEmpty()) RectD(-0.3 * m.size, -0.625 * m.size, 0.3 * m.size, 0.625 * m.size) else localBounds(m)
+
+    /**
+     * (v1.1 fix, P 3.5) A new text shifted, on screen, so that its block lies inside the picture where it fits; a block
+     * wider (or taller) than the picture starts at its left (top) edge. A text placed near an edge then starts inside the
+     * picture instead of hanging over it, and stays inside as it is typed.
+     */
+    private fun keptInside(m: Mark.Text): Mark.Text {
+        val r = host.pictureOnScreen
+        val b = MarkHitTest.boundsOf(MarkHitTest.quad(outlineLocal(m), m.affine then host.sourceToScreen))
+        fun shift(lo: Double, hi: Double, rlo: Double, rhi: Double): Double = when {
+            hi - lo > rhi - rlo -> rlo - lo
+            lo < rlo -> rlo - lo
+            hi > rhi -> rhi - hi
+            else -> 0.0
+        }
+        val d = Vec2(shift(b.left, b.right, r.left, r.right), shift(b.top, b.bottom, r.top, r.bottom))
+        if (d.x == 0.0 && d.y == 0.0) return m
+        return m.copy(affine = SizeConversion.moved(m.affine, host.sourceToScreen, d))
+    }
+
+    /** A new draft's mark kept inside the picture; an existing text's edit is left where it is. */
+    private fun fitted(d: TextDraft): TextDraft = if (d.isNew) d.copy(mark = keptInside(d.mark)) else d
 
     /** On the mark itself, or anywhere inside its dashed outline (M-3: a drag there moves it). */
     private fun touches(m: Mark, at: Vec2): Boolean =
@@ -203,8 +224,67 @@ class MarkupInteraction(
      */
     fun handleIndex(m: Mark.Circle): Int {
         val vis = visiblePicture()
-        val i = handleCandidates(m).indexOfFirst { it.x >= vis.left && it.x <= vis.right && it.y >= vis.top && it.y <= vis.bottom }
+        val e = ON_EDGE_PX
+        val i = handleCandidates(m).indexOfFirst { it.x >= vis.left - e && it.x <= vis.right + e && it.y >= vis.top - e && it.y <= vis.bottom + e }
         return if (i < 0) 0 else i
+    }
+
+    /**
+     * (v1.1 fix R1) The largest radius, local units, a circle with this affine may have: at least one of the handle's four
+     * places stays on the picture's visible part (on the whole picture on screen when the centre is not on the visible part),
+     * so the ring crosses the picture where it can be seen, tapped and resized. Infinite when the centre is off the picture.
+     */
+    fun maxRadius(affine: Affine): Double {
+        val k = affine then host.sourceToScreen
+        val c = k.mapPoint(Vec2.ZERO)
+        val vis = visiblePicture()
+        val r = if (contains(vis, c)) vis else host.pictureOnScreen
+        if (!contains(r, c)) return Double.POSITIVE_INFINITY
+        var best = 0.0
+        for (dir in listOf(Vec2(1.0, 0.0), Vec2(-1.0, 0.0), Vec2(0.0, 1.0), Vec2(0.0, -1.0))) {
+            val v = k.mapPoint(dir) - c // the screen step of one local unit along this direction
+            var t = Double.POSITIVE_INFINITY
+            if (v.x > 1e-12) t = minOf(t, (r.right - c.x) / v.x)
+            if (v.x < -1e-12) t = minOf(t, (r.left - c.x) / v.x)
+            if (v.y > 1e-12) t = minOf(t, (r.bottom - c.y) / v.y)
+            if (v.y < -1e-12) t = minOf(t, (r.top - c.y) / v.y)
+            if (t.isFinite()) best = maxOf(best, t)
+        }
+        return if (best > 0.0) best else Double.POSITIVE_INFINITY
+    }
+
+    private fun contains(r: RectD, p: Vec2): Boolean = p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom
+
+    // ------------------------------------------------------------------ which mark a tap takes (v1.1 fixes, P 2.1, 2.2)
+
+    /** The ring's distance from a screen point, screen px (0 inside a filled circle). */
+    private fun ringDistance(m: Mark.Circle, at: Vec2): Double {
+        val k = m.affine then host.sourceToScreen
+        val d = (k.inverse() ?: return Double.POSITIVE_INFINITY).mapPoint(at).length
+        return if (m.filled) maxOf(0.0, d - MarkGeometry.circleOuter(m)) * k.meanScale else kotlin.math.abs(d - m.radius) * k.meanScale
+    }
+
+    private fun screenRadius(m: Mark.Circle): Double = m.radius * (m.affine then host.sourceToScreen).meanScale
+
+    /**
+     * The mark a tap at a point touches directly: the topmost hit, except that when it is an outline circle, of the outline
+     * rings hit there the nearest ring wins, then the smaller (P 2.2: where two rings cross, the one aimed at).
+     */
+    fun directHit(marks: List<Mark>, at: Vec2): Long? {
+        val s = host.sourceToScreen
+        val top = hitTest(marks, s, at) ?: return null
+        val m = marks.firstOrNull { it.id == top }
+        if (m !is Mark.Circle || m.filled) return top
+        val rings = marks.filterIsInstance<Mark.Circle>().filter { !it.filled && hitTest(listOf(it), s, at) == it.id }
+        return rings.reversed().minWithOrNull(compareBy<Mark.Circle>({ ringDistance(it, at) }, { screenRadius(it) }))?.id ?: top
+    }
+
+    /** The smallest outline circle whose ring a point lies inside (topmost on a tie), or null (P 2.1, R1). */
+    fun insideRing(marks: List<Mark>, at: Vec2): Long? {
+        val s = host.sourceToScreen
+        return marks.filterIsInstance<Mark.Circle>().filter { c ->
+            !c.filled && ((c.affine then s).inverse()?.mapPoint(at)?.length ?: Double.POSITIVE_INFINITY) <= c.radius
+        }.reversed().minByOrNull { screenRadius(it) }?.id
     }
 
     /** The resize handle of a circle on screen. */
@@ -244,7 +324,8 @@ class MarkupInteraction(
     private fun circleMark(placement: Affine, s: Double, radiusPx: Double): Mark.Circle {
         val st = state.style
         val w = SizeConversion.unitsToLocal(st.width, perUnit, placement)
-        return Mark.Circle(host.committed.nextMarkId(), placement, st.shapeColour, w, radiusPx * s, st.circleFilled)
+        // Capped so the ring crosses the visible picture (v1.1 fix R1).
+        return Mark.Circle(host.committed.nextMarkId(), placement, st.shapeColour, w, minOf(radiusPx * s, maxRadius(placement)), st.circleFilled)
     }
 
     /** A tap with Circle chosen and nothing selected: a circle of the default radius centred there, one entry. */
@@ -258,7 +339,8 @@ class MarkupInteraction(
     /** The radius a handle drag gives, local units: the start radius plus the change of the finger's distance from the centre. */
     private fun resizedRadius(g: Gesture.Resize, at: Vec2): Double {
         val r = g.mark.radius + ((at - g.centre).length - g.d0) / g.scale
-        return maxOf(r, MIN_RADIUS_DP * density() / g.scale)
+        // At least the smallest radius; at most the radius whose ring still crosses the visible picture (v1.1 fix R1).
+        return minOf(maxOf(r, MIN_RADIUS_DP * density() / g.scale), maxRadius(g.mark.affine))
     }
 
     /** Fill on or off: the style of new circles, and a selected circle restyled (one entry). */
@@ -312,12 +394,16 @@ class MarkupInteraction(
             finishDraft()
             return
         }
-        val hit = hitTest(withDraft(host.committed).marks, host.sourceToScreen, at)
+        val marks = withDraft(host.committed).marks
+        val direct = directHit(marks, at)
+        // Inside an outline circle's ring and on no mark: that circle (v1.1 fix, P 2.1), with every kind but Text, where a
+        // tap there begins a text (a label inside a ring).
+        val hit = direct ?: if (state.kind != MarkKind.TEXT) insideRing(marks, at) else null
         val sel = state.selectedId
         if (sel != null) {
-            if (hit == sel || onHandle(at)) return
+            if (direct == sel || onHandle(at)) return
             // Inside the selected mark's outline and on no other mark: the selection stays (M-3).
-            if (hit == null && onSelected(at)) return
+            if (direct == null && onSelected(at)) return
             finishDraft()
             if (hit != null && committedMark(hit) != null) select(hit) else deselect()
             return
@@ -460,7 +546,7 @@ class MarkupInteraction(
         val st = state.style
         val size = SizeConversion.unitsToLocal(st.textSize, perUnit, a)
         val mark = Mark.Text(host.committed.nextMarkId(), a, st.textColour, 1.0, "", size, st.backing)
-        state = state.copy(selectedId = null, draft = TextDraft(mark, isNew = true))
+        state = state.copy(selectedId = null, draft = fitted(TextDraft(mark, isNew = true)))
         host.propose(withDraft(host.committed))
         onBeginText()
     }
@@ -469,7 +555,7 @@ class MarkupInteraction(
     fun editText(content: String) {
         val d = state.draft ?: return
         if (d.mark.content == content) return
-        val nd = d.copy(mark = d.mark.copy(content = content))
+        val nd = fitted(d.copy(mark = d.mark.copy(content = content)))
         state = state.copy(draft = nd)
         host.propose(withDraft(host.committed, nd))
     }
@@ -608,7 +694,7 @@ class MarkupInteraction(
     private fun restyle(f: (Mark) -> Mark) {
         val d = state.draft
         if (d != null && d.isNew) {
-            val nd = d.copy(mark = f(d.mark) as Mark.Text)
+            val nd = fitted(d.copy(mark = f(d.mark) as Mark.Text))
             state = state.copy(draft = nd)
             host.propose(withDraft(host.committed, nd))
             return
@@ -625,7 +711,7 @@ class MarkupInteraction(
     private fun restyleLive(f: (Mark) -> Mark) {
         val d = state.draft
         if (d != null && d.isNew) {
-            val nd = d.copy(mark = f(d.mark) as Mark.Text)
+            val nd = fitted(d.copy(mark = f(d.mark) as Mark.Text))
             state = state.copy(draft = nd)
             host.propose(withDraft(host.committed, nd))
             return
@@ -697,6 +783,9 @@ class MarkupInteraction(
 
         /** (ED-8) The handle as drawn: its radius. */
         const val HANDLE_DRAWN_DP: Double = 9.0
+
+        /** How far outside the visible picture a handle place may lie and still count as on it (rounding), screen px. */
+        const val ON_EDGE_PX: Double = 0.5
 
         fun replace(doc: EditDoc, m: Mark): EditDoc = doc.copy(marks = doc.marks.map { if (it.id == m.id) m else it })
 
