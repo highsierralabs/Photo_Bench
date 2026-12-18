@@ -238,6 +238,10 @@ the whole run stood idle in the waits below.
   queues from this run's times, and the next run is read against the budget again.
   Committed and pushed. 462 active minutes
 
+- 00:20, T11 (polish) started: one Opus executor, alone, from the release build on a phone
+  emulator and the tablet emulator, with a floor of 45 minutes and a deadline of 90. Its
+  list was kept from the first picture; the stranger's main point is first on it
+
 **Installed on the machine by the run** (all inside the Android SDK folder unless said):
 
 - 16:44, build-tools 36.0.0, downloaded by AGP itself during the first `assembleDebug`.
