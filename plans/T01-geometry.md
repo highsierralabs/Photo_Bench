@@ -1,7 +1,7 @@
 ---
 id: T01-geometry
 title: Crop and straighten geometry
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done         # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T00]
 owns:
   - plans/T01-geometry.md
@@ -123,6 +123,8 @@ object Resize {
 
 These names are fixed: T05's plan calls them as written. A change found necessary in M1 is written here and in the Decision log and reported, so T05's plan can be amended to match; the shapes may not narrow.
 
+**As built (2026-12-17):** every name and signature above exists as written. Three additions, none narrowing: `Inscribed.TOLERANCE_PX` (1e-7 px, the containment tolerance every function uses), `Inscribed.fits(w, h, angleDeg, box): Boolean` (whether a box lies inside R; for T05's overlay or its own checks), and a defaulted last parameter `minSide: Double = Limits.MIN_CROP_PX` on `Inscribed.shrinkToFit`. Semantics worth knowing in T05: under a fixed preset, `dragCrop` first fits a start crop of another aspect to the preset (largest box of that aspect inside it, about its centre); the min side used is `min(minSide, the start box's own side)` per axis, so a crop drawn at another zoom never jumps; with the aspect locked `Resize` returns `scaleX == scaleY`; `Resize.maxAtAspect` returns the largest uncapped width for `ByWidth` and the largest uncapped height for `ByHeight`, each found separately.
+
 ## 5. Plan of work
 
 **M1. Conventions pinned against T00's matrix; turn and flip.** Goal: §2.1 holds for the `Geometry` T00 actually wrote, before anything is built on it. Work: the frame `R` from a `Geometry` and a source size; `turn` and `flip` (orientation by the D4 identities of §2.1; crop carried: clockwise `[l,t,r,b] -> [H'-b, l, H'-t, r]` in the new frame, anticlockwise `[t, W'-r, b, W'-l]`, horizontal flip `[W'-r, t, W'-l, b]` with `theta -> -theta`, vertical flip `[l, H'-b, r, H'-t]` with `theta -> -theta`). Proof: `TurnsTest` — for 2,000 seeded random geometries (all 8 orientations, angles in [-45, 45], random valid hand-made crops, odd and even source sizes): every source point maps under the new `sourceToOutput` to the old output point turned (`(x,y) -> (outH - y, x)` for clockwise) or mirrored (`(outW - x, y)`), within 1e-6 px; four clockwise turns and two flips of each kind return the starting geometry exactly; `outputSize` swaps on a turn and is kept on a flip; `cropAuto` is kept. T00 §4.2.3 puts the flip first, as §2.1 does; if the file's matrices disagree with §2.1 all the same, the file wins: fix the algebra here, record it, and report it (T04's painter and T06's marks read the same matrices).
@@ -168,18 +170,24 @@ Every test is pure and seeded; re-running gives the same result. Nothing is writ
 
 ## 8. Progress
 
-- [ ] M1 Conventions pinned against T00's matrix; turn and flip
-- [ ] M2 The largest upright rectangles, exact
-- [ ] M3 `dragCrop`, user cases first
-- [ ] M4 `straighten`, `applyPreset`, `resetCrop`, `snap`
-- [ ] M5 Resize arithmetic and the cap
-- [ ] M6 Speed and totality sweep
+- [x] 2026-12-17 M1 Conventions pinned against T00's matrix; turn and flip. `TurnsTest` (4 cases): 2,000 seeded geometries (all 8 orientations, angles in [-45, 45] with 0 and +-45 weighted, auto and hand-made crops, sources 1..3001 px) x 6 source points each: the new `sourceToOutput` (core/model's own matrix) equals the old output turned or mirrored within 1e-6 px for all four operations; 4 turns and 2 flips return the start (1e-9; exactly for whole-pixel crops at 0 degrees); `outputSize` swaps on a turn, kept on a flip; `cropAuto` kept; the orientation follows §2.1's identities. §2.1's algebra agreed with the file's matrices on the first run: no correction needed.
+- [x] 2026-12-17 M2 The largest upright rectangles, exact. `InscribedRectTest` (4): 3,000 `ofAspect` cases against a bisection written in the test (containment by cross products against R's vertices from `Affine.rotateDegrees`, frames 1..9,000, angles incl. 0, +-45, 89.9, aspects incl. 1:100 and 100:1, centres in and out of R; more than 50 outside): fits within 1e-6 px, grown by 1e-6 does not, agrees with the brute force within 1e-6 relative; `largestArea` against 20,001 log-spaced aspects plus golden-section refinement over 80 frame/angle cases: area >= the best minus 1e-6 relative; known values (full frame at 0, `W/sqrt 2` for a square at 45). `ShrinkToFitTest` (4): fitting box returned as the same instance; non-fitting keeps centre and aspect (1e-9) and is the least shrink; centre outside R moves toward O on the segment, >= min side; centre near the edge moves rather than fall under min side. `NoBlankCornersRenderTest` (2): 400x300 and 301x199 at 0.1, 7.3, -30, 45 under Free and 16:9, snapped: 0 black pixels inside; the checker counts > 100 black pixels for a full-frame crop at 7.3.
+- [x] 2026-12-17 M3 `dragCrop`, user cases first. `DragCropTest` (9), each for FREE, 4:3, 9:16 at 0 and 12.5 degrees and all nine handles: a 2 px drag moves exactly that (1e-9), in and out; slow (200 steps) equals one step; reversal returns the start crop exactly; pushing further outward changes nothing (exactly), and a new drag from the edge straight out of it changes nothing (1e-6); past the edge and back follows again; a free corner past an edge slides (bottom moved > 30 px over an 80 px finger sweep at 12.5; exact per-axis at 0); through the opposite stops at min side 16; fixed aspect kept within 1e-9; MOVE into each corner of the turned frame touches two sides. `DragCropPropertyTest`: 20,000 seeded cases: inside R (1e-6), sides >= min(minSide, start side), aspect kept, anchor coordinates bit-identical, no NaN, `cropAuto = false`; NaN and +-Inf deltas give the start crop.
+- [x] 2026-12-17 M4 `StraightenTest` (5): Free sweep 0 -> 45 -> -45 -> 0 in tenths equals `largestArea` at every angle, the identity at 0; 16:9, 1:1 and Original equal `largestOfAspect`; a hand-made off-centre crop is the same instance at 0.1, 2 and 5 degrees and wherever it fits, the least shrink about its own centre where it does not, never the automatic box, the drawn crop again at 1 degree; a crop whose centre the turn cuts away moves toward O, >= 16; clamps to +-45, NaN and +Inf to 0; every tenth from 0 to 45 changes the automatic box. `PresetTest` (3), `SnapTest` (2), `ResetCropTest` (1): as §5 M4.
+- [x] 2026-12-17 M5 `ResizeTest` (4): the figures of §5 M5 (4000x3000, 999x666, 1x1, 3x1, 100x5000); 9000x9000 capped under 64 MP with `capped` and the request kept; 70000x10 gives 65500x9; `maxAtAspect` of six bases is uncapped and one more pixel is capped; 5,000 seeded cases: `EditDoc.outputPixelSize(base, scaleX, scaleY) == IntSize(width, height)` exactly, under the cap and `MAX_SIDE`, locked scales equal.
+- [x] 2026-12-17 M6 `SpeedTest`: 1,000,000 `dragCrop` in 0.200 s, 1,000,000 `straighten` in 0.082 s (8160x6120, 12.5 degrees, mixed handles and presets; tripwire 2 s). `TotalityTest` (3): 1x1, 1x10000, 10000x1, 2x3, 400x300 in four turns at 0, +-45, 0.1, NaN, +Inf, 1000 degrees, starts incl. a 1e-9 px crop and a crop far outside the frame, every operation x preset x handle x 6 deltas x 4 min sides (incl. 1e6, -5, NaN): finite, non-empty, inside R, no exception; `Inscribed` with NaN/Inf/negative frames and ratios returns finite boxes; an empty source returns the geometry as given.
+- [x] 2026-12-17 Planted faults (`.tmp/T01/mutate.sh`, each restored afterwards): ten mutations of the main sources (largestArea branch, the half-extent formula, the clockwise crop map, the flip's angle, the free-corner projection, shrinkToFit, straighten's cropAuto branch, resize rounding, the fixed-edge neighbour growth, snap's direction) each failed at least one test class; the restored sources were diffed equal to the backup.
+- [x] 2026-12-17 API 29: a search of `core/geometry/src/main` for `java.awt`, `javax.`, `Math.clamp`, `removeFirst`, `removeLast`, `getFirst`, `getLast`, `java.nio`, `java.util` finds nothing; T00's NewApi lint (`scripts/lib/lint-core.mjs`, minSdk 29) run on a copy holding only core/model and core/geometry (`.tmp/T01/lint-own.mjs`) passed (exit 0, 41 s), and failed on the same copy with a planted `arrayListOf(1, 2).removeFirst()` ("Call requires API level 35").
+- [x] 2026-12-17 Acceptance: `node scripts/check-task.mjs T01`: `core/geometry: JVM 43/43 passed`, `CHECK PASS T01` (32 s with a fresh daemon; the tests themselves about 4 s). `node scripts/deps-check.mjs`: `OK: 15 modules follow R1 to R8`.
 
-Failed repairs: none
+Failed repairs: none. One repair, which passed: the free-corner drag (see Surprises, first item).
 
 ## 9. Surprises and discoveries
 
-None yet.
+- 2026-12-17: The first free-corner drag (the point of P nearest the finger) failed `aCornerDraggedPastAnEdgeSlidesAlongIt`: with the finger 5,000 px to the right at 12.5 degrees the bottom-right corner went up to min side, because R's rightmost point is its turned top-right vertex and a far finger's nearest point is dominated by x. Clamping the finger to the upright ranges first (the per-axis clamp, which is the whole answer at 0 degrees) and then taking the nearest point of P fixed it; the corner now keeps the finger's height and slides along the slanted edge.
+- 2026-12-17: `RectD` and `Geometry` are data classes, whose `equals` tells -0.0 from +0.0. `ceil(-1e-7)` is -0.0, so a snapped crop at the left edge first came out as `left = -0.0` and was not equal to the start after four turns; `Geometry.isIdentity` (`crop == RectD.of(source)`) would also have been false. Every edge clamp here now writes +0.0, and a flip of 0 degrees gives +0.0. T05 and T04 should not build crops from `ceil` or negation without the same care.
+- 2026-12-17: §2.1's identities agreed with T00's matrices on the first run (M1); nothing to report to T04 or T06.
+- 2026-12-17: T00's lint-core helper takes a `srcRoot`: a task can lint its own core module against minSdk 29 from a copy under `.tmp/<id>/` without compiling its siblings' half-written modules (`.tmp/T01/lint-own.mjs` is the example).
 
 ## 10. Decision log
 
@@ -195,6 +203,16 @@ None yet.
 - 2026-12-17: Resize rounds half up, floors when the cap applies, and returns the scales that reproduce the shown integer dimensions through one model function.
 - 2026-12-17: On-screen hit-testing of handles is not provided here; T05 plans its own `CropHitTest` in screen space, where touch targets are defined.
 - 2026-12-17: Starting values the executor may move with an entry here: `MIN_CROP_PX` 16 (in `Limits`), 1e-6 px containment tolerance, the speed tripwire of 2 s per million calls, percentage input clamped to (0, 1000].
+- 2026-12-17 (executor): Free-aspect corner drags are no longer segment-then-axis. The finger is clamped to the upright ranges the other two moving corners and min side allow, then the corner goes to the nearest point of the feasible set P (R intersected with those ranges), found exactly by checking the point, its projections onto P's eight edge lines and their intersections. Reason: segment-then-axis gets stuck when the remaining axis points into a slanted edge (no slide), and a pure nearest point lets a far finger drag the corner to R's extreme vertex (Surprises). The chosen rule is a per-axis clamp at 0 degrees, exact for a reachable finger, slides along a slanted edge, and is closed form with no allocation.
+- 2026-12-17 (executor): `shrinkToFit`'s move toward O is a closed form, not a bisection: along the segment the largest width is linear in the parameter, so the least move is solved directly. It also moves (rather than shrinks) when shrinking about the centre would leave the short side under min(min side, the box's own short side): a hand-made crop near an edge at a large angle would otherwise become a sliver. `shrinkToFit` gained a defaulted `minSide` parameter for this.
+- 2026-12-17 (executor): In `dragCrop` the min side is `min(minSide, start side)` per axis. Reason: T05's min side follows the zoom, so a crop drawn at another zoom can be smaller than today's; a 2 px drag must not make it jump.
+- 2026-12-17 (executor): Under a fixed preset, a start crop of another aspect is first replaced by the largest box of the preset's aspect inside it, about its centre (what `applyPreset` does to a hand-made crop). Reason: the anchor rules assume the aspect; T05 normally passes a crop already of that aspect.
+- 2026-12-17 (executor): `turn` carries an automatic crop instead of recomputing it: a quarter turn maps R onto the new R and O onto O', so the carried box is the automatic box of the new frame for `preset.turned()` (checked in `PresetTest`), and `turn` needs no preset parameter.
+- 2026-12-17 (executor): "Four turns and two flips return the start exactly" holds bit for bit for whole-pixel crops at 0 degrees (every committed crop there); otherwise within 1e-9 px, because `H - (H - b)` is not always `b` in floating point.
+- 2026-12-17 (executor): `snap` at 0 degrees treats an edge within 1e-6 px of a whole pixel as on it; at other angles it floors `side + 1e-7`, then plain `side` if that overshoots R. When no box of whole sides fits (a picture under about 1.5 px across at a large angle) it returns the crop unsnapped; `outputSize` still reports 1 px.
+- 2026-12-17 (executor): Containment tolerance in the module is 1e-7 px (`Inscribed.TOLERANCE_PX`); the tests check 1e-6 px, as planned.
+- 2026-12-17 (executor): Resize with the aspect locked returns `scaleX == scaleY` (as `EditDoc`'s KDoc says) and derives the other side with the model's own expression `max(1, round(side * scale))`, so the shown figure and `outputPixelSize` cannot differ even at a half. A capped percentage steps down its longer side. If no locked size fits the longest side (an extreme aspect), the capped size is returned unlocked. Base sides under 1 count as 1.
+- 2026-12-17 (executor): Totality choices: an empty source size returns the geometry as given (there is no R); a non-finite angle, +Inf included, is 0, as §2.2 says; a non-finite or empty box given to `shrinkToFit` gives `largestArea`; `applyPreset` on a hand-made crop does not enforce min side (the result is the largest box of the aspect inside the user's own crop, as specified).
 - 2026-12-17 (plan aligned with T00's contracts): the frame size is `Geometry.turnedFrameSize` (this plan's first draft said `orientedSize`); the crop is `RectD` in `Double`, so the inward rounding on storage the draft planned for a `Float` crop is gone; `Inscribed` returns `RectD` instead of a module-local `Rect4`; the resize cap goes through `Limits.capToPixels`, the formula T04's export also uses; `EditDoc.outputPixelSize(base, scaleX, scaleY)` is the one resize formula.
 
 ## 11. Contract change requests
@@ -209,4 +227,13 @@ Filed at planning; all five were folded into T00's plan (2026-12-17), with T05's
 
 ## 12. Outcomes and retrospective
 
-Not started.
+2026-12-17, done. `core/geometry` holds `Presets.kt` (`CropHandle`, `AspectPreset`), `Inscribed.kt`, `GeometryOps.kt` and `Resize.kt`, with the interface of §4 plus the three additions written there; 13 test classes, 43 tests, about 4 s. Every acceptance item of §6 passed (evidence in Progress). Ten planted faults were each caught.
+
+What was not verified:
+- Nothing ran on Android. API 29 compatibility rests on the NewApi lint of a source copy and a text search, not on execution on the API 29 emulator (the plan has no device case).
+- The speed figures are this PC's JVM; PF-3 on the phone is T05's measurement.
+- How the drags feel (the slide along a slanted edge, the min-side stop, the hand-made shrink) is T05's to judge on the emulator and the phone.
+- The `largestArea` brute force searches over aspects through this module's own `largestOfAspect`, which is itself checked against an independent bisection; the two checks are not fully independent of each other.
+- The free-corner rule is exact for its own definition (clamp, then nearest point); whether a user would rather keep the finger's height exactly at a slanted edge is a feel question left to T05.
+
+Retrospective: M1's group algebra held against T00's matrices first time. The one real design change was the free-corner drag, found by the user-case test written first. The -0.0 equality trap is the thing most likely to bite another module.
