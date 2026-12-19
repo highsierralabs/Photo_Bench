@@ -852,6 +852,14 @@ planted-fault pass):
   and the typed-text lines above), `checks/: 2 passed, 0 failed, 0 skipped` (restore-v11 173 s, restore 238 s), `CHECK
   PASS T10`. `plans-check --unowned`: OK; `deps-check`: OK (15 modules). Lease released. No new screenshots: the change is
   wiring and a check; the guard over the editor was looked at in M12. Failed repairs (M13): none.
+- [x] **2026-12-19, for 1.3.2 (T07 M16, the operator's request):** the gate over `0e6a3f0` failed one case,
+  `JoinCutButtonsThroughTheAppTest#cutButtonsSitOffThePicture`, which asked for 1.3's rule (the buttons off the picture).
+  Renamed `cutButtonsSitOnThePicturesEdge`; it now asks for each target's centre within 1 dp of the picture's top edge
+  (vertical seam) or right edge (horizontal), side by side or X above as before, the cells unmoved. `check-task T10
+  --device --on phone --class ...JoinCutButtonsThroughTheAppTest`: "device 1/1 passed", "CHECK PASS T10"; "vertical seam
+  at 381: picture Rect(63, 616 - 1017, 827), X Rect(87, 553 - 213, 679), checkmark Rect(234, 553 - 360, 679)";
+  "horizontal seam at 565: picture Rect(306, 252 - 774, 1191), X Rect(712, 271 - 838, 397), checkmark Rect(712, 418 - 838,
+  544)". Failed repairs: none.
 
 ## 9. Surprises and discoveries
 

@@ -395,10 +395,10 @@ class HomeThroughTheAppTest {
 }
 
 /**
- * JN-9 (v1.3) through the app: three cards shared into a join. A cut pending on a vertical seam (the default row): the X
- * and the checkmark lie above the picture's top, side by side, X first. The column layout, then a cut pending on a
- * horizontal seam: both right of the picture's right edge, X above the checkmark. Neither overlaps the picture, whose cells
- * stay where they were. No exact positions (T07 places them next to the picture). Planted fault: buttons drawn over the
+ * JN-9 through the app: three cards shared into a join. A cut pending on a vertical seam (the default row): the X and
+ * the checkmark centred on the picture's top edge (v1.3.2; in 1.3 they lay above it), side by side, X first. The column
+ * layout, then a cut pending on a horizontal seam: both centred on the picture's right edge, X above the checkmark. The
+ * cells stay where they were. Positions within 1 dp of the edge (T07 M16). Planted fault in 1.3: buttons drawn over the
  * picture (feature/join, restored).
  */
 @RunWith(AndroidJUnit4::class)
@@ -436,8 +436,9 @@ class JoinCutButtonsThroughTheAppTest {
         return E2E.bounds(V13.CUT_CANCEL) to E2E.bounds(V13.CUT_APPLY)
     }
 
+    /** v1.3.2: the X and the checkmark centred on the picture's edge, halfway over it (was: off the picture, in 1.3). */
     @Test
-    fun cutButtonsSitOffThePicture() {
+    fun cutButtonsSitOnThePicturesEdge() {
         val density = E2E.ctx.resources.displayMetrics.density
         E2E.start(E2E.share(colours.mapIndexed { i, c -> E2E.card("v13_cut_$i", c) }))
         E2E.waitForRoute(Route.JOIN)
@@ -453,11 +454,9 @@ class JoinCutButtonsThroughTheAppTest {
         E2E.settle(1000)
         val (x1, c1) = pending()
         TestReport.line("T10 JN-9: vertical seam at $seamX: picture $pic, X $x1, checkmark $c1")
-        assertTrue("vertical: the X is not above the picture's top (X $x1, picture top ${pic.top})", x1.bottom <= pic.top + 1)
-        assertTrue("vertical: the checkmark is not above the picture's top (checkmark $c1, picture top ${pic.top})", c1.bottom <= pic.top + 1)
+        assertTrue("vertical: the X is not centred on the picture's top (X $x1, picture top ${pic.top})", abs(x1.exactCenterY() - pic.top) <= density)
+        assertTrue("vertical: the checkmark is not centred on the picture's top (checkmark $c1, picture top ${pic.top})", abs(c1.exactCenterY() - pic.top) <= density)
         assertTrue("vertical: X and checkmark are not side by side, X first (X $x1, checkmark $c1)", abs(x1.centerY() - c1.centerY()) <= 2 && x1.right <= c1.left + 1)
-        assertFalse("vertical: the X overlaps the picture", V13.overlaps(x1, pic))
-        assertFalse("vertical: the checkmark overlaps the picture", V13.overlaps(c1, pic))
         E2E.tap(V13.CUT_CANCEL)
         E2E.settle(800)
         assertEquals("the cells moved during the cut", row, cards())
@@ -473,11 +472,9 @@ class JoinCutButtonsThroughTheAppTest {
         E2E.settle(1000)
         val (x2, c2) = pending()
         TestReport.line("T10 JN-9: horizontal seam at $seamY: picture $pic2, X $x2, checkmark $c2")
-        assertTrue("horizontal: the X is not right of the picture (X $x2, picture right ${pic2.right})", x2.left >= pic2.right - 1)
-        assertTrue("horizontal: the checkmark is not right of the picture (checkmark $c2, picture right ${pic2.right})", c2.left >= pic2.right - 1)
+        assertTrue("horizontal: the X is not centred on the picture's right (X $x2, picture right ${pic2.right})", abs(x2.exactCenterX() - pic2.right) <= density)
+        assertTrue("horizontal: the checkmark is not centred on the picture's right (checkmark $c2, picture right ${pic2.right})", abs(c2.exactCenterX() - pic2.right) <= density)
         assertTrue("horizontal: X is not above the checkmark (X $x2, checkmark $c2)", x2.bottom <= c2.top + 1 && abs(x2.centerX() - c2.centerX()) <= 2)
-        assertFalse("horizontal: the X overlaps the picture", V13.overlaps(x2, pic2))
-        assertFalse("horizontal: the checkmark overlaps the picture", V13.overlaps(c2, pic2))
         E2E.tap(V13.CUT_CANCEL)
         E2E.settle(800)
         assertEquals("the cells moved during the cut", col, cards())
