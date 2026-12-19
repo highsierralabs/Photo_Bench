@@ -99,9 +99,14 @@ class RegionPlanTest {
         val bands = RegionBand.split(size, visible, planner)
         assertTrue("${bands.size} bands", bands.size > 1)
         for (b in bands) assertTrue("$b", b.plan.heldPx <= RegionPlan.BAND_PX)
-        // Whole rows, in order, no gap or overlap, covering the visible rows.
-        assertTrue(bands.first().top <= 10 && bands.last().bottom >= size.height - 3)
-        for (i in 1 until bands.size) assertEquals(bands[i - 1].bottom, bands[i].top)
+        // Whole pixels, no overlap, covering the visible rows (since review 7 bands are cut across columns too).
+        assertTrue(bands.minOf { it.top } <= 10 && bands.maxOf { it.bottom } >= size.height - 3)
+        for (i in bands.indices) for (j in i + 1 until bands.size) {
+            val a = bands[i]; val b = bands[j]
+            assertTrue("$a overlaps $b", a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)
+        }
+        val rowsCovered = bands.sumOf { (minOf(it.bottom, size.height - 3) - maxOf(it.top, 10)).coerceAtLeast(0).toLong() * (it.right - it.left) }
+        assertEquals(size.width.toLong() * (size.height - 3 - 10), rowsCovered)
         // A small request is one band; nothing visible is no band.
         assertEquals(1, RegionBand.split(IntSize(1080, 2400), RectD(0.0, 0.0, 1080.0, 2400.0), { seen: RectD ->
             RegionBand.Plan(listOfNotNull(RegionPlan.of(PictureFormat.JPEG, 1, big, seen, 1.0))) { error("unused") }

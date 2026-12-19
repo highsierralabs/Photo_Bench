@@ -203,43 +203,61 @@ internal class AndroidImaging(
      * the bitmap shows, at the export's reduction chain for the scale ([RegionPlan], [RegionDecode]), drawn by [paintDoc]
      * under the layout's frame-to-bitmap map, so the pixels are the export's for that rectangle (D-01). No scale cap here:
      * the caller caps (T00's KDoc). The heavy lane only when one decoded strip would pass [Bitmaps.LANE_FREE_PX]. A file the
-     * platform's region decoder cannot open falls back to the contract's default body (a known limit, plan §10).
+     * platform's region decoder cannot open falls back to the contract's default body (a known limit, plan §10) only when
+     * that body's decode stays within [RegionPlanner.FALLBACK_PX]; otherwise the call fails with [RegionRefused] (review 7,
+     * finding 10). A region built for a caller that is cancelled before it receives it is released here (finding 11).
      */
     override suspend fun renderRegion(doc: EditDoc, frame: ToolFrame, frameRect: RectD, scale: Double): RenderedRegion {
-        val layout = RenderedRegion.layout(frameRect, scale)
-        val sourceToBitmap = sourceToFrame(doc, frame) then layout.frameToBitmap
-        val bounds = RectD(0.0, 0.0, layout.size.width.toDouble(), layout.size.height.toDouble())
-        val visible = if (frame == ToolFrame.OUTPUT) layout.frameToBitmap.mapRect(RectD.of(doc.outputPixelSize())).intersect(bounds) else bounds
-        val inv = sourceToBitmap.inverse()
+        val made = java.util.concurrent.atomic.AtomicReference<RenderedRegion?>(null)
+        try {
+            val r = renderRegionNow(doc, frame, frameRect, scale, made)
+            made.set(null) // delivered: no suspension between here and the caller
+            return r
+        } catch (t: Throwable) {
+            // A result discarded on its way back across a dispatcher boundary (the caller cancelled) or any failure after
+            // it was built: nobody else will release it.
+            made.getAndSet(null)?.release()
+            throw t
+        }
+    }
+
+    private suspend fun renderRegionNow(
+        doc: EditDoc, frame: ToolFrame, frameRect: RectD, scale: Double, made: java.util.concurrent.atomic.AtomicReference<RenderedRegion?>,
+    ): RenderedRegion {
+        val req = RegionPlanner.request(doc, frame, frameRect, scale)
+        val layout = req.layout
+        val sourceToBitmap = req.sourceToBitmap
+        val visible = req.visible
         return try {
             withContext(Dispatchers.IO) {
                 val src = doc.source
                 val space: android.graphics.ColorSpace
-                val planner: (RectD) -> RegionBand.Plan
+                val bands: List<RegionBand>
                 when (src) {
                     is SourceRef.File -> {
                         space = Bitmaps.storedColorSpace(fileOf(src))
-                        val s = ReductionPlan.axisScale(sourceToBitmap)
-                        planner = { seen ->
-                            val p = inv?.let { RegionPlan.of(src, it.mapRect(seen), s) }
-                            RegionBand.Plan(listOfNotNull(p)) { check -> if (p == null) EmptyPicture(src.size) else RegionDecode.decode(fileOf(src), src, p, check) }
-                        }
+                        bands = RegionPlanner.fileBands(src, req) { p, check -> RegionDecode.decode(fileOf(src), src, p, check) }
                     }
                     is SourceRef.Join -> {
                         space = JoinPictureSource(src, ::fileOf).commonSpace()
                         val probe = JoinPicture(src, ::fileOf, space) {}
-                        planner = { seen ->
+                        val samples = if (visible == null) emptyMap() else probe.coarseSamples(sourceToBitmap, visible)
+                        val planner = { seen: RectD ->
                             // Each visible cell's part (a cell outside the band has no plan and is not decoded).
-                            val plans = probe.regionPlans(sourceToBitmap, seen)
+                            val plans = probe.regionPlans(sourceToBitmap, seen, samples)
                             RegionBand.Plan(plans.values.toList()) { check -> JoinPicture(src, ::fileOf, space, plans, check) }
                         }
+                        bands = RegionBand.split(layout.size, visible, planner)
                     }
                 }
-                val bands = RegionBand.split(layout.size, visible, planner)
-                val work = suspend { renderBands(doc, frame, layout, space, bands) }
+                val work = suspend { renderBands(doc, frame, layout, space, bands, made) }
                 if (bands.any { it.plan.heldPx > Bitmaps.LANE_FREE_PX }) HeavyLane.run { work() } else work()
             }
         } catch (e: RegionUnsupported) {
+            if (RegionPlanner.fallbackDecodePx(doc, frame, frameRect, scale) > RegionPlanner.FALLBACK_PX) {
+                android.util.Log.w("PhotoBench", "region decode unavailable for this picture; the request is too large for a preview")
+                throw RegionRefused(e)
+            }
             android.util.Log.w("PhotoBench", "region decode unavailable for this picture; rendering the region from a preview")
             renderRegionByPainting(doc, frame, frameRect, scale)
         }
@@ -249,7 +267,10 @@ internal class AndroidImaging(
      * A fresh transparent bitmap of the layout, painted band by band by [paintDoc] (each band clipped to its own rows, with
      * the picture its plan builds, released before the next), so only one band's decode is held at once; freed on failure.
      */
-    private suspend fun renderBands(doc: EditDoc, frame: ToolFrame, layout: RegionLayout, space: android.graphics.ColorSpace, bands: List<RegionBand>): RenderedRegion =
+    private suspend fun renderBands(
+        doc: EditDoc, frame: ToolFrame, layout: RegionLayout, space: android.graphics.ColorSpace, bands: List<RegionBand>,
+        made: java.util.concurrent.atomic.AtomicReference<RenderedRegion?>,
+    ): RenderedRegion =
         withContext(Dispatchers.Default) {
             val job = coroutineContext[Job]
             val check: () -> Unit = { job?.ensureActive() }
@@ -265,7 +286,7 @@ internal class AndroidImaging(
                         val p = band.plan.make(check)
                         try {
                             val saved = c.save()
-                            c.clipRect(0, band.top, b.width, band.bottom)
+                            c.clipRect(band.left, band.top, band.right, band.bottom)
                             paintDoc(c, doc, p, frame, layout.frameToBitmap)
                             c.restoreToCount(saved)
                         } finally {
@@ -276,7 +297,11 @@ internal class AndroidImaging(
                     c.setBitmap(null)
                 }
                 check()
-                RenderedRegion(b, frame, layout.frameRect, layout.scale).also { bitmap = null }
+                RenderedRegion(b, frame, layout.frameRect, layout.scale).also {
+                    made.set(it)
+                    bitmap = null
+                    RegionDecodeLog.built?.invoke(it)
+                }
             } finally {
                 bitmap?.recycle()
             }

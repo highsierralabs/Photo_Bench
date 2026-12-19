@@ -27,10 +27,19 @@ internal data class RegionDecodeRecord(
 /** A test hook (M11): null in production. */
 internal object RegionDecodeLog {
     @Volatile var sink: ((RegionDecodeRecord) -> Unit)? = null
+
+    /** Each region the renderer built, the moment it is built (review 7, finding 11's case). */
+    @Volatile var built: ((com.highsierralabs.photobench.contracts.RenderedRegion) -> Unit)? = null
 }
 
 /** Thrown when BitmapRegionDecoder cannot open a file (a format the platform's region decoder lacks). */
 internal class RegionUnsupported(cause: Throwable) : IOException("the region decoder cannot open this picture", cause)
+
+/**
+ * Thrown by renderRegion when the region decoder cannot open the picture and the preview the fallback would load passes
+ * [RegionPlanner.FALLBACK_PX] (review 7, finding 10): the caller keeps the picture it already shows.
+ */
+internal class RegionRefused(cause: Throwable) : IOException("this picture cannot be rendered in detail at this size", cause)
 
 /**
  * Decodes a [RegionPlan] (M11): each strip by BitmapRegionDecoder at the plan's sample, the gain map dropped, halved by

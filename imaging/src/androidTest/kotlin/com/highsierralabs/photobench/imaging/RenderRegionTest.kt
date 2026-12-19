@@ -62,9 +62,18 @@ class RenderRegionTest {
     private val ctx get() = T04.ctx
     private val records: MutableList<RegionDecodeRecord> = Collections.synchronizedList(ArrayList())
 
+    /** Holds every dispatched task until the test runs it (finding 11's case). */
+    private class HeldDispatcher : kotlinx.coroutines.CoroutineDispatcher() {
+        val queue = java.util.concurrent.LinkedBlockingQueue<Runnable>()
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+            queue.add(block)
+        }
+    }
+
     @After
     fun clean() {
         RegionDecodeLog.sink = null
+        RegionDecodeLog.built = null
         FixtureUris.clear(ctx)
         ImagingFactory.exportCache(ctx).listFiles()?.forEach { it.delete() }
     }
@@ -366,6 +375,32 @@ class RenderRegionTest {
             val after = (T04.native() - base) / T04.MB
             TestReport.line("ED10 cancelled render: native +%.1f MB after a GC".format(after))
             assertTrue("native +%.1f MB after a cancelled render".format(after), after <= 32)
+
+            // Review 7, finding 11: a region built for a caller that is cancelled after it is built and before it resumes
+            // (the result discarded at a dispatcher boundary) is released, not left to a GC. The caller runs on a
+            // dispatcher this test pumps by hand, so its resumption waits until the cancel has happened.
+            RegionDecodeLog.sink = null
+            val pump = HeldDispatcher()
+            val builtLatch = java.util.concurrent.CountDownLatch(1)
+            var built: RenderedRegion? = null
+            RegionDecodeLog.built = { built = it; builtLatch.countDown() }
+            val caller = kotlinx.coroutines.CoroutineScope(pump + kotlinx.coroutines.Job()).async {
+                parts.imaging.renderRegion(doc, ToolFrame.OUTPUT, RectD(100.0, 100.0, 400.0, 400.0), 1.0)
+            }
+            pump.queue.poll(10, java.util.concurrent.TimeUnit.SECONDS)!!.run() // the caller starts and calls renderRegion
+            assertTrue("the region was built", builtLatch.await(20, java.util.concurrent.TimeUnit.SECONDS))
+            val resume = pump.queue.poll(20, java.util.concurrent.TimeUnit.SECONDS)
+            assertTrue("the caller's resumption was dispatched", resume != null)
+            caller.cancel() // after the region is built, before the caller receives it
+            resume!!.run()
+            val until = SystemClock.elapsedRealtime() + 10_000
+            while (!caller.isCompleted && SystemClock.elapsedRealtime() < until) pump.queue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS)?.run()
+            RegionDecodeLog.built = null
+            assertTrue("the caller completed", caller.isCompleted)
+            assertTrue("the caller was cancelled: ${caller.getCompletionExceptionOrNull()}", caller.getCompletionExceptionOrNull() is CancellationException)
+            val lost = built!!
+            TestReport.line("ED11 a region finished as its caller was cancelled: released=${lost.isReleased}, recycled=${lost.bitmap.isRecycled}")
+            assertTrue("a region built for a cancelled caller was not released", lost.isReleased && lost.bitmap.isRecycled)
         } finally {
             parts.sessions.delete(session)
         }

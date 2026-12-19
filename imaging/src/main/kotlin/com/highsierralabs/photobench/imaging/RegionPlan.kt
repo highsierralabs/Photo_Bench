@@ -68,13 +68,20 @@ data class RegionPlan(
          * The plan for the part [uprightNeeded] (upright source px) of [ref] at [scale] (output px per source px, the
          * export's `ReductionPlan.axisScale`), or null when that part misses the picture.
          */
-        fun of(ref: SourceRef.File, uprightNeeded: RectD, scale: Double, stripBudgetPx: Long = STRIP_PX): RegionPlan? =
-            of(ref.format, ref.orientation, ref.size, uprightNeeded, scale, stripBudgetPx)
+        fun of(ref: SourceRef.File, uprightNeeded: RectD, scale: Double, stripBudgetPx: Long = STRIP_PX, minSample: Int = 1): RegionPlan? =
+            of(ref.format, ref.orientation, ref.size, uprightNeeded, scale, stripBudgetPx, minSample)
 
-        fun of(format: PictureFormat, orientation: Int, upright: IntSize, uprightNeeded: RectD, scale: Double, stripBudgetPx: Long = STRIP_PX): RegionPlan? {
+        /**
+         * [minSample] (a power of two, review 7 finding 10): the decoder's sample at least this, the halvings reduced so the
+         * reduction stays the export's where it can ([RegionPlanner.coarseSample] chooses it; 1 keeps the export's chain).
+         */
+        fun of(
+            format: PictureFormat, orientation: Int, upright: IntSize, uprightNeeded: RectD, scale: Double,
+            stripBudgetPx: Long = STRIP_PX, minSample: Int = 1,
+        ): RegionPlan? {
             if (upright.isEmpty) return null
             val stored = OrientationMatrix.storedSize(orientation, upright)
-            val plan = ReductionPlan.plan(stored, format, scale)
+            val plan = coarsened(ReductionPlan.plan(stored, format, scale), minSample)
             val r = plan.reduction
             val m = (MARGIN_REDUCED_PX * r).toDouble()
             val grown = RectD(uprightNeeded.left - m, uprightNeeded.top - m, uprightNeeded.right + m, uprightNeeded.bottom + m)
@@ -95,6 +102,14 @@ data class RegionPlan(
                 max(unit.toLong(), budgetRows / unit * unit).coerceAtMost(rect.height.toLong()).toInt()
             }
             return RegionPlan(stored, rect, plan.sampleSize, plan.halvings, max(1, rows))
+        }
+
+        /** [p] with its sample raised to [minSample], keeping its reduction where the halvings allow. */
+        private fun coarsened(p: ReductionPlan, minSample: Int): ReductionPlan {
+            if (minSample <= p.sampleSize) return p
+            var h = 0
+            while ((minSample shl (h + 1)) <= p.reduction) h++
+            return ReductionPlan(minSample, h, p.finalFactor * (minSample shl h).toDouble() / p.reduction)
         }
 
         private fun ceilDiv(a: Int, b: Int) = (a + b - 1) / b

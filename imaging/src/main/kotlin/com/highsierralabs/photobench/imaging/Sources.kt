@@ -181,7 +181,7 @@ internal class JoinPicture(
      * M11: for each cell whose dst meets [visible] (canvas px) under [sourceToCanvas], the part of its file to decode: dst
      * and visible intersected, mapped back into the cell's upright px, inside its src; at the scale draw uses.
      */
-    fun regionPlans(sourceToCanvas: Affine, visible: RectD): Map<Int, RegionPlan> {
+    fun regionPlans(sourceToCanvas: Affine, visible: RectD, minSamples: Map<Int, Int> = emptyMap()): Map<Int, RegionPlan> {
         val out = HashMap<Int, RegionPlan>()
         for ((pos, p) in ref.layout.cells.withIndex()) {
             val cell = ref.doc.cells.getOrNull(p.index) ?: continue
@@ -190,7 +190,26 @@ internal class JoinPicture(
             val seen = sourceToCanvas.mapRect(p.dst.toRectD()).intersect(visible) ?: continue
             val inv = cellToCanvas.inverse() ?: continue
             val need = inv.mapRect(seen).intersect(p.src) ?: continue
-            RegionPlan.of(cell.source, need, ReductionPlan.axisScale(cellToCanvas))?.let { out[pos] = it }
+            RegionPlan.of(cell.source, need, ReductionPlan.axisScale(cellToCanvas), minSample = minSamples[pos] ?: 1)?.let { out[pos] = it }
+        }
+        return out
+    }
+
+    /**
+     * Review 7, finding 10: each visible cell's sample for the whole request ([RegionPlanner.coarseSample] over its part
+     * of [visible]), so every band decodes a cell at one sample.
+     */
+    fun coarseSamples(sourceToCanvas: Affine, visible: RectD): Map<Int, Int> {
+        val out = HashMap<Int, Int>()
+        for ((pos, p) in ref.layout.cells.withIndex()) {
+            val cell = ref.doc.cells.getOrNull(p.index) ?: continue
+            if (p.dst.isEmpty || p.src.isEmpty) continue
+            val cellToCanvas = cellToJoin(p) then sourceToCanvas
+            val seen = sourceToCanvas.mapRect(p.dst.toRectD()).intersect(visible) ?: continue
+            val inv = cellToCanvas.inverse() ?: continue
+            val need = inv.mapRect(seen).intersect(p.src) ?: continue
+            val s = cell.source
+            out[pos] = RegionPlanner.coarseSample(s.format, s.orientation, s.size, need, ReductionPlan.axisScale(cellToCanvas), seen.width * seen.height)
         }
         return out
     }
