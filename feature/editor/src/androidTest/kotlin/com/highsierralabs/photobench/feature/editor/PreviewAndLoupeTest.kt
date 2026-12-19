@@ -155,10 +155,11 @@ class PreviewAndLoupeTest {
             val columns = (3000 + ColumnCard.WIDTH - 1) / ColumnCard.WIDTH
             val origin = rig.main { Vec2(it.viewportInWindow.left.toDouble(), it.viewportInWindow.top.toDouble()) }
 
-            // ---- an edge: the left one, 410 px inward (the edge then falls inside a column), held ----
+            // ---- an edge: the left one, inward to the middle of column 14 (not near a column boundary), held ----
             val start = rig.handle(CropHandle.LEFT)
+            val inward = (14.5 * ColumnCard.WIDTH) * rig.frameToScreen().sx
             val finger = Finger.down(start)
-            finger.moveTo(start + Vec2(410.0, 0.0), 600)
+            finger.moveTo(start + Vec2(inward, 0.0), 600)
             finger.hold(600)
             rig.instr.waitForIdleSync()
             assertTrue("no loupe while a crop edge is held", CropLoupeProbe.showing)

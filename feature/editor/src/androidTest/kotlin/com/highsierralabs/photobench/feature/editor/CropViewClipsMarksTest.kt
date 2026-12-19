@@ -39,10 +39,15 @@ class CropViewClipsMarksTest {
             var inside = 0
             var outside = 0
             for (y in 0 until view.height) for (x in 0 until view.width) {
-                if (!PixelProbe.matches(view.getPixel(x, y), MARK, 40)) continue
+                // 20, not 40: at 40 the crop box's anti-aliased white (0xd8d8d8) where its corner marks lie just off the
+                // straightened picture counted as the mark (seen after the M11 margin moved the box by a fraction of a px).
+                if (!PixelProbe.matches(view.getPixel(x, y), MARK, 20)) continue
                 val p = toSource.mapPoint(com.highsierralabs.photobench.core.model.Vec2(x + 0.5, y + 0.5))
                 val onPicture = p.x >= -margin && p.y >= -margin && p.x <= src.width + margin && p.y <= src.height + margin
-                if (onPicture) inside++ else outside++
+                if (onPicture) inside++ else {
+                    if (outside < 5) TestReport.line("CROPCLIP outside at ($x,$y) source $p colour ${Integer.toHexString(view.getPixel(x, y))}")
+                    outside++
+                }
             }
             TestReport.line("CROPCLIP inside=$inside outside=$outside")
             assertTrue("the circle is not on screen at all ($inside pixels on the picture)", inside > 500)

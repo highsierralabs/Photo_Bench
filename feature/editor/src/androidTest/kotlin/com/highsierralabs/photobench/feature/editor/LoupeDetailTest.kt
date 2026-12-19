@@ -52,7 +52,8 @@ class LoupeDetailTest {
             val r = LoupeDefaults.Diameter.value * density / 2.0
             val origin = rig.main { Vec2(it.viewportInWindow.left.toDouble(), it.viewportInWindow.top.toDouble()) }
             val h0 = rig.handle(CropHandle.LEFT)
-            rig.main { it.viewport.zoomBy(3f, Offset((h0.x - origin.x).toFloat(), (h0.y - origin.y).toFloat())) }
+            // 5x: about 2 loupe px a source px whatever the fit margin (at 1.3 the filtered 1 px stripes lose their contrast).
+            rig.main { it.viewport.zoomBy(5f, Offset((h0.x - origin.x).toFloat(), (h0.y - origin.y).toFloat())) }
             rig.settle(800)
             val start = rig.handle(CropHandle.LEFT)
             val finger = Finger.down(start)
@@ -106,8 +107,8 @@ class LoupeDetailTest {
                     k, fraction, translucent, px, once, twice, CropLoupeProbe.detailRequests,
                 ),
             )
-            assertTrue(String.format(Locale.ROOT, "the full-resolution detail did not reach the loupe: %.2f of the stripes' dark-light flips", fraction), fraction >= 0.5)
             assertEquals("the translucent picture in the loupe is not the file's pixel over the backdrop once (twice would be $twice)", once.toDouble(), translucent.toDouble(), 8.0)
+            assertTrue(String.format(Locale.ROOT, "the full-resolution detail did not reach the loupe: %.2f of the stripes' dark-light flips", fraction), fraction >= 0.5)
             assertTrue("the test cannot tell once from twice", abs(twice - once) > 24)
         }
     }

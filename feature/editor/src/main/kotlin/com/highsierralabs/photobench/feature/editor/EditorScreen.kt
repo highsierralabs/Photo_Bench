@@ -1,6 +1,11 @@
 package com.highsierralabs.photobench.feature.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -152,6 +157,7 @@ fun EditorScreen(
                 ZoomableViewport(
                     state = vm.viewport,
                     contentSize = contentSize,
+                    margin = fitMargin(frame),
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag(EditorTags.VIEWPORT)
@@ -223,6 +229,25 @@ private fun EditorPreview(vm: EditorViewModel) {
     val preview = vm.preview ?: return
     PreviewPage(doc = vm.shown, imaging = vm.imaging, preview = preview, onClose = { vm.closePreview() })
 }
+
+/**
+ * The viewport's fit margin. In the crop view (TURNED) at least the system's Back-gesture strip plus 12 dp, so at fit the
+ * crop's side edges lie outside it: the system allows only 200 dp of exclusion a side, less than a tall crop edge's
+ * handle strip, so a finger on the edge away from its handles was taken by Back (stranger 3, report 1.1). With
+ * three-button navigation the strip is 0 and the margin stays 24 dp; the other frames keep 24 dp.
+ */
+@Composable
+private fun fitMargin(frame: ToolFrame): Dp {
+    if (frame != ToolFrame.TURNED) return BASE_MARGIN
+    val density = LocalDensity.current
+    val ld = LocalLayoutDirection.current
+    val gestures = WindowInsets.systemGestures
+    val strip = maxOf(gestures.getLeft(density, ld), gestures.getRight(density, ld))
+    return maxOf(BASE_MARGIN, with(density) { strip.toDp() } + EDGE_CLEARANCE)
+}
+
+private val BASE_MARGIN = 24.dp
+private val EDGE_CLEARANCE = 12.dp
 
 @Composable
 private fun TopBar(
