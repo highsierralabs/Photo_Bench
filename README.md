@@ -1,6 +1,6 @@
 # Photo Bench
 
-**Install: open [`docs/release/photo-bench-1.3.1.apk`](docs/release/photo-bench-1.3.1.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
+**Install: open [`docs/release/photo-bench-1.3.2.apk`](docs/release/photo-bench-1.3.2.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
 A small, private picture editor for Android. Crop, turn, straighten and resize a photo,
 write on it with text you can turn to any angle, arrows, lines, circles and a pen, or join
@@ -47,11 +47,10 @@ permission, and never changes your original.
   tight; drag to reorder, swap two, add, remove or replace one; set a gap, a border and a
   background colour. Trim each picture by hand at the seams and at the outer ends: the
   pictures keep their sizes while you drag, a shade shows what will be cut off, and when
-  you let go a red X and a green checkmark wait just outside the picture, never on it
-  (side by side above it for an up-and-down cut line, the X over the checkmark at its
-  right for a side-to-side one), to drop the cut or to accept it and close the join up.
-  The screen keeps room for them all the time, so the picture does not move when a cut
-  starts. The magnifier shows the cut line while you drag. Or let "Trim
+  you let go a red X and a green checkmark wait halfway over the picture's edge (side by
+  side on its top edge for an up-and-down cut line, the X over the checkmark on its right
+  edge for a side-to-side one), to drop the cut or to accept it and close the join up. The
+  picture does not move when a cut starts. The magnifier shows the cut line while you drag. Or let "Trim
   empty space" find and remove blank margins. The joined picture then goes on to the
   editor.
 - **Preview, full screen:** the Preview button in the editor and on the join screen shows
@@ -159,10 +158,10 @@ font, Save shows as its icon alone.
   its shape from the trimmed pictures, so after the checkmark the cut picture is scaled to
   the new shape and can lose some of its height (or width) too, and the other pictures'
   framing moves a little. Rows, columns, Fit and Tight cut exactly what was shaded.
-- **The join screen keeps room for the X and the checkmark** above and at the right of the
-  join at all times, so in phone portrait the joined picture shows about 13% smaller at
-  fit than in 1.2. On a phone in portrait the join screen's top bar has no room for its
-  title and shows none.
+- **The X and the checkmark cover part of the picture** since 1.3.2: half of each sits over
+  the picture's edge, and zoomed in near the screen's edge they cover more of it. On a red
+  or green part of a photo they can be harder to see. On a phone in portrait the join
+  screen's top bar has no room for its title and shows none.
 - **The text's rotate handle** has no TalkBack action yet, so a text cannot be turned with
   a screen reader.
 - Every known limit is listed in [docs/BUILD.md](docs/BUILD.md#known-limits).
@@ -196,7 +195,15 @@ update; the earlier files are kept beside it in `docs/release/`.
 **1.3.1** changes one thing: on the join screen Back, Undo, Redo, Reset and Home now sit
 together on the left, as in the editor, with Preview and Next on the right.
 [1.3.1](docs/release/photo-bench-1.3.1.apk) installs over 1.3.0 and every earlier version.
-The join stills below were taken on 1.3.0 and show its bar, with Undo to Home on the right.
+
+**1.3.2** changes two things. The notes at the top of Remove metadata (the Ultra HDR note
+and the file-name note) each have an X: a note you dismiss is not shown again. And on the
+join screen the X and the checkmark sit halfway over the picture's edge instead of beside
+it, so the room 1.3 kept free for them goes back to the picture: in phone portrait the test
+row of two pictures shows about 15% wider at fit than in 1.3.1.
+[1.3.2](docs/release/photo-bench-1.3.2.apk) installs over 1.3.1 and every earlier version.
+The join stills below were taken on 1.3.0 and show its bar (Undo to Home on the right) and
+its buttons beside the picture; the Remove metadata still shows its notes without an X.
 
 | | | | |
 |---|---|---|---|

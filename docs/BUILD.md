@@ -44,14 +44,14 @@ Every Gradle command needs `JAVA_HOME` set to Android Studio's `jbr` folder firs
 node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rules, its JVM tests (and device cases); 5 to 75 s
 node scripts/gate.mjs                   # the whole gate, below; 7 to 10 min with two phone emulators
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
-node tools/release-check.mjs docs/release/photo-bench-1.3.1.apk --on phone4 --task T12   # the release file's four checks; about 10 s
-node tools/release-check.mjs docs/release/photo-bench-1.3.0.apk --on phone4 --task T12   # the same for 1.3.0 (the release is read from the file name), 1.2.0, 1.1.0 and 1.0.0
+node tools/release-check.mjs docs/release/photo-bench-1.3.2.apk --on phone4 --task T12   # the release file's four checks; about 10 s
+node tools/release-check.mjs docs/release/photo-bench-1.3.1.apk --on phone4 --task T12   # the same for 1.3.1 (the release is read from the file name), 1.3.0, 1.2.0, 1.1.0 and 1.0.0
 node tools/release-check.mjs --selftest # the check's own parsing and judging against recorded and edited tool output
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
 
-**The release files.** All five are package `com.highsierralabs.photobench`, signed with
+**The release files.** All six are package `com.highsierralabs.photobench`, signed with
 the same key, and each arrived in the repository in a commit after the one it was built from (a
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
@@ -59,13 +59,14 @@ byte for byte the same.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
-| [`docs/release/photo-bench-1.3.1.apk`](release/photo-bench-1.3.1.apk) (the current release) | 1.3.1, versionCode 5 | 3,282,803 bytes | `10363d9efad14c3e38fda1cf3be67de017c57693ab6b8c60abb32176198ac440` | `3c6f996`, by the gate's own release build |
+| [`docs/release/photo-bench-1.3.2.apk`](release/photo-bench-1.3.2.apk) (the current release) | 1.3.2, versionCode 6 | 3,282,795 bytes | `d40ca13884c81469382d0b3c9f4d112b02c4cfa93e5f38d4bef3c92bb5ab4296` | `7135795`, by the gate's own release build |
+| [`docs/release/photo-bench-1.3.1.apk`](release/photo-bench-1.3.1.apk) | 1.3.1, versionCode 5 | 3,282,803 bytes | `10363d9efad14c3e38fda1cf3be67de017c57693ab6b8c60abb32176198ac440` | `3c6f996`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.0.apk`](release/photo-bench-1.3.0.apk) | 1.3.0, versionCode 4 | 3,282,795 bytes | `23de32f977aa09b66976a8147a955dad30e079d60a020e96943e5930b9c5c2ad` | `2c63043d08dee4904c0d7a147988d47c416d67de`, by the gate's own release build (gate run 3) |
 | [`docs/release/photo-bench-1.2.0.apk`](release/photo-bench-1.2.0.apk) | 1.2.0, versionCode 3 | 3,248,631 bytes | `0aff118f6f2fbb4048c1679e8e75a70116db597d7198e9ed1c54ed9477fda777` | `b6975534c767ad2a499185183ed34e70af569644`, by the gate's own release build (gate run 4) |
 | [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
 | [`docs/release/photo-bench-1.0.0.apk`](release/photo-bench-1.0.0.apk) | 1.0.0, versionCode 1 | 3,040,047 bytes | `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b` | `6dee13999945175e84bfbb676d984289a594f3eb`, by `:app:assembleRelease` with a clean working tree (a second build in the same folder, every task up to date, gave the same bytes) |
 
-Each installs over the ones before it as an update (1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
+Each installs over the ones before it as an update (1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
 1.2.0 over 1.1.0 or 1.0.0; 1.1.0 over 1.0.0): same package, same key, a higher
 versionCode. For 1.2.0 the release task showed both on a phone emulator: 1.0.0's release
 check, then 1.2.0's over it, and 1.1.0's, then 1.2.0's over it, four PASS lines each, the
@@ -76,7 +77,9 @@ printed four PASS lines, and each time 1.3.0 kept the earlier version's first in
 and got a later update time. For 1.3.1: 1.3.0's release check on a phone emulator, then
 1.3.1's over it, four PASS lines each; the package then read versionCode 5 with the first
 install time kept (06:26:32) and a later update time (06:26:39). 1.3.1 was not installed over
-the older releases or on the tablet or Android 10 emulators.
+the older releases or on the tablet or Android 10 emulators. For 1.3.2: 1.3.1's release
+check, then 1.3.2's over it, four PASS lines each; versionCode 6 with the first install time
+kept (08:30:26) and a later update time (08:30:33). Not installed over the older releases.
 
 **Signing.** The release key is outside the repository, in a `.keystores/photo-bench`
 folder in the user's home folder (`keystore.properties` there names the keystore and its
@@ -89,7 +92,7 @@ accepts an update only when it is signed with the same key, so a new key means u
 first, and the app's sessions and settings go with it.
 
 **Installing it.** Open the APK on the phone or tablet and allow the install, or
-`adb install -r docs/release/photo-bench-1.3.1.apk`. There is no Play Store listing.
+`adb install -r docs/release/photo-bench-1.3.2.apk`. There is no Play Store listing.
 
 ## What was checked, and what was not
 
@@ -671,12 +674,15 @@ items were repaired.
 - On the join screen the title reads "N pictures" (spoken "Join N pictures"), so that
   Preview and Home fit in the top bar; on a phone in portrait it does not fit whole and is
   not shown at all (TalkBack still says "Join N pictures").
-- **Room kept for the X and the checkmark.** The join screen keeps a strip free above the
-  join and one at its right at all times, so that the picture never moves when a cut
-  starts and the two buttons never cover it. In phone portrait the joined picture is about
-  13% smaller at fit than in 1.2. This was the operator's choice ("Always reserved") over
-  making the room only during a cut. The buttons sit 8 dp outside the picture's top or
-  right edge, in the strip only when the picture reaches it or its edge is off screen.
+- **The X and the checkmark over the picture's edge** (1.3.2, the operator's compromise
+  after the stranger's wish for a bigger join picture). Their 48 dp targets are centred on
+  the picture's top edge (an up-and-down cut line) or right edge (a side-to-side one); at
+  fit the outer half fills the viewport's 24 dp margin, and 1.3's strips are gone. Zoomed
+  in with the edge near or past the screen's edge, they are pushed inside and cover more of
+  the picture. The glyphs have no backing, so over a red or green part of a photo they can
+  be faint (seen with the red X over a pure red test border). From 1.3.0 to 1.3.1 the
+  screen kept a strip free above the join and one at its right, and the picture was about
+  13% smaller at fit than in 1.2.
 - **A cut in a filled grid** (architecture.md D-39). The checkmark keeps the cut line where
   the shade ended and shows no shaded or hidden pixel, but the grid's cell shape is worked
   out from every picture's trimmed size, so after a cut the cut picture is scaled to the
@@ -888,6 +894,25 @@ tests, every module's device cases, both restore checks; 13 min 56 s); the relea
 above. Not done: no review round, no stranger's pass, no smoke pass on the tablet or
 Android 10, no new stills (the join stills show 1.3.0's bar), nothing on a real device.
 The work took about 30 minutes; its cost was not measured separately.
+
+## Version 1.3.2
+
+Two changes, asked for by the operator after 1.3.1. The Ultra HDR note and the file-name
+note at the top of Remove metadata each have an X (48 dp, TalkBack "Dismiss this note"); a
+dismissed note is remembered in the app's private preferences (`clean_notices`; backup is
+off) and is not shown again; clearing the app's storage brings both back. The file-name
+note's three wordings count as one note. And the join's X and checkmark sit centred on the
+picture's edge, halfway over it, with 1.3's free strips removed: on the phone emulator in
+portrait a row of two test cards spans 62 to 1018 px at fit, against 62 to 892 px in 1.3.1.
+
+Checked: the clean module's device case for the notes (shown, dismissed, absent in a
+second and third flow from the app's own factory), and its JVM case; each failed once on
+a planted fault (the store not written; the factory binding a store that forgets). The
+join's placement cases, rewritten (the targets' centres on the edge within 1 dp), in the
+JVM and on the device, portrait, landscape and RTL; screenshots of both screens, with real
+taps on a note's X and on the checkmark's half over the picture. The whole gate passed over
+`7135795` (12 min 38 s; the first run, over 0e6a3f0, failed one app case written for 1.3's rule, since rewritten); the release checks above. Not done: a review round, a stranger's
+pass, a smoke pass on the tablet or Android 10, new stills, TalkBack, a real device.
 
 ## Pictures in the screenshots
 
