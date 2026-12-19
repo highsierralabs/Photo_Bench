@@ -10,6 +10,7 @@ owns:
   - docs/screenshots/**
   - docs/release/**
   - THIRD_PARTY_NOTICES.md
+  - LICENSE
   - tools/**
 reads:
   - architecture.md
