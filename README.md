@@ -1,6 +1,6 @@
 # Photo Bench
 
-**Install: open [`docs/release/photo-bench-1.3.3.apk`](docs/release/photo-bench-1.3.3.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
+**Install: open [`docs/release/photo-bench-1.3.4.apk`](docs/release/photo-bench-1.3.4.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
 A small, private picture editor for Android. Crop, turn, straighten and resize a photo,
 write on it with text you can turn to any angle, arrows, lines, circles and a pen, or join
@@ -215,6 +215,11 @@ chooses whether a copy is made. One picture alone has no box and is cleaned as b
 [1.3.3](docs/release/photo-bench-1.3.3.apk) installs over 1.3.2 and every earlier version.
 The Remove metadata still below is from 1.1.0, a single picture, so it shows no box.
 
+**1.3.4** comes with the repository going public under the MIT License: About Photo Bench
+gains a "Made by" section that names its maker (Kris E. Granholm, highsierralabs), gives
+the source address as plain text and shows the MIT License. Nothing else changed.
+[1.3.4](docs/release/photo-bench-1.3.4.apk) installs over 1.3.3 and every earlier version.
+
 | | | | |
 |---|---|---|---|
 | ![Markup on a phone: the text "Main entrance" in red on a white box, selected and turned about 18 degrees to follow the courthouse's facade, its dashed outline turned with it, and the round rotate handle on a short stem from the outline's top edge](docs/screenshots/rotate-text-phone.jpg) | ![A join of three desert photos in a column on a phone, after the bottom end handle was dragged up and let go: the cut part is shaded, and a red X over a green checkmark wait just right of the picture, level with the cut line, nothing over the picture; the other handles are hidden and the controls, Home among them, greyed out](docs/screenshots/join-cut-phone.jpg) | ![The save sheet with the file name field cleared: the field is empty, with only its cursor, and the line under it reads "Left empty, it is saved as building-courthouse_edited.jpg"](docs/screenshots/name-empty-phone.jpg) | ![Home pressed in the editor after a text was added: "Discard your changes? Your changes have not been saved.", with Keep editing and Discard](docs/screenshots/home-guard-phone.jpg) |
@@ -274,6 +279,8 @@ not a bill. The breakdown by agent and by stage, and what each figure covers, is
 
 ## License
 
-No licence has been chosen for this repository yet. The app ships only AndroidX, Jetpack
-Compose and Kotlin libraries, all under the Apache License 2.0; they are listed in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Photo Bench is released under the MIT License: see [LICENSE](LICENSE). Copyright (c) 2026
+Kris E. Granholm. The app ships only AndroidX, Jetpack Compose and Kotlin libraries, all under
+the Apache License 2.0; they are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The
+photographs in `docs/screenshots/` are public domain; their sources are in
+[docs/BUILD.md](docs/BUILD.md#pictures-in-the-screenshots).

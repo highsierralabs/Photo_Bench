@@ -581,6 +581,12 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   operator's word: `RELEASES` gains 1.3.3 (versionCode 7), the self-test three cases (35 of 35).
   `docs/release/photo-bench-1.3.3.apk` is the gate's release build over `608f648` (3,282,799 bytes). 1.3.2's check,
   then 1.3.3's over it: four PASS lines each, first install time kept. README and BUILD.md name 1.3.3. No new stills.
+- [x] 2026-12-19, release 1.3.4 with the repository going public (DC-05), at the operator's word: `LICENSE` (MIT,
+  Copyright (c) 2026 Kris E. Granholm, the text of the operator's other public repositories) added and owned here;
+  `RELEASES` gains 1.3.4 (versionCode 8), the self-test three cases (38 of 38). `docs/release/photo-bench-1.3.4.apk` is
+  the gate's release build over `91a2874` (3,286,143 bytes). 1.3.3's check, then 1.3.4's over it: four PASS lines
+  each, first install time kept; the release build's help screen read "Kris E. Granholm (highsierralabs)", the source
+  address, the MIT line and "Version 1.3.4". README's License section now names MIT; BUILD.md records the history scan.
 
 Failed repairs: none
 
