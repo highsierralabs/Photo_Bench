@@ -987,6 +987,36 @@ rest of the icons on the right. They should all be together on the left."
   whole-module run above and passed).
 - Failed repairs (M15): none.
 
+### M16 (2026-12-19, for 1.3.2, the operator's request after 1.3.1)
+
+The operator: "Earlier, the stranger's eyes complaint about the join page was it wanted more room. I think i have a
+compromise. The X and checkmark look good, but they are too far outside the image. They should be lined up o they are
+halfway overlapping the edge of the image. That would give back the buffer space around the outside."
+
+- [x] The viewport loses 1.3's two 48 dp strips (top and right): the picture at fit has the viewport's own 24 dp margin
+  again, as before 1.3. `CUT_STRIP_DP` and `CUT_PICTURE_GAP_DP` are gone.
+- [x] `CutButtonPlacement.place` (no strip, no pad): the targets' centres on the clipped picture's top edge (vertical cut
+  line) or right edge (horizontal), centred on the line, kept inside the viewport. At fit the outer half of a 48 dp target
+  is exactly the 24 dp margin. Zoomed in with the edge nearer the viewport's edge than half a target, or off screen, the
+  pair is pushed inside and covers more of the picture (a decision made for the operator: no room is kept for it any more).
+- [x] Tests: `CutButtonPlacementTest` rewritten (6 cases: centred on each edge; at fit the outer half fills the margin;
+  pushed inside near or past the area's edge and with no picture; inside at every line in landscape; a small area).
+  `JoinCutTest` and `JoinRepairTest` (RTL) now ask for each target's centre on the picture's edge within 1 dp, in
+  place of "outside the picture, within 12 dp"; `assertOverNoPicture` removed.
+- [x] `check-task T07 --device --on phone`: "JVM 95/95 passed", "device 14/15 passed" (the bench skipped by its
+  assumption), "CHECK PASS T07"; "after the lift X at (371, 654) and the checkmark at (518, 654), on the picture's top at
+  654, centred on the line at x 445"; "on the column's seam X at (866, 642) above the checkmark at (866, 789), on the
+  picture's right at 866"; RTL "the viewport ... (0.0, 315.0, 1080.0, 1311.0)", the same placements.
+- [x] **Looked at on phone** (`.tmp/T07/cut133-*.png`, all opened): portrait row at fit, the picture 62..1018 px wide
+  (1.3: 62..892); a seam cut: the red X and green checkmark centred on the picture's top edge, either side of the line; a
+  column, the picture from y 377 (the viewport now starts at y 315, 126 px higher than in 1.3); its seam cut: the pair on the right edge, X above; landscape, a seam
+  cut: the pair on the top edge; a real tap on the checkmark's lower half (over the picture) applied the cut.
+- Seen: on this fixture's pure red border the red X is harder to see than on the backdrop; on a red or green photo the
+  glyph over the picture could be too. Not changed (the operator asked for plain glyphs without a backing in 1.3).
+- Not run: the old placement against the new device assertions (they ask for the centre on the edge, which 1.3's 8 dp
+  gap cannot meet); the tablet; zoomed-in placement on a device (JVM cases only).
+- Failed repairs (M16): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-18 (M14). Material 3 1.4's `IconButton` reports 40 dp semantics bounds inside its 48 dp layout slot (the

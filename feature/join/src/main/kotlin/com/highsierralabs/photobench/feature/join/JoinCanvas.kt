@@ -3,7 +3,6 @@ package com.highsierralabs.photobench.feature.join
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.res.painterResource
@@ -112,10 +111,10 @@ internal fun JoinViewport(
     val screenFrame = remember(vm) { SceneFrame() }
     val label = remember { CutLabelText() }
     val controller = remember(vm, state) { GestureController(vm, state) }
-    // JN-9 (v1.3): the join's area keeps a strip free above the viewport and one at its end, at all times, on the viewport's
-    // own backdrop; the viewport clips the picture, so it never reaches them, and a pending cut's X and checkmark sit there.
+    // JN-9 (v1.3.2): a pending cut's X and checkmark sit centred on the picture's edge, over the viewport (1.3 kept a strip
+    // free above it and one at its end for them; the operator gave that room back to the picture).
     // The area is laid out left to right in every language (v1.3 review, finding 5): the picture has no reading direction,
-    // and the strips, the buttons' and the edge exclusions' offsets are physical coordinates (the strip at the right).
+    // and the buttons' and the edge exclusions' offsets are physical coordinates.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Box(modifier.background(BenchColors.backdrop)) {
     ZoomableViewport(
@@ -123,7 +122,6 @@ internal fun JoinViewport(
         contentSize = display.frame.canvas,
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = CUT_STRIP_DP.dp, end = CUT_STRIP_DP.dp)
             .testTag(JoinTags.VIEWPORT)
             .onGloballyPositioned { val p = it.positionInWindow(); vm.viewportOrigin = Vec2(p.x.toDouble(), p.y.toDouble()) },
         draw = { m ->
@@ -276,11 +274,10 @@ internal class CutLoupeScene(private val vm: JoinViewModel, private val detail: 
 }
 
 /**
- * The X and the checkmark of a pending cut (JN-9, v1.3 note), in the join area's free strips and never over the picture
- * ([CutButtonPlacement]): above the viewport side by side for a vertical cut line, at its right with X above for a
- * horizontal one, centred on the line. Plain glyphs on the backdrop (no disc, ring or shadow): a red X and a green
+ * The X and the checkmark of a pending cut (JN-9; v1.3.2), centred on the picture's edge ([CutButtonPlacement]): on its
+ * top edge side by side for a vertical cut line, on its right edge with X above for a horizontal one, centred on the line. Plain glyphs on the backdrop (no disc, ring or shadow): a red X and a green
  * checkmark, 28 dp in 48 dp targets, labelled for TalkBack ("Cancel cut", "Apply cut", ui/common's strings). Composed in
- * the area, outside the viewport; [state]'s map gives the line in viewport px.
+ * the area over the viewport (the same box); [state]'s map gives the line in viewport px.
  */
 @Composable
 private fun CutButtons(vm: JoinViewModel, controller: GestureController, state: ViewportState) {
@@ -289,20 +286,16 @@ private fun CutButtons(vm: JoinViewModel, controller: GestureController, state: 
     val display = vm.display
     val h = CutGeometry.handle(display.drawn, cut, display.drawnToFrame then state.contentToScreen, d.density) ?: return
     val vp = state.viewportSize
-    val strip = with(d) { CUT_STRIP_DP.dp.toPx() }.toDouble()
     val button = with(d) { CUT_BUTTON_DP.dp.toPx() }.toDouble()
     val gap = with(d) { CUT_BUTTON_GAP_DP.dp.toPx() }.toDouble()
     val vertical = CutGeometry.isVertical(cut.edge)
-    // The viewport sits at (0, strip) in the area: the line in area px.
-    val line = if (vertical) h.centre.x else h.centre.y + strip
-    // The joined picture on screen, clipped to the viewport, in area px: the pair goes next to it (orchestrator's follow-up
-    // to M13), in the strip when it reaches the strip or is off the viewport.
+    // The viewport fills the area: the line in viewport px is the line in area px.
+    val line = if (vertical) h.centre.x else h.centre.y
+    // The joined picture on screen, clipped to the viewport: the pair goes on its edge.
     val c = display.drawn.canvas
     val onScreen = (display.drawnToFrame then state.contentToScreen).mapRect(RectD(0.0, 0.0, c.width.toDouble(), c.height.toDouble()))
     val picture = onScreen.intersect(RectD(0.0, 0.0, vp.width.toDouble(), vp.height.toDouble()))
-        ?.let { RectD(it.left, it.top + strip, it.right, it.bottom + strip) }
-    val pad = with(d) { CUT_PICTURE_GAP_DP.dp.toPx() }.toDouble()
-    val p = CutButtonPlacement.place(vertical, line, vp.width + strip, vp.height + strip, strip, button, gap, picture, pad)
+    val p = CutButtonPlacement.place(vertical, line, vp.width.toDouble(), vp.height.toDouble(), button, gap, picture)
     val dark = BenchColors.isDark
     val red = Color(if (dark) CUT_RED_DARK else CUT_RED_LIGHT)
     val green = Color(if (dark) CUT_GREEN_DARK else CUT_GREEN_LIGHT)
@@ -322,18 +315,10 @@ private fun CutGlyph(at: RectD, icon: Int, label: String, tint: Color, tag: Stri
     ) { Icon(painterResource(icon), label, tint = tint, modifier = Modifier.size(CUT_GLYPH_DP.dp)) }
 }
 
-/**
- * The strips kept free above and at the end of the join's viewport (JN-9, v1.3): the buttons' target height. With the
- * viewport's own 24 dp fit margin the picture at fit has 72 dp free above and at its right (architecture.md §13.1's 56 dp
- * starting value is met; plan §10, v1.3).
- */
-internal const val CUT_STRIP_DP: Float = 48f
 /** The X and checkmark: 48 dp targets (at least 48 dp, §13.1) around 28 dp glyphs, 8 dp apart. */
 private const val CUT_BUTTON_DP: Float = 48f
 private const val CUT_GLYPH_DP: Float = 28f
 private const val CUT_BUTTON_GAP_DP: Float = 8f
-/** From the picture's edge on screen to the buttons' targets (follow-up to M13; starting value). */
-private const val CUT_PICTURE_GAP_DP: Float = 8f
 /**
  * The glyphs' red and green by theme, on the viewport's backdrop (E4E4E4 light, 0C0C0C dark): light C62828 (contrast 4.4:1)
  * and 2E7D32 (4.0:1); dark EF5350 (5.6:1) and 66BB6A (8.3:1).

@@ -128,7 +128,7 @@ class JoinRepairTest {
             val ok = host.bounds(JoinTags.CUT_APPLY)
             val top = row.minOf { it.top }
             for ((what, b) in listOf("X" to x, "checkmark" to ok)) {
-                if (b.bottom > top + 0.5 || top - b.bottom > 12 * dens + 0.5) problems += "RTL row: $what $b is not just above the picture's top at $top"
+                if (abs(b.center.y - top) > dens) problems += "RTL row: $what $b is not centred on the picture's top at $top"
             }
             if (!(x.right <= ok.left)) problems += "RTL row: X $x is not left of the checkmark $ok"
             if (abs(ph.x - (x.left + ok.right) / 2.0) > 2.0) problems += "RTL row: the pair ${x.left}..${ok.right} is not centred on the line at x ${ph.x}"
@@ -148,11 +148,11 @@ class JoinRepairTest {
             val ok2 = host.bounds(JoinTags.CUT_APPLY)
             val right = col.maxOf { it.right }
             for ((what, b) in listOf("X" to x2, "checkmark" to ok2)) {
-                if (b.left < right - 0.5 || b.left - right > 12 * dens + 0.5) problems += "RTL column: $what $b is not just right of the picture's right at $right"
+                if (abs(b.center.x - right) > dens) problems += "RTL column: $what $b is not centred on the picture's right at $right"
             }
             if (!(x2.bottom <= ok2.top)) problems += "RTL column: X $x2 is not above the checkmark $ok2"
             if (abs(ph2.y - (x2.top + ok2.bottom) / 2.0) > 2.0) problems += "RTL column: the pair is not centred on the line at y ${ph2.y}"
-            val colReport = "column: X at (%.0f, %.0f), checkmark at (%.0f, %.0f), right of the picture's right at %.0f".format(x2.center.x, x2.center.y, ok2.center.x, ok2.center.y, right)
+            val colReport = "column: X at (%.0f, %.0f), checkmark at (%.0f, %.0f), on the picture's right at %.0f".format(x2.center.x, x2.center.y, ok2.center.x, ok2.center.y, right)
             host.tapNode(JoinTags.CUT_CANCEL)
             assertTrue("M14: ${problems.joinToString("; ")}", problems.isEmpty())
             TestReport.line("JN-9 RTL (M14): the viewport where it is in LTR ($rtlViewport); $rowReport; $colReport")

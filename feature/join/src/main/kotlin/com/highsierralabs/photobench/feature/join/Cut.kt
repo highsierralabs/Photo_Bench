@@ -340,44 +340,43 @@ internal object CutGeometry {
 }
 
 /**
- * Where a pending cut's X and checkmark go (JN-9, v1.3 note; `architecture.md` §13.1): never over the joined picture, in
- * the strips the join's area keeps free at all times, one along its top and one along its end (right).
+ * Where a pending cut's X and checkmark go (JN-9; v1.3, and v1.3.2 at the operator's word: "lined up so they are halfway
+ * overlapping the edge of the image", giving back the strips 1.3 kept free for them).
  *
- * The area is [areaWidth] x [areaHeight] px (origin at its top-left); the viewport, which clips the picture, is the area
- * less a [strip] px strip at the top and a [strip] px strip at the right, so the picture never reaches a strip at any zoom.
- * Each button is a [button] px square target, the two [gap] px apart.
- * - A vertical cut line (a LEFT or RIGHT edge), at area x = [line]: X then checkmark side by side, their bottom [pad] px
- *   above the [picture]'s top; centred on the line, moved sideways to stay inside the area (centred in it when the area
- *   is narrower than the pair).
- * - A horizontal one (TOP or BOTTOM), at area y = [line]: X over the checkmark, their left [pad] px right of the
- *   [picture]'s right; centred on the line, moved up or down to stay inside the area.
- * [picture] is the joined picture on screen clipped to the viewport (area px), null when none of it shows. Next to it, but
- * never over it and never outside the area: when it reaches the strip (or its edge is off the viewport, so the clipped
- * edge is the viewport's), or when none of it shows, the pair sits in the strip, centred across it (flush with the area's
- * edge when the strip is narrower than the button).
+ * The area is the viewport, [areaWidth] x [areaHeight] px (origin at its top-left). Each button is a [button] px square
+ * target, the two [gap] px apart.
+ * - A vertical cut line (a LEFT or RIGHT edge), at x = [line]: X then checkmark side by side, their centres on the
+ *   [picture]'s top edge; centred on the line, moved sideways to stay inside the area (centred in it when the area is
+ *   narrower than the pair).
+ * - A horizontal one (TOP or BOTTOM), at y = [line]: X over the checkmark, their centres on the [picture]'s right edge;
+ *   centred on the line, moved up or down to stay inside the area.
+ * [picture] is the joined picture on screen clipped to the viewport, null when none of it shows. The pair never leaves
+ * the area: at fit the viewport's 24 dp margin holds the outer half of a 48 dp target; when the edge is closer to the
+ * area's edge than half a target (zoomed in, or the edge off screen, so the clipped edge is the area's), the pair is
+ * pushed inside and covers more of the picture. With no picture showing it sits at the area's top (vertical) or right.
  */
 internal object CutButtonPlacement {
     /** The two targets, area px. */
     data class Pair(val cancel: RectD, val apply: RectD)
 
     fun place(
-        vertical: Boolean, line: Double, areaWidth: Double, areaHeight: Double, strip: Double, button: Double, gap: Double,
-        picture: RectD? = null, pad: Double = 0.0,
+        vertical: Boolean, line: Double, areaWidth: Double, areaHeight: Double, button: Double, gap: Double,
+        picture: RectD? = null,
     ): Pair {
         val span = 2 * button + gap
-        val inStrip = max(0.0, (strip - button) / 2)
         return if (vertical) {
             val left = along(line, span, areaWidth)
-            // In the strip, or pad above the picture's top when there is room below the strip (never past its top).
-            val top = if (picture == null) inStrip else max(inStrip, picture.top - pad - button)
+            val top = inside((picture?.top ?: 0.0) - button / 2, areaHeight - button)
             Pair(RectD(left, top, left + button, top + button), RectD(left + button + gap, top, left + span, top + button))
         } else {
-            val stripLeft = areaWidth - strip + inStrip
-            val left = if (picture == null) stripLeft else min(stripLeft, picture.right + pad)
+            val left = inside((picture?.right ?: areaWidth) - button / 2, areaWidth - button)
             val top = along(line, span, areaHeight)
             Pair(RectD(left, top, left + button, top + button), RectD(left, top + button + gap, left + button, top + span))
         }
     }
+
+    /** [start] kept inside [0, [last]]; 0 when the area is smaller than a target. */
+    private fun inside(start: Double, last: Double): Double = if (last <= 0.0) 0.0 else start.coerceIn(0.0, last)
 
     /** The start of a [span] centred on [line], kept inside [0, extent] (centred in it when it is shorter). */
     private fun along(line: Double, span: Double, extent: Double): Double =
