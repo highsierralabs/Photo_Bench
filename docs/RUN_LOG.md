@@ -1391,3 +1391,24 @@ proposed, a short turn from 2 dp of movement.
 4. **Decisions made for you** (above, dated (v1.3)).
 5. **Housekeeping:** the review files for 1.3 are in the go-claude-go reviews folder under
    `photo-bench` (`review-10` to `review-12`, `stranger-4`, `triage-10`, `triage-11`).
+
+### Version 1.3.1 (2026-12-19)
+
+The operator, after 1.3.0 on the phone: "The changes work but the navigation icons on the
+join page are split with the back icon on the left and the rest of the icons on the right.
+They should all be together on the left." Then, asked whether to release it as 1.3.1 and
+push: "Yes".
+
+- Change (T07 M15, `f0051d1`): Back, Undo, Redo, Reset, Home together on the left of the
+  join's bar, as in the editor; Preview and Next stay on the right (the editor's order; the
+  operator's words name "the navigation icons", and Next is a labelled button, so it stays
+  at the right end: a decision made for the operator). Version 1.3.1, versionCode 5
+  (`3c6f996`).
+- Checks: `check-task T07 --device` (the bar's case rewritten for the new order, then
+  PASS); a screenshot of the debug host; the gate over `3c6f996`, PASS in 13 min 56 s; the
+  release checks for 1.3.0 then 1.3.1 over it on the phone emulator, four PASS lines each,
+  first install time kept; `release-check --selftest` 29 of 29.
+- Not done: review, stranger's pass, tablet and Android 10 smoke, new stills, a real device.
+- Released as `docs/release/photo-bench-1.3.1.apk` (3,282,803 bytes, SHA-256
+  `10363d9efad14c3e38fda1cf3be67de017c57693ab6b8c60abb32176198ac440`), tag
+  `photo-bench-v1.3.1`, pushed at the operator's word. Commits are again on request only.
