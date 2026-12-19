@@ -72,6 +72,12 @@ object BenchIcons {
      */
     @DrawableRes val Home: Int = R.drawable.pb_ic_home
 
+    // Version 1.4 (DC-06, T13 M14).
+    /** The gallery (GL-1): a picture frame with a hill and a sun; the home screen's "Open gallery". Label it in the caller. */
+    @DrawableRes val Gallery: Int = R.drawable.pb_ic_gallery
+    /** A folder (GL-2, GL-3): the gallery's folder tiles and "Change folder". Label it in the caller. */
+    @DrawableRes val Folder: Int = R.drawable.pb_ic_folder
+
     /** Every icon with its name, in the order above (the debug host's icons scene). */
     val all: List<Pair<String, Int>> by lazy {
         listOf(
@@ -82,7 +88,7 @@ object BenchIcons {
             "Share" to Share, "Save" to Save, "Add" to Add, "Remove" to Remove, "Replace" to Replace, "Swap" to Swap,
             "LayoutRow" to LayoutRow, "LayoutColumn" to LayoutColumn, "LayoutGrid" to LayoutGrid, "Trim" to Trim,
             "Palette" to Palette, "Clean" to Clean, "Circle" to Circle, "CircleFilled" to CircleFilled, "ResetAll" to ResetAll,
-            "Preview" to Preview, "Accept" to Accept, "Drop" to Drop, "Home" to Home,
+            "Preview" to Preview, "Accept" to Accept, "Drop" to Drop, "Home" to Home, "Gallery" to Gallery, "Folder" to Folder,
         )
     }
 }

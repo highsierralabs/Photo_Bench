@@ -19,7 +19,7 @@ reads:
   - plans/T07-join-screen.md
   - plans/T08-save.md
   - plans/T09-clean.md
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # T13: Shared UI: theme, viewport, scaffold, pickers, icons
@@ -493,6 +493,8 @@ Failed repairs: none (to product behaviour). Check-side corrections: three (the 
   - `node scripts/check-task.mjs T13`: `ui/common: JVM 69/69 passed`, `testing-ui: JVM 0/0 passed`, `CHECK PASS T13`, 33 s. No device run: no device case changed or added, and none lists the icons.
   - Seen on `phone4` (`device.mjs host T13 --module ui/common --on phone4 --extra pb.scene=icons [--extra pb.theme=dark | --extra pb.orientation=landscape]`, then `shot`; `.tmp/T13/m13/icons-light.png`, `icons-dark.png`, `icons-light-landscape.png`, `zoom-light.png`, `zoom-dark.png`, all opened): in the top-bar row Back, Undo, Redo, ResetAll, Home at 24 dp in 48 dp buttons, the house a pitched roof with overhanging eaves, straight walls and a small door at the bottom centre; it reads as a house at once, a little more ink than its neighbours and a slightly narrower footprint (15 against Undo's 16 units), not heavy enough to stand out in the row. The door's opening is about 1.5 dp at this size, so it reads as a small door block rather than an outline. Dark scheme: the same shape in the light on-surface grey. Landscape: the same row and the grid's last line ends with Home; in portrait its grid label sits under the navigation handle (the scene does not scroll there), the landscape grid shows the icon. Lease released (`released phone4`).
   - Failed repairs: none.
+
+- [x] **2026-12-19, M14, version 1.4 (DC-06):** two icons, drawn like the rest (24 dp, 2 px round strokes): `BenchIcons.Gallery` (a picture frame with a hill and a sun, for the home screen's "Open gallery") and `BenchIcons.Folder` (for the gallery's folder tiles and "Change folder"), added to `BenchIcons.all`. `check-task T13`: JVM 69/69. Looked at in the icons scene on the phone emulator (`.tmp/T13/icons-14.png`): 43 icons, the two new ones last, the same weight and size as their neighbours.
 
 ## 9. Surprises and discoveries
 
