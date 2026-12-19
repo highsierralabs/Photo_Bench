@@ -5,7 +5,8 @@
 // launcher intent, then: the same screen, undo and redo both available, the picture's probe within a margin of the one
 // before the kill; two more undos reach the starting picture (the whole history came back, A-7), two redos return to the
 // picture before the kill, and a third redo takes the step that was undone. (a) the editor: a quarter turn, the 1:1
-// preset, another quarter turn; (b) a join of three: a seam trim, the column layout, the row layout. (c) A-4: a share from
+// preset, another quarter turn; (b) a join of three: a seam trim (since v1.2 a drag, then the checkmark, JN-9), the column
+// layout, the row layout. (c) A-4: a share from
 // outside while the app is not running (a task whose root is the SEND), one edit, Home, the kill, a launcher tap: the
 // editor comes back (not a fresh home over it), and Back (through the guard) leads to the app's home.
 // Run as: node checks/restore.mjs --on <role> --task <id> --build-root <dir>   (exit 0 pass, 1 fail, 3 skipped)
@@ -241,6 +242,10 @@ try {
       const seam = left + (right - left) / 3;
       const hx = Math.round(seam - (right - left) * 0.035);
       shell(dev, ['input', 'swipe', String(hx), String(y), String(Math.round(hx - (right - left) * 0.08)), String(y), '700']);
+      await sleep(1200);
+      // Since v1.2 (JN-9) the drag leaves the cut pending: the checkmark commits it as one step.
+      if (!(await waitFor(dev, 'join.cut.apply', 5000)).node) fail('join: the seam drag left no cut to apply (no checkmark on the screen)');
+      await tap(dev, 'join.cut.apply');
       await sleep(1200);
       await tap(dev, 'join.layout.3x1');
       await sleep(1000);

@@ -3,7 +3,8 @@
 // check carried to the 1.1 document (ED-8's circles). One flow: the debug app opened from the launcher, three cards given to
 // it through its debug-only way in (files/intake/ and the pb.debug.intake extra), the join's column layout (one commit),
 // Home, `am kill` (the pid is seen to change), a relaunch from the launcher intent: the join is back, Reset gives the
-// starting picture and is then disabled, Undo the column layout again. Next; in the editor an outline and a filled circle
+// starting picture and is then disabled, Undo the column layout again. Since v1.2 (T10 M11, JN-9 and PL-4): a seam swipe
+// leaves a cut pending (the X on screen), Home, kill, relaunch: the join as committed, nothing pending. Next; in the editor an outline and a filled circle
 // placed by taps, the tool closed; Home, kill, relaunch: the editor with both circles (the picture's probe and the session
 // file's circles, one filled and one not), Reset gives the picture as the editor opened it and is then disabled, Undo
 // brings the circles back. A separate script from restore.mjs so that each stays under the runner's 5 minutes.
@@ -187,6 +188,32 @@ try {
   const ju = p12(grab(dev, 'join-undone'), vp);
   say(`join: Undo after Reset: difference from the column layout ${probeMaxDiff(j1, ju).toFixed(1)}`);
   if (probeMaxDiff(j1, ju) > SAME) fail('join: Undo after Reset did not bring the column layout back');
+
+  // ---- (v1.2, JN-9) a pending cut is a gesture in progress: after a process death the join is as committed. A swipe up
+  // from the first card's bottom seam handle (6 dp above the seam, at the middle), lifted: the X and the checkmark show.
+  w = await waitFor(dev, 'join.viewport');
+  const colBox = pictureBox(grab(dev, 'join-column-again'), inset(bounds(w.xml, 'join.viewport')));
+  const density = Number((shell(dev, ['wm', 'density']).stdout.match(/(\d+)\s*$/m) ?? [])[1] ?? 420) / 160;
+  const seamY = colBox[1] + (colBox[3] - colBox[1]) / 3;
+  const hx = Math.round((colBox[0] + colBox[2]) / 2);
+  const hy = Math.round(seamY - 6 * density);
+  shell(dev, ['input', 'swipe', String(hx), String(hy), String(hx), String(Math.round(hy - 50 * density)), '800']);
+  await sleep(1200);
+  if (!(await waitFor(dev, 'join.cut.cancel', 5000)).node) fail(`join: the seam swipe at (${hx}, ${hy}) left no pending cut (no X on the screen)`);
+  if (await enabled(dev, 'join.next')) fail('join: Next is enabled while a cut is pending');
+  grab(dev, 'join-cut-pending');
+  say(`join: a cut pending after a seam swipe at (${hx}, ${hy}): the X on the screen, Next disabled`);
+  await killAndRelaunch(dev);
+  w = await waitFor(dev, 'join.viewport', 30_000);
+  if (!w.node) fail('join: after the relaunch with a cut pending the join is not shown');
+  await sleep(2500);
+  w = await waitFor(dev, 'join.viewport');
+  const jp = p12(grab(dev, 'join-cut-relaunched'), inset(bounds(w.xml, 'join.viewport')));
+  const pendingLeft = byId(w.xml, 'join.cut.cancel') || byId(w.xml, 'join.cut.apply');
+  say(`join: after the relaunch with a cut pending: difference from the join as committed ${probeMaxDiff(ju, jp).toFixed(1)}, cut buttons ${pendingLeft ? 'shown' : 'gone'}`);
+  if (pendingLeft) fail('join: after the relaunch a cut is still pending (the X or the checkmark is on the screen)');
+  if (probeMaxDiff(ju, jp) > SAME) fail('join: after the relaunch the join is not as committed before the cut');
+  if (!(await enabled(dev, 'join.next'))) fail('join: after the relaunch Next is disabled (something is still pending)');
 
   // ---- the editor on the join: two circles, the kill, Reset and Undo after the relaunch.
   await tap(dev, 'join.next');

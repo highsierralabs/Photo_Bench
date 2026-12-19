@@ -266,6 +266,42 @@ T09 M5, T13 M7).
 - Acceptance: `check-task T10` exits 0 (JVM tests include the updated `HelpTextTest`); About screen before and after,
   opened; the picker looked at on `phone2`.
 
+**M11. Version 1.2 (DC-02, `architecture.md` §12.2 item 4, §12.3).** Written 2026-12-18 before any code. Device role
+`phone` (`phone3` free as a second). Landed: T00 M10, T04 M11, T07 M9 and M10, T13 M9, T05 M10; T13 is working on
+`ui/common` at the same time (a compile failure there: wait and retry).
+- **Wiring.** Nothing is expected to change in `app/src/main`: the editor and the join compose `PreviewPage` themselves
+  from `Services.imaging` (the real `AndroidImaging`, through `AppWiring`). To check in the real app's window (edge to
+  edge, `enableEdgeToEdge()`): the page covers the whole screen with the bars hidden, in portrait and landscape, and the
+  bars come back on Back. A fault found in `app/` is fixed here; one elsewhere is a defect for its owner.
+- **Device cases** (new file `app/src/androidTest/.../V12Test.kt`; generated pictures only, made in code):
+  - `EditorPreviewAndLoupeThroughTheAppTest.turnedCroppedMarkedPreviewIsSharpPastActualSize` (ED-10 and ED-11 through the
+    app, merged): a 6000 x 4000 (24 MP) JPEG made in code (a 1 px black and white checker, kept in the app's cache between
+    runs) shared in; geometry: a quarter turn, then a held drag of the crop's left edge: while held, the loupe is where
+    `LoupePlacement` puts it for that finger, its light line at its centre, the outside of the box shaded (darker) on the
+    line's outer side; after the lift no light line there; the crop committed. Markup: a line in a saturated colour. The
+    Preview: the picture's rectangle has the output's aspect and the line's colour is on it (the document as saved, not the
+    source); a double-tap and a pinch zoom past 100%: the checker shows as squares of 2 to 4 screen px with full contrast
+    (the 2400 px base preview alone shows a flat grey there, so the squares come from the real region renderer); Back
+    closes it, the bars come back, the history and the document are unchanged.
+  - `JoinPreviewAndCutThroughTheAppTest.previewThenCutDropCutApplyUndoRedoSave` (ED-10 on a join, JN-9, merged): three
+    cards shared (the first with a band on its right edge); Preview from the join: the three colours in order; Back: the
+    join's history unchanged. A seam drag held: the left card keeps its rectangle and its cut part is darker; the lift: X and
+    the checkmark on screen, Preview and Next disabled; X: the document and history unchanged; drag again, the checkmark:
+    one history step, the left card's right edge trimmed, the row closed up; Undo: the untrimmed join; Redo; Next and Save
+    as PNG: the saved file's width is the trimmed layout's canvas and the band's colour is gone.
+  - `checks/restore-v11.mjs` gains one step (cheap: one more kill): a pending cut on the column layout (a seam swipe,
+    lift, X on screen), Home, kill, relaunch: the join as committed (probe), no X or checkmark, Next enabled.
+- **Planted faults** (§12.3), each failing a named case with its message, put back exactly (SHA-256 before and after):
+  the app's Services hand the features an `Imaging` whose OUTPUT paint and region draw the unedited source (the preview
+  shows the source); the crop loupe's focus shifted by `loupe.lineWidthPx` (in `feature/editor`'s `GeometryTool`, as the
+  brief allows, restored at once); the checkmark trimming the opposite edge (in `feature/join`, same). Where a plant is not
+  cheap at app level the module cases (T05, T07, T13) are named.
+- **Release**: `:app:assembleRelease` builds 1.2.0, versionCode 3, no `android.permission` (`aapt2 dump badging`,
+  `checkReleaseManifest`); on `phone`, this build's debug package uninstalled first, the release installed, the three
+  additions looked at, screenshots portrait and landscape; then the release removed and the debug build reinstalled.
+- Acceptance: `check-task T10` and `check-task T10 --device --on phone` pass; each new case and the new check step seen to
+  fail once on a planted fault, then pass; the release facts; screenshots opened and described.
+
 **Defects found elsewhere.** A case that fails because of another module's code is not worked round here: no copy of its code, no cast, no local patch. The executor records it under Surprises as "Defect in Tnn: <one line>", with the failing case, what it expected and saw, the file and line in that module, and the smallest way to see it (a debug host scene or a single test); tells the orchestrator in its next report; and carries on with the milestones the defect does not block. The orchestrator reopens that plan (`in-progress`) and has its executor fix it; this task reruns the case afterwards. If the defect blocks every remaining milestone, this plan goes `blocked` with the reason in Progress.
 
 ## 6. Validation and acceptance
@@ -615,7 +651,85 @@ planted-fault pass):
 - [x] `node scripts/check-task.mjs T10`: `app: JVM 22/22 passed`, `CHECK PASS T10` (31 s). No device run (nothing the
   device cases cover changed: the only edit in `app/src/main` is one string).
 
+### Version 1.2 (DC-02), M11 (2026-12-18, role phone)
+
+- [x] M11 written into §5 before code. First `check-task T10` (before any change): `app: JVM 22/22 passed`, `CHECK PASS T10`
+  (13 s): the app compiled against the v1.2 modules with no change; no wait on T13's work was needed.
+- [x] **Wiring: nothing in `app/src/main` changed.** Checked: the editor and the join compose `PreviewPage` from
+  `LocalServices`' imaging, which is `PhotoBenchApp.parts.imaging` (the real `AndroidImaging` through `AppWiring`); the page
+  is a Dialog over `MainActivity`'s edge-to-edge window. The editor case reads the activity window's insets: status bar
+  visible in the editor, hidden while the Preview is open, visible again after Back; the page's black reaches the screen's
+  top and bottom rows. Landscape: by hand on the release build (below).
+- [x] Files: `app/src/androidTest/.../V12Test.kt` (new: `EditorPreviewAndLoupeThroughTheAppTest`,
+  `JoinPreviewAndCutThroughTheAppTest`), `checks/restore-v11.mjs` (the pending-cut step), this plan. Scratch:
+  `.tmp/T10/v12/` (`look.mjs`, `plant.mjs`, screenshots in `look/`).
+- [x] Device cases, each by itself (`check-task T10 --device --on phone --class ...`), report lines:
+  - `T10 ED-11: finger (412, 904), loupe centre (245, 736), light line 244..246 (centre 245.0); luma outside far 63.5 near
+    63.5, inside near 127.5 far 127.2`
+  - `T10 ED-10: Preview at fit: picture 24..1055 x 0..2399, aspect 0.4300, output 2579x6000 aspect 0.4298, line px 15347`
+  - `T10 ED-10: zoomed: 50% dark, 50% light of 200x200 px at the centre; squares 4 px across, 4 px down` (the 24 MP
+    checker after a double-tap and a pinch: 4 screen px per saved px, the 4x limit; the 2400 px base preview of a 1 px
+    checker is flat grey, so the squares are the real region renderer's)
+  - `T10 ED-10 join: the Preview's middle row shows [ffff0000, ffffff00, ff00ff00, ff0000ff]`
+  - `T10 JN-9: held: seam at 381 then 381; band ffffff00 -> ff737300, red ffff0000 -> ff730000`
+  - `T10 JN-9: the checkmark: red card trim Trim(left=0, top=0, right=297, bottom=0), others [Trim(...0...), Trim(...0...)];
+    canvas 1800x400 -> 1503x400; on screen [ffff0000, ff00ff00, ff0000ff]`
+  - `T10 JN-9: saved 1503x400 (the trimmed layout 1503x400), band px 0, order [ffff0000, ff00ff00, ff0000ff]`
+- [x] `checks/restore-v11.mjs --on phone` alone: exit 0 in 2 min 51 s; new lines "join: a cut pending after a seam swipe at
+  (539, 548): the X on the screen, Next disabled", kill (pid 11490 -> none -> 11796), "after the relaunch with a cut
+  pending: difference from the join as committed 0.0, cut buttons gone"; the v1.1 lines as before.
+- [x] **Planted faults** (`.tmp/T10/v12/plant.mjs`: exact anchors, a SHA-256 of each file before, restored and compared,
+  `equal: true` every time; `grep PLANTED app/src feature/editor/src feature/join/src`: none left). The brief allowed the
+  module plants; each module file was planted for one run only and restored at once.
+
+  | Fault (§12.3) | Where | Case | Seen |
+  |---|---|---|---|
+  | G1 a preview that draws the source instead of the output | `app`: `servicesFor` wraps imaging so OUTPUT paint and region draw `EditDoc.unedited(doc.source)` | editor case | "the Preview's picture does not have the output's aspect (is it the source?) expected:<0.4298> but was:<0.66>" (line px 0) |
+  | G2 a loupe line off by its own width | `feature/editor` `GeometryTool`: focus + `l.lineWidthPx` | editor case | "just left of the loupe's line is not the shaded outside of the box (the line is off the crop edge)" (near outside 127.5, not 63.5) |
+  | G3 a checkmark that trims the opposite edge | `feature/join` `Cut.kt` `applyTo` | join case | "the checkmark did not trim the red card's right edge, the one dragged (Trim(left=297, ...))" |
+  | G4 a pending cut that survives a process death | `feature/join` `JoinViewModel` init (a cut when the history holds 3 or more) | restore-v11 | "join: after the relaunch a cut is still pending (the X or the checkmark is on the screen)" |
+
+  The module cases cover the same three again on their own hosts (T05 `PreviewAndLoupeTest`, T07 `JoinCutTest` and
+  `JoinLayoutExportTest`, T13 `PreviewPageTest`, `LoupeTest`).
+- [x] Release: `./gradlew :app:assembleRelease`: `app-release.apk` 3,248,631 bytes; `aapt2 dump badging`:
+  `versionCode='3' versionName='1.2.0'`, targetSdk 36, the only permission
+  `com.highsierralabs.photobench.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`; `checkReleaseManifest`: `ok: true`, no failures,
+  no QUALIFY, min 29, target 36, two share targets; `apksigner verify --print-certs`: CN=Photo Bench, SHA-256
+  f474626d...cd596b (the 1.0 key). Built from the tree as it stood at 18:13 (T13's ui/common work in progress included).
+- [x] **A v1.2 regression in `checks/restore.mjs`, fixed.** The first whole run (`check-task T10 --device --on phone`, 638 s):
+  `app: JVM 22/22 passed`, `app: device 18/18 passed`, `checks/: 1 passed, 1 failed` ("restore: FAIL join: before the kill,
+  undo false and redo false"). Cause: its join pass trims by a seam swipe, which since JN-9 leaves the cut pending, so the
+  layout taps after it were refused while locked and nothing was committed. The pass now taps the checkmark after the swipe
+  (failing with a message if none shows). Alone: exit 0 (join: probe 0.00 after the relaunch, two undos to the start 0.00,
+  two redos back 0.00; share pass as before). Behaviour as designed (§12.1), the check was out of date; not a product defect.
+- [x] **The release on `phone`, looked at** (debug package uninstalled first; the release installed; generated pictures put
+  into Pictures/ through `/data/local/tmp/photobench-v12/` and removed afterwards; screenshots `.tmp/T10/v12/look/r-*.png`,
+  all opened): a 3000 x 2000 card shared in (`r-editor`): the top bar Back, Undo, Redo, Reset, the eye, Save, whole.
+  Crop & turn (`r-geom`); held left edge near the screen's left (`r-loupe-left`): the loupe on the right of the finger, above
+  it, shaded left half, the light line on the edge; held bottom-right corner (`r-loupe-corner`): up and left, two lines
+  meeting at the centre, the inside quadrant unshaded. Preview (`r-preview-fit`): black, no bars, the cropped picture
+  across the width, the close disc top right; a scripted double-tap (`r-preview-dbl`): 100%, the 3 px grid lines crisp;
+  turned to landscape with it open (`r-preview-land`): still open, at fit, full height, bars hidden; Back
+  (`r-editor-land`): the editor in landscape, bars back, tools beside. Landscape, the top edge held 67 px below the
+  viewport's top (`r-loupe-top-land`): the loupe below the finger, a horizontal line, shade above. Join from the Photo
+  Picker, three tiles in order (`r-picker`, `r-picker-3`, `r-join`): red with its band, green, blue; held seam drag
+  (`r-join-held`); the lift (`r-join-lifted`): the cut shaded, X light and checkmark dark above the handle, Preview, Next,
+  Add, Trim and the layouts dimmed, Undo live; the checkmark (`r-join-applied`): band gone, row closed up, Reset live;
+  landscape (`r-join-land`); the join's Preview in landscape (`r-join-preview-land`): the trimmed row on black. Crash buffer
+  lines naming the app: 0. The release then uninstalled; the debug build comes back with the next device run.
+- [x] **Final:** `node scripts/check-task.mjs T10 --device --on phone`: `app: JVM 22/22 passed`, `app: device 18/18
+  passed`, `checks/: 2 passed, 0 failed, 0 skipped` (restore-v11 173 s, restore 237 s), `CHECK PASS T10` in 744 s.
+  `plans-check --unowned`: OK; `deps-check`: OK (15 modules). Lease released.
+- Failed repairs (M11): none.
+
 ## 9. Surprises and discoveries
+
+- 2026-12-18 (M11). On the join screen the loupe sits over the upper half of the row while a seam is held (the finger at
+  the row's middle, the loupe up and left): a check that reads the cards during a held drag must read the lower part. The
+  seam pills sit on the row's middle, so the seam is read off it too `[O]`.
+- 2026-12-18 (M11). `feature/join/.../JoinViewModel.kt` has CRLF line endings in the working tree (the other join files LF);
+  `.gitattributes` normalises it on commit, so harmless; a planting script with LF anchors missed it once `[O]`.
+- 2026-12-18 (M11). `E2E.resumed()` cannot be called inside `E2E.onMain` (nested `runOnMainSync` throws) `[O]`.
 
 - 2026-12-17. **The shell cannot hand the app a readable picture for a multiple share.** `am start --grant-read-uri-permission`
   grants only the intent's data and ClipData; `am` has no ClipData option and no Uri-list extra, and the URI inside
@@ -669,6 +783,21 @@ planted-fault pass):
   sheet's drag handle takes it, showing a "Drag handle" tooltip; the keyboard's own check key does not `[O]`.
 
 ## 10. Decision log
+
+- 2026-12-18 (M11). **Two merged app cases, not four.** The editor case holds ED-10 (an edited picture's Preview, zoom
+  past 100%, Back) and ED-11 (the held crop edge, the loupe, the lift) on one 24 MP picture; the join case holds ED-10 on a
+  join and the whole of JN-9 (held drag, X, checkmark, Undo, Redo, saved file). Why: the gate's budget; one setup each.
+- 2026-12-18 (M11). The 24 MP picture is a 1 px black and white checker JPEG made in code (6000 x 4000, quality 95, kept in
+  the app's cache between runs): a perfect checker is one DCT coefficient per block, so the file is small and exact, and
+  any scaled-down decode (the base preview) is flat grey, so squares on the zoomed screen can only come from the region
+  renderer. The loupe is read on screen against `LoupePlacement.centre` (public, pure) for the injected finger: the editor's
+  own loupe probe is internal to `feature/editor`.
+- 2026-12-18 (M11). Redo after Undo before Next: the brief's sequence ends "Undo (back to untrimmed), then Next and save:
+  the saved file closes up as the trim says", which needs the trim back; Redo is the user's way to get it.
+- 2026-12-18 (M11). The pending-cut restore step is in `restore-v11.mjs` (one more kill, 2 min 51 s in all, under the
+  runner's 5 minutes), not a new script.
+- 2026-12-18 (M11). Planted faults G2 to G4 went into `feature/editor` and `feature/join` for one run each, as the brief
+  allowed, with SHA-256 restore; G1 is the app's own wiring.
 
 - 2026-12-18 (M10). **P 2.12: "Edit a picture" already asks the picker for one picture; no change.** The plan's M2 chose
   `rememberLauncher(1)` (a single pick) on purpose and nothing in this log chose otherwise. The picker's check mark,
@@ -762,6 +891,21 @@ app's own instrumentation is the app's package, while the provider is declared i
 - **Noted for T02 and T00, not a request** [settled: the contract is `MetadataStripper.strip(input: File, output: File, policy)` (T00 §4.2.8), T02 implements it as `FileStripper` (T02 §4), and there is no `MetadataInspector` (T00 D-T00-25)]: T00 §4.2.6 defines `MetadataStripper.strip(ByteArray, policy)` and `MetadataInspector.inspect(ByteArray)`; T02 §4 publishes `Meta.strip(ByteSource, OutputStream, mode)` and `Meta.report`. This task adapts whichever exists; T04's request C-1 asks for the streaming form in the contract.
 
 ## 12. Outcomes and retrospective
+
+### Version 1.2 (M11, 2026-12-18)
+
+Built: two end-to-end device cases (`V12Test.kt`: the editor's Preview past 100% on a 24 MP picture with the crop loupe;
+the join's Preview and cut, X, checkmark, Undo, Redo and the saved file) and a pending-cut step in `restore-v11.mjs`;
+`restore.mjs`'s join pass updated for JN-9. Nothing in `app/src/main` changed: the features compose the Preview themselves
+from the app's real imaging, and the page behaves in the app's edge-to-edge window (bars hidden and back, both
+orientations, a rotation keeps it open at fit). Each new case and the new step failed once on a planted fault (four, one per
+§12.3 path plus the restore) and passed after it was removed. The release is 1.2.0 / versionCode 3, signed with the 1.0
+key, no `android.permission`.
+
+Not verified: a real finger and the phone (the loupe's long first frame, T05 Surprises 8, is a phone question); a pinch by
+hand (the case's pinch is injected; the shell has one pointer); dark theme; the tablet and Android 10 for the new cases (the
+v1.2 cases are not `@Smoke`); TalkBack on the Preview; the release build made while T13 was still changing `ui/common`
+(the orchestrator's gate build is the one that counts).
 
 ### Version 1.1 fixes and polish (M10, 2026-12-18)
 
