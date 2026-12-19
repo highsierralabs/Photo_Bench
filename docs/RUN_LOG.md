@@ -678,6 +678,41 @@ Times read from the clock, 2026-12-18.
   phone), T07 (4, 5, 6; phone2); T10 (1, 9) follows T05. Rules `.tmp/RUN/v13-repair-common.md`.
   Finding 7 decided without a change: Home stays enabled during a canvas gesture, as every
   other top-bar button does; §13.1's wording corrected.
+- 00:04 to 00:08, repairs checked and committed after the orchestrator's own `check-task`
+  (JVM; device runs by the executors) and a look at the screenshots:
+  - T06 `78bd5cc` (JVM 98/98; device 7/7): 2 (the handle placed on the visible picture;
+    the reviewer's numbers gave x -100 before), 3 (a turn back to the start makes no step;
+    `expected:<2> but was:<3>` before), 8 (stem and outline from the shown mark), 10 (the
+    device case checks the turn while held; a planted frozen proposal failed it). One full
+    device run ended "Process crashed" in `MarkupRotateTest` during its export step; four
+    runs since passed; no crash line found in the phone's crash or main log afterwards
+    (I-12).
+  - T07 `990cd82` (JVM 98/98; device 14/15 plus the bench skip): 4 (the hint's timer in the
+    view model; cleared when a cut starts; "still there after coming back 3865 ms later"
+    before), 5 (the join area laid out LTR; the RTL viewport sat 126 px right before),
+    6 (`TopBarFit`: at 320 dp Next was 23.6 dp wide with its label 0 px of 77 before; now
+    whole). Seen: the 320 dp bar whole. It reports, outside its paths: the Back icon is not
+    mirrored in RTL and English strings show bidi punctuation under forced RTL (both
+    predate 1.3: limits).
+  - T05 `8f9d828` (JVM 70/70; device 17/17): 1 (`EditorEvent.Home(snapshot)`; the JVM case
+    with a queued collector failed "marks=[]" before), 6 (the bar measures itself; Save
+    becomes a tonal icon button with its label when the labelled one does not fit; at
+    320 dp the controls share the width, 45.7 dp each; "pb.editor.save is cut to 15.2 dp"
+    before). Back has no such race (shown by a JVM case). Seen: 411 dp at 2.0x font,
+    every control whole.
+- 00:08, T10 started on 1 (the app takes Home's snapshot) and 9 (a case that presses the
+  join's Home).
+- 00:20, the stranger reported (32 min; report saved by the orchestrator as
+  `stranger-4/REPORT.md`, its Write tool refused the file). No crash, no wrong saved file;
+  items 15 to 18 held in the saved files. What broke: the turned text lags the finger by
+  about 4 to 5 degrees, so a drag ending near level can miss the snap (sent to T06, 00:21,
+  in this batch). Left as they are (behaviour before 1.3, or Android's): Undo deselects;
+  markup opens on Arrow; the unlabelled px bubble; Remove metadata behind the share
+  sheet's arrow; the samples' location as Android serves it; seam handles over content;
+  the selected-picture frame inside the picture; disabled swatches while a cut waits; a
+  clipped text's outline. Its main wish, a bigger join canvas, is the cost of the reserved
+  strips the operator chose ("Always reserved"): for the closeout. It found the phone's
+  auto-rotate setting back on mid-session without having set it; cause not known.
 
 ## Design changes
 
@@ -917,6 +952,7 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
+| I-12 | 2026-12-18, about 23:55 | One of T06's full device runs ended "Process crashed" in `MarkupRotateTest` during the export step after its held check passed; four runs since passed; no crash line found in the phone's crash buffer or main log afterwards | One rerun | Open: watched in the gate runs; cause not known |
 | I-11 | 2026-12-18, about 18:15 | T05's follow-up and T10 both wanted `phone`; T05 waited about 5 minutes for T10's lease | Five minutes of one executor | Closed; the lease works as designed |
 | I-10 | 2026-12-18, about 17:10 | T07's held-touch run failed with a pointer still down on phone3 (an injected DOWN with no UP); the next runs' first injection was refused | A few reruns | Closed: a shell swipe cleared it, and `JoinCutTest` now always lifts the finger. For `AGENTS.md` |
 | I-09 | 2026-12-18, about 10:58 | T12, stopping the tablet, ran `device.mjs release T12`, which released its phone4 lease as well; T09 then took phone4 for a few minutes, and the first 2 s of T12's screen recording showed another task's debug host | Those frames were cut from the GIF; a few minutes of waiting | Closed; the behaviour is now in `AGENTS.md` |
