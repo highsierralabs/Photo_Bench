@@ -113,6 +113,8 @@ class HostSetup(app: Application, private val picture: String, private val size:
                                 "neutral" -> TestPictures.neutral(size.width, size.height)
                                 // v1.2 (ED-11): columns numbered by colour, for the loupe's case.
                                 "columns" -> ColumnCard.bitmap(size.width, size.height)
+                                // v1.2 review repairs (3, 13): fine stripes over translucent white, for the loupe's detail.
+                                "detail" -> DetailCard.bitmap(size.width, size.height)
                                 else -> TestPictures.card(size.width, size.height)
                             }
                             try { FixtureUris.png(app, "host-$picture-${size.width}x${size.height}.png", bmp) } finally { bmp.recycle() }
