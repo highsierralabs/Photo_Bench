@@ -54,6 +54,17 @@ object BenchIcons {
      */
     @DrawableRes val ResetAll: Int = R.drawable.pb_ic_reset_all
 
+    // Version 1.2 (DC-02, T13 M9).
+    /** Preview (ED-10): an eye; opens the picture full screen as it will be saved. Label: `R.string.pb_preview`. */
+    @DrawableRes val Preview: Int = R.drawable.pb_ic_preview
+    /**
+     * Accept a pending change (JN-9's "Apply cut"): the same checkmark as [Check], named for what it does. Monochrome, tinted
+     * by Icon (nothing rests on green versus red); label it, e.g. `R.string.pb_apply_cut`.
+     */
+    @DrawableRes val Accept: Int = R.drawable.pb_ic_check
+    /** Drop a pending change (JN-9's "Cancel cut"): the same X as [Close]. Label it, e.g. `R.string.pb_cancel_cut`. */
+    @DrawableRes val Drop: Int = R.drawable.pb_ic_close
+
     /** Every icon with its name, in the order above (the debug host's icons scene). */
     val all: List<Pair<String, Int>> by lazy {
         listOf(
@@ -64,6 +75,7 @@ object BenchIcons {
             "Share" to Share, "Save" to Save, "Add" to Add, "Remove" to Remove, "Replace" to Replace, "Swap" to Swap,
             "LayoutRow" to LayoutRow, "LayoutColumn" to LayoutColumn, "LayoutGrid" to LayoutGrid, "Trim" to Trim,
             "Palette" to Palette, "Clean" to Clean, "Circle" to Circle, "CircleFilled" to CircleFilled, "ResetAll" to ResetAll,
+            "Preview" to Preview, "Accept" to Accept, "Drop" to Drop,
         )
     }
 }

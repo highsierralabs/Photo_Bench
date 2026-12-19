@@ -29,4 +29,10 @@
     <string name="pb_colour_blue">Blue</string>
     <string name="pb_colour_pink">Pink</string>
     <string name="pb_size_label">Size</string>
+    <!-- Version 1.2 (DC-02): the Preview page (ED-10) and the join's cut controls (JN-9). -->
+    <string name="pb_preview">Preview</string>
+    <string name="pb_close_preview">Close preview</string>
+    <string name="pb_preview_picture">Preview of the picture as it will be saved</string>
+    <string name="pb_apply_cut">Apply cut</string>
+    <string name="pb_cancel_cut">Cancel cut</string>
 </resources>
