@@ -19,7 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -212,7 +215,11 @@ class DebugHostActivity : HostActivity() {
                 }
                 val vm = viewModel<EditorViewModel>(key = "pb.editor", factory = EditorViewModel.factory(services, initial))
                 EditorHostProbe.vm = vm
-                CompositionLocalProvider(LocalServices provides services) {
+                // v1.3 review repairs (finding 6): pb.widthDp = N hosts the editor in a box N dp wide (centred);
+                // pb.fontScale = f sets the font scale the editor sees.
+                val base = LocalDensity.current
+                val fontScale = extras.string("pb.fontScale")?.toFloatOrNull() ?: base.fontScale
+                CompositionLocalProvider(LocalServices provides services, LocalDensity provides Density(base.density, fontScale)) {
                     // pb.hostRoom = true moves the editor down below the base's Recreate button, so a screenshot shows the
                     // whole top bar (Save included) at the window's full width (v1.1, M7).
                     val room = if (extras.string("pb.hostRoom") == "true") {
@@ -220,7 +227,11 @@ class DebugHostActivity : HostActivity() {
                     } else {
                         Modifier
                     }
-                    EditorScreen(vm, editorOwnTools(), onEvent = { EditorHostProbe.events += it }, modifier = room, probe = EditorHostProbe.probe)
+                    val width = extras.string("pb.widthDp")?.toIntOrNull()?.let { Modifier.requiredWidth(it.dp) } ?: Modifier
+                    // propagateMinConstraints as the Surface around it, so without pb.widthDp nothing changes.
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart, propagateMinConstraints = true) {
+                        EditorScreen(vm, editorOwnTools(), onEvent = { EditorHostProbe.events += it }, modifier = room.then(width), probe = EditorHostProbe.probe)
+                    }
                 }
                 if (extras.string("pb.probe") == "true") {
                     LaunchedEffect(vm) {

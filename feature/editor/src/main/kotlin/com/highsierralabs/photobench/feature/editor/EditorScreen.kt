@@ -11,8 +11,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -151,10 +158,8 @@ fun EditorScreen(
                     onUndo = { vm.undo() },
                     onRedo = { vm.redo() },
                     onReset = { vm.reset() },
-                    onHome = {
-                        vm.home()
-                        onEvent(EditorEvent.Home)
-                    },
+                    // The event carries the snapshot after finishPending (v1.3 review repairs, finding 1).
+                    onHome = { onEvent(vm.home()) },
                     onPreview = { vm.openPreview() },
                     onSave = { onEvent(EditorEvent.Save(vm.prepareSave())) },
                 )
@@ -274,40 +279,122 @@ private fun TopBar(
     onPreview: () -> Unit,
     onSave: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, modifier = Modifier.testTag(EditorTags.BACK)) {
-            Icon(painterResource(BenchIcons.Back), stringResource(CommonR.string.pb_back))
+    val bar: @Composable (BarFit, Boolean) -> Unit = { fit, probe ->
+        BarRow(
+            fit, probe, canUndo, canRedo, canReset, canHome, canPreview, canSave,
+            onBack, onUndo, onRedo, onReset, onHome, onPreview, onSave,
+        )
+    }
+    // v1.3 review repairs, finding 6 (PL-1): measured, not guessed. The bar is measured at its natural width with the
+    // labelled Save (at the window's own font scale), then with an icon-only Save; the first that fits is used. When even
+    // that does not fit at 48 dp targets (320 dp), every control takes an equal share of the width as its minimum touch size.
+    SubcomposeLayout(Modifier.fillMaxWidth().height(52.dp)) { c ->
+        val free = Constraints(maxHeight = c.maxHeight)
+        fun natural(fit: BarFit): Int = subcompose(fit) { bar(fit, true) }.sumOf { it.measure(free).width }
+        val fit = when {
+            natural(BarFit.LABELLED) <= c.maxWidth -> BarFit.LABELLED
+            natural(BarFit.ICON) <= c.maxWidth -> BarFit.ICON
+            else -> BarFit.COMPACT
         }
-        Spacer(Modifier.width(4.dp))
-        IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag(EditorTags.UNDO)) {
-            Icon(painterResource(BenchIcons.Undo), stringResource(CommonR.string.pb_undo))
+        val shown = subcompose("bar") {
+            if (fit == BarFit.COMPACT) {
+                val share = (c.maxWidth / BAR_CONTROLS).toDp().coerceIn(MIN_SHARE, 48.dp)
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides share) { bar(fit, false) }
+            } else {
+                bar(fit, false)
+            }
+        }.map { it.measure(c) }
+        layout(c.maxWidth, c.maxHeight) { shown.forEach { it.place(0, 0) } }
+    }
+}
+
+/** How the top bar fits its width (v1.3 review repairs, finding 6). */
+internal enum class BarFit {
+    /** Save with its icon and word. */
+    LABELLED,
+
+    /** Save as a tonal icon button, its word as its content description. */
+    ICON,
+
+    /** ICON, with the bar's padding gone and every control's touch width an equal share of the bar (at least 40 dp). */
+    COMPACT,
+}
+
+private const val BAR_CONTROLS = 7
+private val MIN_SHARE = 40.dp
+
+@Composable
+private fun BarRow(
+    fit: BarFit,
+    probe: Boolean,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    canReset: Boolean,
+    canHome: Boolean,
+    canPreview: Boolean,
+    canSave: Boolean,
+    onBack: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onReset: () -> Unit,
+    onHome: () -> Unit,
+    onPreview: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val compact = fit == BarFit.COMPACT
+    // A probe is measured, never placed: no tags and no labels (its nodes stay in the unmerged semantics tree), so tests
+    // and TalkBack find one bar.
+    fun tag(t: String): Modifier = if (probe) Modifier else Modifier.testTag(t)
+    @Composable
+    fun label(id: Int): String? = if (probe) null else stringResource(id)
+    val rowModifier = if (probe) Modifier.clearAndSetSemantics {} else Modifier.fillMaxWidth()
+    Row(rowModifier.fillMaxHeight().padding(horizontal = if (compact) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, modifier = tag(EditorTags.BACK)) {
+            Icon(painterResource(BenchIcons.Back), label(CommonR.string.pb_back))
         }
-        IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag(EditorTags.REDO)) {
-            Icon(painterResource(BenchIcons.Redo), stringResource(CommonR.string.pb_redo))
+        if (!compact) Spacer(Modifier.width(4.dp))
+        IconButton(onClick = onUndo, enabled = canUndo, modifier = tag(EditorTags.UNDO)) {
+            Icon(painterResource(BenchIcons.Undo), label(CommonR.string.pb_undo))
+        }
+        IconButton(onClick = onRedo, enabled = canRedo, modifier = tag(EditorTags.REDO)) {
+            Icon(painterResource(BenchIcons.Redo), label(CommonR.string.pb_redo))
         }
         // ED-9: asks nothing; Undo takes it back. Not BenchIcons.Reset, which is the geometry tool's "reset crop".
-        IconButton(onClick = onReset, enabled = canReset, modifier = Modifier.testTag(EditorTags.RESET)) {
-            Icon(painterResource(BenchIcons.ResetAll), stringResource(CommonR.string.pb_reset))
+        IconButton(onClick = onReset, enabled = canReset, modifier = tag(EditorTags.RESET)) {
+            Icon(painterResource(BenchIcons.ResetAll), label(CommonR.string.pb_reset))
         }
         // ED-13 (v1.3): right of Reset; enabled with nothing to reset too. The app asks about unsaved changes, not this screen.
-        IconButton(onClick = onHome, enabled = canHome, modifier = Modifier.testTag(EditorTags.HOME)) {
-            Icon(painterResource(BenchIcons.Home), stringResource(CommonR.string.pb_home))
+        IconButton(onClick = onHome, enabled = canHome, modifier = tag(EditorTags.HOME)) {
+            Icon(painterResource(BenchIcons.Home), label(CommonR.string.pb_home))
         }
-        Spacer(Modifier.weight(1f))
+        // A probe has no flexible gap: it is measured at its natural width.
+        if (!probe) Spacer(Modifier.weight(1f))
         // ED-10: beside Save, the other way to see the result (Back, Undo, Redo, Reset ... Preview, Save).
-        IconButton(onClick = onPreview, enabled = canPreview, modifier = Modifier.testTag(EditorTags.PREVIEW)) {
-            Icon(painterResource(BenchIcons.Preview), stringResource(CommonR.string.pb_preview))
+        IconButton(onClick = onPreview, enabled = canPreview, modifier = tag(EditorTags.PREVIEW)) {
+            Icon(painterResource(BenchIcons.Preview), label(CommonR.string.pb_preview))
         }
-        // v1.3: Material's padding for a button with a leading icon (16 dp start, not 24), so the bar keeps room with Home in it.
-        FilledTonalButton(
-            onClick = onSave,
-            enabled = canSave,
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-            modifier = Modifier.padding(end = 4.dp).testTag(EditorTags.SAVE),
-        ) {
-            Icon(painterResource(BenchIcons.Save), null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(CommonR.string.pb_save))
+        if (fit == BarFit.LABELLED) {
+            // v1.3: Material's padding for a button with a leading icon (16 dp start, not 24), so the bar keeps room with Home in it.
+            FilledTonalButton(
+                onClick = onSave,
+                enabled = canSave,
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                modifier = Modifier.padding(end = 4.dp).then(tag(EditorTags.SAVE)),
+            ) {
+                Icon(painterResource(BenchIcons.Save), null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                // The probe measures the word too.
+                Text(stringResource(CommonR.string.pb_save))
+            }
+        } else {
+            // The same tonal fill marks it as the main action; TalkBack reads "Save".
+            FilledTonalIconButton(
+                onClick = onSave,
+                enabled = canSave,
+                modifier = Modifier.padding(end = if (compact) 0.dp else 4.dp).then(tag(EditorTags.SAVE)),
+            ) {
+                Icon(painterResource(BenchIcons.Save), label(CommonR.string.pb_save))
+            }
         }
     }
 }

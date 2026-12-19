@@ -44,7 +44,8 @@ class HomeTest {
 
             rig.click(EditorTags.HOME)
             val first = synchronized(EditorHostProbe.events) { EditorHostProbe.events.toList() }
-            assertEquals("Home did not raise exactly one Home event", listOf<EditorEvent>(EditorEvent.Home), first)
+            val snap = rig.main { it.snapshot.value }
+            assertEquals("Home did not raise exactly one Home event", listOf<EditorEvent>(EditorEvent.Home(snap)), first)
             assertEquals("Home changed the document", opened, rig.committed())
             assertEquals("Home changed the history", n, rig.historySize())
 
@@ -52,7 +53,9 @@ class HomeTest {
             assertEquals(GeometryTool.ID, rig.main { it.toolId })
             rig.click(EditorTags.HOME)
             val second = synchronized(EditorHostProbe.events) { EditorHostProbe.events.toList() }
-            assertEquals("Home with a tool open", listOf<EditorEvent>(EditorEvent.Home, EditorEvent.Home), second)
+            val snap2 = rig.main { it.snapshot.value }
+            assertEquals("Home with a tool open", listOf<EditorEvent>(EditorEvent.Home(snap), EditorEvent.Home(snap2)), second)
+            assertEquals("the second Home's snapshot lost the open tool", GeometryTool.ID, snap2.toolId)
             assertEquals("Home closed the tool (Back would)", GeometryTool.ID, rig.main { it.toolId })
             assertEquals("Home changed the history", n, rig.historySize())
             TestReport.line("T05 home: events $second, tool ${rig.main { it.toolId }}, history $n")

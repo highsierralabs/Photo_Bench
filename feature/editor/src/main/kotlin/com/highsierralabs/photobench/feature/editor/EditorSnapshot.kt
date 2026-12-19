@@ -31,6 +31,10 @@ sealed interface EditorEvent {
      * (v1.3, ED-13) Go straight to the app's home screen, the whole flow ended. The app asks first, with Back's question,
      * when there are unsaved changes. Raised after the active session's finishPending() (a text draft is committed) and with
      * any leftover gesture proposal dropped; the active tool stays, so after the app's "Keep" the screen is as it was.
+     *
+     * [snapshot] is the editor's state taken after that (v1.3 review repairs, finding 1): what finishPending committed (a
+     * typed text without Done) is in its history. The app judges and persists from it, not from the value its collector of
+     * [EditorViewModel.snapshot] last received, which arrives only after the click has been handled.
      */
-    data object Home : EditorEvent
+    data class Home(val snapshot: EditorSnapshot) : EditorEvent
 }
