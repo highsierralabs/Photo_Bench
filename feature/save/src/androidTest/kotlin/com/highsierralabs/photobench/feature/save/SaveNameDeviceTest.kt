@@ -2,7 +2,12 @@ package com.highsierralabs.photobench.feature.save
 
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
@@ -77,6 +82,51 @@ class SaveNameDeviceTest : SaveCaseSupport() {
         assertTrue("the result names the stored name", text(SaveTags.RESULT_NAME)!!.endsWith(stored2))
         assertEquals("$typed.jpg was taken, so a number was added.", text(SaveTags.RESULT_TAKEN))
         report("taken: asked \"$typed.jpg\" again, stored $stored2, result says it was taken")
+    }
+
+    /**
+     * OUT-7 v1.3 (M8): a cleared field shows nothing inside it, not the default greyed; only the line under it names the
+     * default. It stays empty across a format change and a recreate, and Save stores the default name.
+     */
+    @Test
+    fun clearedFieldStaysEmpty() {
+        launch("pb.picture" to "small")
+        val default = "${Limits.TEST_NAME_PREFIX}small_edited"
+        assertEquals(default, fieldText())
+        val f = compose.onNodeWithTag(SaveTags.NAME)
+        f.performClick() // focused, as the operator's was (the keyboard up)
+        f.performTextClearance()
+        compose.waitForIdle()
+        assertClearedShowsNoDefault(default, ".jpg", "focused, just cleared")
+
+        click(SaveTags.FORMAT_PNG)
+        compose.onNodeWithTag(SaveTags.FORMAT_PNG).assertIsSelected()
+        assertClearedShowsNoDefault(default, ".png", "after PNG was chosen")
+
+        // A configuration change: the ViewModel stays, the host makes a new document (a new session), the field stays empty.
+        SaveHost.doc = null
+        scenario!!.recreate()
+        compose.waitUntil(60_000) { SaveHost.doc != null }
+        waitTag(SaveTags.NAME)
+        compose.onNodeWithTag(SaveTags.FORMAT_PNG).assertIsSelected()
+        assertClearedShowsNoDefault(default, ".png", "after a recreate")
+
+        click(SaveTags.SAVE)
+        val p = waitSaved()
+        assertUnderSaveFolder(p)
+        assertEquals("an empty field saves under the default", "$default.png", p.displayName)
+        report("cleared: field empty, no node in it shows $default, the line names it; kept over PNG and a recreate; stored ${p.displayName}")
+    }
+
+    private fun assertClearedShowsNoDefault(default: String, suffix: String, at: String) {
+        compose.waitForIdle()
+        assertEquals("the field's text is empty ($at)", "", fieldText())
+        val inside = compose.onAllNodes(hasAnyAncestor(hasTestTag(SaveTags.NAME)) and hasText(default), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        assertTrue("a node inside the field shows the default ($at): ${inside.size}", inside.isEmpty())
+        val merged = compose.onNodeWithTag(SaveTags.NAME).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).orEmpty()
+        assertFalse("the field's merged text holds the default ($at): $merged", merged.any { it.text == default })
+        assertEquals("the line under the field names the default ($at)", SaveWording.nameEmpty(default + suffix), message())
     }
 
     @Test

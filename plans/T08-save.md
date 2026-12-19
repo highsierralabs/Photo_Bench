@@ -145,7 +145,8 @@ stored.
 - **Rules** (`SaveName`, pure): leading and trailing spaces trimmed; refused, with one short message under the field and
   Save (and Save scaled) disabled: any of `/ \ : * ? " < > |` (the message names the character), a control character, a
   leading dot, more than 120 characters (after trimming). An empty field (after trimming) saves under the default name; the
-  field says so in its supporting text ("Left empty, it is saved as <default>.jpg") and its placeholder is the default.
+  field says so in its supporting text ("Left empty, it is saved as <default>.jpg") and its placeholder is the default
+  (the placeholder removed in v1.3, M8).
 - **Untouched follows the default.** Until the user edits the text, the field holds the current default (a new document
   gives a new default); a format change changes only the suffix beside it. Once edited (even cleared) the text stays.
 - **Keyboard.** IME action Done clears the focus and hides the keyboard. With the keyboard up the panel keeps its height
@@ -209,6 +210,21 @@ name typed is the name stored, or the field refuses it with a message saying why
   cases comes back from `DisplayNames.sanitise` unchanged; only a device test can reach imaging).
 - Not mine: the `_clean` suffix lost under the byte cap (`feature/clean/CleanFileName.kt`, T09).
 
+**M8. Version 1.3 (DC-04): the empty name field (OUT-7 v1.3 note, `architecture.md` §13.1).** The operator: a cleared
+field still showed the old name (the greyed placeholder) until typing began. Goal: a cleared field shows nothing inside it;
+the supporting line ("Left empty, it is saved as ...") stays the only place the default appears.
+- Cause (read, then confirmed on screen): `NameRow`'s `OutlinedTextField` had `placeholder = { Text(n.defaultBase) }`.
+  Removed. The second `OutlinedTextField` (Other's maximum size) has no placeholder; nothing else puts the default back
+  in a cleared field: `NameField.edited("")` sets `touched`, `withDefault` keeps a touched text (a new document after a
+  recreate), `setFormat` does not touch the name, and the ViewModel survives a configuration change.
+- Decisions: no state change, so no new JVM case (`SaveNameTest.untouchedFollowsTheDefaultAndEditedStays` already
+  covers a cleared field across a new document); "prefilled and following the default until edited" unchanged.
+- Acceptance: new device case `SaveNameDeviceTest.clearedFieldStaysEmpty`: clear the field; its EditableText is empty
+  and no node inside the field (unmerged tree) shows the default; the line under it names `<default>.jpg`; PNG chosen:
+  still empty, the line names `.png`; the activity recreated (the ViewModel kept, a new document from the host): still
+  empty; Save stores `<default>.png`. Seen to fail once with the placeholder put back. Screenshots portrait and landscape
+  of a cleared field. `check-task T08 --device --on phone2` exits 0.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T08` exits 0.
@@ -246,6 +262,10 @@ name typed is the name stored, or the field refuses it with a message saying why
 - Device `SaveNameDeviceTest.refusedCharacterDisablesSave` (OUT-7, 2 of 3): type a name with `:`; the message under the
   field names it and Save is disabled; nothing is saved; removing it enables Save. Planted fault: the rule lets `:` pass.
 - `node scripts/check-task.mjs T08 --device --on phone2` exits 0.
+
+**Version 1.3 (M8, OUT-7 v1.3 note):** device `SaveNameDeviceTest.clearedFieldStaysEmpty`: clear the focused field; its
+text is empty and no node inside it shows the default; the line under it names the default; the same after PNG and after a
+recreate; Save stores `<default>.png`. Planted fault: the placeholder put back.
 
 `ShareReceiverActivity` is in the same test APK and shares its user id, so its read does not prove the grant works across apps; a test inside one package cannot show that, so sharing into a second app on the emulator is an inspection (`architecture.md` §6, OUT-6).
 
@@ -385,6 +405,25 @@ If `SavePanelCapTest`'s 64 MP export runs the emulator out of memory, that is a 
     dot." under it, Save greyed, all above the keyboard. Landscape, keyboard closed (`l-trailing-dot`): the side panel's
     footer with the same red field, message and greyed Save. The byte message was not seen on screen (`input text`
     cannot type non-ASCII); its text is a JVM case.
+
+- [x] M8 Version 1.3 (DC-04): the empty name field (2026-12-18, about 10:35 to 10:52 by the clock). Milestone written
+  before code. `SavePanel.kt` `NameRow`: the `placeholder` removed (and its now unused `TextOverflow` import); new device
+  case `SaveNameDeviceTest.clearedFieldStaysEmpty`. No state logic touched, so no JVM case added (a cleared field across
+  a new document is `SaveNameTest.untouchedFollowsTheDefaultAndEditedStays`). No existing case asserted the placeholder.
+  - Seen to fail first, on the code as it was (`device.mjs instrument --class ...SaveNameDeviceTest#clearedFieldStaysEmpty
+    --on phone2`): `a node inside the field shows the default (focused, just cleared): 1` (SaveNameDeviceTest.kt:126),
+    which also confirms the cause.
+  - After: `node scripts/check-task.mjs T08 --device --on phone2` (57 s): `JVM 44/44 passed`, `device 11/11 passed`,
+    `CHECK PASS T08`; new report line `cleared: field empty, no node in it shows pbtest_small_edited, the line names it;
+    kept over PNG and a recreate; stored pbtest_small_edited.png`; the other report lines unchanged.
+  - Seen (`.tmp/T08/v13/*.png`, phone2, light, opened with the Read tool), host with `pb.picture=small`: portrait
+    (`p-open`) the field prefilled `pbtest_small_edited` `.jpg`; cleared by backspaces with the keyboard up
+    (`p-cleared-kbd`): the outlined field empty, label "File name" on its border, ".jpg" beside it, "Left empty, it is
+    saved as pbtest_small_edited.jpg" under it, Save enabled. Landscape (`l-open`, `l-cleared-kbd` the compact row with
+    an empty field and Save beside it; `l-cleared` keyboard closed by Back, still focused: cursor at the left of an empty
+    field, the line under it naming the default). PNG chosen, then the host's Recreate button (`l-png-recreated`): PNG
+    selected, the field unfocused and empty with "File name" resting inside it as Material's label, ".png" beside it,
+    "Left empty, it is saved as pbtest_small_edited.png".
 
 Failed repairs: none. (One check fault fixed: the first device run compared MediaStore URIs, which name the volume
 `external_primary` in the saver and `external` in `MediaStoreFixtures`: the check compares row ids now.)
@@ -586,6 +625,10 @@ Numbers are starting values the executor may move with an entry here.
   gets "<asked> could not be stored as typed." rather than a claim of a clash. The old JVM case's `Lake_2.jpg` was not
   the saver's form and is now that neutral case.
 
+- 2026-12-18 (M8). The name field has no placeholder (`architecture.md` §13.1): the supporting line is the one place the
+  default shows. The label stays: an unfocused empty field shows "File name" resting inside it (Material's label, not a
+  name), which says what the box is for. The "follows the default until edited" rule is unchanged.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan and T13's plan settled all eight (2026-12-17). Each request's fate is at its start. None open.
@@ -653,6 +696,12 @@ number was added only when one was. 44 JVM, 10 device, `CHECK PASS T08` on phone
 screen (not typeable by `input text`); MediaStore's own behaviour at exactly 200 bytes plus a number (the saver's cap is
 T04's and was not re-measured); Android 10. Outside these paths: `feature/clean/CleanFileName.kt` (T09) still loses
 `_clean` under the saver's byte cap (the review's third example).
+
+Version 1.3 (M8, 2026-12-18): a cleared name field shows nothing inside it; the line under it names the default; the
+field stays empty over a format change and a recreate; Save stores the default. One line removed from `SavePanel.kt`, one
+device case (seen to fail on the old code), `CHECK PASS T08` on phone2 (44 JVM, 11 device). Not verified: the app's own
+sheet and side panel (T10's end-to-end case), a physical rotation (the recreate button and `ActivityScenario.recreate`
+stand for it: both are a configuration change with the ViewModel kept), dark theme, Android 10, the operator's phone.
 
 Retrospective: the first layout put the result lines at the end of the scrolling column, where in target mode they were
 below the visible part on a phone; only the screenshots showed it. The footer that never scrolls fixed it in every state.

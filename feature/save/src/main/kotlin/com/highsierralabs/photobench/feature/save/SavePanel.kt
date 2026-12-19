@@ -32,7 +32,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -248,8 +247,8 @@ private val COMPACT_BELOW = 300.dp
 
 /**
  * The file name (M5, OUT-7): the base as text, the suffix beside it from the format choice. Prefilled with the default and
- * following it until edited; a refused name says why under the field (and Save is disabled); an empty one says what it
- * will be saved as. Done on the keyboard closes it and saves, as Save would (M6): `SaveController.save` does nothing
+ * following it until edited; a refused name says why under the field (and Save is disabled); an empty one shows nothing
+ * inside the field (no placeholder, v1.3) and says under it what it will be saved as. Done on the keyboard closes it and saves, as Save would (M6): `SaveController.save` does nothing
  * unless the plain Save is on offer and the name is valid, so a refused name, a search or an offer only closes the
  * keyboard. A file name wants no suggestions, autocorrect or capitals ([NoSuggestions]); spaces and emoji stay possible.
  * [inlineSave]: the compact form's Save beside the field.
@@ -268,7 +267,7 @@ private fun NameRow(state: SaveUiState, c: SaveController, inlineSave: Boolean, 
             value = n.text,
             onValueChange = { c.setName(it) },
             label = { Text(SaveWording.NAME_LABEL) },
-            placeholder = { Text(n.defaultBase, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            // No placeholder (v1.3, M8): a cleared field shows nothing inside it; the line under it names the default.
             singleLine = true,
             isError = check is NameCheck.Refused,
             supportingText = when (check) {
