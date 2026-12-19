@@ -91,6 +91,49 @@ class MarkupRotateTest {
         }
     }
 
+    /**
+     * (review-11, finding 3) A tall fresh text near the picture's right edge, so its handle takes the left side (its knob on
+     * the +-180 degree line about the centre). A short lift from 5 px above the knob to 5 px below, and a drag away and
+     * back across that line, are no turn: the history count stays the same.
+     * Planted fault: the finger's turn not wrapped into (-180, 180].
+     */
+    @Test
+    fun acrossTheLeftKnobsLineIsNoStep() {
+        Dev.launch().use { sc ->
+            val pr = Dev.pictureRect(sc)
+            val q = Vec2(pr.right - 60.0, (pr.top + pr.bottom) / 2.0)
+            val sw = Dev.sourceToWindow(sc)
+            val id = Dev.onMain(sc) { st ->
+                val d = st.session.committed
+                val a = SizeConversion.placement(sw, q)!!
+                val t = Mark.Text(d.nextMarkId(), a, red, 1.0, "AB\nAB\nAB", 200.0 * SizeConversion.sourcePerScreen(sw), Backing.OUTLINE)
+                st.commitDirect(d.copy(marks = d.marks + t))
+                t.id
+            }
+            Dev.settle()
+            val c0 = Dev.markOnWindow(sc, text(sc, id))
+            Dev.tapAt(c0)
+            assertEquals("the tap did not select the text", id, Dev.onMain(sc) { MarkupProbe.session!!.interaction.state.selectedId })
+            Dev.settle()
+            // Selecting a text can change the controls' height and so move the picture: the centre read again.
+            val c = Dev.markOnWindow(sc, text(sc, id))
+            val knob = handleOnWindow(sc)
+            TestReport.line("T06 rotate line: centre $c, knob $knob")
+            assertTrue("the handle is not on the text's left: $knob, centre $c", knob.x < c.x - 100 && kotlin.math.abs(knob.y - c.y) < 2.0)
+            val before = text(sc, id)
+            val h0 = Dev.history(sc)
+            com.highsierralabs.photobench.testing.InputInjector.drag(listOf(knob + Vec2(0.0, -5.0), knob + Vec2(0.0, 5.0)), 200, 60)
+            Dev.settle()
+            TestReport.line("T06 rotate line: short lift across the line, history $h0 -> ${Dev.history(sc)}")
+            assertEquals("a short lift across the left knob's line added a history step", h0, Dev.history(sc))
+            com.highsierralabs.photobench.testing.InputInjector.drag(listOf(knob + Vec2(0.0, -5.0), knob + Vec2(-30.0, -60.0), knob + Vec2(0.0, 5.0)), 600, 60)
+            Dev.settle()
+            TestReport.line("T06 rotate line: drag away and back across the line, history $h0 -> ${Dev.history(sc)}")
+            assertEquals("a drag away and back across the left knob's line added a history step", h0, Dev.history(sc))
+            assertEquals("the text changed", before, text(sc, id))
+        }
+    }
+
     @Test
     fun handleTurnsTheText() {
         Dev.launch().use { sc ->

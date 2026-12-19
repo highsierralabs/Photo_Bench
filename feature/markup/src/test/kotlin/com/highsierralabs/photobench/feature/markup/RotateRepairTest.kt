@@ -80,9 +80,12 @@ class RotateRepairTest {
         assertTrue("after the lift the handle stays where the finger left it: $after", near(after, Affine.rotateDegrees(20.0, c.x, c.y).mapPoint(knob), 1e-6))
     }
 
-    /** The same text with the picture panned so that no side of the outline reaches the viewport: the fallback (the top). */
+    /**
+     * The same text with the picture panned so that no side of the outline reaches the viewport. Since the reserve repair
+     * (review-11, finding 2) the last fallback is the top's knob clamped into the visible picture (was: the top's middle).
+     */
     @Test
-    fun noSideInSightFallsBackToTheTop() {
+    fun noSideInSightClampsIntoTheViewport() {
         val s = Affine.scale(0.704) then Affine.translate(-1508.0, -656.0)
         val host = FakeHost(doc(), s)
         host.viewport = IntSize(800, 800)
@@ -92,13 +95,13 @@ class RotateRepairTest {
         val t = Mark.Text(d.nextMarkId(), Affine.translate(1500.0, 1500.0), red, 1.0, "AB", 280.0, Backing.OUTLINE)
         host.commit(d.copy(marks = d.marks + t))
         store.state = store.state.copy(selectedId = t.id)
-        val (foot, _) = ix.rotateStem()!!
-        val q = ix.selectionQuad(t)
-        assertTrue("the top side's middle", near(foot, (q[0] + q[1]) * 0.5, 1e-6))
+        val (_, knob) = ix.rotateStem()!!
+        val touch = MarkupInteraction.HANDLE_TOUCH_DP * DENSITY
+        assertTrue("the knob is clamped into the viewport: $knob", knob.x in (touch - 1e-6)..(800 - touch + 1e-6) && knob.y in (touch - 1e-6)..(800 - touch + 1e-6))
     }
 
     /** RotateTest's setup: a picture 4000 x 3000 fitted at a quarter at (20, 30); a level text selected at (500, 400). */
-    private class Level {
+    private class Level(kind: MarkKind? = null) {
         val s0 = Affine.scale(0.25) then Affine.translate(20.0, 30.0)
         val host = FakeHost(doc(), s0)
         val store = FieldStore()
@@ -111,6 +114,7 @@ class RotateRepairTest {
             val d = host.committed
             t = Mark.Text(d.nextMarkId(), a, 0xFFE53935.toInt(), 1.0, "Hello world", 100.0, Backing.OUTLINE)
             host.commit(d.copy(marks = d.marks + t))
+            if (kind != null) ix.setKind(kind)
             ix.tap(q)
             assertEquals(t.id, store.state.selectedId)
         }
@@ -187,8 +191,8 @@ class RotateRepairTest {
     // ------------------------------------------------------------------ stranger 4, item 1: the text follows the finger
 
     /** Drives [ix] through ui/common's real pointer rules (touch slop 8 dp), as the overlay does. */
-    private class Finger(val ix: MarkupInteraction) {
-        val rules = com.highsierralabs.photobench.ui.common.ToolPointerRules((8 * DENSITY).toFloat(), false)
+    private class Finger(val ix: MarkupInteraction, immediate: Boolean = false) {
+        val rules = com.highsierralabs.photobench.ui.common.ToolPointerRules((8 * DENSITY).toFloat(), immediate)
 
         private fun run(events: List<com.highsierralabs.photobench.ui.common.ToolPointerRules.Event>) {
             for (e in events) when (e) {
@@ -248,5 +252,108 @@ class RotateRepairTest {
         // A short drag back to within the snap: level.
         f.stroke(arc(l, -4.5, 2))
         assertEquals(0.0, angle(l.text(), l.host.s), 1e-9)
+    }
+
+    // ------------------------------------------------------------------ review-11 (the reserve repair)
+
+    /** The reviewer's picture and transform (density 2), 800 x 800 viewport, a fresh level text at screen (700, 400). */
+    private class Reviewer(content: String, at: Vec2 = Vec2(700.0, 400.0), placed: Boolean = true) {
+        val s = Affine.scale(0.704) then Affine.translate(-1508.0, -656.0)
+        val host = FakeHost(doc(), s).also { it.viewport = IntSize(800, 800) }
+        val store = FieldStore()
+        val ix = interaction(host, store)
+        val t: Mark.Text
+
+        init {
+            val d = host.committed
+            val a = if (placed) SizeConversion.placement(s, at)!! else Affine.translate(2000.0, 1500.0)
+            t = Mark.Text(d.nextMarkId(), a, 0xFFE53935.toInt(), 1.0, content, 280.0, Backing.OUTLINE)
+            host.commit(d.copy(marks = d.marks + t))
+            store.state = store.state.copy(selectedId = t.id)
+        }
+
+        fun text(): Mark.Text = host.committed.marks.first { it.id == t.id } as Mark.Text
+    }
+
+    /**
+     * Finding 3 and the regression: from 5 px above the left knob to 5 px below it (the finger's angle about the centre goes
+     * from about -178.6 to +178.6 degrees) is no turn: no history step, the text the same value, redo kept. Both as a drag
+     * away and back (past the slop) and as a short lift (under it).
+     */
+    @Test
+    fun acrossTheLeftKnobsLineIsNoStep() {
+        val r = Reviewer("AB\nAB\nAB")
+        assertTrue("the placement holds a negative zero", r.t.affine.hasNegativeZero())
+        val (_, knob) = r.ix.rotateStem()!!
+        val c = (r.t.affine then r.s).mapPoint(Vec2.ZERO)
+        assertTrue("the left knob: $knob", knob.x < c.x - 100 && kotlin.math.abs(knob.y - c.y) < 1e-6)
+        // Something to redo: a style change undone.
+        val d0 = r.host.committed
+        r.host.commit(d0.copy(marks = d0.marks.map { if (it.id == r.t.id) (it as Mark.Text).copy(colour = 0xFF1E88E5.toInt()) else it }))
+        r.host.undo(); r.ix.onCommittedChanged(r.host.committed)
+        r.store.state = r.store.state.copy(selectedId = r.t.id)
+        val h0 = r.host.history
+        assertTrue("redo available", r.host.session.history.canRedo)
+        val above = knob + Vec2(0.0, -5.0)
+        val below = knob + Vec2(0.0, 5.0)
+        assertTrue("the angles straddle 180: ${MarkupInteraction.screenAngleDeg(above - c)} ${MarkupInteraction.screenAngleDeg(below - c)}",
+            MarkupInteraction.screenAngleDeg(above - c) < -178.0 && MarkupInteraction.screenAngleDeg(below - c) > 178.0)
+        val f = Finger(r.ix)
+        f.stroke(listOf(above, knob + Vec2(-30.0, -60.0), below))
+        assertEquals("a drag across the line and back: no step", h0, r.host.history)
+        assertEquals(r.t, r.text())
+        assertTrue("redo kept", r.host.session.history.canRedo)
+        f.stroke(listOf(above, below))
+        assertEquals("a short lift across the line: no step", h0, r.host.history)
+        assertEquals(r.t, r.text())
+        assertTrue("redo kept", r.host.session.history.canRedo)
+        // Across the line for real: a small turn, not one of nearly 360 (live and committed).
+        r.ix.dragStart(above)
+        r.ix.drag(Affine.rotateDegrees(-30.0, c.x, c.y).mapPoint(above))
+        assertEquals("live: -30", -30.0, angle(r.host.shown.marks.first { it.id == r.t.id }, r.s), 1e-6)
+        r.ix.drag(Affine.rotateDegrees(20.0, c.x, c.y).mapPoint(above))
+        r.ix.dragEnd()
+        assertEquals("crossing the line on the way: +20", 20.0, angle(r.text(), r.s), 1e-6)
+    }
+
+    /** Finding 11: with Freehand chosen (the immediate-start pointer mode) a short drag on the handle still turns the text. */
+    @Test
+    fun shortTurnWithFreehandChosen() {
+        val l = Level(MarkKind.FREEHAND)
+        assertTrue(l.ix.startImmediately)
+        val f = Finger(l.ix, immediate = true)
+        val h0 = l.host.history
+        f.stroke(arc(l, 6.0, 3))
+        assertEquals("a short drag turns the text by its own angle", 6.0, angle(l.text(), l.host.s), 1e-6)
+        assertEquals(h0 + 1, l.host.history)
+        f.stroke(arc(l, 30.0, 8))
+        assertEquals("a long one too", 36.0, angle(l.text(), l.host.s), 1e-6)
+    }
+
+    /**
+     * Finding 2: three lines of 17 characters centred at source (2000, 1500), the viewport inside the outline: no side's
+     * knob line crosses the viewport. The handle is still in the viewport, reachable, and turns the text.
+     */
+    @Test
+    fun tallTextZoomedInKeepsAReachableHandle() {
+        val line = "ABCDEFGHIJKLMNOPQ"
+        val r = Reviewer("$line\n$line\n$line", placed = false)
+        val (foot, knob) = r.ix.rotateStem() ?: throw AssertionError("no rotate handle")
+        val touch = MarkupInteraction.HANDLE_TOUCH_DP * DENSITY
+        assertTrue("the handle is in the viewport, its touch area too: $knob",
+            knob.x >= touch - 1e-6 && knob.x <= 800 - touch + 1e-6 && knob.y >= touch - 1e-6 && knob.y <= 800 - touch + 1e-6)
+        val q = r.ix.selectionQuad(r.t)
+        val onOutline = (0 until 4).minOf { segDist(foot, q[it], q[(it + 1) % 4]) }
+        assertEquals("the stem's foot is on the outline", 0.0, onOutline, 1e-6)
+        assertTrue(r.ix.claim(knob))
+        val c = (r.t.affine then r.s).mapPoint(Vec2.ZERO)
+        val h0 = r.host.history
+        r.ix.dragStart(knob)
+        r.ix.drag(Affine.rotateDegrees(15.0, c.x, c.y).mapPoint(knob))
+        val live = r.ix.rotateStem(live = true)!!.second
+        assertTrue("the knob turns with the text: $live", near(live, Affine.rotateDegrees(15.0, c.x, c.y).mapPoint(knob), 1e-6))
+        r.ix.dragEnd()
+        assertEquals(h0 + 1, r.host.history)
+        assertEquals(15.0, angle(r.text(), r.s), 1e-6)
     }
 }

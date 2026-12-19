@@ -451,6 +451,15 @@ class MarkupInteraction(
      * the side and the knob, a stem's length outward.
      */
     private fun rotateStemAt(m: Mark.Text, side: Int, t: Double = 0.5): Pair<Vec2, Vec2> {
+        if (side == FREE_SIDE) {
+            // The last fallback (review-11, finding 2): a knob kept in the text's own terms, its stem from the nearest point
+            // of the outline.
+            val local = freeKnob?.takeIf { it.first == m.id }?.second ?: return rotateStemAt(m, 0, 0.5)
+            val knob = (m.affine then host.sourceToScreen).mapPoint(local)
+            val q = selectionQuad(m)
+            val foot = (0 until 4).map { nearestOnSegment(knob, q[it], q[(it + 1) % 4]) }.minByOrNull { (it - knob).length }!!
+            return foot to knob
+        }
         val (a, b, dir) = outlineSide(m, side)
         val foot = a + (b - a) * t
         return foot to foot + dir * (ROTATE_STEM_DP * density())
@@ -510,7 +519,24 @@ class MarkupInteraction(
         val e = ON_EDGE_PX
         val edge = RectD(vis.left - e, vis.top - e, vis.right + e, vis.bottom + e)
         for (i in order) placeAlong(m, i, edge)?.let { return i to it }
-        return 0 to 0.5
+        // No side's knob line reaches the visible picture (a tall text zoomed in; review-11, finding 2): the top's knob
+        // clamped into the visible picture, inset as above, kept in the text's own terms so it turns with the text.
+        val top = rotateStemAt(m, 0, 0.5).second
+        val clamped = Vec2(top.x.coerceIn(inset.left, maxOf(inset.left, inset.right)), top.y.coerceIn(inset.top, maxOf(inset.top, inset.bottom)))
+        val inv = (m.affine then host.sourceToScreen).inverse() ?: return 0 to 0.5
+        freeKnob = m.id to inv.mapPoint(clamped)
+        return FREE_SIDE to 0.5
+    }
+
+    /** The last fallback's knob (text id, local point), set by [rotatePlace]. */
+    private var freeKnob: Pair<Long, Vec2>? = null
+
+    private fun nearestOnSegment(p: Vec2, a: Vec2, b: Vec2): Vec2 {
+        val ab = b - a
+        val l2 = ab.x * ab.x + ab.y * ab.y
+        if (l2 < 1e-18) return a
+        val k = (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2).coerceIn(0.0, 1.0)
+        return a + ab * k
     }
 
     /**
@@ -550,12 +576,15 @@ class MarkupInteraction(
 
     /** The text of a turn at finger point [at]: turned on screen about its centre, its screen angle snapped to level. */
     private fun rotated(g: Gesture.Rotate, at: Vec2): Mark.Text {
-        val alpha = snapLevel(g.alpha0 + (screenAngleDeg(at - g.centre) - g.beta0))
+        // The finger's turn about the centre wrapped into (-180, 180], so a path across the +-180 degree line (the left
+        // knob's) is a small turn, not one of nearly 360 (review-11, finding 3).
+        val alpha = snapLevel(g.alpha0 + wrapDeg(screenAngleDeg(at - g.centre) - g.beta0))
+        val turn = wrapDeg(alpha - g.alpha0)
         // No turn (back at the start angle, or snapped to it): the text unchanged, so no history step (review-10, finding 3).
-        if (kotlin.math.abs(alpha - g.alpha0) < NO_TURN_DEG) return g.mark
+        if (kotlin.math.abs(turn) < NO_TURN_DEG) return g.mark
         val s = host.sourceToScreen
         val inv = s.inverse() ?: return g.mark
-        return g.mark.copy(affine = positiveZeros(g.mark.affine then s then Affine.rotateDegrees(alpha - g.alpha0, g.centre.x, g.centre.y) then inv))
+        return g.mark.copy(affine = positiveZeros(g.mark.affine then s then Affine.rotateDegrees(turn, g.centre.x, g.centre.y) then inv))
     }
 
     /** The picture on screen clipped to the viewport (the whole picture rectangle when the viewport is not known). */
@@ -731,11 +760,14 @@ class MarkupInteraction(
             return
         }
         val text = selectedTextForRotate()
-        rotateDownAt = null
         if (text != null && onRotateHandle(at)) {
+            // Kept for a lift before the slop: in the immediate-start mode (Freehand chosen) that arrives as a cancel and
+            // a tap after this start (review-11, finding 11).
+            rotateDownAt = at
             gesture = startRotate(text, at)
             return
         }
+        rotateDownAt = null
         if (onDraft(at)) {
             gesture = Gesture.MoveDraft(state.draft!!.mark, at)
             return
@@ -806,6 +838,7 @@ class MarkupInteraction(
     }
 
     fun dragEnd() {
+        rotateDownAt = null
         val g = gesture ?: return
         gesture = null
         when (g) {
@@ -1114,6 +1147,17 @@ class MarkupInteraction(
 
         /** The screen angle of a vector, degrees (y down: clockwise on screen is positive, as Affine.rotateDegrees). */
         fun screenAngleDeg(v: Vec2): Double = Math.toDegrees(atan2(v.y, v.x))
+
+        /** An angle in degrees wrapped into (-180, 180]. */
+        fun wrapDeg(d: Double): Double {
+            var r = d % 360.0
+            if (r <= -180.0) r += 360.0
+            if (r > 180.0) r -= 360.0
+            return r
+        }
+
+        /** [rotatePlace]'s side for the last fallback, a knob kept in the text's own terms. */
+        private const val FREE_SIDE: Int = 4
 
         /** An angle snapped to the nearest multiple of 90 degrees when within [within] of it. */
         fun snapLevel(deg: Double, within: Double = ROTATE_SNAP_DEG): Double {

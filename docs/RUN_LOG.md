@@ -729,6 +729,10 @@ Times read from the clock, 2026-12-18.
   operator's), as T12 asked.
 - 00:37, the confirmation back (Reviews table; `triage-11.md`); 00:39, the reserve repair
   (T06, phone4) started.
+- 00:29 to 00:43, gate run 2 over `0218fb7`: GATE PASS in 13 min 28 s (over budget,
+  QUALIFY). JVM 813/813; device app 21/21, testing 14/14 plus one two-phase, ui/common 9/10
+  and join 14/15 (a bench each), testing-ui 1/1, imaging 11/11, editor 17/17, markup 8/8,
+  save 11/11, clean 5/5; both restore checks passed. No "Process crashed" (I-12).
 
 ## Design changes
 
