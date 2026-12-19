@@ -308,6 +308,8 @@ After restoring: no `PLANTED` marker in `imaging/src/main`; the final run below 
   - Pixels unchanged: every `RenderRegionTest` reading equals M11's (same scale mean 0.00 p99 0; reduced 4.90 / 12; join 0.59 / 4 and 2.94 / 11). The whole output at MAX_SIDE now takes 8 bands (was 16), largest 6,002,944 px.
   - Final: `node scripts/check-task.mjs T04 --device --on phone`: "imaging: JVM 55/55 passed", "imaging: device 11/11 passed", "CHECK PASS T04" (48 s). Lease released.
 
+  - **Check fix (coordinator, tablet smoke pass):** `MediaSaverTest.aTakenNameIsNumberedAndReportedAsStored` failed on the tablet because rows `pbtest_Holiday.jpg` left by earlier runs or installs took the name ("expected:<pbtest_Holiday.jpg> but was:<pbtest_Holiday (2).jpg>"; the saver numbered and reported it correctly). The typed names now carry a tag unique to the run (`Holiday_<tag>`, `a:b?c_<tag>`), and "both rows exist" checks the two rows' ids instead of counting every prefixed row. On the tablet: "OUT7 sdk=36 stored pbtest_Holiday_mxtwf9eg.jpg, then pbtest_Holiday_mxtwf9eg (1).jpg; ...", "device 2/2 passed", "CHECK PASS T04". With a saver planted to ignore the typed name: "expected:<pbtest_[Holiday_mxtwfnah].jpg> but was:<pbtest_[picture].jpg>"; restored (`cmp` equal), passing again.
+
 Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve repair above). Otherwise none (M11, M12: none). (The (c) bound failure was a check whose starting value did not count the encoder's own buffer; it was re-set once with evidence, §10, not repaired twice.)
 
 ## 9. Surprises and discoveries

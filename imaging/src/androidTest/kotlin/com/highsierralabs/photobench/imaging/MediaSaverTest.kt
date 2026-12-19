@@ -181,7 +181,10 @@ class MediaSaverTest {
         val two = Fixtures.orientedJpeg(6)
         assertTrue(!one.contentEquals(two))
         try {
-            val typed = Limits.TEST_NAME_PREFIX + "Holiday"
+            // A tag unique to this run, so rows left by earlier runs or installs (which this app may not see or delete)
+            // never take the names this case types.
+            val tag = java.lang.Long.toString(System.currentTimeMillis(), 36)
+            val typed = Limits.TEST_NAME_PREFIX + "Holiday_" + tag
             val s1 = saver.saveStream(typed, "image/jpeg", null) { it.write(one) }
             assertEquals("a typed name is stored as typed, with the format's suffix", "$typed.jpg", s1.displayName)
             assertReportedAsStored("first", s1)
@@ -192,11 +195,12 @@ class MediaSaverTest {
             assertReportedAsStored("second", s2)
             assertTrue("the first file's bytes changed", one.contentEquals(bytesOf(s1.uri)))
             assertTrue("the second file's bytes are not its own", two.contentEquals(bytesOf(s2.uri)))
-            assertEquals("both rows exist", 2, MediaStoreFixtures.rowsWithPrefix(ctx).size)
+            val ids = MediaStoreFixtures.rowsWithPrefix(ctx).map { android.content.ContentUris.parseId(it) }.toSet()
+            assertTrue("both rows exist", android.content.ContentUris.parseId(s1.uri) in ids && android.content.ContentUris.parseId(s2.uri) in ids)
 
-            val s3 = saver.saveStream(Limits.TEST_NAME_PREFIX + "a:b?c", "image/jpeg", null) { it.write(one) }
+            val s3 = saver.saveStream(Limits.TEST_NAME_PREFIX + "a:b?c_" + tag, "image/jpeg", null) { it.write(one) }
             assertReportedAsStored("rewritten characters", s3)
-            assertEquals(Limits.TEST_NAME_PREFIX + "a_b_c.jpg", s3.displayName)
+            assertEquals(Limits.TEST_NAME_PREFIX + "a_b_c_" + tag + ".jpg", s3.displayName)
 
             // A file this app cannot see, made by the shell, takes the name: MediaStore must number it, and the result say so.
             val made = shell(inSaveFolder + "echo\${IFS}ghostbytes>$GHOST&&cat\${IFS}$GHOST")
