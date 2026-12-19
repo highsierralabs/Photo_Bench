@@ -131,7 +131,11 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     @Volatile internal var viewportOrigin: Vec2 = Vec2.ZERO
 
     /** For device tests: the loupe's centre in viewport px as last drawn (ED-11), null when no loupe is drawn. */
-    @Volatile internal var lastLoupeCentre: Vec2? = null
+    @Volatile internal var loupeCentreX: Double = Double.NaN
+    @Volatile internal var loupeCentreY: Double = Double.NaN
+
+    /** The same as a point (made when read, so the draw phase allocates nothing: v1.2 review finding 12). */
+    internal val lastLoupeCentre: Vec2? get() = loupeCentreX.let { x -> if (x.isNaN()) null else Vec2(x, loupeCentreY) }
 
     private var grids: Map<String, Pixels> = emptyMap()
     private var panelJob: Job? = null
@@ -159,8 +163,12 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     internal val display: Display
         get() {
             val live = layoutOf(shown)
-            return Display(live, live, Affine.IDENTITY)
+            cachedDisplay?.let { if (it.drawn === live) return it }
+            return Display(live, live, Affine.IDENTITY).also { cachedDisplay = it }
         }
+
+    /** The last [display], kept while its layout is the same object (read every frame: finding 12). */
+    private var cachedDisplay: Display? = null
 
     internal val selectedIndex: Int? get() = selectedId?.let { id -> shown.cells.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
 
@@ -257,7 +265,7 @@ class JoinViewModel internal constructor(internal val services: Services, initia
      * own handle can be taken (the others are hidden), and the drag starts from that cut. False when refused.
      */
     internal fun beginCut(h: JoinHandle, anchor: Vec2, keepCanvasPx: Double, density: Float): Boolean {
-        if (panel != null || cutDrag != null || previewOpen) return false
+        if (panel != null || cutDrag != null || previewOpen || opening > 0) return false
         val doc = committed
         val c = doc.cells.getOrNull(h.cell) ?: return false
         val pending = cut
@@ -447,22 +455,44 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     private fun switchNote(g: JoinGrid, n: Int) = "Layout changed to ${JoinReducer.layoutName(g)} for $n pictures"
 
     /** Results of the Add picker (in order) or of the Replace picker (the first is used). nameOf gives a display name. */
-    internal fun onPicked(uris: List<Uri>, replace: Boolean, nameOf: (Uri) -> String?) {
-        if (uris.isEmpty()) {
+    internal fun onPicked(uris: List<Uri>, replace: Boolean, nameOf: (Uri) -> String?) =
+        onPickedWith(uris, replace, { services.imaging.open(it, services.session) }, nameOf)
+
+    /**
+     * Add or Replace opening its pictures (JN-9, v1.2 review finding 2): no cut may start meanwhile ([beginCut] refuses), so the
+     * pick never lands under a shade. Main thread.
+     */
+    internal var opening by mutableIntStateOf(0)
+        private set
+
+    /** [onPicked] with the opener given (a test opens without a Uri). */
+    internal fun <T> onPickedWith(items: List<T>, replace: Boolean, open: suspend (T) -> OpenResult, nameOf: (T) -> String?) {
+        if (items.isEmpty()) {
             if (replace) pendingReplace = null
             return
         }
         val target = if (replace) pendingReplace else null
         if (replace) pendingReplace = null
         if (replace && target == null) return
+        opening++
         viewModelScope.launch {
             val opened = ArrayList<SourceRef.File>()
             val refusals = ArrayList<String>()
-            for (u in if (replace) uris.take(1) else uris) {
-                when (val r = services.imaging.open(u, services.session)) {
-                    is OpenResult.Opened -> opened += r.ref
-                    else -> refusals += JoinStart.refusalMessage(nameOf(u), r)
+            try {
+                for (u in if (replace) items.take(1) else items) {
+                    when (val r = open(u)) {
+                        is OpenResult.Opened -> opened += r.ref
+                        else -> refusals += JoinStart.refusalMessage(nameOf(u), r)
+                    }
                 }
+            } finally {
+                opening--
+            }
+            if (locked) {
+                // Not reachable from the screen (Add and Replace are off while a cut is pending, and no cut starts while
+                // opening): refused all the same, so nothing commits under a shade.
+                say(CUT_FIRST)
+                return@launch
             }
             val doc = committed
             var note: String? = refusals.joinToString("\n").takeIf { it.isNotEmpty() }
@@ -606,6 +636,9 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     companion object {
         /** The reduced copies' long side for detection (plan §10). */
         internal const val GRID_SIDE: Int = 512
+
+        /** A pick that arrives while a cut waits (finding 2): refused with this note. */
+        internal const val CUT_FIRST: String = "Apply or cancel the cut first"
 
         fun factory(services: Services, initial: History<JoinDoc>): ViewModelProvider.Factory = viewModelFactory {
             initializer { JoinViewModel(services, initial) }

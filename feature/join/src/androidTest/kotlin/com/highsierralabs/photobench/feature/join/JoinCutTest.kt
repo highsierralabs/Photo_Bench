@@ -178,6 +178,54 @@ class JoinCutTest {
         }
     }
 
+    /**
+     * ED-11 (v1.2 review finding 13): the loupe's sharper copy reaches the screen. Two 1000 x 6000 JPEGs in a row: at fit the
+     * loupe's scale (3x the screen's) is about 1.7 times the 1,536-px previews', so it asks for the detail. The host's
+     * renderer is the real one with its regions painted magenta ([HostPictures.MARKED_DETAIL]), so the detail is told apart
+     * from the coarse copy by colour alone. During a held seam drag the loupe just left of its line is read until it is
+     * magenta (or 5 s). Planted fault: the join's loupe never draws `LoupeDetail`.
+     */
+    @Test
+    fun theLoupeShowsItsSharperCopy() {
+        JoinHost(rule, mapOf("pb.scene" to "lines", "pb.detail" to "marked")).use { host ->
+            val vm = host.ready()
+            val dens = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+            val h = host.handle(HandleKind.SEAM, 0, Edge.RIGHT)
+            val finger = Touch.down(h)
+            var report = ""
+            try {
+                finger.moveTo(Vec2(h.x - canvasDelta(host, 400.0), h.y), 700)
+                host.settle(600)
+                val lc = host.onMain { vm.lastLoupeCentre }
+                assertNotNull("a loupe is drawn during the held drag", lc)
+                val px = (lc!!.x - 12 * dens).toInt()
+                val py = lc.y.toInt()
+                var got = 0
+                var first = 0
+                var waited = 0L
+                val t0 = android.os.SystemClock.uptimeMillis()
+                while (true) {
+                    val shot = host.viewport(rule)
+                    got = at(shot, px, py)
+                    shot.recycle()
+                    if (waited == 0L) first = got
+                    waited = android.os.SystemClock.uptimeMillis() - t0
+                    if (near(got, HostPictures.MARKED_DETAIL) || waited > 5000) break
+                    host.settle(250)
+                }
+                report = "the loupe at (%.0f, %.0f): %08x just left of its line after %d ms (first read %08x)".format(lc.x, lc.y, got, waited, first)
+                assertColour("the loupe shows the sharper copy: $report", got, HostPictures.MARKED_DETAIL)
+            } finally {
+                finger.up()
+            }
+            host.settle()
+            TestReport.line("ED-11 detail: $report")
+        }
+    }
+
+    private fun near(a: Int, b: Int, tol: Int = 10) =
+        abs(Argb.red(a) - Argb.red(b)) <= tol && abs(Argb.green(a) - Argb.green(b)) <= tol && abs(Argb.blue(a) - Argb.blue(b)) <= tol
+
     private fun edgeColours(b: Bitmap, r: IntRect): Map<Edge, Int> {
         val cx = (r.left + r.right) / 2
         val cy = (r.top + r.bottom) / 2

@@ -1,12 +1,20 @@
 package com.highsierralabs.photobench.feature.join
 
 import com.highsierralabs.photobench.core.join.Edge
+import com.highsierralabs.photobench.core.join.layout
 import com.highsierralabs.photobench.core.join.trimForDrag
 import com.highsierralabs.photobench.core.model.Affine
+import com.highsierralabs.photobench.core.model.FillOffset
+import com.highsierralabs.photobench.core.model.GridMode
 import com.highsierralabs.photobench.core.model.JoinDoc
 import com.highsierralabs.photobench.core.model.JoinLayout
 import com.highsierralabs.photobench.core.model.RectD
+import com.highsierralabs.photobench.core.model.Trim
 import com.highsierralabs.photobench.core.model.Vec2
+import kotlin.math.ceil
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 
@@ -54,7 +62,140 @@ internal data class PendingCut(
         if (amount <= 0) return null
         val i = doc.cells.indexOfFirst { it.id == cellId }
         if (i < 0 || doc.cells[i].trim.of(edge) != base) return null
+        // A Fill grid shows a window of each picture, and the shade starts at the window's edge (v1.2 review, finding 1).
+        if (isFillGrid(doc)) return FillCut.apply(doc, i, edge, amount)
         return doc.withTrim(i, edge, trim)
+    }
+}
+
+/** A grid in Fill mode (more than one row and column): each cell shows a window of its trimmed picture (T03). */
+internal fun isFillGrid(doc: JoinDoc): Boolean = doc.mode == GridMode.FILL && JoinReducer.hasModes(doc.grid)
+
+/**
+ * A cut in a Fill grid (JN-9, v1.2 review finding 1). The shade covers the part of the cell's window (its visible source
+ * rectangle) from the window's edge to the cut line; a plain trim of the source edge would re-centre the window (T03's
+ * geometric-mean cell aspect changes), keeping shaded pixels and showing hidden ones. So the checkmark sets the cell's
+ * trims and fill offset from the window instead (no change to core/join's maths):
+ *
+ * - U, the unshaded window; the trimmed rectangle T holds U, its cut edge on the cut line (the shaded part and the hidden
+ *   margin past it are gone, so a later fill drag cannot bring them back);
+ * - T spends the picture's other hidden margins (centred on U) so that the grid's new cell aspect becomes U's, as far as
+ *   those margins allow;
+ * - the fill offset puts the window on U: flush with the cut line along the cut, centred on U across it.
+ *
+ * Where the margins suffice the window is U (to a source px); where they do not, it is the largest window the grid's
+ * aspect allows inside U. Either way no shaded and no hidden pixel shows. Null when nothing would remain.
+ */
+internal object FillCut {
+    fun apply(doc: JoinDoc, i: Int, edge: Edge, amount: Int): JoinDoc? {
+        val p = layout(doc).cells.firstOrNull { it.index == i } ?: return null
+        val cell = doc.cells[i]
+        val a = EmptySpaceFinder.trimmedRect(cell)
+        val win = p.src
+        var ul = win.left
+        var ut = win.top
+        var ur = win.right
+        var ub = win.bottom
+        when (edge) {
+            Edge.LEFT -> ul += amount
+            Edge.RIGHT -> ur -= amount
+            Edge.TOP -> ut += amount
+            Edge.BOTTOM -> ub -= amount
+        }
+        val uw = ur - ul
+        val uh = ub - ut
+        if (!(uw >= 1.0 && uh >= 1.0)) return null
+        // The room T may take beyond U on each side: the trimmed rectangle's, none past the cut line.
+        val roomL = if (edge == Edge.LEFT) 0.0 else ul - a.left
+        val roomR = if (edge == Edge.RIGHT) 0.0 else a.right - ur
+        val roomT = if (edge == Edge.TOP) 0.0 else ut - a.top
+        val roomB = if (edge == Edge.BOTTOM) 0.0 else a.bottom - ub
+        // The aspect T needs for the cell aspect (the geometric mean of the trimmed aspects) to be U's.
+        var others = 0.0
+        for ((k, c) in doc.cells.withIndex()) {
+            if (k == i) continue
+            val r = EmptySpaceFinder.trimmedRect(c)
+            others += ln(r.width.toDouble() / r.height.toDouble())
+        }
+        val want = exp(doc.cells.size * ln(uw / uh) - others)
+        var tl = ul
+        var tr = ur
+        var tt = ut
+        var tb = ub
+        if (want > uw / uh) {
+            val (lo, hi) = grow(want * uh - uw, roomL, roomR)
+            tl -= lo
+            tr += hi
+        } else {
+            val (lo, hi) = grow(uw / want - uh, roomT, roomB)
+            tt -= lo
+            tb += hi
+        }
+        // Whole source px: the cut edge rounds inward (no shaded fraction stays), the others outward within the trimmed rect.
+        val l = (if (edge == Edge.LEFT) ceil(tl - EPS) else floor(tl + EPS)).toInt().coerceIn(a.left, a.right - 1)
+        val r = (if (edge == Edge.RIGHT) floor(tr + EPS) else ceil(tr - EPS)).toInt().coerceIn(l + 1, a.right)
+        val t = (if (edge == Edge.TOP) ceil(tt - EPS) else floor(tt + EPS)).toInt().coerceIn(a.top, a.bottom - 1)
+        val b = (if (edge == Edge.BOTTOM) floor(tb + EPS) else ceil(tb - EPS)).toInt().coerceIn(t + 1, a.bottom)
+        val sw = cell.source.size.width
+        val sh = cell.source.size.height
+        val old = cell.trim
+        val trim = Trim(
+            left = max(old.left, l),
+            top = max(old.top, t),
+            right = max(old.right, sw - r),
+            bottom = max(old.bottom, sh - b),
+        )
+        val trimmed = doc.copy(cells = doc.cells.toMutableList().also { it[i] = cell.copy(trim = trim) })
+        // The window's size in the new layout (it does not depend on the offset), then the offset that puts it on U.
+        val q = layout(trimmed).cells.firstOrNull { it.index == i } ?: return trimmed
+        val tr2 = EmptySpaceFinder.trimmedRect(trimmed.cells[i])
+        val ww = q.src.width
+        val wh = q.src.height
+        val wantLeft = when (edge) {
+            Edge.LEFT -> ul
+            Edge.RIGHT -> ur - ww
+            else -> (ul + ur) / 2 - ww / 2
+        }
+        val wantTop = when (edge) {
+            Edge.TOP -> ut
+            Edge.BOTTOM -> ub - wh
+            else -> (ut + ub) / 2 - wh / 2
+        }
+        fun offset(want: Double, start: Int, extent: Int, window: Double, keep: Double): Double {
+            val slack = extent - window
+            if (slack <= 1e-9) return keep
+            return (2.0 * (want - start) / slack - 1.0).coerceIn(-1.0, 1.0)
+        }
+        val f = FillOffset(
+            offset(wantLeft, tr2.left, tr2.width, ww, cell.fill.x),
+            offset(wantTop, tr2.top, tr2.height, wh, cell.fill.y),
+        )
+        return trimmed.copy(cells = trimmed.cells.toMutableList().also { it[i] = it[i].copy(fill = f) })
+    }
+
+    /** Splits [extra] over two sides with [roomLo] and [roomHi] of room, half each where it fits, the rest to the other side. */
+    private fun grow(extra: Double, roomLo: Double, roomHi: Double): Pair<Double, Double> {
+        if (!(extra > 0.0)) return 0.0 to 0.0
+        var lo = min(extra / 2, max(0.0, roomLo))
+        var hi = min(extra - lo, max(0.0, roomHi))
+        lo = min(extra - hi, max(0.0, roomLo))
+        return lo to hi
+    }
+
+    private const val EPS = 1e-6
+
+    /**
+     * The most a drag may cut in a Fill grid, from [base]: the window's extent on the cut's axis less what the floor keeps
+     * ([TrimDrag.KEEP_SHARE] of it, and the px that make the screen's share), so the shade never passes the cell.
+     */
+    fun dragLimit(layout: JoinLayout, cell: Int, edge: Edge, base: Int, keepCanvasPx: Double): Int? {
+        val p = layout.cells.firstOrNull { it.index == cell } ?: return null
+        val horizontal = edge == Edge.LEFT || edge == Edge.RIGHT
+        val extent = if (horizontal) p.src.width else p.src.height
+        val scale = CutGeometry.scale(layout, cell, edge)
+        val byScreen = if (scale > 0.0 && keepCanvasPx.isFinite() && keepCanvasPx > 0.0) ceil(keepCanvasPx / scale) else 0.0
+        val keep = max(1.0, max(ceil(TrimDrag.KEEP_SHARE * extent), byScreen))
+        return base + max(0, floor(extent - keep).toInt())
     }
 }
 
@@ -76,7 +217,12 @@ internal class CutDrag(
 ) {
     val base: Int = committed.cells.getOrNull(cell)?.trim?.of(edge) ?: 0
     val start: Int = max(base, startTrim ?: base)
-    val floor: Int = max(start, TrimDrag.floorLimit(committed, cell, edge, layout, keepCanvasPx))
+    val floor: Int = max(
+        start,
+        TrimDrag.floorLimit(committed, cell, edge, layout, keepCanvasPx).let { v ->
+            if (isFillGrid(committed)) min(v, FillCut.dragLimit(layout, cell, edge, base, keepCanvasPx) ?: v) else v
+        },
+    )
     private var fromTrim = start
     private var fromDelta = 0.0
 
@@ -158,14 +304,28 @@ internal object CutGeometry {
     fun focus(layout: JoinLayout, cut: PendingCut, canvasToScreen: Affine, finger: Vec2): Vec2? {
         val p = linePoint(layout, cut) ?: return null
         val s = canvasToScreen.mapPoint(p)
-        return if (isVertical(cut.edge)) Vec2(s.x, finger.y) else Vec2(finger.x, s.y)
+        val d = layout.cells.firstOrNull { it.index == cut.cell }?.dst ?: return null
+        // Along the edge the focus stays on the cut's own picture (v1.2 review, finding 6), as the editor's stays on its crop.
+        return if (isVertical(cut.edge)) {
+            Vec2(s.x, clampAxis(finger.y, canvasToScreen.sy * d.top + canvasToScreen.ty, canvasToScreen.sy * d.bottom + canvasToScreen.ty))
+        } else {
+            Vec2(clampAxis(finger.x, canvasToScreen.sx * d.left + canvasToScreen.tx, canvasToScreen.sx * d.right + canvasToScreen.tx), s.y)
+        }
     }
 
     /** The same point in canvas px (the join's OUTPUT frame: what the loupe's sharper detail is asked for), [fingerCanvas] in canvas px. */
     fun focusInCanvas(layout: JoinLayout, cut: PendingCut, fingerCanvas: Vec2): Vec2? {
         val at = line(layout, cut) ?: return null
-        return if (isVertical(cut.edge)) Vec2(at, fingerCanvas.y) else Vec2(fingerCanvas.x, at)
+        val d = layout.cells.firstOrNull { it.index == cut.cell }?.dst ?: return null
+        return if (isVertical(cut.edge)) {
+            Vec2(at, clampAxis(fingerCanvas.y, d.top.toDouble(), d.bottom.toDouble()))
+        } else {
+            Vec2(clampAxis(fingerCanvas.x, d.left.toDouble(), d.right.toDouble()), at)
+        }
     }
+
+    /** v clamped between a and b, in either order (the screen map may flip nothing here, but the order is not assumed). */
+    private fun clampAxis(v: Double, a: Double, b: Double): Double = v.coerceIn(min(a, b), max(a, b))
 
     /**
      * The screen's own copy of the cut cell, in preview px per canvas px: the preview's px per source px (its long side,

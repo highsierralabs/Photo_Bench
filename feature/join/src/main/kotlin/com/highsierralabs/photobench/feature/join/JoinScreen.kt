@@ -120,6 +120,7 @@ internal object JoinWords {
     const val MOVE_HINT = "Press and hold a picture to move it"
     const val ZOOM_HINT = "Zoom in to reach the handles of small pictures"
     const val MAIN_HINT = "Tap a picture to crop it. Press and hold to move it."
+    const val CUT_HINT = "Apply or drop the cut (Undo or Back also drops it)."
     /** What the Preview page announces for the picture (ED-10). */
     const val PREVIEW_PICTURE = "Preview of the joined picture as it will be saved"
 }
@@ -369,7 +370,8 @@ private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement:
     }
     if (vm.selectedIndex == null && !vm.swapMode) {
         Text(
-            JoinWords.MAIN_HINT,
+            // While a cut waits the line says what to do now (stranger pass 3, S1); same place and height.
+            if (vm.locked) JoinWords.CUT_HINT else JoinWords.MAIN_HINT,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = pad.padding(bottom = 4.dp).testTag(JoinTags.MAIN_HINT),

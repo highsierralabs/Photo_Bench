@@ -86,6 +86,18 @@ internal object HostPictures {
         "tall" -> (0 until 3).map { i -> png(context, "tall-$i.png", tinted(TestPictures.card(1080, 2000), COLOURS[i])) }
         // A narrow card and three wide ones (review round 1, finding 5): in a row at fit on the phone the first is about 20 dp wide.
         "narrow" -> (0 until 4).map { i -> png(context, "narrow-$i.png", tinted(TestPictures.card(if (i == 0) 300 else 1800, 1000), COLOURS[i])) }
+        // Two 1000 x 6000 JPEGs, white with a 2-px black line every 24 px (v1.2 review finding 13): in a row at fit on the
+        // phone the loupe's scale is about 2.4 times the 1,536-px previews', so it asks for the sharper copy; the lines are
+        // dark only in that copy (the previews average them to a light grey).
+        "lines" -> {
+            val f = java.io.File(context.cacheDir, "pbtest-host-lines-1000x6000.jpg")
+            if (!f.exists()) {
+                val b = lines(1000, 6000)
+                f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                b.recycle()
+            }
+            (0 until 2).map { i -> FixtureUris.ofFile(context, "lines-$i.jpg", f, "image/jpeg").uri }
+        }
         "large" -> {
             // A test makes the file first, on its own thread (it uses UiAutomation's shell); by hand the host makes it here.
             val f = JoinHostProbe.largeFile ?: java.io.File(context.cacheDir, "pbtest-host-large-4000x3000.jpg").also { out ->
@@ -123,6 +135,40 @@ internal object HostPictures {
         png(context, "margins-$i.png", b)
     }
 
+    /** White, with a 2-px black vertical line every [LINE_STEP] px. */
+    private fun lines(w: Int, h: Int): Bitmap {
+        val row = IntArray(w) { if (it % LINE_STEP < 2) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        for (y in 0 until h) b.setPixels(row, 0, w, 0, y, w, 1)
+        return b
+    }
+
+    const val LINE_STEP = 24
+
+    /** The colour every region of the marked renderer is painted (finding 13): magenta, found on no test picture here. */
+    const val MARKED_DETAIL: Int = 0xFFFF00FF.toInt()
+
+    /**
+     * The real imaging with every rendered region repainted [MARKED_DETAIL] (same size, frame, rectangle and scale), so a
+     * case can tell the loupe's sharper copy from the screen's coarse one by colour (`pb.detail=marked`).
+     */
+    fun marked(imaging: com.highsierralabs.photobench.contracts.Imaging): com.highsierralabs.photobench.contracts.Imaging =
+        object : com.highsierralabs.photobench.contracts.Imaging by imaging {
+            override suspend fun renderRegion(
+                doc: com.highsierralabs.photobench.core.model.EditDoc,
+                frame: com.highsierralabs.photobench.contracts.ToolFrame,
+                frameRect: com.highsierralabs.photobench.core.model.RectD,
+                scale: Double,
+            ): com.highsierralabs.photobench.contracts.RenderedRegion {
+                val real = imaging.renderRegion(doc, frame, frameRect, scale)
+                val b = Bitmap.createBitmap(real.size.width, real.size.height, Bitmap.Config.ARGB_8888)
+                b.eraseColor(MARKED_DETAIL)
+                val out = com.highsierralabs.photobench.contracts.RenderedRegion(b, real.frame, real.frameRect, real.scale)
+                real.release()
+                return out
+            }
+        }
+
     private fun tinted(card: Bitmap, colour: Int): Bitmap {
         // A test card with a coloured frame, so each picture is told apart at a glance.
         val c = android.graphics.Canvas(card)
@@ -140,7 +186,7 @@ internal object HostPictures {
 
 /**
  * T07's debug host: `node scripts/device.mjs host T07 --on phone3 [--extra pb.count=5] [--extra pb.kind=colour]
- * [--extra pb.scene=ruled|margins|large|tall|narrow] [--extra pb.picker=system] [--extra pb.theme=dark] [--extra pb.orientation=landscape]`.
+ * [--extra pb.scene=ruled|margins|large|tall|narrow|lines] [--extra pb.detail=marked] [--extra pb.picker=system] [--extra pb.theme=dark] [--extra pb.orientation=landscape]`.
  * The join screen over generated pictures, with real Services from T04's factory and a FakePicturePicker queued with three more.
  */
 class DebugHostActivity : HostActivity() {
@@ -166,7 +212,8 @@ class DebugHostActivity : HostActivity() {
             } else {
                 FakePicturePicker(extra).also { JoinHostProbe.picker = it }
             }
-            val s = Services(parts.imaging, parts.mediaSaver, parts.sessions, picker, session)
+            val imaging = if (extras.string("pb.detail") == "marked") HostPictures.marked(parts.imaging) else parts.imaging
+            val s = Services(imaging, parts.mediaSaver, parts.sessions, picker, session)
             val r = JoinStart.fromUris(parts.imaging, session, uris)
             val doc = r.doc
             if (doc == null) {

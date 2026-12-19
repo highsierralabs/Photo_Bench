@@ -356,6 +356,33 @@ M10 follow-up (2026-12-18, after T13's `39d60e3`; `JoinViewModel.kt` not touched
   shader cache files emptied, the ruled scene, a 1 s held seam drag, every frame's FrameMetrics; run before and after the
   prime through `device.mjs instrument`; the numbers go in Progress. Acceptance: check-task with `--device` passes.
 
+**M11. Version 1.2 review repairs** (2026-12-18, `status: in-progress`). Review round 1 of v1.2
+(`review-7.out`, triage `triage-7.md`), findings 1, 2, 6, 9, 12 (JoinCanvas), 3 (join loupe) and 13 (join loupe case).
+Rules: `.tmp/RUN/v12-repair-common.md`. Role `phone4`. Each finding: a test that fails on the code as it was, then the fix.
+
+- **1 (JN-9, JN-6): a Fill grid's cut keeps exactly the unshaded part.** In a Fill grid the shade starts at the visible
+  edge of the cell's fill window, but the checkmark trimmed the source edge and the window re-centred. Fix (in
+  `feature/join`, no change to `core/join`): for a Fill grid, `PendingCut.applyTo` computes the new trims and fill offset
+  from the window: the unshaded window U; a trimmed rectangle T that holds U, has its cut edge on the cut line (the shaded
+  part and the margin past it gone), and spends the picture's other hidden margins so that the grid's cell aspect (T03's
+  geometric mean) becomes U's; then the fill offset that puts the window on U. Where the margins are not enough, the
+  window is the largest that fits inside U, flush with the cut line. Fit and Tight: the plain trim (already exact). The
+  drag in Fill is also capped at the window (amount at most the window's extent less the floor's keep), so the shade
+  never passes the cell.
+- **2 (JN-9): no pick commits under a pending cut.** `opening` while Add or Replace opens its pictures: `beginCut`
+  refuses; the pick's commit is refused while a cut is pending. JVM, with a suspended opener.
+- **6 (ED-11): the join loupe's focus stays in the cut's cell**: `CutGeometry.focus` and `focusInCanvas` clamp the
+  coordinate along the edge to the cell's picture rectangle.
+- **9 (JN-9): the release position updates the cut** (`GestureController.end` applies the End's position first).
+- **12 (PF-3): no allocation per frame** in the loupe's scene and detail paths and the cut label (a cached Paint and text).
+- **3 (ED-10, ED-7)**: the join loupe draws its detail through T13's `LoupeDetail.draw`; it uses whatever T13's repair
+  gives (done last).
+- **13**: a device case that fails when the loupe's sharper detail never reaches the screen: a picture large enough that
+  the detail is asked for, read at the loupe's centre.
+
+Acceptance (M11): the new JVM tests fail on the old code and pass; `node scripts/check-task.mjs T07 --device --on phone4`
+passes; the new device case fails once with `LoupeDetail.draw` skipped in the join (planted), then passes.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T07` exits 0 (compile and JVM tests).
@@ -725,6 +752,44 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
 - [x] `node scripts/check-task.mjs T07 --device --on phone3`: "feature/join: JVM 75/75 passed", device 11 passed and the
   bench skipped by its assumption (QUALIFY), "CHECK PASS T07" (101 s).
 
+### Version 1.2 review repairs, M11 (2026-12-18, 19:10 to 19:41 by the clock)
+
+- [x] M11 written into §5 before code. Built: `Cut.kt` (`FillCut`: a Fill grid's cut sets trims and fill offset from the
+  window; `FillCut.dragLimit` caps a Fill drag at the window less the floor's keep; `CutGeometry.focus` and `focusInCanvas`
+  clamp along the edge to the cut's picture), `JoinViewModel.kt` (`opening` while a pick opens: `beginCut` refuses; a pick
+  landing under a pending cut is refused with "Apply or cancel the cut first"; `onPickedWith` takes the opener;
+  `display` cached per layout; `lastLoupeCentre` from two volatile doubles), `JoinCanvas.kt` (the End's position applied
+  before `endCut`; the loupe scene, shade, pictures and label drawn from the new `SceneFrame.kt` and a cached Paint and
+  `CutLabelText`; stranger S2: the label on the side of the handle away from the loupe; S3: X near-black and checkmark
+  deep blue, white icons and a 2 dp white ring, in either theme), `JoinScreen.kt` (S1: the hint line says "Apply or drop
+  the cut (Undo or Back also drops it)." while a cut is pending). Tests: new `CutReviewTest` (5), `SceneFrameTest` (2);
+  `CutTest`'s Fill row of the v1.1-equality case moved to Tight; device `JoinCutTest#theLoupeShowsItsSharperCopy` (new
+  `lines` scene and `pb.detail=marked` host renderer).
+- [x] **Failing first** (on the code as it was: originals in `.tmp/T07/m11/orig/`, VM guards switched off), JVM 75/80:
+  1 `aFillCutKeepsExactlyTheUnshadedPart` "the cut line stays the window's right edge: RectD(left=321.0, ..., right=1479.0)
+  for RectD(left=405.5, ..., right=1394.5)" (the reviewer's numbers); its sibling `aFillDragStopsInsideTheWindow` "at most
+  90% of the 1189 px window: 1800"; 2 `aSlowPickNeverCommitsUnderACut` "no cut while Replace opens"; 6
+  `theLoupeFocusStaysInTheCutCell` "expected:<420.0> but was:<100000.0>"; 9 `aLiftBackAtTheEdgeLeavesNothingPending`
+  "expected null, but was:<PendingCut(... trim=71 ...)>". 12: `SceneFrameTest.aDragFrameAllocatesNothing` measures the
+  old path in the same run (more than 100,000 bytes per 10,000 frames) and the new one (under 2,048). After the fixes JVM
+  82/82.
+- [x] **13, failing once**: planted `if (false) detail.draw(...)` in `CutLoupeScene`: "the loupe shows the sharper copy:
+  ... ffffffff just left of its line after 5184 ms ...: expected ffff00ff"; restored: "ffff00ff ... after 92 ms". A first
+  try that read resolution (1-px checks, then 2-px lines) could not tell the two copies apart on screen (the coarse copy
+  aliases), so the host's renderer marks its regions instead (Surprises).
+- [x] `node scripts/check-task.mjs T07 --device --on phone4`: "feature/join: JVM 82/82 passed", "device 12/13 passed" and
+  the bench skipped by its assumption, "CHECK PASS T07" (105 s).
+- [x] **Looked at on phone4** (`.tmp/T07/m11/`, opened): `fill-pending.png` / `fill-applied.png` (2x2 Fill, the top-left
+  card's right seam cut: after the checkmark its magenta, green and brown squares are gone and nothing new shows at its
+  left; its top and bottom red frame bands went too, the grid's aspect limit below); `clamp-held.png` (a held drag down into
+  the lower-left card: the loupe shows the cut cell's bottom corner, not the other card); `dark-held.png` (dark theme row:
+  "117 px" below the handle, the loupe above, clear); `dark-wait.png` (the X near-black and the checkmark blue, white rings,
+  the new hint line); `land-held.png`, `land-wait.png` (landscape, the same); `lines.png` (the detail case's scene).
+- Not verified: the Fill rule on a real photo pair from Files (the stranger's steps) on the phone; S3 on very light pictures
+  in a screenshot (reasoned: the dark fills read on light, the white ring on dark); allocation in the parts of `drawJoin`
+  this repair left (below).
+- Failed repairs (M11): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. `device.mjs input tap` does nothing on this screen: adb's `input tap` sends DOWN and UP in the same
@@ -773,6 +838,21 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
 - 2026-12-18 (v1.2 part 2). On the Preview page (immersive, transient bars by swipe) the first back swipe from an edge
   only brings the system bars back; Back then needs a second swipe (the key Back closes it at once). T13's page, as the
   platform does it; for the human check. `[O]`
+
+- 2026-12-18 (M11): in a Fill grid every cell shares one aspect, T03's geometric mean of the trimmed aspects, so a cut
+  changes every cell's window and the cut cell's window cannot always equal its unshaded part. M11 gets every case to "no
+  shaded and no hidden pixel shows, flush with the cut line" and to the whole unshaded part where the picture's hidden
+  margins allow; otherwise the window is the largest inside it (in the host's 2x2 a 1200x800 card lost its top and bottom
+  frame bands, about 3% of its height each). Exact in every case would need the cell aspect to stop following the trims,
+  a change in `core/join` and the model (not made; see Contract change requests).
+- 2026-12-18 (M11): resolution cannot tell the loupe's detail from its coarse copy on screen here: 1-px checks and 2-px
+  lines both alias in the 1,536-px previews (a 2-px line every 24 px came out darker from the coarse copy, luma 9, than
+  from the detail, 58). The device case marks the host renderer's regions magenta instead.
+- 2026-12-18 (M11): phone4 showed Android's one-time "Viewing full screen" note over the first Preview, and the Back key
+  went to it, so `JoinLayoutExportTest` timed out on "the preview closed" until the note was dismissed by hand (Got it).
+  Emulator state, not the code; a fresh emulator meets it again.
+- 2026-12-18 (M11): several files under `feature/join/src` were CRLF in the working tree (HEAD has LF); M11 wrote them LF.
+  `git status` lists Drags.kt, DragToTrimTest.kt, EndHandlesTest.kt and HandlePlacementTest.kt as modified with no content diff.
 
 ## 10. Decision log
 
@@ -928,6 +1008,23 @@ All numbers are starting values the executor may move with an entry here.
   the join, so it covers the "N px" label when they meet (seen in `lp-held.png`); the label is chrome and the loupe shows
   the cut, so left as is.
 
+- 2026-12-18 (M11, finding 1): in a Fill grid the checkmark no longer equals the v1.1 trim of that amount (architecture.md
+  §12.3's acceptance line said so); it keeps the window's unshaded part as described in M11, which is what JN-9 promises.
+  Fit and Tight are unchanged (the plain trim is exact there). `CutTest`'s v1.1-equality case keeps a row, a 2x2 Tight and
+  a 2x2 Fit.
+- 2026-12-18 (M11, finding 1): when the window cannot be all of U, it keeps U's whole extent along the cut (the line the
+  user placed and the far edge) and loses across it, centred; the other way round only in the rare case the margins run
+  out along the cut.
+- 2026-12-18 (M11, finding 12): fixed the paths the review named (the loupe's scene and detail lambdas, the shade, the
+  cut label's Paint and text, the per-frame `Display` and the loupe-centre point) and the pictures and selection in
+  `drawJoin`; left as they were in v1.1: the handle list (`shownHandles`, with its `JoinHandle`s), the empty-slot "+", the
+  lifted cell and the bands of the "Trim empty space" panel.
+- 2026-12-18 (M11, finding 2): no handle hides while a pick opens; a drag on one is simply refused (opening takes well under
+  a second here).
+- 2026-12-18 (M11, finding 3): nothing to change here: the join's loupe draws its detail through T13's
+  `LoupeDetail.draw`, which since T13's `1228e84` fills the region's rectangle with the loupe's backdrop and then draws the
+  region, so the region replaces the base.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each request's fate is at its start. None open.
@@ -945,6 +1042,13 @@ Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each 
 8. [folded (T00 §4.6.2, §4.6.3, §4.6.5, §4.6.7): `TestPictures.colourCard`, `ruledCard`, `withMargins(content, margins, colour, noiseAmplitude)`, `Fixtures.large12MpJpeg()`, `FixtureUris`, `FakePicturePicker(results)`, `NativeHeapProbe`] **`testing` fixtures.** Coloured cards of a given size and colour with a ruled band of a given colour and width on chosen edges; cards with uniform margins of given thickness on chosen edges, and noisy near-uniform bands at a given amplitude; 12 MP cards; all as content URIs with display names; a `FakePicturePicker` with a queue of URIs; a native-heap probe helper.
 9. [folded (T00 §4.8), with `--task <id>` and the lease] **`scripts/device.mjs input`.** `input --on phone tap x y`, `swipe x1 y1 x2 y2 ms`, `longpress x y ms`, and a scripted single-pointer path (`path x,y,t;x,y,t;...`, from `input motionevent DOWN/MOVE/UP`) for slow drags, reversals and pauses. Why: M1's user-made cases on the emulator without a bare `adb`.
 10. [folded (T00 §4.1): main `:core:join`, `:ui:common`, lifecycle-viewmodel-compose; androidTest `:imaging` and `:testing-ui`] **Build (T00, `feature/join/build.gradle.kts`):** `core/join`, `lifecycle-viewmodel-compose`, and `imaging` for the androidTest source set and debug host only. Why: T03's maths, the ViewModel, and real services in device cases.
+
+- 2026-12-18 (M11, finding 1, not filed as needed: recorded for the operator and T03). An exact Fill cut in every case
+  needs the grid's cell aspect not to follow a cut: for example an optional `JoinDoc.cellAspect: Double?` (null = T03's
+  geometric mean as now), set by the checkmark to the unshaded part's aspect and cleared by a layout or mode change, used
+  by `core/join`'s `GridEngine` instead of its mean. That changes the other cells' windows on a cut no more than today,
+  but it is a model and `core/join` change and so T00's and T03's, and the JN-6 meaning of "joins up" in Fill is the
+  operator's.
 
 ## 12. Outcomes and retrospective
 
@@ -1022,3 +1126,9 @@ one); a tablet or a wide window; Reset through the app's own process-death resto
 the app's path is T10's); the dark theme with the end handles (not looked at). Left as known: a 3x3 on a phone shows 36
 handles, four in every cell, crowded in landscape; in fill mode an end handle, like a seam handle, moves less than the
 finger.
+
+**M11 (v1.2 review repairs, 2026-12-18).** Findings 1, 2, 6, 9, 12 (named paths), 13 repaired with tests that failed first;
+3 needed nothing here after T13's repair; stranger S1 to S3 done and looked at. A Fill cut never shows a shaded or hidden
+pixel and is flush with its line; it is all of the unshaded part only where the picture's margins allow, because Fill's
+common cell aspect follows the trims (recorded above for the operator). Not verified: the stranger's own Files photos on
+the phone; the remaining v1.1 allocations in `drawJoin`.

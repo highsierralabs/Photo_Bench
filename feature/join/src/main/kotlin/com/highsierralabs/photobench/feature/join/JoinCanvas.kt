@@ -6,7 +6,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.foundation.border
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -110,6 +112,9 @@ internal fun JoinViewport(
     val loupe = rememberLoupe()
     val detail = rememberLoupeDetail(vm.services.imaging)
     val loupeScene = remember(vm, detail) { CutLoupeScene(vm, detail) }
+    // The screen's geometry and the cut label's text, kept between frames (v1.2 review finding 12).
+    val screenFrame = remember(vm) { SceneFrame() }
+    val label = remember { CutLabelText() }
     ZoomableViewport(
         state = state,
         contentSize = display.frame.canvas,
@@ -119,7 +124,7 @@ internal fun JoinViewport(
         draw = { m ->
             vm.lastContentToScreen = m
             val d = vm.display
-            drawJoin(vm, d, m, density, primary, onPrimary)
+            drawJoin(vm, d, m, density, primary, onPrimary, screenFrame, label)
             loupeScene.draw(this, loupe, d, m)
         },
         // A commit (a gap, a trim, a swap) changes the canvas: the zoomed view stays where the user was working (T11).
@@ -205,26 +210,23 @@ internal fun JoinViewport(
  * shade, so the shade reads over the detail too.
  */
 internal class CutLoupeScene(private val vm: JoinViewModel, private val detail: LoupeDetail) {
-    private var d: Display? = null
-    private var toScreen: Affine = Affine.IDENTITY
+    /** The geometry, kept between frames (v1.2 review finding 12: nothing here allocates per frame). */
+    private val frame = SceneFrame()
 
-    private val scene: DrawScope.() -> Unit = { d?.let { drawJoinPictures(vm, it, toScreen) } }
+    private val scene: DrawScope.() -> Unit = { drawJoinPictures(vm, frame) }
     private val overScene: DrawScope.() -> Unit = {
-        detail.draw(this, toScreen)
-        d?.let { drawCutShade(vm, it, toScreen) }
+        detail.draw(this, frame.toScreen)
+        drawCutShade(frame)
     }
 
-    /** In the viewport's draw phase, after the join: the loupe while a cut is dragged, else nothing. Returns its centre or null. */
-    fun draw(scope: DrawScope, loupe: Loupe, display: Display, frameToScreen: Affine): Offset? {
-        val c = drawIfDragging(scope, loupe, display, frameToScreen)
-        if (c == null) prime(scope, loupe, display, frameToScreen)
-        val was = vm.lastLoupeCentre
-        if (c == null) {
-            if (was != null) vm.lastLoupeCentre = null
-        } else if (was == null || was.x != c.x.toDouble() || was.y != c.y.toDouble()) {
-            vm.lastLoupeCentre = Vec2(c.x.toDouble(), c.y.toDouble())
+    /** In the viewport's draw phase, after the join: the loupe while a cut is dragged, else nothing. True when drawn. */
+    fun draw(scope: DrawScope, loupe: Loupe, display: Display, frameToScreen: Affine): Boolean {
+        val drawn = drawIfDragging(scope, loupe, display, frameToScreen)
+        if (!drawn) {
+            prime(scope, loupe, display, frameToScreen)
+            if (!vm.loupeCentreX.isNaN()) vm.loupeCentreX = Double.NaN
         }
-        return c
+        return drawn
     }
 
     private var primed = false
@@ -239,21 +241,21 @@ internal class CutLoupeScene(private val vm: JoinViewModel, private val detail: 
         val cells = vm.committed.cells
         if (cells.isEmpty() || cells.any { it.source.key !in vm.previews }) return
         primed = true
-        d = display
-        toScreen = display.drawnToFrame then frameToScreen
+        frame.update(display.drawn, display.drawnToFrame, frameToScreen)
         scope.primeLoupe(loupe, scene)
     }
 
-    private fun drawIfDragging(scope: DrawScope, loupe: Loupe, display: Display, frameToScreen: Affine): Offset? {
-        val cut = vm.cut ?: return null
-        if (vm.cutDrag == null) return null
-        val f = vm.cutFinger ?: return null
-        val m = display.drawnToFrame then frameToScreen
-        val focus = CutGeometry.focus(display.drawn, cut, m, f) ?: return null
-        d = display
-        toScreen = m
+    private fun drawIfDragging(scope: DrawScope, loupe: Loupe, display: Display, frameToScreen: Affine): Boolean {
+        val cut = vm.cut ?: return false
+        if (vm.cutDrag == null) return false
+        val f = vm.cutFinger ?: return false
+        frame.update(display.drawn, display.drawnToFrame, frameToScreen)
+        if (!frame.cut(cut, f.x, f.y)) return false
         val line = if (CutGeometry.isVertical(cut.edge)) LoupeLine.Vertical else LoupeLine.Horizontal
-        return scope.drawLoupe(loupe, Offset(f.x.toFloat(), f.y.toFloat()), Offset(focus.x.toFloat(), focus.y.toFloat()), line, detail = overScene, scene = scene)
+        val c = scope.drawLoupe(loupe, Offset(f.x.toFloat(), f.y.toFloat()), Offset(frame.focusX.toFloat(), frame.focusY.toFloat()), line, detail = overScene, scene = scene)
+        vm.loupeCentreY = c.y.toDouble()
+        vm.loupeCentreX = c.x.toDouble()
+        return true
     }
 
     /**
@@ -294,13 +296,17 @@ private fun CutButtons(vm: JoinViewModel, controller: GestureController, state: 
         Modifier.offset { IntOffset(tl.x.roundToInt(), tl.y.roundToInt()) },
         horizontalArrangement = Arrangement.spacedBy(CUT_BUTTON_GAP_DP.dp),
     ) {
-        FilledTonalIconButton(
+        // Fixed colours with a white ring, in either theme (stranger pass 3, S3: the tonal X was dark grey on dark pictures in
+        // the dark theme): a dark fill reads on light pictures, the ring on dark ones.
+        FilledIconButton(
             onClick = vm::dropCut,
-            modifier = Modifier.size(CUT_BUTTON_DP.dp).shadow(3.dp, CircleShape).testTag(JoinTags.CUT_CANCEL),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(CUT_DROP_FILL), contentColor = Color.White),
+            modifier = Modifier.size(CUT_BUTTON_DP.dp).shadow(3.dp, CircleShape).border(2.dp, Color.White, CircleShape).testTag(JoinTags.CUT_CANCEL),
         ) { Icon(painterResource(BenchIcons.Drop), stringResource(UiR.string.pb_cancel_cut)) }
         FilledIconButton(
             onClick = controller::applyCut,
-            modifier = Modifier.size(CUT_BUTTON_DP.dp).shadow(3.dp, CircleShape).testTag(JoinTags.CUT_APPLY),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(CUT_APPLY_FILL), contentColor = Color.White),
+            modifier = Modifier.size(CUT_BUTTON_DP.dp).shadow(3.dp, CircleShape).border(2.dp, Color.White, CircleShape).testTag(JoinTags.CUT_APPLY),
         ) { Icon(painterResource(BenchIcons.Accept), stringResource(UiR.string.pb_apply_cut)) }
     }
 }
@@ -308,6 +314,9 @@ private fun CutButtons(vm: JoinViewModel, controller: GestureController, state: 
 /** The X and checkmark: 48 dp targets, 16 dp apart (architecture.md §12.1: at least 48 dp). */
 private const val CUT_BUTTON_DP: Float = 48f
 private const val CUT_BUTTON_GAP_DP: Float = 16f
+/** The X's fill (near black) and the checkmark's (a deep blue): white icons and a white ring on both, in either theme. */
+private const val CUT_DROP_FILL: Long = 0xFF202124
+private const val CUT_APPLY_FILL: Long = 0xFF1A56C4
 /**
  * The back gesture takes drags that start at the left and right edges: keep it off the handles there, each handle's strip
  * from the screen edge to past its target, at most 180 dp a side (AGENTS.md; [HandlePlacement.exclusions]).
@@ -490,6 +499,12 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
         when (kind) {
             // JN-9: the lift leaves the cut pending (X and the checkmark), or nothing when it cuts nothing.
             GestureKind.HANDLE -> {
+                // The release position counts (v1.2 review, finding 9): a lift back at the edge with no move there cuts nothing.
+                dragHandle?.let { h ->
+                    val d = at - vm.dragStartAt
+                    val s = scale()
+                    vm.dragCut(if (h.edge == Edge.LEFT || h.edge == Edge.RIGHT) d.x / s else d.y / s)
+                }
                 vm.endCut()
                 onCutEnd()
             }
@@ -601,55 +616,72 @@ private fun contrastOn(argb: Int): Color {
     return if (l > 140) Color(0xFF5F6368) else Color(0xFFDADCE0)
 }
 
-/** The shade of a pending cut (JN-9) on the committed layout; toScreen: drawn canvas px to this scope's px. */
-internal fun DrawScope.drawCutShade(vm: JoinViewModel, d: Display, toScreen: Affine) {
-    val cut = vm.cut ?: return
-    val r = CutGeometry.shade(d.drawn, cut) ?: return
-    val s = toScreen.mapRect(r)
-    drawRect(argbColor(JoinColours.CUT_SHADE), s.offset(), s.size())
+/**
+ * The shade of a pending cut (JN-9) on the committed layout, from [frame] (after its `update` and `cut`); nothing when no
+ * cut or no shade. Allocates nothing (finding 12).
+ */
+internal fun DrawScope.drawCutShade(frame: SceneFrame) {
+    if (!frame.hasShade) return
+    val s = frame.shade
+    drawRect(argbColor(JoinColours.CUT_SHADE), Offset(s[0], s[1]), Size(s[2] - s[0], s[3] - s[1]))
+}
+
+/** Placement k of [frame]'s picture, or the placeholder while its preview loads; [skip] draws it as the lifted cell's hole. */
+private fun DrawScope.drawFramePicture(vm: JoinViewModel, frame: SceneFrame, k: Int, doc: com.highsierralabs.photobench.core.model.JoinDoc, skip: Boolean) {
+    val cell = doc.cells.getOrNull(frame.index[k]) ?: return
+    val r = frame.rects
+    val l = r[4 * k]
+    val t = r[4 * k + 1]
+    val rr = r[4 * k + 2]
+    val b = r[4 * k + 3]
+    if (!(rr > l && b > t)) return
+    if (skip) {
+        drawRect(argbColor(JoinColours.PLACEHOLDER).copy(alpha = 0.35f), Offset(l, t), Size(rr - l, b - t))
+        return
+    }
+    val preview = vm.previews[cell.source.key]
+    val map = frame.maps[k]
+    if (preview == null || map == null) {
+        drawRect(argbColor(JoinColours.PLACEHOLDER), Offset(l, t), Size(rr - l, b - t))
+        return
+    }
+    clipRect(l, t, rr, b) {
+        drawIntoCanvas { preview.draw(it.nativeCanvas, map) }
+    }
 }
 
 /**
  * The join's pictures as the screen draws them, without any of the screen's chrome (no hairline, "+", handles, labels or
- * selection): the background over the canvas, then each picture. The loupe's scene (ED-11); it depends on nothing but the
- * map, not on this scope's size.
+ * selection): the background over the canvas, then each picture. The loupe's scene (ED-11); it depends on nothing but
+ * [frame]'s map, not on this scope's size. Allocates nothing (finding 12).
  */
-internal fun DrawScope.drawJoinPictures(vm: JoinViewModel, d: Display, toScreen: Affine) {
+internal fun DrawScope.drawJoinPictures(vm: JoinViewModel, frame: SceneFrame) {
     val doc = vm.shown
-    val canvasRect = toScreen.mapRect(RectD.of(d.drawn.canvas))
-    drawRect(argbColor(doc.background), canvasRect.offset(), canvasRect.size())
-    for (p in d.drawn.cells) {
-        val cell = doc.cells.getOrNull(p.index) ?: continue
-        drawPicture(vm.previews[cell.source.key], p.src, toScreen.mapRect(p.dst.toRectD()))
-    }
+    val c = frame.canvas
+    drawRect(argbColor(doc.background), Offset(c[0], c[1]), Size(c[2] - c[0], c[3] - c[1]))
+    for (k in 0 until frame.count) drawFramePicture(vm, frame, k, doc, false)
 }
 
-private fun DrawScope.drawJoin(vm: JoinViewModel, d: Display, frameToScreen: Affine, density: Float, primary: Color, onPrimary: Color) {
+private fun DrawScope.drawJoin(
+    vm: JoinViewModel, d: Display, frameToScreen: Affine, density: Float, primary: Color, onPrimary: Color,
+    frame: SceneFrame, label: CutLabelText,
+) {
     val doc = vm.shown
-    val toScreen = d.drawnToFrame then frameToScreen
-    val canvasRect = toScreen.mapRect(RectD.of(d.drawn.canvas))
-    drawRect(argbColor(doc.background), canvasRect.offset(), canvasRect.size())
+    frame.update(d.drawn, d.drawnToFrame, frameToScreen)
+    val toScreen = frame.toScreen
+    val cv = frame.canvas
+    drawRect(argbColor(doc.background), Offset(cv[0], cv[1]), Size(cv[2] - cv[0], cv[3] - cv[1]))
     // A hairline just outside the join (T11): a black gap or border on the dark backdrop, or a white one on the light, shows
     // where the join ends. Outside the canvas, so nothing of it is in the picture.
     run {
         val hw = 1f * density
         drawRect(
-            Color(0x99808080), Offset(canvasRect.left.toFloat() - hw / 2, canvasRect.top.toFloat() - hw / 2),
-            Size(canvasRect.width.toFloat() + hw, canvasRect.height.toFloat() + hw), style = Stroke(hw),
+            Color(0x99808080), Offset(cv[0] - hw / 2, cv[1] - hw / 2),
+            Size(cv[2] - cv[0] + hw, cv[3] - cv[1] + hw), style = Stroke(hw),
         )
     }
     val lift = vm.lift
-    val byIndex = HashMap<Int, CellPlacement>()
-    for (p in d.drawn.cells) {
-        byIndex[p.index] = p
-        val cell = doc.cells.getOrNull(p.index) ?: continue
-        val dst = toScreen.mapRect(p.dst.toRectD())
-        if (lift != null && lift.index == p.index) {
-            drawRect(argbColor(JoinColours.PLACEHOLDER).copy(alpha = 0.35f), dst.offset(), dst.size())
-            continue
-        }
-        drawPicture(vm.previews[cell.source.key], p.src, dst)
-    }
+    for (k in 0 until frame.count) drawFramePicture(vm, frame, k, doc, lift != null && lift.index == frame.index[k])
     // Empty slots: background with a "+" that adds a picture.
     if (JoinReducer.canAdd(doc)) {
         val plus = contrastOn(doc.background)
@@ -664,21 +696,27 @@ private fun DrawScope.drawJoin(vm: JoinViewModel, d: Display, frameToScreen: Aff
     }
     // The cut (JN-9): the part it would remove, shaded on the committed layout from the cell's edge to the cut line.
     val cut = vm.cut
-    drawCutShade(vm, d, toScreen)
+    if (cut != null && frame.cut(cut, 0.0, 0.0)) drawCutShade(frame)
     // The empty-space preview: hatched strips where bands were found.
     vm.panel?.let { panel -> drawBands(vm, panel, d.drawn, toScreen, density, primary) }
     // Selection, or the swap partner to choose.
     val sel = vm.selectedIndex
     if (sel != null && lift == null) {
-        byIndex[sel]?.let { p ->
-            val r = toScreen.mapRect(p.dst.toRectD())
+        val k = slotOf(frame, sel)
+        if (k >= 0) {
+            val q = frame.rects
+            val l = q[4 * k]
+            val t = q[4 * k + 1]
+            val rw = q[4 * k + 2] - l
+            val rh = q[4 * k + 3] - t
             // White outside, the scheme's primary inside: reads on light and dark pictures alike.
             val w = 3f * density
-            drawRect(Color.White, Offset(r.left.toFloat() + w / 2, r.top.toFloat() + w / 2), Size(r.width.toFloat() - w, r.height.toFloat() - w), style = Stroke(w))
-            drawRect(primary, Offset(r.left.toFloat() + w * 1.5f, r.top.toFloat() + w * 1.5f), Size(r.width.toFloat() - 3 * w, r.height.toFloat() - 3 * w), style = Stroke(w))
+            drawRect(Color.White, Offset(l + w / 2, t + w / 2), Size(rw - w, rh - w), style = Stroke(w))
+            drawRect(primary, Offset(l + w * 1.5f, t + w * 1.5f), Size(rw - 3 * w, rh - 3 * w), style = Stroke(w))
         }
     }
     if (lift != null) {
+        val byIndex = d.drawn.cells.associateBy { it.index }
         if (lift.target >= 0 && lift.target != lift.index) {
             byIndex[lift.target]?.let { p ->
                 val r = toScreen.mapRect(p.slot.toRectD())
@@ -713,25 +751,41 @@ private fun DrawScope.drawJoin(vm: JoinViewModel, d: Display, frameToScreen: Aff
     }
     // A label with the cut's amount while its handle is dragged (after the lift the X and the checkmark sit there).
     if (cut != null && dragging) {
-        val h = handles.firstOrNull { it.cell == cut.cell && it.edge == cut.edge }
-        if (h != null) drawLabel("${cut.amount} px", Offset(h.centre.x.toFloat(), h.centre.y.toFloat() - 34f * density), density, primary, onPrimary)
+        var h: JoinHandle? = null
+        for (i in handles.indices) if (handles[i].cell == cut.cell && handles[i].edge == cut.edge) h = handles[i]
+        if (h != null) {
+            label.set(cut.amount)
+            // Clear of the loupe (stranger pass 3, S2): on the other side of the handle from the loupe's centre (last frame's;
+            // above it when no loupe is drawn yet), past the pill's end.
+            val ly = vm.loupeCentreY
+            val reach = (if (h.alongVertical) h.lengthPx.toFloat() / 2f else HandlePlacement.PILL_THIN_DP * density / 2f) + 22f * density
+            val below = !ly.isNaN() && ly < h.centre.y
+            drawLabel(label, h.centre.x.toFloat(), h.centre.y.toFloat() + if (below) reach else -reach, density, primary, onPrimary)
+        }
     }
 }
 
-private fun DrawScope.drawLabel(text: String, centre: Offset, density: Float, back: Color, fore: Color) {
-    drawIntoCanvas { c ->
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 14f * density
-            color = android.graphics.Color.argb((fore.alpha * 255).toInt(), (fore.red * 255).toInt(), (fore.green * 255).toInt(), (fore.blue * 255).toInt())
-            textAlign = android.graphics.Paint.Align.CENTER
-        }
-        val w = paint.measureText(text) + 16f * density
-        val h = 24f * density
-        val x = centre.x.coerceIn(w / 2, size.width - w / 2)
-        val y = centre.y.coerceIn(h / 2, size.height - h / 2)
-        drawRoundRect(back, Offset(x - w / 2, y - h / 2), Size(w, h), CornerRadius(h / 2))
-        c.nativeCanvas.drawText(text, x, y + 5f * density, paint)
-    }
+/** The index in [frame] of the placement of cell [index], or -1. */
+private fun slotOf(frame: SceneFrame, index: Int): Int {
+    for (k in 0 until frame.count) if (frame.index[k] == index) return k
+    return -1
+}
+
+/** The cut label's Paint, made once (v1.2 review finding 12: it was made every frame of a drag). Main thread. */
+private val labelPaint: android.graphics.Paint by lazy(LazyThreadSafetyMode.NONE) {
+    android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textAlign = android.graphics.Paint.Align.CENTER }
+}
+
+private fun DrawScope.drawLabel(text: CutLabelText, cx: Float, cy: Float, density: Float, back: Color, fore: Color) {
+    val paint = labelPaint
+    paint.textSize = 14f * density
+    paint.color = fore.toArgb()
+    val w = paint.measureText(text.chars, 0, text.length) + 16f * density
+    val h = 24f * density
+    val x = cx.coerceIn(w / 2, size.width - w / 2)
+    val y = cy.coerceIn(h / 2, size.height - h / 2)
+    drawRoundRect(back, Offset(x - w / 2, y - h / 2), Size(w, h), CornerRadius(h / 2))
+    drawIntoCanvas { c -> c.nativeCanvas.drawText(text.chars, 0, text.length, x, y + 5f * density, paint) }
 }
 
 private fun DrawScope.drawBands(vm: JoinViewModel, panel: EmptyPanel, drawn: JoinLayout, toScreen: Affine, density: Float, primary: Color) {

@@ -86,7 +86,8 @@ class CutTest {
     fun theCheckmarkGivesTheV11TrimOfThatAmountAsOneStep() {
         for ((doc, edge, delta) in listOf(
             Triple(row, Edge.RIGHT, -90.0),
-            Triple(TestDocs.doc(4, JoinGrid(2, 2)), Edge.BOTTOM, -70.0),
+            // Fill grids cut their window, not the plain trim (v1.2 review, finding 1: CutReviewTest).
+            Triple(TestDocs.doc(4, JoinGrid(2, 2), GridMode.TIGHT), Edge.BOTTOM, -70.0),
             Triple(TestDocs.doc(4, JoinGrid(2, 2), GridMode.FIT), Edge.LEFT, 55.0),
         )) {
             val vm = vmOf(doc)
