@@ -1,7 +1,7 @@
 ---
 id: T14-gallery
 title: The gallery (version 1.4)
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done         # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T00, T13]
 owns:
   - plans/T14-gallery.md
@@ -58,16 +58,30 @@ rename, Share of an original, other sort orders, a search, a disk cache (§1 non
 
 ## 4. Interfaces
 
-Proposed (the executor may refine inside the module; nothing outside it depends on more):
+As built (package `com.highsierralabs.photobench.feature.gallery`; the orchestrator's brief fixed it, T10 builds
+against it):
 
 ```kotlin
-// feature/gallery
-class GalleryViewModel : ViewModel   // factory(services, onEdit, onJoin, onClean) or callbacks on the screen
-@Composable fun GalleryScreen(viewModel: GalleryViewModel, onBack: () -> Unit,
-                              onEdit: (Uri) -> Unit, onJoin: (List<Uri>) -> Unit, onClean: (List<Uri>) -> Unit,
-                              modifier: Modifier = Modifier)
-object GalleryTags { /* test tags, for this module's tests and T10's */ }
+class GalleryViewModel internal constructor(...) : ViewModel() {
+    companion object { fun factory(): ViewModelProvider.Factory }   // application from CreationExtras, createSavedStateHandle()
+}
+@Composable fun GalleryScreen(viewModel: GalleryViewModel, onBack: () -> Unit, onEdit: (Uri) -> Unit,
+                              onJoin: (List<Uri>) -> Unit, onClean: (List<Uri>) -> Unit, modifier: Modifier = Modifier)
+object GalleryTags {   // ROOT, CHOOSE, CHANGE_FOLDER, GRID, tile(name), folder(name), VIEWER, EDIT, CLEAN, JOIN,
+                       // SELECTION_CANCEL, and EXPLAIN, REASON, BACK, TITLE, SUBTITLE, PROGRESS, EMPTY, SELECTION_COUNT,
+                       // JOIN_LIMIT, JOIN_HINT, number(name), VIEWER_BACK, VIEWER_TITLE, page(name)
+}
 ```
+
+- `onBack` is called only by Back (system Back or the top bar's arrow) at the chosen folder with no viewer and no
+  selection open; the screen's own `BackHandler` closes the viewer, then the selection, then climbs one folder.
+- The URIs are `DocumentsContract.buildDocumentUriUsingTree(tree, childId)`, opened with the persisted read grant;
+  `onJoin` gets 2 to 9 in the order picked, `onClean` any number in the order picked (or the viewer's one picture).
+- The screen keeps the selection after handing it to Join or Remove metadata, so Back from the flow returns to the
+  gallery as the user left it (§14.2 "where the user was").
+- Inside the module: `GallerySource` (strings in, so the view model is JVM-tested with a fake; the real one is
+  `AndroidGallerySource`), `FolderStore` (`PrefsFolderStore`, file `pb_gallery`, one key `tree`), `GalleryModel.kt`
+  (the pure rules), `GalleryImages` (thumbnails and screen-size decodes), `GalleryProbe` (timings the device cases read).
 
 ## 5. Plan of work
 
@@ -94,12 +108,153 @@ release every grant they took, in `@After`; none depends on files left by an ear
 
 ## 8. Progress
 
-- [ ] 2026-12-19: plan written with design 5, awaiting the operator's approval (DC-06).
+- [x] 2026-12-19: plan written with design 5, approved by the operator (tag photo-bench-design-5).
+- [x] 2026-12-19: executor started; public interface fixed by the orchestrator's brief (factory(), GalleryScreen with
+  onBack/onEdit/onJoin/onClean, GalleryTags).
+- [x] 2026-12-19 M1: `GalleryModel.kt` (filter, order, FolderPath, Selection, ListingCache, ByteLru), `GallerySource.kt`
+  (source, store), `GalleryViewModel.kt`; JVM 18/18 on the first build.
+- [x] 2026-12-19 M2-M4: `GalleryScreen.kt` (explanation, grid with folder tiles, progress line, viewer, selection),
+  `GalleryImages.kt`, strings; the debug host, test support and five device classes.
+- [x] 2026-12-19 M5: GL-8 cases (recreate, emulated kill), the four planted faults, screenshots.
+- [x] 2026-12-19: after the screenshots, the viewer's bars no longer cover the picture (they did in landscape) and on
+  a wide, short window the viewer's and the selection's buttons move into the top bar; the full device run repeated
+  on the final code.
+- Failed repairs to one behaviour: 0. Device cases that failed on their first run and were fixed in the test: the DCIM
+  case (one Back only climbed the picker's folders), the selection-number lookups (merged tree), the 2,000-file grant
+  (see Surprises).
+
+### Acceptance evidence (2026-12-19, final code)
+
+`node scripts/check-task.mjs T14 --device --on phone`: CHECK PASS in 119 s; JVM 18/18; device 9/9; two-phase 1 class
+PASS. Report lines:
+
+```
+GL3 order on screen: Many, Trip, pbtest_f.heic, pbtest_a.jpg, pbtest_c.webp, pbtest_b.png, pbtest_d_sideways.jpg, pbtest_e_big.jpg
+GL3 kept 6 pictures and 2 folders, dropped GIF and text; Trip opened; Back climbed to <folder> and then left (onBack once)
+GL4 viewer: big 4000x3000 decoded 1080x810 on a 1080x2400 screen; sideways (stored 400x600, orientation 6) decoded 600x400
+GL5 join handed out m01, m05, m03 in the order picked
+GL5 ten selected: Join off with "A join takes at most nine pictures; 10 are selected. ..."; Remove metadata handed out 10 in the order picked; nine: Join on
+GL6 21 seeded files: bytes and modified times unchanged after the cases
+GL2 picker package=com.google.android.documentsui shown=true opensAtDcim=true
+GL2 change folder: grants before=1 after=1; first released=true
+GL2 released grant -> explanation with reason; deleted folder -> explanation with reason
+GL7 seeded 2000 files in 30395 ms
+GL7 first open: listing 2000 children in 3189 ms; first thumbnail drawn 3340 ms after the screen was set (budget 6000 ms); progress line shown, Back during the read left=true
+GL7 second open, same process: first tile 79 ms, first thumbnail 79 ms (budget 300 ms), progress line=false; quiet re-read 3530 ms
+GL7 thumbnail cache 109 thumbnails, 32700 KB of 32768 KB
+GL7 picture files in the package's storage after browsing: 0
+GL8 subfolder Sub with pbtest_u1.jpg full screen: back after recreate and after a killed process (parcelled state, memory emptied)
+GL8 selection s4, s1, s3 back after nothing / recreate / a killed process
+GL2 restart phase2: the gallery opened on <folder> without asking (phase1 pid 26180, phase2 pid 26260, grants 1)
+```
+
+GL-7 over three full runs on the phone AVD: first listing 4,141 / 3,507 / 3,189 ms, first thumbnail 4,305 / 4,424 /
+3,340 ms (budget 6,000); second open's first thumbnail 97 / 100 / 79 ms (budget 300). Within both budgets each time.
+
+Android 10 AVD: `check-task T14 --device --on api29 --class ...GalleryPickerTest` CHECK PASS 2/2 (picker
+`com.android.documentsui`, opens at DCIM, change folder releases the first grant, released grant and deleted folder
+explain again); `device.mjs two-phase --on api29 ... GalleryRestartTest` PASS.
+
+Planted faults (each restored and the APK rebuilt before anything else was looked at; `pm clear` of the module's test
+package afterwards removed the fault-4 files):
+
+| Fault | Caught by |
+|---|---|
+| 1a. grant taken but not persisted (`takePersistableUriPermission` removed) | two-phase GalleryRestartTest FAIL at phase1 (the view model refuses a folder with no persisted grant, so the grid never came); the change-folder case FAIL |
+| 1b. as 1a, and the grant check always true (relying on the picker's transient grant) | two-phase FAIL at phase1's `persistedUriPermissions` check; GalleryPickerTest#chooseKeepChangeReleaseAndLose FAIL "the grant is persisted, read only expected:<[tree]> but was:<[]>" |
+| 2. filter drops PNG | GalleryBrowseTest#a FAIL (no tile pbtest_b.png); JVM GalleryRulesTest FAIL |
+| 3. Join in tile order | GalleryBrowseTest#c FAIL (m05, m03, m01 handed out for m01, m05, m03 picked); JVM GalleryViewModelTest FAIL |
+| 4. thumbnails written to the cache folder | GalleryScaleTest FAIL "thumbnails or pictures written to the app's storage: [.../cache/thumb_....jpg, ...]" |
+
+Looked at (debug host, generated pictures in `Pictures/pbtest_gal_look`, `.tmp/T14/*.png`): first run (light): icon,
+title, two paragraphs, "Choose a folder"; the system picker opened at the seeded folder, "Use this folder", the Allow
+dialog; the grid (light, portrait): Screenshots and Trip folder tiles first, then the HEIC, the upright sideways card,
+the PNG, the WebP and 24 numbered JPEGs newest first, no GIF; "28 pictures" under the folder name; viewer (portrait,
+light and dark): name, date and "2 of 28" over black, the picture between the bars, Edit and Remove metadata; a swipe
+showed "3 of 28"; selection (portrait, light): "3 selected" with X, badges 1, 2, 3 in the order tapped, empty circles
+on the others, Join and Remove metadata under the grid; landscape dark: eight columns, the viewer with its buttons in
+the top bar and the picture between the bars, ten selected with Join greyed and the nine-pictures line in the top bar;
+a subfolder's subtitle "pbtest_gal_look / Screenshots". The host's own Recreate button covers the top-end corner, and
+with it most of "Change folder" (its bounds, 363 x 126 px, read from a UI dump).
 
 ## 9. Surprises and discoveries
 
+- **Back in the system folder picker climbs its folders first** (the picker opened at DCIM needed two Backs to close
+  on Android 16). A case that backs out of the picker presses Back until the documents UI is gone. `[O]`
+- **A folder of 2,000 files: the picker's grant could not be persisted once** ("No persistable permission grants found
+  for UID ... and Uri ..."). Fixed in the test helper by waiting for the folder's name in the picker before "Use this
+  folder" and by taking the grant before the helper's activity closes; which of the two mattered was not isolated. `[O]`
+- **A persisted grant outlives the folder.** After the chosen folder was deleted (`rm -r`), `persistedUriPermissions`
+  still held it; only the listing fails. The gallery says the folder "can no longer be read ... moved, renamed or
+  deleted" (FOLDER_GONE), not that access was removed. Both emulators. `[O]`
+- **ImageDecoder applies EXIF orientation and reports the turned size** in `OnHeaderDecodedListener` (a JPEG stored
+  400x600 with orientation 6 decoded 600x400 on the phone AVD), and `getDocumentThumbnail` returned upright thumbnails
+  for it (screenshot). Not checked on Android 10, nor for PNG/WebP/HEIC orientation. `[O]`
+- **A listing is one blocking query**: the provider hands back all 2,000 rows at once after 3.2 to 4.1 s (phone AVD), so
+  no count is known while it runs; the progress line says "Reading the folder..." without a count. `[O]`
+- **The thumbnail cache's 32 MB holds about 109 tiles** at the phone's tile size (rounded up to 64 px steps), about five
+  screens of a three-column grid. `[O]`
+- Seeding 2,000 small JPEGs through MediaStore (insert and write, no pending row) took 30 to 37 s on the phone AVD. The
+  shell's `touch -m -t` sets a MediaStore-made file's modified time under `Pictures/` on Android 16, and the documents
+  provider reports it. `[O]`
+- A test tag on a `Text` inside a `combinedClickable` tile is merged into the tile: find it with `useUnmergedTree`. `[O]`
+- **`am instrument` cannot carry an activity's saved state across a real kill** (AGENTS.md §3), so GL-8's killed process
+  is emulated: `callActivityOnSaveInstanceState` into a Bundle, through a Parcel, the activity finished (view models
+  cleared), the gallery's memory emptied, and a new debug-host activity created with that bundle
+  (`DebugHostActivity.onCreate` passes `HostRestore.pending` to `super.onCreate`). The real kill of the app's process
+  with the gallery route open is T10's (`checks/restore.mjs`). `[O]`
+- `Pictures/pbproto` (the prototype's folder) is still on the phone and Android 10 emulators; not this module's to
+  remove (its rows belonged to the clean module's test package).
+
 ## 10. Decision log
+
+- **D-T14-1** The view model talks to the system through `GallerySource` in strings (URIs as text), so all of its rules
+  (grant taken and released, explanation reasons, cache, saved state) are JVM-tested with a fake; the Android parts are
+  thin and device-tested.
+- **D-T14-2** The gallery browses only with a *persisted* read grant (`persistedUriPermissions`), checked at every open
+  and on every return to the screen (ON_START); a folder chosen but not persisted is reported at once, not after the
+  next restart.
+- **D-T14-3** Choosing the same folder again keeps its grant; another folder releases the old one (and forgets its
+  cached listings). A refused `takePersistableUriPermission` shows the explanation with its own line and changes
+  nothing stored.
+- **D-T14-4** A subfolder that cannot be read (gone since it was opened, or since the state was saved) falls back to its
+  parent, as far up as the chosen folder; the chosen folder unreadable shows the explanation with FOLDER_GONE (grant
+  held) or GRANT_GONE (grant gone). "The app's storage cleared" removes the stored address too and looks like a first
+  run: there is nothing left to name.
+- **D-T14-5** Thumbnails: the provider's `getDocumentThumbnail` when the child has FLAG_SUPPORTS_THUMBNAIL, else (or
+  when it fails) a sampled `ImageDecoder` decode in memory; a type label when both fail. At most four loads at once
+  (`Dispatchers.IO.limitedParallelism(4)`); a tile leaving the screen cancels its load and the provider call through a
+  CancellationSignal. The request size is the tile's, rounded up to 64 px.
+- **D-T14-6** The viewer decodes with `ImageDecoder` to fit the page (never enlarged), software allocator, gain map
+  dropped; neighbours preloaded by `beyondViewportPageCount = 1`. At fit, one finger belongs to the pager; when zoomed
+  (double-tap to 2.5x, pinch to 3x of fit) the pager's scroll is off and one finger pans.
+- **D-T14-7** The viewer's bars sit above and below the picture, not over it; on a wide, short window (landscape phone,
+  width at least 600 dp and wider than tall) the viewer's buttons and the selection's Join/Remove metadata and its note
+  move into the top bar, so the picture and the grid keep the height.
+- **D-T14-8** Selection: a long press starts it or toggles; taps toggle while it is on; a folder tile opens the folder
+  and ends it; Back ends it before climbing. With one selected a hint says Join needs two; with more than nine the line
+  says why Join is off.
+- **D-T14-9** The selection is kept after handing it to Join or Remove metadata (the user returns to the gallery as it
+  was). T10 may clear it if the operator wants otherwise: `GalleryViewModel` has no public method for it yet.
+- **D-T14-10** GL-7's timings are asserted against the starting budgets (6 s, 300 ms) in the device case, with the numbers
+  reported each run; they passed with margin on the phone AVD, so the case keeps the budgets as limits.
 
 ## 11. Contract change requests
 
+None. No dependency was added (the module's build file is T00's as written).
+
 ## 12. Outcomes and retrospective
+
+Done: GL-2 to GL-8 for the module, with 18 JVM cases, 9 device cases and one two-phase class on the phone AVD, the
+picker cases and the two-phase class on the Android 10 AVD, the four planted faults caught, and screenshots looked at.
+
+Not verified:
+- **Tablet size**: no tablet emulator was running and the phone emulator was not reconfigured (AGENTS.md §4.5); the
+  layout was seen at 412 x 915 dp portrait and 915 x 412 dp landscape only. The grid is adaptive (104 dp minimum tiles).
+- **A real process kill with the gallery open in the app** (emulated here, D above); T10's `checks/restore.mjs` is the
+  place for it.
+- The browse, viewer, selection, state and 2,000-file cases on Android 10 (the plan runs only the picker cases there);
+  EXIF orientation of PNG, WebP and HEIC in the viewer; TalkBack itself (labels, long-click action and selected state
+  are set, but no screen-reader pass was made); gestures under a real finger (scripted swipe, double-tap and pinch only;
+  no slow, reversed or from-the-edge drags were tried in the viewer); the speed on the operator's phone (closeout list).
+- The reason screens (grant gone, folder gone) were checked by their text in the device cases, not in a screenshot.

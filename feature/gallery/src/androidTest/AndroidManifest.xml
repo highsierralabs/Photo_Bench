@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- T14 debug host, started by scripts/device.mjs host T14 (module feature/gallery). -->
+        <activity
+            android:name="com.highsierralabs.photobench.feature.gallery.DebugHostActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+    </application>
+
+</manifest>
