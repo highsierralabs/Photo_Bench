@@ -637,12 +637,62 @@ class MarkupInteraction(
 
     // ------------------------------------------------------------------ pointer
 
-    fun claim(at: Vec2): Boolean = onHandle(at) || onRotateHandle(at) || onSelected(at) || state.kind != MarkKind.TEXT
+    fun claim(at: Vec2): Boolean {
+        // Where a finger came down on the rotate handle: a drag shorter than the touch slop arrives as a tap at the release,
+        // and still turns the text (stranger 4, item 1).
+        rotateDownAt = if (onRotateHandle(at)) at else null
+        return onHandle(at) || rotateDownAt != null || onSelected(at) || state.kind != MarkKind.TEXT
+    }
+
+    /** The down position of a pointer that came down on the rotate handle (set by [claim]), until its tap or drag start. */
+    private var rotateDownAt: Vec2? = null
+
+    /**
+     * A turn of the selected [text] begun at [at] on its handle: the side and place of the handle kept, typing not yet
+     * committed committed first (as a move does: two actions, two entries); null when the text is gone.
+     */
+    private fun startRotate(text: Mark.Text, at: Vec2): Gesture.Rotate? {
+        val (side, t) = rotatePlace(text)
+        lastTurn = Triple(text.id, side, t)
+        finishDraft()
+        val m = committedMark(text.id) as? Mark.Text ?: return null
+        val k = m.affine then host.sourceToScreen
+        val c = k.mapPoint(Vec2.ZERO)
+        return Gesture.Rotate(host.committed, m, c, screenAngleDeg(at - c), screenAngleDeg(k.mapVector(Vec2(1.0, 0.0))), side, t)
+    }
+
+    /** A turn's end: its document committed (one entry), unless it ends where it began (review-10, finding 3). */
+    private fun endRotate(g: Gesture.Rotate, doc: EditDoc) {
+        if (doc == g.start) {
+            host.cancel()
+            return
+        }
+        host.commit(doc)
+        // The selected text's draft is the turned mark now (the UI's report of the commit would do the same later).
+        val n = committedMark(g.mark.id) as? Mark.Text
+        val d = state.draft
+        if (n != null && d != null && !d.isNew && d.mark.id == n.id) state = state.copy(draft = TextDraft(n, isNew = false))
+    }
+
+    /**
+     * (stranger 4, item 1) A finger that came down on the rotate handle and lifted before the touch slop, at least
+     * [ROTATE_MIN_DP] away: the text turned by that short drag's own angle, one entry. True when it was such a turn.
+     */
+    private fun shortTurn(down: Vec2, at: Vec2): Boolean {
+        val text = selectedTextForRotate() ?: return false
+        if ((at - down).length < ROTATE_MIN_DP * density()) return false
+        val g = startRotate(text, down) ?: return true
+        endRotate(g, replace(g.start, rotated(g, at)))
+        return true
+    }
 
     /** Freehand strokes start at the finger (toolPointerInput's startImmediately). */
     val startImmediately: Boolean get() = state.kind == MarkKind.FREEHAND
 
     fun tap(at: Vec2) {
+        val down = rotateDownAt
+        rotateDownAt = null
+        if (down != null && shortTurn(down, at)) return
         val d = state.draft
         if (d != null && d.isNew) {
             if (hitTest(listOf(d.mark), host.sourceToScreen, at) == d.mark.id && d.mark.content.isNotEmpty()) return
@@ -681,15 +731,9 @@ class MarkupInteraction(
             return
         }
         val text = selectedTextForRotate()
+        rotateDownAt = null
         if (text != null && onRotateHandle(at)) {
-            val (side, t) = rotatePlace(text)
-            lastTurn = Triple(text.id, side, t)
-            // Typing not yet committed is committed first, as a move does (two actions, two entries).
-            finishDraft()
-            val m = committedMark(text.id) as? Mark.Text ?: return
-            val k = m.affine then host.sourceToScreen
-            val c = k.mapPoint(Vec2.ZERO)
-            gesture = Gesture.Rotate(host.committed, m, c, screenAngleDeg(at - c), screenAngleDeg(k.mapVector(Vec2(1.0, 0.0))), side, t)
+            gesture = startRotate(text, at)
             return
         }
         if (onDraft(at)) {
@@ -768,18 +812,7 @@ class MarkupInteraction(
             is Gesture.Move -> g.proposed?.let { host.commit(it) }
             is Gesture.MoveDraft -> Unit
             is Gesture.Resize -> g.proposed?.let { host.commit(it) }
-            is Gesture.Rotate -> g.proposed?.let {
-                // A turn that ends where it began commits nothing (review-10, finding 3).
-                if (it == g.start) {
-                    host.cancel()
-                    return
-                }
-                host.commit(it)
-                // The selected text's draft is the turned mark now (the UI's report of the commit would do the same later).
-                val n = committedMark(g.mark.id) as? Mark.Text
-                val d = state.draft
-                if (n != null && d != null && !d.isNew && d.mark.id == n.id) state = state.copy(draft = TextDraft(n, isNew = false))
-            }
+            is Gesture.Rotate -> g.proposed?.let { endRotate(g, it) }
             is Gesture.Shape -> if ((g.end - g.q).length >= minShapePx) {
                 leaveSelection()
                 host.commit(addMark(shapeMark(g)))
@@ -1072,6 +1105,9 @@ class MarkupInteraction(
 
         /** (ED-12) The rotate handle's stem, from the middle of the outline's edge to the knob's centre. */
         const val ROTATE_STEM_DP: Double = 28.0
+
+        /** (ED-12, stranger 4) A finger on the rotate handle that moves less than this before lifting is a tap, not a turn. */
+        const val ROTATE_MIN_DP: Double = 2.0
 
         /** (ED-12) A turned text's screen angle within this many degrees of a multiple of 90 is set to it exactly. */
         const val ROTATE_SNAP_DEG: Double = 4.0

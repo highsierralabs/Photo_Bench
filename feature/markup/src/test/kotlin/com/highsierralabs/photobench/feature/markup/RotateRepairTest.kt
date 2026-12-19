@@ -183,4 +183,70 @@ class RotateRepairTest {
         val q2 = l.ix.selectionQuad(l.ix.outlinedMark()!!)
         assertTrue("after the lift, the same", near(l.ix.rotateStem(live = true)!!.first, (q2[0] + q2[1]) * 0.5, 1e-6))
     }
+
+    // ------------------------------------------------------------------ stranger 4, item 1: the text follows the finger
+
+    /** Drives [ix] through ui/common's real pointer rules (touch slop 8 dp), as the overlay does. */
+    private class Finger(val ix: MarkupInteraction) {
+        val rules = com.highsierralabs.photobench.ui.common.ToolPointerRules((8 * DENSITY).toFloat(), false)
+
+        private fun run(events: List<com.highsierralabs.photobench.ui.common.ToolPointerRules.Event>) {
+            for (e in events) when (e) {
+                is com.highsierralabs.photobench.ui.common.ToolPointerRules.Event.Start -> ix.dragStart(e.at)
+                is com.highsierralabs.photobench.ui.common.ToolPointerRules.Event.Drag -> ix.drag(e.at, e.historical)
+                com.highsierralabs.photobench.ui.common.ToolPointerRules.Event.End -> ix.dragEnd()
+                is com.highsierralabs.photobench.ui.common.ToolPointerRules.Event.Tap -> ix.tap(e.at)
+                com.highsierralabs.photobench.ui.common.ToolPointerRules.Event.Cancel -> ix.cancel()
+            }
+        }
+
+        /** Down at path[0] (asking for a claim, as the overlay does), a move to each later point, the lift at the last. */
+        fun stroke(path: List<Vec2>) {
+            run(rules.down(1, path[0], ix.claim(path[0])))
+            for (p in path.drop(1)) run(rules.move(1, p, emptyList()))
+            run(rules.up(1, path.last()))
+        }
+    }
+
+    private fun arc(l: Level, deg: Double, steps: Int): List<Vec2> {
+        val h = l.ix.rotateHandle()!!
+        val c = l.centre()
+        return (0..steps).map { Affine.rotateDegrees(deg * it / steps, c.x, c.y).mapPoint(h) }
+    }
+
+    /** A drag through the pointer rules (the slop's first pixels included) ends the text at the finger's angle. */
+    @Test
+    fun dragThroughThePointerRulesEndsAtTheFingersAngle() {
+        val l = Level()
+        val f = Finger(l.ix)
+        f.stroke(arc(l, -52.0, 13))
+        assertEquals(-52.0, angle(l.text(), l.host.s), 1e-6)
+        // The first move alone past the slop: still exact.
+        f.stroke(arc(l, 20.0, 1))
+        assertEquals(-32.0, angle(l.text(), l.host.s), 1e-6)
+    }
+
+    /** A short drag on the handle, under the touch slop, turns the text by its own angle (one entry); a still tap does not. */
+    @Test
+    fun shortDragUnderTheSlopTurns() {
+        val l = Level()
+        val f = Finger(l.ix)
+        val c = l.centre()
+        val r = (l.ix.rotateHandle()!! - c).length
+        val path = arc(l, 6.0, 3)
+        assertTrue("the drag is under the slop: ${(path.last() - path.first()).length} px at radius $r", (path.last() - path.first()).length < 8 * DENSITY)
+        val h0 = l.host.history
+        f.stroke(path)
+        assertEquals("a short drag turns the text by its own angle", 6.0, angle(l.text(), l.host.s), 1e-6)
+        assertEquals(h0 + 1, l.host.history)
+        assertEquals("still selected", l.t.id, l.store.state.selectedId)
+        // A tap on the handle that does not move: nothing.
+        val h = l.ix.rotateHandle()!!
+        f.stroke(listOf(h, h))
+        assertEquals(6.0, angle(l.text(), l.host.s), 1e-6)
+        assertEquals(h0 + 1, l.host.history)
+        // A short drag back to within the snap: level.
+        f.stroke(arc(l, -4.5, 2))
+        assertEquals(0.0, angle(l.text(), l.host.s), 1e-9)
+    }
 }

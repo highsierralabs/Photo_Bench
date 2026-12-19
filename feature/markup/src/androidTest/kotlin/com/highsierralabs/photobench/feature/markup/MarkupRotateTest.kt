@@ -30,6 +30,67 @@ class MarkupRotateTest {
     private fun text(sc: ActivityScenario<DebugHostActivity>, id: Long): Mark.Text =
         Dev.onMain(sc) { Dev.mark(it, id) } as? Mark.Text ?: throw AssertionError("text $id is not in the document")
 
+    /** The text's screen angle now, degrees. */
+    private fun angleOf(sc: ActivityScenario<DebugHostActivity>, id: Long): Double =
+        MarkupInteraction.screenAngleDeg((text(sc, id).affine then Dev.sourceToWindow(sc)).mapVector(Vec2(1.0, 0.0)))
+
+    private fun handleOnWindow(sc: ActivityScenario<DebugHostActivity>): Vec2 = Dev.onMain(sc) {
+        val o = MarkupProbe.overlayOrigin
+        MarkupProbe.session!!.interaction.rotateHandle()!! + Vec2(o.x.toDouble(), o.y.toDouble())
+    }
+
+    /** From the handle, round [c] by [deg] degrees in [ms] (real moves at 60 Hz, then the lift). */
+    private fun turnBy(sc: ActivityScenario<DebugHostActivity>, c: Vec2, deg: Double, ms: Long, steps: Int = 12) {
+        val hd = handleOnWindow(sc)
+        com.highsierralabs.photobench.testing.InputInjector.drag((0..steps).map { Affine.rotateDegrees(deg * it / steps, c.x, c.y).mapPoint(hd) }, ms, 60)
+        Dev.settle()
+    }
+
+    /**
+     * (stranger 4, item 1) The text ends at the finger's angle: a quick drag of -52 degrees (outside any snap) leaves the
+     * text at -52 within 1 degree; a short follow-up drag of +6 degrees (under the touch slop) turns it by its own angle; a
+     * drag that ends 2 degrees short of level snaps to level exactly. Each a history entry.
+     */
+    @Test
+    fun turnEndsAtTheFingersAngle() {
+        Dev.launch().use { sc ->
+            val q = Dev.inPicture(sc, 0.5, 0.55)
+            val sw = Dev.sourceToWindow(sc)
+            val id = Dev.onMain(sc) { st ->
+                val d = st.session.committed
+                val a = SizeConversion.placement(sw, q)!!
+                val t = Mark.Text(d.nextMarkId(), a, red, 1.0, "Photo Bench 1234", 36.0 * SizeConversion.sourcePerScreen(sw), Backing.NONE)
+                st.commitDirect(d.copy(marks = d.marks + t))
+                t.id
+            }
+            Dev.settle()
+            val c = Dev.markOnWindow(sc, text(sc, id))
+            Dev.tapAt(c)
+            assertEquals("the tap did not select the text", id, Dev.onMain(sc) { MarkupProbe.session!!.interaction.state.selectedId })
+            val h0 = Dev.history(sc)
+            val r = (handleOnWindow(sc) - c).length
+            TestReport.line("T06 rotate follow: handle %.1f px from the centre".format(r))
+
+            turnBy(sc, c, -52.0, 500)
+            val a1 = angleOf(sc, id)
+            TestReport.line("T06 rotate follow: a -52 degree drag left the text at %.2f".format(a1))
+            assertEquals("the text did not end at the finger's angle", -52.0, a1, 1.0)
+            assertEquals(h0 + 1, Dev.history(sc))
+
+            turnBy(sc, c, 6.0, 300, steps = 4)
+            val a2 = angleOf(sc, id)
+            TestReport.line("T06 rotate follow: a short +6 degree drag (%.1f px) left the text at %.2f".format(r * Math.toRadians(6.0), a2))
+            assertEquals("a short drag did not turn the text by its own angle", a1 + 6.0, a2, 1.0)
+            assertEquals(h0 + 2, Dev.history(sc))
+
+            turnBy(sc, c, -a2 - 2.0, 500)
+            val a3 = angleOf(sc, id)
+            TestReport.line("T06 rotate follow: a drag ending 2 degrees short of level left the text at %.4f".format(a3))
+            assertEquals("a drag ending within the snap did not snap to level", 0.0, a3, 1e-6)
+            assertEquals(h0 + 3, Dev.history(sc))
+        }
+    }
+
     @Test
     fun handleTurnsTheText() {
         Dev.launch().use { sc ->
