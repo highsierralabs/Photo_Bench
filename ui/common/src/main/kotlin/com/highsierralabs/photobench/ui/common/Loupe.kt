@@ -472,8 +472,7 @@ class LoupeDetail internal constructor(
             }
             cancelRunning() // a newer request cancels an older one that would not cover it
         }
-        val m = 2.0 * reach
-        pending = Request(doc, frame, RectD(focus.x - m, focus.y - m, focus.x + m, focus.y + m), scale)
+        pending = Request(doc, frame, detailRect(focus, 2.0 * reach, scale), scale)
         pump()
     }
 
@@ -531,8 +530,7 @@ class LoupeDetail internal constructor(
         currentDoc = r.doc
         held?.release()
         if (n != null && !madeCovers && pending == null) {
-            val m = 2.0 * n.reach
-            pending = Request(n.doc, n.frame, RectD(n.focus.x - m, n.focus.y - m, n.focus.x + m, n.focus.y + m), n.scale)
+            pending = Request(n.doc, n.frame, detailRect(n.focus, 2.0 * n.reach, n.scale), n.scale)
         }
     }
 
@@ -562,6 +560,18 @@ class LoupeDetail internal constructor(
         fun reach(loupe: Loupe, frameToScreenScale: Double): Double =
             loupe.diameterPx / 2.0 / (max(1e-9, frameToScreenScale) * loupe.magnification)
     }
+}
+
+/**
+ * The rectangle a [LoupeDetail] asks for: [focus] +- [half] (frame units), snapped outward to the region's pixel grid
+ * (multiples of 1 / [scale]). Unsnapped, a region at the frame's own scale was resampled between the picture's pixels and
+ * 1 px detail came out flat grey whenever the focus fell near half a pixel (M12).
+ */
+internal fun detailRect(focus: Vec2, half: Double, scale: Double): RectD {
+    val g = 1.0 / scale
+    fun lo(v: Double) = kotlin.math.floor(v / g + 1e-9) * g
+    fun hi(v: Double) = kotlin.math.ceil(v / g - 1e-9) * g
+    return RectD(lo(focus.x - half), lo(focus.y - half), hi(focus.x + half), hi(focus.y + half))
 }
 
 /** A [LoupeDetail] over [imaging], released when it leaves composition. */
