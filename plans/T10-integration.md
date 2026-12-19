@@ -302,6 +302,33 @@ T09 M5, T13 M7).
 - Acceptance: `check-task T10` and `check-task T10 --device --on phone` pass; each new case and the new check step seen to
   fail once on a planted fault, then pass; the release facts; screenshots opened and described.
 
+**M12. Version 1.3 (DC-04, `architecture.md` §13.1 "Home", §13.2 item 4, §13.3).** Written 2026-12-18 before any code.
+Device role `phone` (`phone2` free as a second). Landed: T08 (b1a685a), T06 (1c5112f), T13 (1888412), T05 (952e038), T07
+(f874875); T07 is moving the X and checkmark nearer the picture in `feature/join` at the same time.
+- **Wiring (ED-13).** `EditorEvent.Home` and `JoinScreen(onHome = ...)` call a new `AppViewModel.home()`: the same guard as
+  Back (`GuardRequest.Leave`, the same title and body strings, Discard and Keep), with the action `END_FLOW_TO_HOME`, so
+  Discard (or nothing unsaved) runs `endFlow(toHome = true)`: the whole flow ends at the app's home for a home-begun and a
+  share-begun flow alike, and for an editor reached from a join. Keep leaves everything as it was. Nothing moves while the
+  guard is open (`home()` and `back()` return at once while it is). Process death with the guard open: as Back's (the guard
+  is a plain field, dropped). Decision: the test is the whole flow's (`flowDirty()`: the editor's or the join's unsaved
+  work, whichever routes are on the stack), because Home drops all of it; the body names the editor when the editor is
+  dirty, else the join.
+- **Device cases** (new `V13Test.kt`, generated pictures only): (1) `SaveNameAndRotateThroughTheAppTest`: a card shared in;
+  markup, a long coloured text placed, selected, its rotate handle dragged a quarter turn (held gesture through the
+  instrumentation); save sheet: clear the name: the field's text empty, no node in the field shows the default, the line
+  under it names it; Save: the row's DISPLAY_NAME is the default plus `.jpg`; in the saved file the text's colour bounds are
+  taller than wide. (2) `HomeThroughTheAppTest`: Home right of Reset in the editor's and the join's top bars; Home with
+  nothing changed goes straight home; with an edit the guard; Keep stays; Discard goes home; from an editor reached from a
+  join one question and the whole flow ends; a share-begun flow lands on the home. (3) `JoinCutButtonsThroughTheAppTest`:
+  a vertical seam cut pending: X and check above the picture's top, side by side; a horizontal seam: right of the picture,
+  X above; neither overlapping the picture (no exact positions: T07 is moving them).
+- **Planted faults** (§13.3), SHA-256 before and after: the name field showing the default as text, a rotate drag the
+  opposite way, a Home that skips the question (app), buttons drawn over the picture.
+- **Stale checks:** `V12Test.kt` and `checks/*.mjs` updated where the new buttons' places made them stale.
+- **Release:** `:app:assembleRelease` 1.3.0, versionCode 4, no `android.permission`; looked at in both orientations.
+- Acceptance: `check-task T10` and `check-task T10 --device --on phone` pass (both restore checks included); each new case
+  seen to fail once on its plant, then pass; the release facts; screenshots opened and described.
+
 **Defects found elsewhere.** A case that fails because of another module's code is not worked round here: no copy of its code, no cast, no local patch. The executor records it under Surprises as "Defect in Tnn: <one line>", with the failing case, what it expected and saw, the file and line in that module, and the smallest way to see it (a debug host scene or a single test); tells the orchestrator in its next report; and carries on with the milestones the defect does not block. The orchestrator reopens that plan (`in-progress`) and has its executor fix it; this task reruns the case afterwards. If the defect blocks every remaining milestone, this plan goes `blocked` with the reason in Progress.
 
 ## 6. Validation and acceptance
@@ -730,7 +757,78 @@ planted-fault pass):
   ff737300, red (299) ffff0000 -> ff730000". Planted G5 (no shade, `drawCutShade` returns at once, SHA-256 restored equal):
   "the part to cut is not darker during the drag (band)", red ffff0000 -> ffff0000.
 
+### Version 1.3 (DC-04), M12 (2026-12-18, roles phone and phone2; start 23:09 by `date`)
+
+- [x] M12 written into §5 before code. Wiring: `AppViewModel.home()` (new) and the two call sites in `AppRoot.kt`
+  (`EditorEvent.Home -> app.home()`, `JoinScreen(..., onHome = { app.home() })`). First `check-task T10`: `app: JVM 22/22
+  passed`, `CHECK PASS T10` (11 s).
+- [x] Files: `app/src/main/.../AppViewModel.kt`, `AppRoot.kt`, `app/src/androidTest/.../V13Test.kt` (new: three cases), this
+  plan. Scratch: `.tmp/T10/v13/` (`plant.mjs`, `look.mjs`, screenshots in `look/`).
+- [x] Device cases, each by itself (`check-task T10 --device --on phone --class ...`), report lines:
+  - `SaveNameAndRotatedTextThroughTheAppTest`: `T10 ED-12: before, blue bounds 767 x 48 on the screen`; `the text at 90.00
+    degrees in the output`; `after, blue bounds 48 x 715`; `T10 OUT-7: default "pbtest_v13_rotate_513558_edited"; cleared:
+    text "" (showing hint false), strings in the field ["", "File name", "Left empty", "it is saved as
+    pbtest_v13_rotate_513558_edited.png"]`; `saved with the field empty, stored "pbtest_v13_rotate_513558_edited.png"`;
+    `T10 ED-12: saved 1600x1200, blue bounds 80 x 1200, ink centroid y 493.1, box centre 600.0` (the text was then shortened
+    to seven W and seven dots so it no longer reaches the picture's edges: 533 x 48 on the screen).
+  - `HomeThroughTheAppTest`: `editor: Reset Rect(401, 70 - 527, 196), Home Rect(527, 70 - 653, 196)`; `join: Reset
+    Rect(540, 64 - 666, 190), Home Rect(666, 64 - 792, 190)`; unchanged share-begun editor straight to the app's home;
+    edited editor: asked, Keep stayed (history equal), Discard went home (stack `[HOME]`, session ended, activity not
+    finishing); editor over a join: asked once, Discard ended the whole flow at the home.
+  - `JoinCutButtonsThroughTheAppTest`: `vertical seam at 339: picture Rect(63, 693 - 891, 876), X Rect(45, 546 - 171, 672),
+    checkmark Rect(192, 546 - 318, 672)`; `horizontal seam at 649: picture Rect(274, 378 - 680, 1191), X Rect(701, 355 -
+    827, 481), checkmark Rect(701, 502 - 827, 628)`; the cells' boxes equal before and after each cut. Run against T07's
+    9e1ea2f (the X and check next to the picture).
+- [x] Planted faults (`.tmp/T10/v13/plant.mjs`: one exact anchor each, SHA-256 of the file before, restored and compared,
+  `equal to before: true` every time; `grep PLANTED app/src feature/*/src`: none left). Module plants as the brief allowed,
+  one run each:
+
+  | Fault (§13.3) | Where | Case | Seen |
+  |---|---|---|---|
+  | P1 the default shown as text in a cleared field | `feature/save` `SavePanel.kt`: the v1.2 `placeholder = { Text(n.defaultBase) }` put back | save/rotate | "a string inside the cleared field is the default name: [, File name, pbtest_v13_rotate_652298_edited, Left empty, ...]" |
+  | P2 a rotate drag that turns the opposite way | `feature/markup` `MarkupInteraction.kt` `rotated`: the angle change negated | save/rotate | "the text did not turn a quarter turn clockwise, the way the finger went expected:<90.0> but was:<-90.0>" |
+  | P3 a Home that skips the question | `app` `AppViewModel.home()`: `if (false && flowDirty())` | Home | "Home with an edit did not ask" |
+  | P4 buttons drawn over the picture | `feature/join` `JoinCanvas.kt` `CutGlyph`: offset 100 dp down | cut buttons | "vertical: the X is not above the picture's top (X Rect(45, 808 - 171, 934), picture top 693)" |
+
+  P4's first form (120 dp left and down) pushed the X off the screen and failed on "no X for a pending cut"; replaced by the
+  form above so the failure names the overlap.
+- [x] Release: `./gradlew :app:assembleRelease`: `app-release.apk` 3,266,411 bytes; `aapt2 dump badging`: `versionCode='4'
+  versionName='1.3.0'`, the only permission `com.highsierralabs.photobench.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (no
+  `android.permission`); `checkReleaseManifest`: `ok: true`, no failures, no QUALIFY; `apksigner verify --print-certs`:
+  CN=Photo Bench, SHA-256 f474626d...cd596b (the 1.0 key).
+- [x] **The release on `phone2`, looked at** (`.tmp/T10/v13/look/r-*.png`, all opened; debug package uninstalled first,
+  generated pictures through `/data/local/tmp/photobench-v13/`, removed afterwards with the release): editor portrait
+  (`r-editor`): Back, Undo, Redo, Reset, Home, the eye, Save, whole; landscape (`r-editor-land`): Home right of Reset, Save
+  at the end. A white "Photo Bench 1.3" placed, tapped (`r-selected2`): dashed outline, the knob on a stem above its top
+  edge's middle; a held drag right and down (`r-rot-held`): the text turned about 65 degrees clockwise with the finger, the
+  knob on the turned stem, the part off the picture clipped; `r-rot-done` the same after the lift. Home with that edit
+  (`r-home-guard`): "Discard your changes?", "Your changes have not been saved.", Keep editing, Discard; Keep left the
+  editor as it was. The save side panel in landscape with the field cleared (`r-save-cleared-land`, keyboard up, and
+  `r-save-cleared-land2`): an empty outlined "File name" field, ".jpg" beside it, "Left empty, it is saved as
+  pbv13_b_green_edited.jpg" under it, Save enabled. Home, Discard: the app's home in landscape (`r-home-land`). Join from
+  the Photo Picker (`r-picker`, `r-join`): Home right of Reset, Next at the end. A seam drag held (`r-join-held`), then
+  pending (`r-join-pending`): the cut part shaded, a red X and a green check side by side in the free band above the
+  picture, centred on the cut line, Home, Preview and Next dimmed; turned to landscape with it pending
+  (`r-join-pending-land`): the same above the picture, the title "3 pictures" back. Column layout (`r-join-col`), a
+  horizontal seam pending (`r-join-col-pending`): X above the check right of the picture, level with the cut part. Home
+  from the join after the column layout (`r-join-home-guard`): "The changes to this join have not been saved."; Discard:
+  the home. Crash buffer lines naming the app: 0.
+- [x] **Stale cases and checks: none.** `V12Test.kt` and `checks/restore.mjs`, `checks/restore-v11.mjs` find the buttons by
+  tag and read the picture's place from the screen; all passed unchanged on the v1.3 build (below), so nothing was edited.
+- [x] **Final:** `node scripts/check-task.mjs T10 --device --on phone`: `app: JVM 22/22 passed`, `app: device 21/21 passed`,
+  `checks/: 2 passed, 0 failed, 0 skipped` (restore-v11 171 s, restore 235 s), `CHECK PASS T10` in 813 s.
+  `plans-check --unowned`: OK; `deps-check`: OK (15 modules). Lease released. Failed repairs (M12): none.
+
 ## 9. Surprises and discoveries
+
+- 2026-12-18 (M12). `UiObject2.setText("")` on the save sheet's name field left the default in it (the field kept its text);
+  the case clears it as a person does instead: a tap, the cursor to the end, one Delete per character `[O]`.
+- 2026-12-18 (M12). UI Automator sees the save field as one node whose strings are its text, the label "File name" and the
+  line under it (split at ", "); with a placeholder planted, the default appears there as its own string. So "no node in the
+  field shows the default" is checkable from outside Compose, without a compose rule (which would stall the app's effects,
+  M9) `[O]`.
+- 2026-12-18 (M12). `device.mjs release T10` released the `phone` lease of my own whole run still going on that role, as
+  well as `phone2` (AGENTS.md: it releases every lease of the task). Use one task id per role when two run at once.
 
 - 2026-12-18 (M11). On the join screen the loupe sits over the upper half of the row while a seam is held (the finger at
   the row's middle, the loupe up and left): a check that reads the cards during a held drag must read the lower part. The
@@ -791,6 +889,18 @@ planted-fault pass):
   sheet's drag handle takes it, showing a "Drag handle" tooltip; the keyboard's own check key does not `[O]`.
 
 ## 10. Decision log
+
+- 2026-12-18 (M12). **Home asks with the whole flow's test** (`flowDirty()`: the editor's unsaved work or the join's,
+  whichever routes are on the stack), the same `Guard` functions as Back, because Home ends all of it; Back from an editor
+  over a join asks only about the editor because it returns to the join. One question, then `endFlow(toHome = true)`. The
+  body says "Your changes have not been saved." when the editor has the unsaved work, else the join's line. No new string.
+- 2026-12-18 (M12). **Three merged cases, not more**: the name field and the rotate handle share one editor and one save
+  (`SaveNameAndRotatedTextThroughTheAppTest`); Home in both bars and every guard path in one flow sequence
+  (`HomeThroughTheAppTest`); both cut directions in one join (`JoinCutButtonsThroughTheAppTest`). The cut buttons' check
+  asserts only JN-9's relations (above the top side by side; right of the right edge with X above; no overlap), not
+  places, because T07 was moving them.
+- 2026-12-18 (M12). The rotation's direction is read in the saved file from the text's ink: seven W then seven dots, so a
+  clockwise quarter turn puts the heavy end at the top (a tall box alone cannot tell +90 from -90).
 
 - 2026-12-18 (M11). **Two merged app cases, not four.** The editor case holds ED-10 (an edited picture's Preview, zoom
   past 100%, Back) and ED-11 (the held crop edge, the loupe, the lift) on one 24 MP picture; the join case holds ED-10 on a
@@ -899,6 +1009,19 @@ app's own instrumentation is the app's package, while the provider is declared i
 - **Noted for T02 and T00, not a request** [settled: the contract is `MetadataStripper.strip(input: File, output: File, policy)` (T00 §4.2.8), T02 implements it as `FileStripper` (T02 §4), and there is no `MetadataInspector` (T00 D-T00-25)]: T00 §4.2.6 defines `MetadataStripper.strip(ByteArray, policy)` and `MetadataInspector.inspect(ByteArray)`; T02 §4 publishes `Meta.strip(ByteSource, OutputStream, mode)` and `Meta.report`. This task adapts whichever exists; T04's request C-1 asks for the streaming form in the contract.
 
 ## 12. Outcomes and retrospective
+
+### Version 1.3 (M12, 2026-12-18)
+
+Built: Home (ED-13) wired from the editor and the join through the app's guard (`AppViewModel.home()`: the whole flow's
+unsaved-changes test, Back's question, then `endFlow(toHome = true)`, also for share-begun flows and an editor over a
+join); three end-to-end cases in `V13Test.kt` (the cleared name field and a rotated text saved turned; Home in both bars
+with every guard path; the cut buttons off the picture for a vertical and a horizontal seam). Each failed once on its
+§13.3 plant (three of four planted in other modules for one run each, restored byte for byte by SHA-256) and passed after.
+No existing case or check was stale. Release 1.3.0 / versionCode 4, signed with the 1.0 key, no `android.permission`.
+
+Not verified: the real phone and a real finger on the rotate handle (injected drags only); Home and the cut buttons on the
+tablet and Android 10 (the new cases are not `@Smoke`); dark theme for the red X and green check; TalkBack on the rotate
+handle and Home; process death with the guard open (by design the same as Back's: the guard is not restored).
 
 ### Version 1.2 (M11, 2026-12-18)
 

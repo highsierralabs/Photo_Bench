@@ -416,6 +416,24 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
         if (dirty) guard = GuardRequest.Leave(action, routes.last() == Route.JOIN) else perform(action)
     }
 
+    /**
+     * ED-13 (v1.3): the editor's or the join's Home. The same guard and question as Back, then the whole flow ends at the
+     * app's home screen (for an editor reached from a join too, and for a flow begun by a share: never out of the app).
+     * The test is the whole flow's, since Home drops all of it; the body names the editor when it has the unsaved work.
+     */
+    fun home() {
+        if (guard != null || busy != null) return
+        val routes = stack.map { it.route }
+        if (BackStack.flowRoutes(routes).isEmpty()) return
+        val action = BackAction.END_FLOW_TO_HOME
+        if (flowDirty()) {
+            val editorHasIt = Route.EDITOR in routes && editorDirty()
+            guard = GuardRequest.Leave(action, isJoin = !editorHasIt)
+        } else {
+            perform(action)
+        }
+    }
+
     /** The clean flow is done: back to the editor it came from, or the flow ends. */
     fun onCleanDone() {
         val routes = stack.map { it.route }

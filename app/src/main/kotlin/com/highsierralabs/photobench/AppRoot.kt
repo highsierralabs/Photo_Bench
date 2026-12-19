@@ -155,6 +155,7 @@ private fun EditorRoute(app: AppViewModel, entry: RouteEntry) {
                 is EditorEvent.Save -> app.openSave(e.doc)
                 is EditorEvent.RemoveMetadata -> app.onEditorRemoveMetadata(e.source)
                 EditorEvent.Back -> app.back()
+                EditorEvent.Home -> app.home()
             }
         })
         val doc = app.saveDoc
@@ -225,7 +226,7 @@ private fun JoinRoute(app: AppViewModel, entry: RouteEntry) {
     val vm: JoinViewModel = viewModel(key = "join", factory = JoinViewModel.factory(services, initial))
     LaunchedEffect(vm) { vm.history.collect { app.onJoinHistory(entry.id, it) } }
     BackHandler { app.back() }
-    JoinScreen(vm, onNext = { app.onJoinNext(it) }, onBack = { app.back() })
+    JoinScreen(vm, onNext = { app.onJoinNext(it) }, onBack = { app.back() }, onHome = { app.home() })
 }
 
 @Composable
