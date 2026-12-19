@@ -441,6 +441,92 @@ Times read from the clock, 2026-12-18.
   Usage log: `cost.total_cost_usd` 616.35 USD (this session, since the 1.0 work; the 1.2
   figure is the difference at the end), weekly meter 7%. Subagents on Opus 5.5 unless a
   line says otherwise. `architecture.md` §1, §7 and §12 written for design 3.
+- 16:41, design 3 committed (`630747e`) and tagged `photo-bench-design-3`. T00 (Opus 5.5)
+  started alone on milestone M10; phone, phone2 and phone3 booted by 16:43.
+- 16:54, T00 M10 committed (`e7f8700`) after the orchestrator's own `check-task T00`
+  (CHECK PASS, 82 script tests): `Imaging.renderRegion` and `RenderedRegion` (additive,
+  with a default body every existing implementer compiles through), `FakeImaging` in
+  `testing`, version 1.2.0 (versionCode 3). Its executor's device run: 12/12, with
+  `RegionRenderTest` seen to fail on three planted faults. It reported that
+  `tools/release-check.mjs` (T12's) does not know 1.2.0 yet: for T12.
+- 16:55, wave 2 started on Opus 5.5: T04 (the region renderer; phone), T13 (the preview
+  page, the zoom maths, the loupe, icons; phone2), T07 part 1 (cut, then confirm; phone3).
+  Briefs: `.tmp/RUN/v12-common.md` and `.tmp/RUN/v12-wave2.md`.
+- 17:14 to 17:25, wave 2 checked and committed one task at a time, each after the
+  orchestrator's own `check-task` (JVM; the executors' device runs stand as theirs) and a
+  look at its screenshots:
+  - T04 `2e25c65` (JVM 51/51; device 11/11 by its executor). The region renderer decodes
+    only what it draws, in bands of at most 8 MP. On the emulator a 1080x2400 region of a
+    50 MP picture took about 60 ms and +38 MB, decoding 3.5 of 49.9 MP. Region against
+    export: mean 0.00, max 1 at scale 1. A one-pixel shift fails the margins.
+  - T07 `ddb9570` (JVM 73/73; device 11/11): cut, then confirm; the v1.1 trim cases now
+    drag and tap the checkmark. Handles show only where they can cut further. Its
+    executor's held-touch run once left an injected pointer down on phone3, cleared by a
+    swipe.
+  - T13 `4bf904e` (JVM 63/63; device 5/5 + 1): `PreviewPage` (a full-screen dialog), zoom
+    maths, the loupe with its placement, icons. Its executor found by reading that the
+    contract's default `renderRegionByPainting` can lose a bitmap if cancelled as it
+    returns; the real renderer overrides it, so only fakes reach it.
+- Polish list: the join handle is drawn about 16 px inside the shaded edge in T07's
+  screenshot (sent to T07 part 2); the background colour row has no disabled state for
+  TalkBack while a cut is pending (T13).
+- 17:27, wave 3 started: T05 (Preview button, loupe in the crop tool; phone) and T07
+  part 2 (Preview button, loupe on the join handles; phone3). Brief
+  `.tmp/RUN/v12-wave3.md`. 17:30, the reviewer probed: `codex exec -m gpt-6.3-astra`
+  answered `ok`, header `model: gpt-6.3-astra`.
+- 17:44, wave 3 checked and committed after the orchestrator's own `check-task` and a look
+  at the loupe screenshots (line through the centre, shade on the cut side, up-left of the
+  finger, to the right near the left edge):
+  - T05 `3cf5f62` (JVM 67/67; device 13/13 by its executor): Preview left of Save; the
+    loupe on the eight crop handles, with detail from the renderer.
+  - T07 `30d6a62` (JVM 75/75; device 11/11): Preview beside Next (title shortened to
+    "N pictures", spoken as "Join N pictures"); the loupe on every trim handle; the pending
+    handle now on its cut line.
+- T05's PF-3 bench on the emulator: crop drag median and p95 unchanged, but one frame of
+  200 to 350 ms whenever the loupe shows (v1.1: max 48 ms; without the loupe 61 ms); traced
+  to `drawLoupe`. Counted as a PF-3 defect ("a freeze while a tool is in use"), not
+  waved off as the emulator's. 17:46, T13 resumed on it (phone2), with the Preview page's
+  back gesture (T07: the first edge swipe only shows the bars) and a disabled state for
+  `ColourRow`. 17:47, T10 started on integration (phone).
+- About 18:10, T13 M10 committed (`39d60e3`, JVM 63/63; device 6/7 plus a bench skipped
+  without its argument, by its executor). Cause of the hitch, measured with a new
+  `LoupeHitchBench`: the emulator's GPU compiles a program the first time anything is
+  drawn under a circular clip (clip alone 123 ms; the loupe 303 ms; no loupe 24 ms). The
+  loupe is now drawn through a mask layer, and `rememberLoupe` warms those draws off screen
+  when a tool opens (22 to 29 ms in its bench after the fix). That moves a one-time stall of
+  280 to 400 ms on the emulator to the opening of the tool, which needs measuring. On T05's
+  bench the max fell to 125 to 250 ms; the rest is the host's own scene, warmed by a new
+  `primeLoupe` that T05 and T07 call next. Also in M10: one back swipe closes the Preview
+  (`BEHAVIOR_DEFAULT`; the case failed before), and `ColourRow(enabled)`. About 18:12, T05
+  and T07 resumed on `primeLoupe` (T07 also on `ColourRow(enabled)`), told to keep out of
+  `JoinViewModel.kt`, which holds T10's planted fault G4 until T10 puts it back.
+- 18:20, T07's follow-up committed (`f7b2af5`, JVM 75/75; device 11/11 plus a bench by
+  its executor): `primeLoupe`, `ColourRow(enabled = false)` during a cut. Its
+  `JoinLoupeBench` on phone3: a held seam drag's worst frame 24 to 35 ms after the prime;
+  the first frame after the first lift in a process 198 to 265 ms (a second lift 30 to 52
+  ms), probably the GPU's first draw of the two shadowed buttons; keeping them composed
+  off screen did not help. Decided by the orchestrator: a limit, not chased further (one
+  frame once a process, after the finger has lifted, on the emulator's software GPU; the
+  operator's phone is the check), in the closeout's checklist.
+- 18:45, T10 M11 committed (`361eb30`) after the orchestrator's own `check-task T10`
+  (JVM 22/22; device 18/18 and both restore checks by its executor, 744 s). `V12Test.kt`:
+  a 24 MP checker made in code through the app, the held loupe where `LoupePlacement`
+  says, the Preview at the output's aspect and 4x4-pixel squares from the region renderer
+  after a double-tap and pinch; a join cut with X, the checkmark, Undo, Redo and a saved
+  PNG that closes up. `checks/restore-v11.mjs` gained a pending cut across a process
+  death; `checks/restore.mjs` now taps the checkmark (JN-9 had made it stale: its first
+  run failed, "undo false and redo false"). Planted faults, each failing its case and
+  removed by SHA-256: an Imaging that draws the source (app), the loupe focus off by its
+  line width (editor), the checkmark trimming the opposite edge (join), a pending cut that
+  survives process death (join). The release builds 1.2.0, versionCode 3, 3,248,631 bytes,
+  no `android.permission`; looked at on phone in both orientations.
+- 18:47, T05's follow-up committed (`631de79`, JVM 67/67; device 13/13 by its executor):
+  `primeLoupe` in the crop tool showed no gain on the emulator (crop drag max 150 to 200 ms
+  with it, 150 without; median 21 ms; p95 36 to 113 primed, 32 to 34 unprimed); the first
+  opening of Crop & turn takes one frame of 400 ms (1.4 s tap to idle), from
+  `rememberLoupe`'s warm-up. Second failed repair of the loupe's first-draw cost: decided
+  as limit D-38 (architecture.md §9), for the phone suite and the operator's hand.
+- 18:48, gate run 1 for v1.2 started on `631de79`.
 
 ## Design changes
 
@@ -607,6 +693,9 @@ say in. One line each, with where the reasoning is.
 | 2026-12-18 | "Reset crop" sets earlier text upright, an exception to D-25 for the reset only | `architecture.md` D-36 |
 | 2026-12-18 | The metadata viewer says that Android hides a picture's location (and blanks some XMP) instead of showing zeros. The app does not ask for ACCESS_MEDIA_LOCATION, which would add a runtime permission against PL-3 | `architecture.md` D-37 |
 | 2026-12-18 | The release was not held for one missed target: straightening a 50 MP photo on the phone ran at a median of 10 ms a frame against the design's 8.3 ms, in both final runs. The target was not moved; the phone suite's FAIL line for that case is reported as printed | `architecture.md` D-35; "Closeout" below |
+| 2026-12-18 (v1.2) | The Preview shows the document as it is shown at that moment, a proposal included (only text being typed can be one), and commits nothing | `plans/T05-editor.md` M10 |
+| 2026-12-18 (v1.2) | On the join screen the title reads "N pictures" (spoken "Join N pictures") so that Preview fits in the top bar; the pending handle sits on its cut line | `plans/T07-join-screen.md` M10 |
+| 2026-12-18 (v1.2) | The loupe's one-off first-draw frames (up to 400 ms when Crop & turn first opens, 150 to 265 ms on a first drag or lift) are left as a limit after two repairs; measured on the emulator only | `architecture.md` D-38 |
 
 ## Incidents
 
@@ -614,6 +703,8 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
+| I-11 | 2026-12-18, about 18:15 | T05's follow-up and T10 both wanted `phone`; T05 waited about 5 minutes for T10's lease | Five minutes of one executor | Closed; the lease works as designed |
+| I-10 | 2026-12-18, about 17:10 | T07's held-touch run failed with a pointer still down on phone3 (an injected DOWN with no UP); the next runs' first injection was refused | A few reruns | Closed: a shell swipe cleared it, and `JoinCutTest` now always lifts the finger. For `AGENTS.md` |
 | I-09 | 2026-12-18, about 10:58 | T12, stopping the tablet, ran `device.mjs release T12`, which released its phone4 lease as well; T09 then took phone4 for a few minutes, and the first 2 s of T12's screen recording showed another task's debug host | Those frames were cut from the GIF; a few minutes of waiting | Closed; the behaviour is now in `AGENTS.md` |
 | I-08 | 2026-12-18, about 09:35 | T02 made a backup with a wrong relative path, which landed in `core/.tmp/` (inside the module, untracked) for about a minute | None: moved to `.tmp/T02/bak`, the stray folder deleted, `git status` clean there | Closed |
 | I-07 | 2026-12-18, about 07:20 | T13's executor re-ran its own untracked icon generator, which still held old paths for three icons, and overwrote `pb_ic_flip_horizontal.xml`, `pb_ic_flip_vertical.xml` and `pb_ic_replace.xml` (redrawn by hand in T11) | A few minutes | It restored them from the committed text; the orchestrator checked all three equal to HEAD (`git diff --quiet`), and the tree had no uncommitted change to them before, so nothing was lost |
