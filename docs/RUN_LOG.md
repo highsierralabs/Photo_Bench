@@ -598,6 +598,10 @@ Times read from the clock, 2026-12-18.
 - About 20:17, T10 found its gate case at fault, not the product: since `65e78e8` the "N px" label sits on the case's fixed sample point (its screenshot of the held drag shows the cut part shaded; seen by the orchestrator). The sample is now placed from the label's and the loupe's positions; a planted "no shade" fails it. Full `check-task T10 --device`: JVM 22/22, device 18/18, checks 2/2. Committed; 20:18, gate run 3 started. Since `3a8ec88` only device tests changed.
 - 20:18 to 20:29, gate run 3 over `9448a76`: GATE FAIL in 11 min 21 s. JVM 775/775; device app 18/18, editor 14/15, the rest as in run 2; both restore checks passed. The failure: T05's `LoupeDetailTest` on phone2, "the full-resolution detail did not reach the loupe: 0.00 of the stripes' dark-light flips"; it passed in run 2 on the same product code. 20:30, T05 resumed to tell a late detail (the check's timing) from a detail that never comes (a product race), by ten or more runs under load.
 - 20:35, T05 reported a product race, not a slow check: in 12 runs on phone2 (phone busy) the sharp copy reached the loupe 78 to 85 ms after the finger stopped in 8, and never (10 s) in 4; its host sent the same 36 requests in every run. That leaves ED-11 ("detail inside it is drawn from the full-resolution picture") failing about one hold in three, at the moment the user lines up the crop: a blocker. The count is used up (the reserve went to the Fill cut), no earlier gated commit is complete, so the run asks the operator (DC-03). Meanwhile T13 was resumed to find the cause and prepare a fix, held uncommitted until the answer. T05's case change (a condition wait, 10 s ceiling) is a check change.
+- 20:37, DC-03 asked; by 20:38 answered: one more repair round. 20:49, T13 M12 committed (`b697553`, JVM 69/69; device by its executor): not a race. With temporary logging every run rendered, kept and drew the last region; the failing regions began at a fractional position (.52 to .64 of a pixel) at scale 1, so the renderer sampled between source pixels and 1-pixel stripes averaged to grey. `detailRect` now snaps the request outward to the region's pixel grid (`Loupe.kt` +14 -4); `DetailRectTest` failed first; T05's case 12/12 on phone2 (5 of 12 had failed in its logged runs); T07's `JoinCutTest` 2/2. The same minute: the DC-03 confirmation sent to Codex on packet 9 (`git archive` of `b697553` without docs, plans and hooks, plus `DC03.diff` since `3a8ec88`, 16,445 bytes; scanned, clean), request `review-9.md`; and gate run 4 started on `b697553`.
+- 20:52, the DC-03 confirmation came back (Reviews table): fixed, no regression; one inferred Preview softness kept as a limit. The product is final at `b697553`.
+- 20:49 to 21:02, gate run 4 over `b697553`: GATE PASS in 12 min 41 s (over budget, QUALIFY). JVM 776/776; device app 18/18, testing 14/14 plus one two-phase, ui/common 9/10 and join 12/13 (a bench each, skipped without its argument), testing-ui 1/1, imaging 11/11, editor 15/15, markup 6/6, save 10/10, clean 5/5; both restore checks passed. Its release APK is the shipped one: 3,248,631 bytes, SHA-256 `0aff118f...77fda777`. 21:03, the tablet and Android 10 smoke started on that tree; T12 resumed for part 2 (the APK, the stills, the release checks).
+- 21:03 to 21:09, the release smoke over `b697553`: tablet SMOKE PASS (14 cases); Android 10 SMOKE PASS (14 cases, dark mode skipped, needs API 31).
 
 ## Design changes
 
@@ -726,6 +730,7 @@ testing.
 | v1.1 reserve (its confirmation) | 2026-12-18 10:51 to 10:54 | Packet 6: `git archive` of `0c33325` without docs, plans and hooks, plus `RESERVE.diff` since `390238e` (the HEIC listing and its tests only); request `review-6.md` asks the two questions of that change only, and says the rest of the confirmation is recorded as limits | Codex CLI, read-only sandbox | gpt-6.3-astra (the tool's header) | D-37 on HEIC fixed (a zeroed block hidden, a real 0/1 kept, an ASCII "0/0" kept, blanked and partly blanked XMP shown as hidden). Three new HEIC XMP regressions, from the code: a UTF-16 packet called partly hidden; CDATA text that looks like a wrapper dropped from a partly hidden packet; a crafted 16 MB packet of alternating NULs expanded to about 168 million characters while a card is prepared (out of memory not tested). A test caveat: the device case's partly-hidden assertion is weaker than the JVM one | Not blocking: each needs a crafted HEIC, and the original is never written. Written down as limits | No change: after the last round the product does not change |
 | v1.2 round 1 of 2 (defect-seeking) | 2026-12-18 19:02 to 19:08 | Packet 7: `git archive` of `436574e` (product as of `631de79`) without docs, plans and hooks, plus `V12.diff` since `photo-bench-v1.1.0`; request `review-7.md` (the three additions and what they may break) | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-7.out`) | 13: 9 COMMITMENT (JN-9 x3, ED-10 x4, ED-11 x2), 4 LESSER (region memory bound, a region lost on cancel, allocation in draw paths, loupe cases that pass without detail) | All 13 taken as real pending a failing test (`triage-7.md`) | The v1.2 repair batch |
 | v1.2 round 2 of 2 (confirmation) | 2026-12-18 19:48 to 19:53 | Packet 8: `git archive` of `3a8ec88` without docs, plans and hooks, plus `REPAIRS.diff` since `436574e`; request `review-8.md` names each finding, its repair and tests, D-39 and the stranger fixes | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-8.out`) | 7 FIXED, 6 PARTLY; 6 regressions, all marked COMMITMENT | One blocker: a Fill cut also trims the opposite edge for good (with a 1.45 px exposure); the rest kept as limits (`triage-8.md`) | The reserve repair (T07) |
+| v1.2 DC-03 confirmation (the operator's added round) | 2026-12-18 20:49 to 20:52 | Packet 9: `git archive` of `b697553`, plus `DC03.diff` since `3a8ec88` (the loupe snap; test and check changes); request `review-9.md` | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-9.out`) | FIXED for both loupes; no regression; one inferred exposure in Preview (half-pixel filtering of an upscaled picture below or at exactly 100%) | Kept as a limit: below 100% one-pixel detail cannot show anyway; at 100% a fractional placement is a little soft | None: the product is final at `b697553` |
 
 ## Planted faults
 
@@ -1011,3 +1016,90 @@ limit (200 UTF-8 bytes, the saver's own).
 5. **Housekeeping:** the review files for 1.1 are in the go-claude-go reviews folder under
    `photo-bench` (`review-4` to `review-6`, `stranger-2`, triage files); the emulators'
    leftover session folders from device runs (test residue).
+
+### Version 1.2.0 (DC-02, DC-03)
+
+**Version 1.2 ended complete, with limits recorded and none open that blocks it.** All three
+additions are built and each is verified on emulators by the checks in `architecture.md`
+§12.3. The review the agreement gives 1.2 has run: one round, its confirmation, the reserve
+(a repair that failed, kept as limit D-39), and the one more repair and confirmation the
+operator added in DC-03, confirmed fixed. Nothing of 1.2 has run on the operator's phone or
+tablet: neither was attached during 1.2.
+
+| | |
+|---|---|
+| How it ended | Complete. Two design changes: DC-02 (the operator's request itself, tagged `photo-bench-design-3`) and DC-03 (one more repair round, asked by the run after the count was spent and approved by the operator; A11 amended). No blocker open |
+| Closeout written | 2026-12-18 21:23, from the clock. The gate over the closeout commit, the tag and the push come after this commit |
+| Active time | 287 minutes from 16:35 to the cost section. The operator's answers came while work went on (16:40; DC-03 in about a minute at 20:37), so nothing comes out. No ceiling |
+| Review | 3 requests to Codex CLI on `gpt-6.3-astra` as its header reported, plus the operator's added one: round 1 (13 findings: 9 COMMITMENT, 4 LESSER), the confirmation (7 fixed, 6 partly, 6 regressions; one blocker), the reserve (no request: the repair stopped with no product change), the DC-03 confirmation (fixed, no regression, one inferred Preview softness kept as a limit). Before the review: a stranger's pass (2 broken, 7 confusions, 4 looks) |
+| Release tag | `photo-bench-v1.2.0` |
+| Gate | `node scripts/gate.mjs`: PASS over the product's final commit `b697553` (gate run 4, 20:49 to 21:02): 776 JVM tests, 82 script tests, builds, API lint, release manifest, 79 device cases and the two-phase run on two emulators, both restore checks; 12 min 41 s, over its 10-minute budget (QUALIFY). Runs 2 and 3 failed on two checks that rejected the product as it was (a sample point under a moved label; a name left by earlier runs), both fixed as checks, and on one real defect (DC-03). It runs again over the closeout commit before the tag |
+| Release checks | `node tools/release-check.mjs` on 1.0.0, 1.1.0 and 1.2.0: four PASS lines each; 1.2.0 installs over 1.0.0 and over 1.1.0 as an update (first install time kept), on phone3, and passes on the tablet. `device-suite.mjs --avd tablet --smoke`: PASS, 14 cases; `--avd api29 --smoke`: PASS, 14 cases, one skipped (per-app night mode needs API 31); both over `b697553`, 21:03 to 21:09. `notices --check` current; `docs-check` clean; a byte scan of the new files and the APK clean. The phone suite did not run: no phone attached |
+| The APK | `docs/release/photo-bench-1.2.0.apk`, 3,248,631 bytes, SHA-256 `0aff118f6f2fbb4048c1679e8e75a70116db597d7198e9ed1c54ed9477fda777`, built by gate run 4 from `b697553`, signed with the 1.0.0 key. The 1.0.0 and 1.1.0 files stay beside it |
+| Usage at finish | Session meter 778.74 USD at 21:22 against 616.35 at 16:40, so 162.39 USD for 1.2, main session and subagents; weekly meter 12% (7% at the start) |
+| Build cost | 4 h 47 min active; 1,647 API responses; 1,416,988 output tokens; 12 subagents (11 Opus 5.5, 1 Sonnet 5.5), several resumed for later work. Tables in `docs/BUILD.md`, "Build cost" |
+| Installed | Nothing new on the machine for 1.2 |
+
+**Design drift** (`git diff photo-bench-design-3 -- architecture.md`): D-38 (the loupe's
+first-draw frames on the emulator, a limit after two repairs), D-39 (Fill cuts: the line
+kept, the far edge fixed as a trim, the cross-axis loss measured; a limit after two
+repairs), and A11 amended by DC-03. No requirement changed after design 3. Starting values
+that moved: the Preview's double-tap goes to 100% of the saved picture and a tap at fit
+never zooms; Crop & turn's fit margin is the system gesture strip plus 12 dp; the join's
+handles show only where they can cut further; the pending handle sits on its cut line.
+
+**Verified, and how** (emulators; [O] unless said).
+
+- ED-10: the Preview at fit agrees with the export (the output's aspect, mean difference
+  0.69 of 255), at 4x a 1-pixel checker shows 4x4 squares drawn by the region renderer, a
+  join's Preview shows its cards, gap and border; Back leaves the document and history
+  unchanged; one back swipe closes it; a translucent picture is composited once; regions
+  match the export (mean 0.00 at scale 1); a 50 MP region decodes 3.5 of 49.9 MP.
+- ED-11: the loupe up and left of the finger, to the right near the left edge, below near
+  the top; its line on the crop edge (the stranger measured within about 1 screen pixel
+  of the saved file); the sharp copy on screen in 12 of 12 held drags after DC-03; on
+  every join handle, clamped to the cut cell.
+- JN-9: during a held drag the cells keep their places and the cut part is shaded; X,
+  Back and Undo drop it; the checkmark applies it as one step; the saved PNG closes up;
+  a pending cut survives a recreate and is gone after a process death
+  (`checks/restore-v11.mjs`); nothing else changes the join while a cut waits.
+- The release APK: signature, version 1.2.0 (3), no permission, updates over 1.0.0 and 1.1.0.
+
+**Not verified, and why.**
+
+- Anything of 1.2 on the operator's phone or tablet (not attached), and PF-3 there: the
+  loupe's first-draw frames are emulator figures (D-38).
+- Pinch with real fingers: the scripted input has one pointer, so 4x was reached by
+  double-tap plus a scripted pinch in device cases, never by a hand.
+- A HEIF the region decoder refuses (no device here refused one).
+- TalkBack on the new buttons (the semantics tree was read instead).
+
+**Unfinished or uncertain.**
+
+- The limits the 1.2 review left (`docs/BUILD.md`, the 1.2 limits; `triage-8.md`): Fill
+  cuts (D-39) above all; a mixed lift-and-move event can jolt a pinch; an outward overshoot
+  then a release at the edge can leave a few-pixel cut waiting (X drops it); Preview of a
+  capped unlocked resize is a little soft on one axis at the closest zoom; `drawJoin`
+  still allocates per frame.
+- What I would do next: exact Fill cuts with cell shapes that stay put through a cut (an
+  optional `JoinDoc.cellAspect`, written in T07's plan §11), a design change of its own.
+
+**Waiting on the operator (1.2).**
+
+1. **Back up the keystore folder** (`.keystores/photo-bench` in your home folder): 1.2.0 is
+   signed with the same key as 1.0.0 and 1.1.0.
+2. **Install it:** `docs/release/photo-bench-1.2.0.apk` on the phone and the tablet; it
+   updates over 1.1.0 (seen on an emulator), keeping the app's data.
+3. **Try by hand:**
+   - Preview from the editor and the join: pinch to the closest zoom on a 50 MP photo
+     (are pixels sharp squares?), double-tap in and out, Back;
+   - the magnifier on every crop edge and corner, held still on fine detail (does it sharpen
+     within a moment?), near the left edge and the top; on the join's handles;
+   - opening Crop & turn the first time after a start, and the first cut's lift: any
+     hitch you can see (D-38's emulator figures were 400 ms and about 250 ms once);
+   - a join cut in a row, X, a cut and the checkmark, Undo; then a Fill grid cut, to judge
+     D-39 for yourself.
+4. **Decisions made for you** (above, dated 2026-12-18 (v1.2)): D-39 above all; tell me if
+   you want the exact Fill cut as a next version.
+5. **Housekeeping:** the review files for 1.2 are in the go-claude-go reviews folder under
+   `photo-bench` (`review-7` to `review-9`, `stranger-3`, `triage-7`, `triage-8`).

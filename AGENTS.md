@@ -137,9 +137,9 @@ from here on, commit and push only when the operator asks, and read "the orchest
 below as whoever the operator has put in charge of a change. **Version 1.1** (DC-01,
 `architecture.md` §11) was built the same way, at the operator's request of 2026-12-18,
 and released as 1.1.0 the same day; that request ended with that release. **Version 1.2**
-(DC-02, `architecture.md` §12) is being built the same way, at the operator's request of
-the afternoon of 2026-12-18: the orchestrator commits each finished unit and pushes at
-the 1.2.0 release, and that request ends there. What follows is how the
+(DC-02, `architecture.md` §12) was built the same way, at the operator's request of
+the afternoon of 2026-12-18, and released as 1.2.0 the same evening; that request ended
+with that release, and commits and pushes are again made only when the operator asks. What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The
@@ -380,6 +380,36 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - The app holds hundreds of leftover session folders on an emulator after many device
   runs: the cases' `finishAll` does not end flows. Test residue, not a product defect
   `[O: T10]`.
+
+### What version 1.2 learned `[O]` (2026-12-18)
+
+- **The region renderer** (`Imaging.renderRegion`, T04) decodes only what it draws, in
+  rectangles bounded in both axes (8 MP a band), with a coarser sample where one output
+  pixel spans many source pixels; when the region decoder refuses a file the fallback runs
+  only under 16 MP, else it throws `RegionRefused` and the caller keeps its screen copy. A
+  screen-sized region of a 50 MP picture: about 60 ms and +38 MB on the emulator.
+- **Ask for regions on the pixel grid.** A region requested from a fractional position at
+  scale 1 is resampled between source pixels, and 1-pixel detail averages to grey near a
+  half-pixel offset: the loupe snaps its request outward to multiples of 1/scale
+  (`detailRect`), the Preview to the saved picture's grid per axis.
+- **Draw a region in place of the base,** not over it: with alpha, translucent pixels were
+  composited twice. `RegionPainter` (ui/common) paints an opaque backdrop, then the region.
+- **The first draw under a circular clip compiles GPU programs.** On the emulator's
+  software GPU that cost 120 to 300 ms once a process; the loupe draws through a mask layer
+  and `rememberLoupe`/`primeLoupe` warm it, which moves about 400 ms to the first opening of
+  Crop & turn. The phone's GPU was not measured (D-38).
+- **Held gestures:** `input motionevent DOWN`, `MOVE`..., screenshot, `UP`. A run that dies
+  between DOWN and UP leaves the pointer down and the next injection is refused; a shell
+  swipe clears it. Always send the UP (I-10). `device.mjs input path` always lifts.
+- The system allows 200 dp of back-gesture exclusion a side, less than a tall crop edge:
+  Crop & turn keeps its fit margin at the gesture strip plus 12 dp instead.
+- `BEHAVIOR_DEFAULT` for hidden system bars lets one edge swipe go Back; the swipe-to-show
+  behaviour needed two.
+- The first full-screen page of a package shows Android's one-time "Viewing full screen ...
+  Got it" sheet, which takes the next Back key: device cases tap it away.
+- A device case must not sample pixels at fixed coordinates where moving labels or the
+  loupe can land; place samples from their positions. And a case must not depend on files
+  left by earlier runs (unique names per run).
 
 ### Pictures and metadata, from the operator's nine test photos `[O]`
 
