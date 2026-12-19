@@ -614,6 +614,70 @@ Times read from the clock, 2026-12-18.
   Usage log: `cost.total_cost_usd` 781.66 USD (this session since the 1.0 work; the 1.3
   figure is the difference at the end), weekly meter 12%. Subagents on Opus 5.5 unless a
   line says otherwise. `architecture.md` §1, §7 and §13 written for design 4.
+- 22:41, design 4 committed (`0b09441`) and tagged `photo-bench-design-4`. 22:43, T00 M12
+  (version 1.3.0, versionCode 4) done by the orchestrator, `check-task T00` CHECK PASS,
+  committed (`e36fa6b`). Phone to phone4 booted by 22:45 (the boot command's own exit code
+  1 came from its trailing `tail` over several files; all four were listed as devices).
+- 22:44, wave 1 started on Opus 5.5: T13 (Home icon; phone4), T08 (the name field; phone2),
+  T06 (the rotate handle; phone), T07 (X and checkmark, then Home; phone3). Briefs
+  `.tmp/RUN/v13-common.md` and the Agent prompts.
+- 22:48 to 23:07, wave 1 checked and committed one task at a time, each after the
+  orchestrator's own `check-task` (JVM; the executors' device runs stand as theirs) and a
+  look at its screenshots:
+  - T13 `1888412` (JVM 69/69): `BenchIcons.Home`, `pb_home`. Seen: a house glyph that
+    matches its neighbours in the top-bar row.
+  - T08 `b1a685a` (JVM 44/44; device 11/11): the greyed placeholder removed; a new device
+    case failed on the old code ("a node inside the field shows the default"). Seen: an
+    empty field with "Left empty, it is saved as pbtest_small_edited.jpg" under it.
+  - T05 `952e038` (JVM 68/68; device 16/16): Home right of Reset, `EditorEvent.Home`; Save's
+    padding tightened so about 12 dp stays between Home and Preview at 411 dp wide. 22:48,
+    T05 started on phone4 once the icon was in.
+  - T06 `1c5112f` (JVM 93/93; device 7/7): the rotate handle on a 28 dp stem, snapping
+    within 4 degrees; a new text being typed has none. Seen: the handle below the text when
+    the top is off the picture, the text and outline turning live.
+  - T07 `f874875` (JVM 87/87; device 12/13 plus the bench skip): the X red and the check
+    green, no backing, 48 dp strips above and right of the viewport; Home. Seen by the
+    orchestrator: the pair sits at the far edge of the strip area, well away from the
+    picture (y 378 against a picture top at 737; x 1017 against a right edge at 757), and
+    the portrait title is cut to "2 pict...". 23:07, T07 resumed to place the pair next to
+    the picture's edge and to settle the title.
+- Polish list: the editor's top bar at a large system font size (12 dp spare at 1.0);
+  the rotate handle has no TalkBack action (a screen-reader user cannot turn a text);
+  pictures on the join screen are about 13% smaller at fit in portrait (the reserved
+  strips, the operator's choice).
+- 23:08, T10 started on integration (phone, phone2).
+- 23:15, T07's follow-up committed (`9e1ea2f`, JVM 91/91; device 12/13 plus the bench skip,
+  by its executor): the pair 8 dp outside the picture's top or right edge (the strip only
+  when the picture reaches it or its edge is off the viewport); `JoinCutTest` now requires
+  each target within 12 dp of the edge and failed first on the M13 placement; the portrait
+  title shows only when it fits whole (TalkBack still hears "Join N pictures"). Seen by the
+  orchestrator in portrait light and landscape dark: X and check just above the row, X over
+  check just right of the column.
+- 23:34, T10 M12 committed (`a29c6b8`, JVM 22/22; device 21/21 and both restore checks by
+  its executor, 813 s): `AppViewModel.home()` through Back's guard, whole-flow test, then
+  the flow ends at home; `V13Test.kt` (three cases: the cleared name and a turned text saved
+  and read back; Home through every guard path from the editor; the join's cut buttons off
+  the picture for both line directions). Planted faults, each failing its case and removed
+  (SHA-256 equal): the placeholder back (feature/save), the turn reversed (feature/markup),
+  Home skipping the question (app), the buttons moved onto the picture (feature/join). The
+  release builds 1.3.0, versionCode 4, 3,266,411 bytes, no `android.permission`; looked at on
+  phone2 in both orientations. Seen by the orchestrator: Home's guard dialog over a turned
+  text.
+- 23:34 to 23:47, gate run 1 for v1.3 over `a29c6b8`: GATE PASS in 13 min 23 s (over
+  budget, QUALIFY). JVM 797/797; device app 21/21, testing 14/14 plus one two-phase,
+  ui/common 9/10 and join 12/13 (a bench each, skipped without its argument), testing-ui
+  1/1, imaging 11/11, editor 16/16, markup 7/7, save 11/11, clean 5/5; both restore checks
+  passed. Its release APK (3,266,411 bytes) is in `.tmp/RUN/app-release-v13-gate1-a29c6b8.apk`.
+- 23:36, review round 1 for v1.3 sent to Codex on packet 10 (the Reviews table), during the
+  gate; 23:45, 10 findings back (triage `triage-10.md`). The reviewer probe at 23:16
+  answered `ok` with header `model: gpt-6.3-astra`.
+- 23:49, the stranger's pass (Opus 5.5) started on gate run 1's APK on phone3 (this build's
+  own package uninstalled first, its saves cleared, the ten generated samples already in
+  `Pictures/Samples`); brief `stranger-4/BRIEF.md` (v1.2's, with the four changes as items
+  15 to 18). The same minute the repair batch started: T05 (1, 6; phone4), T06 (2, 3, 8, 10;
+  phone), T07 (4, 5, 6; phone2); T10 (1, 9) follows T05. Rules `.tmp/RUN/v13-repair-common.md`.
+  Finding 7 decided without a change: Home stays enabled during a canvas gesture, as every
+  other top-bar button does; §13.1's wording corrected.
 
 ## Design changes
 
@@ -785,6 +849,7 @@ testing.
 | v1.2 round 1 of 2 (defect-seeking) | 2026-12-18 19:02 to 19:08 | Packet 7: `git archive` of `436574e` (product as of `631de79`) without docs, plans and hooks, plus `V12.diff` since `photo-bench-v1.1.0`; request `review-7.md` (the three additions and what they may break) | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-7.out`) | 13: 9 COMMITMENT (JN-9 x3, ED-10 x4, ED-11 x2), 4 LESSER (region memory bound, a region lost on cancel, allocation in draw paths, loupe cases that pass without detail) | All 13 taken as real pending a failing test (`triage-7.md`) | The v1.2 repair batch |
 | v1.2 round 2 of 2 (confirmation) | 2026-12-18 19:48 to 19:53 | Packet 8: `git archive` of `3a8ec88` without docs, plans and hooks, plus `REPAIRS.diff` since `436574e`; request `review-8.md` names each finding, its repair and tests, D-39 and the stranger fixes | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-8.out`) | 7 FIXED, 6 PARTLY; 6 regressions, all marked COMMITMENT | One blocker: a Fill cut also trims the opposite edge for good (with a 1.45 px exposure); the rest kept as limits (`triage-8.md`) | The reserve repair (T07) |
 | v1.2 DC-03 confirmation (the operator's added round) | 2026-12-18 20:49 to 20:52 | Packet 9: `git archive` of `b697553`, plus `DC03.diff` since `3a8ec88` (the loupe snap; test and check changes); request `review-9.md` | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-9.out`) | FIXED for both loupes; no regression; one inferred exposure in Preview (half-pixel filtering of an upscaled picture below or at exactly 100%) | Kept as a limit: below 100% one-pixel detail cannot show anyway; at 100% a fractional placement is a little soft | None: the product is final at `b697553` |
+| v1.3 round 1 of 2 (defect-seeking) | 2026-12-18 23:36 to 23:45 | Packet 10: `git archive` of `a29c6b8` without docs, plans and hooks, plus `V13.diff` since `photo-bench-v1.2.0` (131,419 bytes; scanned for home paths, the account and the machine name: none); request `review-10.md` (the four changes and what they may break) | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-10.out`) | 10: 6 COMMITMENT (ED-13 x2, ED-12, JN-9 x2, PL-1), 4 LESSER (Home enabled during a gesture, the stem off the outline during a move, no case presses the join's Home, no case sees the turn while held). It built nothing and ran no test | 9 to repair, 1 a decision (7; `triage-10.md`) | The v1.3 repair batch |
 
 ## Planted faults
 

@@ -751,8 +751,9 @@ checkmark (JN-9). Everything else above still holds.
 - **Home (ED-13, T13, T05, T07, T10).** T13 adds a Home icon and its label to `ui/common`.
   T05 adds a Home button right of Reset in the editor's top bar, sending a new
   `EditorEvent.Home`; T07 adds one in the join's top bar, through a new `onHome` callback
-  of `JoinScreen`. Both are disabled while a gesture or a pending cut (JN-9) holds the
-  screen, as Next and Reset are. T10 wires them to the app's existing guard: the same
+  of `JoinScreen`. Both are disabled while the screen loads, and the join's while a pending cut (JN-9) holds
+  it, as Next is; a canvas gesture does not disable them, as it disables no other top-bar
+  button (review finding 7, decided by the orchestrator). T10 wires them to the app's existing guard: the same
   unsaved-changes test and the same question as Back, then the flow ends at the home
   screen (`endFlow(toHome = true)`), for an editor reached from a join too, and for a flow
   that came in by a share. "Home" means the app's own home screen, not Android's.
