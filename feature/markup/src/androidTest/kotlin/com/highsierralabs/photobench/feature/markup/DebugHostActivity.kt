@@ -137,6 +137,7 @@ class HostModel : ViewModel() {
                     "backings" -> doc = doc.copy(marks = HostMarks.backings(doc))
                     "circles" -> doc = doc.copy(marks = HostMarks.circles(doc))
                     "cropped-ring" -> doc = HostMarks.croppedRing(doc)
+                    "long-text" -> doc = doc.copy(marks = HostMarks.longText(doc))
                 }
                 loaded = Loaded(doc, preview, parts.imaging)
             }.onFailure { error = "The picture could not be made: ${it.javaClass.simpleName} ${it.message}" }
@@ -259,6 +260,16 @@ object HostMarks {
      * picture cropped to the square from 0.7 to 0.9 of each side: only an arc of the ring is in the crop, and none of its
      * four axis places is.
      */
+    /**
+     * (review-10, finding 2; for looking only) One long red line of text across the picture's middle, nearly as wide as the
+     * picture: zoomed in (`pb.zoom=4`) and panned, the middles of all four sides of its outline can be off the screen.
+     */
+    fun longText(d: EditDoc): List<Mark> {
+        val o = d.outputPixelSize()
+        val w = o.width.toDouble()
+        return listOf(Mark.Text(d.nextMarkId(), place(d, Vec2(0.5 * w, 0.5 * o.height)), RED, 1.0, "ABCDEFGHIJKLMNOPQ", 0.07 * w, Backing.OUTLINE))
+    }
+
     fun croppedRing(d: EditDoc): EditDoc {
         val w = d.sourceSize.width.toDouble()
         val h = d.sourceSize.height.toDouble()

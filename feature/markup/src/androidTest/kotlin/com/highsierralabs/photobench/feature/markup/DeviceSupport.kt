@@ -155,6 +155,37 @@ object Dev {
         settle(300)
     }
 
+    private fun injectTouch(down: Long, action: Int, p: Vec2) {
+        val e = android.view.MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, p.x.toFloat(), p.y.toFloat(), 0)
+        e.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+        check(instr.uiAutomation.injectInputEvent(e, true)) { "injectInputEvent refused" }
+        e.recycle()
+    }
+
+    /**
+     * One finger along [path] in [durationMs] at [rateHz] moves a second, then held still at the last point while [whileHeld]
+     * runs (after [holdMs]), then lifted. The lift is always sent, also when [whileHeld] throws (AGENTS.md I-10).
+     */
+    fun <T> held(path: List<Vec2>, durationMs: Long, rateHz: Int, holdMs: Long = 600, whileHeld: () -> T): T {
+        require(path.size >= 2 && rateHz > 0)
+        val down = SystemClock.uptimeMillis()
+        injectTouch(down, android.view.MotionEvent.ACTION_DOWN, path[0])
+        try {
+            val steps = maxOf(1, (durationMs * rateHz / 1000).toInt())
+            for (i in 1..steps) {
+                val at = down + durationMs * i / steps
+                SystemClock.sleep(maxOf(0, at - SystemClock.uptimeMillis()))
+                val f = i.toDouble() * (path.size - 1) / steps
+                val j = minOf(f.toInt(), path.size - 2)
+                injectTouch(down, android.view.MotionEvent.ACTION_MOVE, path[j] + (path[j + 1] - path[j]) * (f - j))
+            }
+            SystemClock.sleep(holdMs)
+            return whileHeld()
+        } finally {
+            injectTouch(down, android.view.MotionEvent.ACTION_UP, path.last())
+        }
+    }
+
     /** A point of the picture on the window, by fractions of its rectangle. */
     fun inPicture(sc: ActivityScenario<DebugHostActivity>, fx: Double, fy: Double): Vec2 {
         val r = pictureRect(sc)

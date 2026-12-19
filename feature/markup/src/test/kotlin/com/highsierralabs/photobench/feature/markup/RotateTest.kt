@@ -66,6 +66,9 @@ class RotateTest {
         assertTrue("the handle is above the text on its stem", hd.y < centre(t).y - 56.0 && kotlin.math.abs(hd.x - centre(t).x) < 1e-6)
         turn(45.0, lift = false)
         assertNotNull("the turn is proposed live", host.session.proposal)
+        // (review-10 finding 10) What is shown while the finger is down is the turned text, not the original.
+        val held = host.shown.marks.first { it.id == t.id }
+        assertEquals("the shown text has turned while held", 45.0, angle(held), 1e-6)
         assertEquals("nothing committed during the drag", h0, host.history)
         ix.dragEnd()
         assertEquals("one entry", h0 + 1, host.history)

@@ -6,7 +6,6 @@ import com.highsierralabs.photobench.core.model.Affine
 import com.highsierralabs.photobench.core.model.Backing
 import com.highsierralabs.photobench.core.model.Mark
 import com.highsierralabs.photobench.core.model.Vec2
-import com.highsierralabs.photobench.testing.InputInjector
 import com.highsierralabs.photobench.testing.TestReport
 import com.highsierralabs.photobench.ui.common.MarkPalette
 import org.junit.Assert.assertEquals
@@ -19,8 +18,10 @@ import org.junit.runner.RunWith
  * ED-12 (v1.3), through the UI on the debug host: a wide red text is selected by a tap; its rotate handle (on a stem above
  * it) is dragged slowly a quarter turn clockwise round the text's centre. The red pixels on the screen go from wide to tall,
  * the document's text stands at +90 degrees on screen (it followed the finger, not the other way), the drag is one history
- * entry, and the export shows the text tall too.
- * Planted fault: the turn applied the opposite way (the finger's angle change negated).
+ * entry, and the export shows the text tall too. The finger is held at the quarter turn before the lift: the screen shows
+ * the text tall already and nothing is committed yet (review-10, finding 10).
+ * Planted faults: the turn applied the opposite way (the finger's angle change negated); the drag proposing the original
+ * document while keeping the turned one for the commit (a frozen live preview).
  */
 @RunWith(AndroidJUnit4::class)
 class MarkupRotateTest {
@@ -60,8 +61,20 @@ class MarkupRotateTest {
             }
             assertTrue("the handle is not above the text: $hd, centre $c", hd.y < c.y - 40 && kotlin.math.abs(hd.x - c.x) < 3.0)
 
-            // Slow: a quarter turn clockwise on the screen in 2 s, round the text's centre.
-            InputInjector.drag((0..18).map { Affine.rotateDegrees(it * 5.0, c.x, c.y).mapPoint(hd) }, 2000, 60)
+            // Slow: a quarter turn clockwise on the screen in 2 s, round the text's centre; held there before the lift
+            // (review-10, finding 10): the text on the screen has turned while the finger is still down, nothing committed.
+            Dev.held((0..18).map { Affine.rotateDegrees(it * 5.0, c.x, c.y).mapPoint(hd) }, 2000, 60) {
+                val shot = Dev.screen()
+                try {
+                    val held = Dev.blob(shot, red, area) ?: throw AssertionError("the red text is not on the screen while held")
+                    TestReport.line("T06 rotate: held, red bounds ${held.bounds.width} x ${held.bounds.height}")
+                    assertTrue("the drawn text has not turned while the finger is down (${held.bounds.width} x ${held.bounds.height})",
+                        held.bounds.height > 3 * held.bounds.width)
+                } finally {
+                    shot.recycle()
+                }
+                assertEquals("committed before the lift", h0, Dev.history(sc))
+            }
             Dev.settle()
             assertEquals("a turn is one history entry", h0 + 1, Dev.history(sc))
             val t = text(sc, id)
