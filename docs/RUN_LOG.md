@@ -798,6 +798,13 @@ push to the public repo at the 1.4.0 release, as for 1.3." with the options "App
 That is the operator's standing request, for version 1.4 only, that the orchestrator commit at
 each finished unit and push at the 1.4.0 release; it ends with that release.
 
+During the build the operator added a request, word for word: "You can work this in here or
+after this build. On the resize screen, we have the options of 25% through 100%. I would also
+like additional options just below that of 125% to 200%." ED-1 already allows any percentage,
+so it was taken into 1.4 as implementation, not a design change (T05). On the first try they
+sent a screenshot with: "The 125% to 200% should be snug against the row above it. Both rows
+should fit beside the 100% box on the left." The second layout does that (T05's plan).
+
 ### DC-05: public under the MIT License
 
 Raised by the operator after trying 1.3.3, word for word: "Works as expected. I want to take

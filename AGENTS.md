@@ -458,6 +458,27 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - A three-letter signature such as `MPF` turns up by chance inside 6 MB of scan data (two
   of nine files): a check for leftovers must walk the segments, not search the bytes.
 
+### What version 1.4 learned `[O]` (2026-12-19)
+
+- **The system folder picker** (`ACTION_OPEN_DOCUMENT_TREE`) is `com.google.android.documentsui` on Android 16
+  ("Use this folder", then "Allow") and `com.android.documentsui` on Android 10 ("Allow access to ...", then "Allow");
+  UiAutomator drives both. Its Back climbs the picker's own folders before it closes. With a big folder, wait for the
+  folder's name on the picker before pressing the button, and take the grant before the activity closes: once, with 2,000
+  files, `takePersistableUriPermission` said "No persistable permission grants found" `[O: T14]`.
+- **A persisted tree grant survives a forced stop** (a new `am instrument` run) and outlives the folder: a deleted folder
+  keeps its grant, only the listing fails `[O: T14]`.
+- **Listing a folder through the storage provider is slow on Android 11 and later**: 2,000 files took 2.3 to 4.1 s on the
+  Android 16 emulator, about 60 ms on Android 10, the same code; it is one blocking query, so no count can be shown while it
+  runs. Thumbnails (`getDocumentThumbnail`) and opening a file are cheap on both. MediaStore answers the same folder in
+  12 ms but, with no permission, only for the app's own rows `[O: prototype, T14]`.
+- `ImageDecoder` applies EXIF orientation and reports the turned size; the provider's thumbnails came upright (Android 16
+  only checked) `[O: T14]`.
+- A test tag on a `Text` inside a `combinedClickable` tile is found by a Compose test only with `useUnmergedTree`;
+  UiAutomator finds the tile's own tag `[O: T14, T10]`.
+- In the app's device cases, `E2E.app()` already runs on the main thread: never call it inside `E2E.onMain { }` `[O: T10]`.
+- Material's `FilterChip` keeps 8 dp inside its edges; four columns of "200%" did not fit the editor's side panel in
+  phone landscape. `LocalMinimumInteractiveComponentSize` sets the touch height of a group `[O: T05]`.
+
 ## 4. Plan files
 
 ### When a plan is required
