@@ -8,7 +8,8 @@ Status: approved by the operator, 2026-12-17, tag `photo-bench-design-1`. Versio
 (§11, DC-01) approved by the operator 2026-12-18, tag `photo-bench-design-2`. Version 1.2
 (§12, DC-02) asked for and approved by the operator 2026-12-18, tag `photo-bench-design-3`.
 Version 1.3 (§13, DC-04) asked for and approved by the operator 2026-12-18, tag
-`photo-bench-design-4`.
+`photo-bench-design-4`. Public under the MIT License at the operator's word, 2026-12-19
+(DC-05, A10).
 
 Evidence tags: `[O]` observed in this build on this machine (the prototype's commands and
 figures are in §2.2); `[W]` from a source listed in `AGENTS.md`; `[I]` inferred, not
@@ -445,7 +446,7 @@ change it and records why in the decision log (§9).
 | A7 | Private by construction: originals are never modified, saves go only through MediaStore to `Pictures/Photo Bench/`, every saved file passes through the metadata stripper, and nothing in the app can reach the network | §1, §3 |
 | A8 | Devices: the run may install its own builds on the operator's Pixel 9 Pro XL and tablet when they are connected, changes no setting and no other app on them, and never touches the old Pixel XL | the brief, section 5 |
 | A9 | The operator's test photos never enter the repository, a tracked file, a review packet or a report that leaves the machine; the signing keystore and its passwords live outside the repository | the brief, sections 5 and 7 |
-| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk`; **(DC-01)** version 1.1 at `docs/release/photo-bench-1.1.0.apk`, signed with the same key, beside the 1.0.0 file, committed and pushed when built; **(DC-02)** version 1.2 at `docs/release/photo-bench-1.2.0.apk` on the same terms; **(DC-04)** version 1.3 at `docs/release/photo-bench-1.3.0.apk` on the same terms | the brief, sections 2 and 7 |
+| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk`; **(DC-01)** version 1.1 at `docs/release/photo-bench-1.1.0.apk`, signed with the same key, beside the 1.0.0 file, committed and pushed when built; **(DC-02)** version 1.2 at `docs/release/photo-bench-1.2.0.apk` on the same terms; **(DC-04)** version 1.3 at `docs/release/photo-bench-1.3.0.apk` on the same terms; **(DC-05, 2026-12-19)** the repository public on GitHub under the MIT License (`LICENSE`, Copyright (c) 2026 Kris E. Granholm), from version 1.3.4, whose help screen names the maker and the source address in plain text and shows the licence; the earlier words "private", "nothing public" and "no licence file" no longer hold | the brief, sections 2 and 7; DC-05 |
 | A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures. **(DC-01)** Version 1.1 gets the same count of its own, on what changed since `photo-bench-v1.0.0`; **(DC-02)** version 1.2 likewise, on what changed since `photo-bench-v1.1.0`; **(DC-03)** plus one more repair and its confirmation, for the loupe detail race only; **(DC-04)** version 1.3 gets the same count of its own (one round, one confirmation, one reserve), on what changed since `photo-bench-v1.2.0` | the brief, section 2 |
 
 ## 8. Task decomposition

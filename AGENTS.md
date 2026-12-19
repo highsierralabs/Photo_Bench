@@ -144,7 +144,8 @@ the operator's request of the evening of 2026-12-18, and released as 1.3.0 early
 ended with that release, and commits and pushes are again made only when the operator asks. **Version 1.3.1** (the join's
 top bar regrouped, `plans/T07-join-screen.md` M15) was released and pushed at the operator's word the same morning, and **1.3.2** (dismissible notes on
 Remove metadata, T09; the cut's X and checkmark on the picture's edge with 1.3's strips removed, T07 M16) after it, then **1.3.3**
-(a "Clean this picture" box per picture on Remove metadata, empty ones unticked, T09). What follows is how the
+(a "Clean this picture" box per picture on Remove metadata, empty ones unticked, T09), and **1.3.4** (the help
+screen's "Made by" section and MIT License, T10) when the repository went public under the MIT License (DC-05). What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The
@@ -575,8 +576,9 @@ Never claim a check you did not run. A check proves only what it tested.
   or `RUN: `; ASCII only, at most 72 characters; no AI attribution (the hook refuses it).
 - Commit and push only when the operator asks (since the release, 2026-12-18); by path,
   never `git add -A`. In parallel work only the committing agent writes to git.
-- The remote is the private repository `highsierralabs/Photo_Bench`; a push
-  is the operator's to ask for. Nothing is public and there is no licence file. The `pre-push`
+- The remote is `highsierralabs/Photo_Bench`, **public under the MIT License since 2026-12-19**
+  (DC-05): a push publishes, and is the operator's to ask for. `main` is protected against
+  force-push and deletion. The `pre-push`
   hook scans every tracked file, binary ones as bytes, for home paths, machine names and
   credentials: treat every tracked file as if it were published.
 - Hooks: `git config core.hooksPath .githooks` in a fresh clone.

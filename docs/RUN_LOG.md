@@ -762,6 +762,24 @@ a section below the table for each.
 | DC-02 | 2026-12-18, by the operator | A2 (new rows ED-10, ED-11, JN-9, as A2c, and a note on JN-6 and JN-8: a join trim closes up when accepted, not during the drag), A10 (a 1.2.0 release file), A11 (a review count of its own for 1.2) | Version 1.2: preview, crop magnifier, cut-then-confirm on the join screen | Approved 2026-12-18, between 16:35 and 16:40 | `photo-bench-design-3` |
 | DC-03 | 2026-12-18 20:36, by the run | A11 (the review count for 1.2, used up), or A2c (ED-11's detail) | The loupe's sharp detail sometimes never arrives while the finger is held still (4 of 12 device runs); the count is used up | Approved 2026-12-18, asked 20:37, answered by 20:38: one more repair and confirmation for this race (A11 amended) | (no new design tag: the count, not the design, changed) |
 | DC-04 | 2026-12-18, by the operator | A2 (OUT-7 and JN-9 carry v1.3 notes; new rows ED-12, ED-13, as A2d), A10 (a 1.3.0 release file), A11 (a review count of its own for 1.3) | Version 1.3: an empty name field that stays empty, a rotate handle on text, Home, a smaller X and checkmark off the join picture | Approved 2026-12-18, between 22:39 and 22:40 | `photo-bench-design-4` |
+| DC-05 | 2026-12-19, by the operator | A10 (delivery: private, nothing public, no licence file) | The repository public under the MIT License, the help screen naming its maker | Agreed and done: public since 2026-12-19, version 1.3.4 | none (no design change beyond A10) |
+
+### DC-05: public under the MIT License
+
+Raised by the operator after trying 1.3.3, word for word: "Works as expected. I want to take
+the repo public. MIT license, add my highsierralabs information to the About Photo Bench page
+in the app." Two questions (AskUserQuestion), recommended option first; the answers, word for
+word:
+
+| Question | Options offered | Answer |
+|---|---|---|
+| Photo Bench's About page: what should the new highsierralabs section show? | Name + repo, plain text (Recommended); Same, links tappable; highsierralabs only | "Name + repo, plain text (Recommended)" |
+| Who is the copyright holder in Photo Bench's MIT LICENSE file? | Kris E. Granholm (Recommended); highsierralabs | "Kris E. Granholm (Recommended)" |
+
+The operator's message is their approval of the change to A10 and their request to release
+and push it. Before the visibility changed, the whole history was scanned (docs/BUILD.md,
+"Version 1.3.4 and the public repository"): no identifier of this machine, no password value,
+no test photo's name; the commit identity is the noreply address throughout.
 
 ### DC-04: version 1.3
 
@@ -1467,3 +1485,20 @@ to release both as 1.3.3 and push: "Yes".
   real device.
 - Released as `docs/release/photo-bench-1.3.3.apk` (3,282,799 bytes, SHA-256
   `2679ba487f770ab6953ba19ef475b9668cee8be8759e8c121e60733494d25c66`), tag `photo-bench-v1.3.3`, pushed at the operator's word.
+
+### Version 1.3.4 and going public (2026-12-19, DC-05)
+
+- About (T10, `7a1cce8`): a "Made by" section, plain text: "Kris E. Granholm (highsierralabs)", "Source code:
+  github.com/highsierralabs/Photo_Bench", "Photo Bench is free software under the MIT License.", and the MIT text behind
+  a Show button, checked equal to `LICENSE`. `LICENSE` (T12, `67dc355`). Version 1.3.4, versionCode 8 (`91a2874`).
+- Gate over `91a2874`: PASS (13 min 31 s, 821 JVM tests, every module's device cases, both restore checks). Release
+  checks for 1.3.3 then 1.3.4 over it, four PASS lines each, first install time kept; `release-check --selftest` 38 of 38.
+- Incident, minor: the first look at the help screen installed an APK built while a planted fault (a toggle that did
+  nothing) was in place; it looked broken until rebuilt from the restored source. Cost about 5 minutes; nothing shipped
+  from it (the gate and the release file were built later from the committed tree).
+- Decision made for the operator: `main` protected against force-push and deletion on GitHub when it went public, as
+  for their other public repositories.
+- Not done: review, stranger's pass, tablet and Android 10 smoke, TalkBack, a real device.
+- Released as `docs/release/photo-bench-1.3.4.apk` (3,286,143 bytes, SHA-256
+  `d0b47c2607ecea31120577de88bee4e11e90b5be8f59ebbc7879efdb4c0788ab`), tag `photo-bench-v1.3.4`, pushed; the repository
+  made public at the operator's word.
