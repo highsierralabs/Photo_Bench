@@ -7,6 +7,7 @@ import com.highsierralabs.photobench.core.model.IntSize
 import com.highsierralabs.photobench.core.model.Limits
 import com.highsierralabs.photobench.core.model.PictureFormat
 import com.highsierralabs.photobench.core.model.Pixels
+import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.SourceRef
 
 sealed interface OpenResult {
@@ -95,4 +96,35 @@ interface Imaging {
 
     /** Full resolution. */
     suspend fun loadRegionPixels(ref: SourceRef.File, uprightRect: IntRect): Pixels
+
+    /**
+     * The region renderer (version 1.2, ED-10 Preview, ED-11 the loupe; `architecture.md` §12.1): [frameRect] of [doc]'s
+     * [frame] rendered at [scale] into a bitmap the caller draws ([RenderedRegion.draw], under the same frame-to-canvas
+     * map it gives [paint]) and must release ([RenderedRegion.release]).
+     *
+     * - **Frame and units** as [paint] takes them: OUTPUT is output px (`0,0 .. doc.outputPixelSize()`, the picture
+     *   clipped to it), TURNED is turned-frame px (unclipped). The marks are drawn in both. [scale] is bitmap px per frame
+     *   unit: in OUTPUT, 1 is the saved picture's own pixels (the caller caps there; past actual size it draws the result
+     *   unfiltered). Where the frame has nothing the bitmap is transparent. A join is the [EditDoc] whose source is a
+     *   [SourceRef.Join] (JN-5), with no other call.
+     * - **The bitmap** has [RenderedRegion.layout]`(frameRect, scale)`'s size; the result's frameRect and scale are that
+     *   layout's (at least the request, from its top-left corner; the scale lower than asked only when a side would
+     *   exceed [RenderedRegion.MAX_SIDE]). Requires a finite, non-empty [frameRect] and a finite [scale] > 0
+     *   (IllegalArgumentException).
+     * - **One painter (D-01, A6):** the pixels are those [paint] and the export draw for that rectangle, through the same
+     *   map ([EditDoc.sourceToOutput] or `geometry.sourceToTurned`) and the same MarkPainter; only the source pixels it
+     *   starts from are sharper than the screen's preview.
+     * - **Decoding (T04):** only the part of each source the rectangle needs, with a sample size for the scale (a
+     *   `BitmapRegionDecoder` region; per cell for a join), upright and with the gain map dropped. It never decodes a whole
+     *   50 MP source at full size. Peak memory: the result bitmap (at most MAX_SIDE a side; about the screen's size for
+     *   Preview, the loupe's for ED-11) plus the decoded source region(s) for it.
+     * - **Main-safe and cancellable:** the work runs off the main thread; a cancelled call frees what it made and throws
+     *   CancellationException. A caller with a newer request cancels the older one (a newer request replaces an older).
+     *
+     * The default body is [renderRegionByPainting]: the same pixels through [loadPreview] and [paint], but it decodes the
+     * whole source at the needed sample, so its memory is not bounded as above. It keeps implementations written before
+     * version 1.2 compiling (the fakes in other modules' tests); T04's AndroidImaging overrides it.
+     */
+    suspend fun renderRegion(doc: EditDoc, frame: ToolFrame, frameRect: RectD, scale: Double): RenderedRegion =
+        renderRegionByPainting(doc, frame, frameRect, scale)
 }
