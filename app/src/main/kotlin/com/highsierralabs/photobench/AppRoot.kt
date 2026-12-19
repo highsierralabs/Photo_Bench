@@ -79,6 +79,11 @@ object AppTags {
     const val ABOUT_ROOT = "pb.about.root"
     const val LICENCE = "pb.about.licence"
     const val LICENCE_TOGGLE = "pb.about.licenceToggle"
+
+    /** (v1.3.4) The "Made by" section: who made it, where the source is, and Photo Bench's own MIT License. */
+    const val MADE_BY = "pb.about.madeBy"
+    const val APP_LICENCE = "pb.about.appLicence"
+    const val APP_LICENCE_TOGGLE = "pb.about.appLicenceToggle"
     const val SAVE_SIDE = "pb.save.side"
     const val SAVE_SHEET = "pb.save.sheet"
     const val BUSY = "pb.busy"

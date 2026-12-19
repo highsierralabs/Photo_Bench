@@ -50,6 +50,12 @@
     <string name="about_limits_orientation">A cleaned copy of a picture stored sideways keeps its orientation, and nothing else, so it opens the right way up.</string>
     <string name="about_share_heading">Sharing to Photo Bench</string>
     <string name="about_share_targets">Photo Bench offers two share targets: Photo Bench, to edit or join, and Remove metadata. Android groups them under one Photo Bench tile with a small arrow; Remove metadata is behind the arrow.</string>
+    <string name="about_made_heading">Made by</string>
+    <string name="about_made_by">Kris E. Granholm (highsierralabs)</string>
+    <string name="about_source">Source code: github.com/highsierralabs/Photo_Bench</string>
+    <string name="about_app_licence">Photo Bench is free software under the MIT License.</string>
+    <string name="about_app_licence_show">Show the MIT License</string>
+    <string name="about_app_licence_hide">Hide the MIT License</string>
     <string name="about_licences_heading">Open-source licences</string>
     <string name="about_licences">Photo Bench is built with AndroidX, Jetpack Compose, Kotlin and kotlinx.coroutines, all published under the Apache License, Version 2.0.</string>
     <string name="about_licence_show">Show the licence text</string>

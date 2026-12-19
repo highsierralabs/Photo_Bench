@@ -860,6 +860,19 @@ planted-fault pass):
   at 381: picture Rect(63, 616 - 1017, 827), X Rect(87, 553 - 213, 679), checkmark Rect(234, 553 - 360, 679)";
   "horizontal seam at 565: picture Rect(306, 252 - 774, 1191), X Rect(712, 271 - 838, 397), checkmark Rect(712, 418 - 838,
   544)". Failed repairs: none.
+- [x] **2026-12-19, for 1.3.4 (the operator's request, with going public under MIT):** the help screen gains a "Made by"
+  section above "Open-source licences": "Kris E. Granholm (highsierralabs)", "Source code:
+  github.com/highsierralabs/Photo_Bench" and "Photo Bench is free software under the MIT License.", all plain text (the
+  operator's choice: no link, the app opens nothing outside itself), with "Show the MIT License" opening the text of
+  `res/raw/mit_license.txt`, byte for byte the repository's `LICENSE` (T12), as unwrapped paragraphs; Back from it returns
+  to the help screen. Tags `pb.about.madeBy`, `pb.about.appLicenceToggle`, `pb.about.appLicence`.
+  Tests: JVM `MadeByTest` (the three strings and their use; the app's copy equals `../LICENSE`); the device case
+  `LayoutTest#toolsBesideOnWideUnderOnNarrow` now also opens the MIT text and checks Back. `check-task T10`: JVM 24/24;
+  the device case 1/1. Planted faults, restored: the app's copy with another holder failed the JVM case; a toggle that does
+  nothing failed the device case ("nothing tagged pb.about.appLicence on the screen"). Looked at on the phone emulator
+  (`.tmp/T10/about-made.png`, `about-mit.png`): the section and the MIT text read as intended. One slip, mine: the first
+  look installed the APK built while the toggle fault was planted, and the toggle did nothing; rebuilt from the restored
+  source, it works. Failed repairs: none.
 
 ## 9. Surprises and discoveries
 

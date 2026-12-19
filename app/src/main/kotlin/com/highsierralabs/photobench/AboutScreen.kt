@@ -37,7 +37,10 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.highsierralabs.photobench.ui.common.BenchIcons
 
-/** The help screen (M5): what the app does, the privacy facts, the limits (Ultra HDR), the licences and the version. */
+/**
+ * The help screen (M5): what the app does, the privacy facts, the limits (Ultra HDR), who made it and its own MIT
+ * License (v1.3.4), the libraries' licence and the version.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
@@ -47,9 +50,11 @@ fun AboutScreen(onBack: () -> Unit) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
     }
     var showLicence by rememberSaveable { mutableStateOf(false) }
+    var showAppLicence by rememberSaveable { mutableStateOf(false) }
     // Back from the licence text returns to the help screen, where the user came from (A-2); registered after the
     // screen's own handler, so it wins while the text is open.
     BackHandler(enabled = showLicence) { showLicence = false }
+    BackHandler(enabled = showAppLicence) { showAppLicence = false }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().testTag(AppTags.ABOUT_ROOT).semantics { testTagsAsResourceId = true }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -76,6 +81,25 @@ fun AboutScreen(onBack: () -> Unit) {
                     }
                     Section(R.string.about_share_heading) {
                         Para(R.string.about_share_targets)
+                    }
+                    // v1.3.4: plain text, not links: the app has no network permission and opens nothing outside itself.
+                    Section(R.string.about_made_heading) {
+                        Column(Modifier.testTag(AppTags.MADE_BY)) {
+                            Para(R.string.about_made_by)
+                            Para(R.string.about_source)
+                            Para(R.string.about_app_licence)
+                        }
+                        TextButton(onClick = { showAppLicence = !showAppLicence }, modifier = Modifier.testTag(AppTags.APP_LICENCE_TOGGLE)) {
+                            Text(stringResource(if (showAppLicence) R.string.about_app_licence_hide else R.string.about_app_licence_show))
+                        }
+                        if (showAppLicence) {
+                            val paragraphs = remember {
+                                Licence.paragraphs(context.resources.openRawResource(R.raw.mit_license).bufferedReader().use { it.readText() })
+                            }
+                            Column(Modifier.testTag(AppTags.APP_LICENCE)) {
+                                for (p in paragraphs) Text(p, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                            }
+                        }
                     }
                     Section(R.string.about_licences_heading) {
                         Para(R.string.about_licences)

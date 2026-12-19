@@ -180,6 +180,14 @@ class LayoutTest {
         E2E.device.pressBack()
         E2E.settle(1000)
         assertTrue("Back from the licence left the help screen (it is ${E2E.top()})", E2E.top() == Route.ABOUT && !E2E.has(AppTags.LICENCE, 500))
+        // v1.3.4: the "Made by" section and the app's own MIT License; Back from its text returns to the help screen too.
+        scrollTo(AppTags.MADE_BY)
+        scrollTo(AppTags.APP_LICENCE_TOGGLE).click()
+        E2E.settle(800)
+        scrollTo(AppTags.APP_LICENCE)
+        E2E.device.pressBack()
+        E2E.settle(1000)
+        assertTrue("Back from the MIT License left the help screen (it is ${E2E.top()})", E2E.top() == Route.ABOUT && !E2E.has(AppTags.APP_LICENCE, 500))
         E2E.device.pressBack()
         E2E.waitForRoute(Route.HOME)
 

@@ -86,6 +86,31 @@ class HelpTextTest {
     }
 }
 
+/** v1.3.4: the help screen says who made it and where the source is, and shows the MIT License the repository carries. */
+class MadeByTest {
+    private val strings = File("src/main/res/values/strings.xml").readText()
+    private val about = File("src/main/kotlin/com/highsierralabs/photobench/AboutScreen.kt").readText()
+
+    private fun string(name: String) = Regex("<string name=\"$name\">(.*?)</string>").find(strings)!!.groupValues[1]
+
+    @Test
+    fun theHelpNamesItsMakerItsSourceAndItsLicence() {
+        assertEquals("Kris E. Granholm (highsierralabs)", string("about_made_by"))
+        assertEquals("Source code: github.com/highsierralabs/Photo_Bench", string("about_source"))
+        assertEquals("Photo Bench is free software under the MIT License.", string("about_app_licence"))
+        for (s in listOf("about_made_by", "about_source", "about_app_licence")) assertTrue(s, about.contains("R.string.$s"))
+    }
+
+    @Test
+    fun theAppsLicenceIsTheRepositorysLicense() {
+        val shipped = File("src/main/res/raw/mit_license.txt").readText()
+        assertEquals("the app shows the LICENSE file's text", File("../LICENSE").readText(), shipped)
+        val ps = Licence.paragraphs(shipped)
+        assertEquals(listOf("MIT License", "Copyright (c) 2026 Kris E. Granholm"), ps.take(2))
+        assertTrue(ps.last().startsWith("THE SOFTWARE IS PROVIDED \"AS IS\""))
+    }
+}
+
 /** A-5: information lines time out after about 4 s; errors stay until dismissed. */
 class MessageTimeoutTest {
     @Test
