@@ -527,6 +527,51 @@ Times read from the clock, 2026-12-18.
   `rememberLoupe`'s warm-up. Second failed repair of the loupe's first-draw cost: decided
   as limit D-38 (architecture.md §9), for the phone suite and the operator's hand.
 - 18:48, gate run 1 for v1.2 started on `631de79`.
+- 18:48 to 19:00, gate run 1 over `631de79`: GATE PASS in 12 min 51 s (over budget,
+  QUALIFY). JVM 759/759; device app 18/18, testing 12/12 plus one two-phase, ui/common 6/7
+  and join 11/12 (each one bench skipped without its argument), testing-ui 1/1, imaging
+  11/11, editor 13/13, markup 6/6, save 10/10, clean 5/5; both restore checks passed; the
+  release manifest has no `android.permission`. Its release APK (3,248,631 bytes, SHA-256
+  `9f98e7c9...4b79b897`) is in `.tmp/RUN/app-release-v12-gate1-631de79.apk`.
+- 19:02, the stranger's pass (Opus 5.5) started on that APK on phone3 (this build's own
+  package uninstalled first, its old saves cleared, the ten generated sample pictures
+  pushed). Brief `stranger-3/BRIEF.md` in the review folder: v1.1's brief with the three
+  additions and a way to hold a finger down. The same minute, review round 1 for v1.2 (the
+  review count's round 1) sent to Codex `gpt-6.3-astra` on packet 7 (`git archive` of
+  `436574e` (product as of `631de79`) without docs, plans and hooks, plus `V12.diff` since
+  `photo-bench-v1.1.0`, 434,218 bytes; scanned for home paths, the account and the machine
+  name: none); request `review-7.md`.
+- 19:08, round 1 came back with 13 findings (Reviews table; triage `triage-7.md`).
+  19:09 to 19:12, the repair batch started by owner, before the stranger reports (its items join
+  the batch): T04 (10, 11; phone), T13 (3, 4, 5, 7, 8, 13; phone2), T07 (1, 2, 3, 6, 9,
+  12, 13; phone4, booted for it), T00 (11, 12; Sonnet 5.5). T05 (3, 13) waits for T13's
+  answer to 3. Rules: `.tmp/RUN/v12-repair-common.md`.
+- 19:14 to 19:33, repairs checked and committed after the orchestrator's own `check-task`:
+  T00 `ed75c95` (11, 12: a region finished as its caller is cancelled is released, 11.99 MB
+  held before; `draw` allocates nothing, 1,000 objects per 1,000 draws before); T04
+  `385e3dc` (10: bands split in both axes, a coarser sample where one output pixel spans
+  many source pixels, the fallback bounded at 16 MP or refused; the 45-degree case fell
+  from 10.42 billion decoded pixels to 18.9 million, the 2400x1 case from one 50 MP band
+  to 3.1 MP at sample 4; 11); T13 `1228e84` (3: the region replaces the base, 50% white
+  read luma 192 before and 128 after; 4 per-axis cap; 5 newest focus wins; 7 one transform
+  per event, 640 against 540 before; 8 a tap at fit no longer zooms; 13 a case that fails
+  on a no-op detail draw); T05 `c4a8c8d` (3 needed no change in the editor, shown by a new
+  case, 195 when composited twice and 134 now; 13 a 1-pixel-stripe card the preview cannot
+  resolve, 0.00 of the flips without the detail).
+- About 19:33, the stranger reported (32 min of use; report saved by the orchestrator as
+  `stranger-3/REPORT.md`, its Write tool refused the file). It would keep the app: Preview
+  matched the saved file, the magnifier line fell within about 1 screen pixel of the saved
+  crop edge, nothing crashed. What broke: a crop edge near the screen's left edge, away
+  from its handle, was taken by the Back gesture (to T05); a Fill-grid cut refilled the cell
+  so what changed was not what the shade showed (Codex's finding 1, with T07). Confusions
+  and looks sent to T07 in the same batch: the stale hint while a cut waits, the loupe over
+  the "N px" label, the X's contrast in dark mode. Left as they are (behaviour of 1.0 and
+  1.1, or Android's): double-tap goes to 100% of the saved picture, which for a capped
+  50 MP picture is about 3x fit; Trim empty space trims seams only (JN-7); trims follow a
+  reordered picture; `_edited` names; two Backs in the editor; a cropped picture in a row
+  is scaled up to the row's height (JN-3); the Remove metadata target grouped under the
+  app in the share sheet; a dark border against the Preview's black. The test packages'
+  share targets it saw are the emulator's test residue, not in the release.
 
 ## Design changes
 
@@ -638,6 +683,7 @@ testing.
 | v1.1 round 1 of 2 (defect-seeking) | 2026-12-18 10:01 to 10:10 | Packet 4: `git archive` of `3e91dae` (product as of `2d0223f`) without docs, plans and hooks, plus `V11.diff` since `photo-bench-v1.0.0`; request `review-4.md` (the five additions and what they may break) | Codex CLI, read-only sandbox | gpt-6.3-astra (the tool's header) | 10: six it marked COMMITMENT (HEIC coordinates reach logcat through ExifInterface's own warning; HEIC listing omits GPSDest* and refs; names the saver rewrites reported as clashes, `_clean` lost on long names; a circle handle unreachable after a crop; a visible end handle with no range; off-screen handles spend the back-gesture allowance), four lesser (an unfinished inflate reads complete; inflate work unbounded past the field cap; extended XMP joined out of order; a stale Resize line after Reset). It built nothing and ran no test | All 10 read against the code by the orchestrator and taken as real (`triage-4.md` in the review folder). Blocking: 1. All ten repaired in the one batch, because each is small | T02 `d700e12` (7, 8, 9 and D-37), T05 `6f70825` (10), T08 `ff164a8` (3), T06 `23a1959` (4), T09 `4d8a995` (1, 2, 3) and `9883c17` (D-37 for HEIC), T07 `0030389` (5, 6) |
 | v1.1 round 2 of 2 (confirmation) | 2026-12-18 10:25 to 10:33 | Packet 5: `git archive` of `390238e` without docs, plans and hooks, plus `REPAIRS.diff` since `3e91dae`; request `review-5.md` names each finding, its repair and tests, and the D-37 change; asked only: fixed? broke something beside it? | Codex CLI, read-only sandbox | gpt-6.3-astra (the tool's header) | Fixed 1, 3, 5, 7, 10; partly 2, 4, 6, 8, 9; D-37 partly; four regressions; two outside the repairs (both predating 1.1). It built nothing and ran no test; it read ExifInterface 1.4.2 bytecode | Blocking, by the orchestrator's call: D-37 on HEIC (ExifInterface turns a zero denominator into 0/1, so a redacted HEIC shows zero coordinates; the test's fake used a form that never occurs), with its siblings (an ASCII "0/0" taken as hidden; HEIC XMP NULs not routed through core/meta). Everything else written down as limits (`triage-5.md`) | The reserve repair, T09 `0c33325` |
 | v1.1 reserve (its confirmation) | 2026-12-18 10:51 to 10:54 | Packet 6: `git archive` of `0c33325` without docs, plans and hooks, plus `RESERVE.diff` since `390238e` (the HEIC listing and its tests only); request `review-6.md` asks the two questions of that change only, and says the rest of the confirmation is recorded as limits | Codex CLI, read-only sandbox | gpt-6.3-astra (the tool's header) | D-37 on HEIC fixed (a zeroed block hidden, a real 0/1 kept, an ASCII "0/0" kept, blanked and partly blanked XMP shown as hidden). Three new HEIC XMP regressions, from the code: a UTF-16 packet called partly hidden; CDATA text that looks like a wrapper dropped from a partly hidden packet; a crafted 16 MB packet of alternating NULs expanded to about 168 million characters while a card is prepared (out of memory not tested). A test caveat: the device case's partly-hidden assertion is weaker than the JVM one | Not blocking: each needs a crafted HEIC, and the original is never written. Written down as limits | No change: after the last round the product does not change |
+| v1.2 round 1 of 2 (defect-seeking) | 2026-12-18 19:02 to 19:08 | Packet 7: `git archive` of `436574e` (product as of `631de79`) without docs, plans and hooks, plus `V12.diff` since `photo-bench-v1.1.0`; request `review-7.md` (the three additions and what they may break) | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-7.out`) | 13: 9 COMMITMENT (JN-9 x3, ED-10 x4, ED-11 x2), 4 LESSER (region memory bound, a region lost on cancel, allocation in draw paths, loupe cases that pass without detail) | All 13 taken as real pending a failing test (`triage-7.md`) | The v1.2 repair batch |
 
 ## Planted faults
 
