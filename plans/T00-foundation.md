@@ -1127,6 +1127,10 @@ Acceptance (M10):
 
 Acceptance (M11): `node scripts/check-task.mjs T00` passes; `--device --on phone2` passes with two new cases in `RegionRenderTest`, each seen to fail on the code as it was.
 
+**M12. Version 1.3 (DC-04, `architecture.md` §13.2 item 1).** Version 1.3.0, versionCode 4, in `app/build.gradle.kts`. No contract, fixture or script change: the four v1.3 changes need none (a mark's affine already holds a rotation; Home is a feature event and a callback, each in its own module). Done by the orchestrator, who owns no other T00 path for this. `tools/release-check.mjs` (T12's) learns 1.3.0 at the release.
+
+Acceptance (M12): `node scripts/check-task.mjs T00` passes.
+
 ## 6. Validation and acceptance
 
 Commands, each must exit 0:
@@ -1296,6 +1300,10 @@ Failed repairs (M10): none.
   - Outside T00's paths: nothing edited. A JVM test of either finding cannot be written (`Bitmap`, `Matrix` and `Debug` are stubs under `testDebugUnitTest`).
 
 Failed repairs (M11): none.
+
+### Version 1.3 (DC-04), M12 (2026-12-18)
+
+- [x] `app/build.gradle.kts` versionCode 4, versionName "1.3.0" (the orchestrator). `node scripts/check-task.mjs T00`: `scripts: 82/82 script tests passed`, `CHECK PASS T00`.
 
 ## 9. Surprises and discoveries
 
