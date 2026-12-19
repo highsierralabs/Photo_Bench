@@ -136,8 +136,10 @@ Version 1.0.0 was released on 2026-12-18 and the autonomous run that built it ha
 from here on, commit and push only when the operator asks, and read "the orchestrator"
 below as whoever the operator has put in charge of a change. **Version 1.1** (DC-01,
 `architecture.md` §11) was built the same way, at the operator's request of 2026-12-18,
-and released as 1.1.0 the same day; that request ended with that release, and from there
-on commits and pushes are again made only when the operator asks. What follows is how the
+and released as 1.1.0 the same day; that request ended with that release. **Version 1.2**
+(DC-02, `architecture.md` §12) is being built the same way, at the operator's request of
+the afternoon of 2026-12-18: the orchestrator commits each finished unit and pushes at
+the 1.2.0 release, and that request ends there. What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The

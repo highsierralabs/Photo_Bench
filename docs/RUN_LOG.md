@@ -430,6 +430,18 @@ Times read from the clock, 2026-12-18.
 - T12 so far (10:24 to 10:59): `tools/release-check.mjs` knows 1.0.0 and 1.1.0 (selftest 18/18); 1.0.0 passes its four checks; gate 3's 1.1.0 installed over 1.0.0 on phone4 as an update (first install time kept); `notices --check` current, 110 modules, all Apache-2.0; nine stills and a 26.3 s GIF from gate 3's release build, generated or public-domain pictures only (the viewer still shows a Commons photo's own published metadata, no GPS); a byte scan of 18 files clean.
 - The planted-fault pass for v1.1 (§11.3) is T10's: five faults in the app's wiring (a painter that skips circles, a saver with a fixed name, no lister, the editor's and the join's history cut to the present on restore), each failing its case with a specific message, each removed and checked by SHA-256.
 
+### Version 1.2 (DC-02)
+
+Times read from the clock, 2026-12-18.
+
+- The 1.1.0 closeout report went out after 11:11; the run waited for the operator. Their
+  message (DC-02) was read at 16:35, with the tree clean at `cc76381`. Four questions were
+  asked at once and answered by 16:40.
+- 16:40, version 1.2 starts. Main session `claude-opus-5-5` (the usage log's model id).
+  Usage log: `cost.total_cost_usd` 616.35 USD (this session, since the 1.0 work; the 1.2
+  figure is the difference at the end), weekly meter 7%. Subagents on Opus 5.5 unless a
+  line says otherwise. `architecture.md` §1, §7 and §12 written for design 3.
+
 ## Design changes
 
 Requests to change something under "What is agreed" in architecture.md. One row each, and
@@ -438,6 +450,49 @@ a section below the table for each.
 | Id | Raised | Agreed item | What | State | Design tag after |
 |---|---|---|---|---|---|
 | DC-01 | 2026-12-18, by the operator | A2 (new rows ED-8, ED-9, JN-8, OUT-7, OUT-8, as A2b), A3 (circles are no longer a non-goal), A10 (a 1.1.0 release file), A11 (a review count of its own for 1.1) | Version 1.1: five additions asked for after the operator's hand check of 1.0.0 | Approved 2026-12-18, between 06:54 and 06:57 | `photo-bench-design-2` |
+| DC-02 | 2026-12-18, by the operator | A2 (new rows ED-10, ED-11, JN-9, as A2c, and a note on JN-6 and JN-8: a join trim closes up when accepted, not during the drag), A10 (a 1.2.0 release file), A11 (a review count of its own for 1.2) | Version 1.2: preview, crop magnifier, cut-then-confirm on the join screen | Approved 2026-12-18, between 16:35 and 16:40 | `photo-bench-design-3` |
+
+### DC-02: version 1.2
+
+Raised by the operator, not by the run, after they tried 1.1.0 by hand. Their message,
+word for word:
+
+> The changes are working well. What it needs next is a preview option when you are
+> editing or joining photos. Preview would bring the image full-screen and allow the the
+> user to freely pinch and zoom around the image to inspect it.
+>
+> When cropping an image it is a bit difficult to see on my phone exactly where the edge
+> of the crop is. What I think we need to add is a magnified view of the line where the
+> crop is lined up at. I'm imagining the magnifying glass tracking with the user's finger
+> on the screen and have it be to the upper left side of their finger and it will flip to
+> the right side if they get close to the left edge of the screen. The magnifying glass
+> should have the line through the center of it showing exactly where the crop is aligned
+> to.
+>
+> In the join pictures when you drag the edge, currently the picture resizes as you drag,
+> the pictures should remain their sizes but as you drag that puts a shadow over the image
+> showing what is getting cut off below it. When you do drag an edge and leave it in a
+> spot on the image, above it should be an X (where you can reset that cut) and a
+> checkmark where you can accept the cut and then the images join together.
+
+The orchestrator put four questions (AskUserQuestion), recommended option first; the
+answers, word for word:
+
+| Question | Options offered | Answer |
+|---|---|---|
+| How should I run it? | Build, commit, push (Recommended); Design first, then build; Build, local commits only | "Build, commit, push (Recommended)" |
+| Once a join cut is accepted, how do you get some of it back? | Undo or Reset (Recommended); Drag back out | "Undo or Reset (Recommended)" |
+| Where should the crop magnifier appear? | Editor crop and join trims (Recommended); Editor crop only | "Editor crop and join trims (Recommended)" |
+| Preview: how far should zoom go? | To 4x actual pixels (Recommended); To actual pixels (100%) | "To 4x actual pixels (Recommended)" |
+
+The first answer is the operator's approval of the design change and their standing
+request, for version 1.2 only, that the orchestrator commit at each finished unit and
+push to the private remote at the release. It ends with the 1.2.0 release. The first
+question's text named the change to JN-6. "Reset that cut" is read as dropping the
+pending cut (the X); an accepted cut comes back by Undo or Reset, as the second answer
+says. What was not asked got the default written in `architecture.md` §12. The operator's
+"The changes are working well" is their hand check of 1.1.0 on their phone: by hand,
+nothing measured, and which of the closeout checklist's items they tried is not known.
 
 ### DC-01: version 1.1
 

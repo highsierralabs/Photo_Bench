@@ -5,7 +5,8 @@ open a picture or several, make a few common edits or join them, save a clean co
 no metadata, and send it on. Offline and private: no accounts, no cloud, no network.
 
 Status: approved by the operator, 2026-12-17, tag `photo-bench-design-1`. Version 1.1
-(§11, DC-01) approved by the operator 2026-12-18, tag `photo-bench-design-2`.
+(§11, DC-01) approved by the operator 2026-12-18, tag `photo-bench-design-2`. Version 1.2
+(§12, DC-02) asked for and approved by the operator 2026-12-18, tag `photo-bench-design-3`.
 
 Evidence tags: `[O]` observed in this build on this machine (the prototype's commands and
 figures are in §2.2); `[W]` from a source listed in `AGENTS.md`; `[I]` inferred, not
@@ -60,7 +61,7 @@ these rows.
 | JN-3 | Different shapes: rows scale to a common height and columns to a common width, uncropped; grids have fill (centre crop, adjustable per cell), fit (letterboxed) and tight (rows scaled to a common height, then to the full width) |
 | JN-4 | Gap width (default zero) and background colour, with an optional outer border of the same width |
 | JN-5 | The joined picture goes on to the single-picture editor before saving |
-| JN-6 | Trim at the seams: every seam has handles; dragging one trims the facing edge of the picture on that side and the layout closes up; a full crop of one cell (all four edges) is a tap away |
+| JN-6 | Trim at the seams: every seam has handles; dragging one trims the facing edge of the picture on that side and the layout closes up; a full crop of one cell (all four edges) is a tap away. **(v1.2, DC-02)** The layout closes up when the cut is accepted, not during the drag (JN-9) |
 | JN-7 | "Trim empty space" finds bands of near-uniform colour along edges that face a seam, shows what it would remove, and removes it for one seam or all; adjustable tolerance; undoable; the result can still be trimmed by hand |
 | OUT-1 | Saves a new file under `Pictures/Photo Bench/` through MediaStore; the original is never changed or overwritten |
 | OUT-2 | JPEG by default with a quality setting (default 92); PNG as an option; the choice is remembered |
@@ -78,9 +79,12 @@ these rows.
 | PL-5 | minSdk 29 (Android 10); targetSdk 36 (the installed platform 36.1) |
 | ED-8 | **(v1.1)** Circle marks: placed by a tap (a default size) or by a drag outward from the centre; resized by dragging a handle on the edge; moved, restyled (colour, width, filled or outline), deleted and undone like every other mark (ED-5, ED-6); drawn round on the picture as placed, and thereafter treated as paint (D-25: a later unlocked resize may stretch it, as the saved file shows) |
 | ED-9 | **(v1.1)** Reset, beside Undo and Redo in the editor and on the join screen, returns the document to the state it was in when it was opened (for a join: the pictures, their order and the layout it started with). It is one step in the history: Undo takes it back. It asks nothing first and is disabled when there is nothing to reset |
-| JN-8 | **(v1.1)** Handles at the outer ends: besides the seam handles (JN-6), the ends of the joined picture carry handles without a cell being selected first (the left and right ends of a row, the top and bottom ends of a column, and every outer edge of a grid's border cells). Dragging one trims that picture's outer edge and the layout closes up, as a seam trim does |
+| JN-8 | **(v1.1)** Handles at the outer ends: besides the seam handles (JN-6), the ends of the joined picture carry handles without a cell being selected first (the left and right ends of a row, the top and bottom ends of a column, and every outer edge of a grid's border cells). Dragging one trims that picture's outer edge and the layout closes up, as a seam trim does (since v1.2, when the cut is accepted, JN-9) |
 | OUT-7 | **(v1.1)** The save sheet shows the file name it will use, in a field the user can change. The suffix follows the format and is not part of the field; characters a file name cannot hold are refused with a message; an empty field falls back to the default name; when the name is taken the stored name gets a number, and the result says the name actually stored |
 | OUT-8 | **(v1.1)** A metadata viewer: on the "Remove metadata" screen an (i) beside each picture's name opens every metadata value the app can read in that file, grouped by kind (location as coordinates and altitude, with no map; camera and lens; dates; capture settings; serial numbers and owner; software; the other EXIF fields; IPTC; comments; XMP as text), and for blocks it does not decode (content credentials, gain map, maker notes, thumbnail, unknown segments) that they are present and their size. Read-only and offline: the app logs, copies and stores none of the values. JPEG, PNG and WebP are read by the app's own parser; HEIC as far as AndroidX ExifInterface reads it |
+| ED-10 | **(v1.2)** Preview: a Preview button in the editor and on the join screen opens the picture full screen as it would be saved (crop, turn, flip, straighten and marks; for a join, the joined picture with its gap, background and border), with no controls over it. Pinch to zoom about the fingers, drag to pan, double-tap to zoom in at that point or back out to the whole picture; from the whole picture up to 4x actual pixels (four screen pixels per pixel of the saved picture), detail sharp at every zoom, single pixels shown as crisp squares past actual size. Back or a close button returns to the screen as it was. Read-only: it changes nothing in the document or its history |
+| ED-11 | **(v1.2)** Crop magnifier: while a finger drags a crop handle in the editor (an edge or a corner), and while it drags any trim handle on the join screen (seam, end, or a selected picture's four), a round magnifier shows the area where the crop line meets the finger, magnified about 3x, with the crop line drawn through its centre (two lines meeting at the centre for a corner). It sits above and to the left of the finger, moves to the right side when it would pass the left edge of the screen and below the finger when it would pass the top, and follows the finger until it lifts. Detail inside it is drawn from the full-resolution picture where the screen's copy is not sharp enough |
+| JN-9 | **(v1.2)** Cut, then confirm, on the join screen. While a trim handle (seam, end, or a selected picture's four) is dragged, the pictures keep their sizes and places and a shade covers the part of that picture that would be cut. On lift, the cut stays shaded and an X and a checkmark appear above the handle: the checkmark applies the cut, one undoable step, and the pictures join up as JN-6 says; the X drops it and the picture is as it was. A drag only cuts further in from the edge as it stands; a part already cut comes back by Undo or Reset (ED-9). One cut is pending at a time |
 
 ### Non-goals and gaps
 
@@ -428,6 +432,7 @@ change it and records why in the decision log (§9).
 | A1 | The user gets what the six headings of §1 "What the user gets" name; the detail under each is a starting value | §1 |
 | A2 | The requirements IN-1 to PL-5 as worded in §1, which are the brief's with five additions marked **(design)**: unsupported types are refused with a message (IN-4); content credentials and gain-map data are removed as metadata (OUT-4); a cleaned copy of a picture stored sideways keeps its orientation field and nothing else (OUT-5); what process death restores (PL-4); targetSdk written as 36 (PL-5). The numbers and methods in §5 and §6 are targets, not part of this row | §1 |
 | A2b | **(v1.1, DC-01)** The requirements ED-8, ED-9, JN-8, OUT-7 and OUT-8 as worded in §1 | §1 |
+| A2c | **(v1.2, DC-02)** The requirements ED-10, ED-11 and JN-9 as worded in §1, and the v1.2 notes on JN-6 and JN-8 | §1 |
 | A3 | The non-goals stay non-goals: no Ultra HDR output, no filters or adjustments, no shapes beyond arrows, lines and (DC-01) circles, no layers or stickers, no keep-metadata option, no RAW, GIF animation or video, no batch editing apart from OUT-5, no Play Store, cloud or network, no "Edit with" or "Open with" | §1 |
 | A4 | Kotlin, Jetpack Compose with Material 3, and AndroidX, built with the Gradle wrapper; no NDK | §2 |
 | A5 | Third-party libraries shipped in the app: none. Adding one (Apache-2.0 or MIT only) changes this row. Test-only tools that never ship: JUnit 4 (EPL-1.0) and Hamcrest (BSD-3-Clause), which the AndroidX test runner needs | §2 |
@@ -435,8 +440,8 @@ change it and records why in the decision log (§9).
 | A7 | Private by construction: originals are never modified, saves go only through MediaStore to `Pictures/Photo Bench/`, every saved file passes through the metadata stripper, and nothing in the app can reach the network | §1, §3 |
 | A8 | Devices: the run may install its own builds on the operator's Pixel 9 Pro XL and tablet when they are connected, changes no setting and no other app on them, and never touches the old Pixel XL | the brief, section 5 |
 | A9 | The operator's test photos never enter the repository, a tracked file, a review packet or a report that leaves the machine; the signing keystore and its passwords live outside the repository | the brief, sections 5 and 7 |
-| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk`; **(DC-01)** version 1.1 at `docs/release/photo-bench-1.1.0.apk`, signed with the same key, beside the 1.0.0 file, committed and pushed when built | the brief, sections 2 and 7 |
-| A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures. **(DC-01)** Version 1.1 gets the same count of its own, on what changed since `photo-bench-v1.0.0` | the brief, section 2 |
+| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk`; **(DC-01)** version 1.1 at `docs/release/photo-bench-1.1.0.apk`, signed with the same key, beside the 1.0.0 file, committed and pushed when built; **(DC-02)** version 1.2 at `docs/release/photo-bench-1.2.0.apk` on the same terms | the brief, sections 2 and 7 |
+| A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures. **(DC-01)** Version 1.1 gets the same count of its own, on what changed since `photo-bench-v1.0.0`; **(DC-02)** version 1.2 likewise, on what changed since `photo-bench-v1.1.0` | the brief, section 2 |
 
 ## 8. Task decomposition
 
@@ -617,3 +622,96 @@ milestone, written by its executor before its first line of code. Order:
 
 The planted-fault pass of §6 repeats for the new output paths only: the circle in the
 saved file, the stored name, and the viewer's values.
+
+## 12. Version 1.2
+
+Asked for by the operator on 2026-12-18, after trying 1.1.0 by hand ("The changes are
+working well"), and approved with four answers the same afternoon (DC-02 in
+`docs/RUN_LOG.md`, with their words). Three additions, ED-10, ED-11 and JN-9 in §1. One
+behaviour of 1.0 changes at their request: a join trim no longer closes the layout up
+during the drag (JN-6 and JN-8 carry a note). Everything else above still holds.
+
+### 12.1 Design
+
+- **One region renderer (ED-10, ED-11).** A new call on `Imaging`, added by T00 and built
+  by T04: render a rectangle of a document's frame (OUTPUT or TURNED, as `paint` takes
+  them) at a given scale into a bitmap the caller may draw and must release, decoding only
+  the part of each source the rectangle needs (a `BitmapRegionDecoder` region with a
+  sample size, per cell for a join), then drawing it through the same painter as `paint`
+  and the export (D-01, A6). A join's document is the `EditDoc` whose source is
+  `SourceRef.Join` (JN-5), so the join screen uses the same call. Its peak memory is one
+  region bitmap of about the screen's size plus the decoded source region; it never
+  decodes a whole 50 MP source at full size. Cancellable: a newer request replaces an older
+  one. T00 names it (starting value: `renderRegion(doc, frame, frameRect, scale)`).
+- **Preview (ED-10).** A full-screen page in `ui/common` (T13), opened from a Preview
+  button in the editor's top bar (T05) and the join screen's (T07); it takes the document
+  and `Imaging` and nothing else. The whole picture is drawn from the screen's preview
+  through `paint` (OUTPUT); after a gesture settles (starting value 120 ms) the visible
+  rectangle is rendered by the region renderer at the zoom's scale, capped at the saved
+  picture's own resolution, and drawn over the base. Past actual size it is drawn without
+  filtering, so pixels are squares. Zoom maths (fit, the 4x limit, pinch about the focal
+  point, pan clamped to the picture, double-tap to 100% at the point and back to fit) is a
+  pure class with JVM tests. System bars are hidden while it is open and come back when it
+  closes. It is not a step in the history and is not restored after process death (as
+  zoom and pan are not, PL-4); a rotation keeps it open, back at fit. On the join screen
+  it shows the join as it stands, with no pending cut applied (JN-9).
+- **Magnifier (ED-11).** A loupe in `ui/common` (T13): a placement function (pure, JVM
+  tests: up and left of the finger by default, the right side when the loupe would cross
+  the left edge, below the finger when it would cross the top inset, always inside the
+  window) and a composable that draws, clipped to a circle, the caller's own scene scaled
+  about a focus point, then the crop line or lines through the centre in a colour that
+  reads on any picture (a light line with a dark edge). Starting values: 120 dp across,
+  3x, the centre 90 dp from the finger. The focus point is on the crop line at the
+  finger: for an edge handle, the point of the edge level with the finger; for a corner,
+  the corner. The scene is what the screen draws there (picture, shade, handles left
+  out), and, where the screen's copy is coarser than the loupe needs, a region rendered
+  around the focus at the loupe's scale (refreshed at most every 100 ms during the drag;
+  the coarse copy shows meanwhile). The editor's crop tool (T05) and the join canvas
+  (T07) host it. PF-3 holds: the loupe draws the same bitmaps the screen already holds.
+- **Cut, then confirm (JN-9).** `feature/join` only (T07); no change to `core/join`'s
+  trim maths. A drag on a trim handle builds a pending cut (cell, edge, amount) held by the
+  view model, not the document: the canvas draws the committed layout and shades the
+  pending part of that cell. The drag range runs from the edge as it stands inward to the
+  trim floor (v1.1's 10% or 24 dp); dragging back to the edge leaves nothing pending. On
+  lift an X and a checkmark (T13's icons; at least 48 dp targets) sit above the handle's
+  centre, side by side, moved inside the canvas when the handle is near an edge. The
+  checkmark sends the cut through the existing trim path as one history step; the X, Back
+  and Undo drop it. While a cut is pending: the other handles are hidden, the pending
+  handle can be dragged again, and the controls that change the join or leave the screen
+  (layout, gap, colour, border, add, remove, replace, swap, reorder, Trim empty space,
+  Redo, Reset, Next, Preview) are disabled. A pending cut survives rotation (the view
+  model) and is not restored after process death (a gesture in progress, PL-4). The
+  selected picture's four crop handles follow the same rules.
+
+### 12.2 Tasks
+
+The paths stay with the plans that own them (§8); each plan gets a "Version 1.2"
+milestone, written by its executor before its first line of code. Order:
+
+1. **T00** alone: the region renderer's signature in `contracts` and a fake of it in
+   `testing`, version 1.2.0 (versionCode 3), and any script change the new cases need.
+2. In parallel: **T04** (the region renderer), **T13** (the preview page, the zoom maths,
+   the loupe and its placement, icons for Preview, accept and drop), **T07** (cut and
+   confirm). T05 and the join's preview and loupe wiring follow T13.
+3. **T05** (Preview button; the loupe in the crop tool) and **T07**'s second part (Preview
+   button; the loupe on the join handles), in parallel.
+4. **T10**: wiring, end-to-end cases (a preview of an edited picture and of a join; a held
+   crop drag showing its loupe; a join cut, then X, then a cut and the checkmark, then
+   Undo), the release build.
+5. The gate, a stranger's pass over the three additions on the release build, fixes by
+   owner where it finds something, review round 1 (Codex) on the diff since
+   `photo-bench-v1.1.0`, one batch of repairs, the confirmation, then **T12**: the 1.2.0
+   APK, README and `docs/BUILD.md` updated, a still of each addition (generated or
+   public-domain pictures only), the release checks, tag `photo-bench-v1.2.0`, push.
+
+### 12.3 Verification of the additions
+
+| Id | Check | Where |
+|---|---|---|
+| ED-10 | Zoom maths (unit: fit, the 4x limit, the focal point kept under the fingers, pan clamped, double-tap both ways); the region renderer's pixels equal the same rectangle of the export within a margin, for a turned and cropped picture with marks and for a join (device); the preview at fit agrees with the export reduced to the screen (the ED-7 comparison); at 4x a one-pixel checker card shows each pixel as a 4x4 square; Back leaves the document and its history unchanged | JVM; phone AVD |
+| ED-11 | Placement (unit: default, the left edge, the top, a corner of the window, landscape); while a scripted drag is held (down and moves, no lift) the loupe is on screen up and left of the finger, its centre line falls on the crop edge (a card whose columns are numbered by colour shows the edge column at the centre), and it is gone after the lift; the same on a join seam handle | JVM; phone AVD |
+| JN-9 | The reducer (unit): a drag changes no cell rectangle; lift leaves a pending cut; the checkmark gives the same document as a v1.1 trim of that amount; X, Back and Undo leave the document unchanged; the disabled controls; dragging back to the edge leaves nothing pending. Device: during a held drag the cells' screen rectangles are unchanged and the shaded part is darker; X and the checkmark are on screen above the handle; after the checkmark the export closes up (coloured cards) | JVM; phone AVD |
+
+The planted-fault pass of §6 repeats for the new paths only: a preview that draws the
+source instead of the output, a loupe line off by its own width from the edge, and a
+checkmark that trims the opposite edge.
