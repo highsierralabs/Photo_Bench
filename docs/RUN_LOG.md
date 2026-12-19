@@ -713,6 +713,22 @@ Times read from the clock, 2026-12-18.
   clipped text's outline. Its main wish, a bigger join canvas, is the cost of the reserved
   strips the operator chose ("Always reserved"): for the closeout. It found the phone's
   auto-rotate setting back on mid-session without having set it; cause not known.
+- 00:27, T10 M13 committed (`7a0146c`, JVM 22/22; device 21/21 and both restore checks by
+  its executor): the app takes Home's snapshot before judging (a planted old wiring failed
+  "Home after typing a text without Done did not ask"); `HomeThroughTheAppTest` presses the
+  join's own Home (a planted missing `onHome` failed it).
+- 00:29, T06's follow-up committed (`0218fb7`, JVM 100/100; device 8/8): the stranger's lag
+  did not reproduce with 60 Hz moves (a -52 degree drag left -52.00); a drag shorter than
+  the touch slop arrived as a tap and turned nothing (failed first: expected -46, was -52);
+  now a tap that came down on the knob and lifted 2 dp or more away turns by that angle.
+  Not replayed: the stranger's own sparse shell drags.
+- 00:29, gate run 2 started on `0218fb7`; 00:30, the confirmation sent to Codex (Reviews
+  table); T12 part 1 started (release-check for 1.3.0, README and BUILD.md drafts, the
+  stills plan), reported 00:36: selftest 26/26; drafts with marked placeholders. §13.2's
+  "generated pictures only" corrected to 1.2's rule (generated or public-domain, never the
+  operator's), as T12 asked.
+- 00:37, the confirmation back (Reviews table; `triage-11.md`); 00:39, the reserve repair
+  (T06, phone4) started.
 
 ## Design changes
 
@@ -885,6 +901,7 @@ testing.
 | v1.2 round 2 of 2 (confirmation) | 2026-12-18 19:48 to 19:53 | Packet 8: `git archive` of `3a8ec88` without docs, plans and hooks, plus `REPAIRS.diff` since `436574e`; request `review-8.md` names each finding, its repair and tests, D-39 and the stranger fixes | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-8.out`) | 7 FIXED, 6 PARTLY; 6 regressions, all marked COMMITMENT | One blocker: a Fill cut also trims the opposite edge for good (with a 1.45 px exposure); the rest kept as limits (`triage-8.md`) | The reserve repair (T07) |
 | v1.2 DC-03 confirmation (the operator's added round) | 2026-12-18 20:49 to 20:52 | Packet 9: `git archive` of `b697553`, plus `DC03.diff` since `3a8ec88` (the loupe snap; test and check changes); request `review-9.md` | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-9.out`) | FIXED for both loupes; no regression; one inferred exposure in Preview (half-pixel filtering of an upscaled picture below or at exactly 100%) | Kept as a limit: below 100% one-pixel detail cannot show anyway; at 100% a fractional placement is a little soft | None: the product is final at `b697553` |
 | v1.3 round 1 of 2 (defect-seeking) | 2026-12-18 23:36 to 23:45 | Packet 10: `git archive` of `a29c6b8` without docs, plans and hooks, plus `V13.diff` since `photo-bench-v1.2.0` (131,419 bytes; scanned for home paths, the account and the machine name: none); request `review-10.md` (the four changes and what they may break) | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-10.out`) | 10: 6 COMMITMENT (ED-13 x2, ED-12, JN-9 x2, PL-1), 4 LESSER (Home enabled during a gesture, the stem off the outline during a move, no case presses the join's Home, no case sees the turn while held). It built nothing and ran no test | 9 to repair, 1 a decision (7; `triage-10.md`) | The v1.3 repair batch |
+| v1.3 round 2 of 2 (confirmation) | 2026-12-19 00:30 to 00:37 | Packet 11: `git archive` of `0218fb7` without docs, plans and hooks, plus `REPAIRS.diff` since `a29c6b8` (127,861 bytes) and its round-1 findings as `FINDINGS.md`; scanned, clean; request `review-11.md` names each repair and the stranger's short-turn fix | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-11.out`) | 7 FIXED (1, 4, 5, 7 by decision, 8, 9, 10), 4 PARTLY (2, 3, 6, 11); one regression (a short wobble across the left knob's 180-degree line commits an invisible edit) | One blocker: 3 with the regression; 11 and, if simple, 2 ride with it in the reserve repair (T06); 6 a limit (`triage-11.md`) | The reserve repair (T06) |
 
 ## Planted faults
 

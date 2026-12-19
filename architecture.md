@@ -785,7 +785,7 @@ milestone, written by its executor before its first line of code. Order:
 5. The gate, a stranger's pass over the four changes on the release build, fixes by owner,
    review round 1 (Codex) on the diff since `photo-bench-v1.2.0`, one batch of repairs, the
    confirmation, then **T12**: the 1.3.0 APK, README and `docs/BUILD.md`, stills of the
-   changes (generated pictures only), the release checks, tag `photo-bench-v1.3.0`, push.
+   changes (generated or public-domain pictures, as for 1.2; never the operator's), the release checks, tag `photo-bench-v1.3.0`, push.
 
 ### 13.3 Verification of the additions
 
