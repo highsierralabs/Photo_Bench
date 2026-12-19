@@ -1,7 +1,16 @@
 package com.highsierralabs.photobench.feature.join
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.res.painterResource
+import com.highsierralabs.photobench.ui.common.BenchIcons
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,6 +76,9 @@ internal object JoinColours {
     const val HATCH: Int = 0xFFE0115F.toInt()
     const val HATCH_FILL: Int = 0x55E0115F
     const val PLACEHOLDER: Int = 0xFF9E9E9E.toInt()
+
+    /** The shade over the part a pending cut would remove (JN-9): black at 55% alpha (0x8C = 140 of 255). */
+    const val CUT_SHADE: Int = 0x8C000000.toInt()
 }
 
 /** The join on the viewport with this screen's one gesture surface as its overlay (plan §5 M1, M3). */
@@ -161,9 +173,47 @@ internal fun JoinViewport(
             // Handles with no room on screen are neither drawn nor active; the screen says to zoom in (v1.1 fixes, R1).
             val dropped = controller.dropped()
             SideEffect { vm.handlesDropped = dropped }
+            // Part 2's seam (ED-11): the loupe goes here, over the gesture surface, while vm.cutDrag != null, at the finger
+            // vm.cutFinger, focused on CutGeometry.focus(...) with the cut edge's line kind, drawing what drawJoin draws.
+            if (vm.cutWaiting) CutButtons(vm, controller, state)
         },
     )
 }
+
+/**
+ * The X and the checkmark of a pending cut (JN-9), side by side above its handle and kept inside the viewport
+ * ([CutGeometry.buttons]). 48 dp each, labelled for TalkBack; filled, so they read on any picture. The icons are the set's
+ * Close and Check until T13's accept and drop icons land (part 2).
+ */
+@Composable
+private fun CutButtons(vm: JoinViewModel, controller: GestureController, state: ViewportState) {
+    val d = LocalDensity.current
+    val h = controller.handles().firstOrNull() ?: return
+    val vp = state.viewportSize
+    val button = with(d) { CUT_BUTTON_DP.dp.toPx() }.toDouble()
+    val gap = with(d) { CUT_BUTTON_GAP_DP.dp.toPx() }.toDouble()
+    val margin = with(d) { 4.dp.toPx() }.toDouble()
+    val half = if (h.alongVertical) h.lengthPx / 2 else HandlePlacement.PILL_THIN_DP * d.density / 2.0
+    val extent = half + with(d) { 12.dp.toPx() }
+    val tl = CutGeometry.buttons(h.centre, extent, vp.width.toDouble(), vp.height.toDouble(), button, gap, margin)
+    Row(
+        Modifier.offset { IntOffset(tl.x.roundToInt(), tl.y.roundToInt()) },
+        horizontalArrangement = Arrangement.spacedBy(CUT_BUTTON_GAP_DP.dp),
+    ) {
+        FilledTonalIconButton(
+            onClick = vm::dropCut,
+            modifier = Modifier.size(CUT_BUTTON_DP.dp).shadow(3.dp, CircleShape).testTag(JoinTags.CUT_CANCEL),
+        ) { Icon(painterResource(BenchIcons.Close), JoinWords.CUT_CANCEL) }
+        FilledIconButton(
+            onClick = controller::applyCut,
+            modifier = Modifier.size(CUT_BUTTON_DP.dp).shadow(3.dp, CircleShape).testTag(JoinTags.CUT_APPLY),
+        ) { Icon(painterResource(BenchIcons.Check), JoinWords.CUT_APPLY) }
+    }
+}
+
+/** The X and checkmark: 48 dp targets, 16 dp apart (architecture.md §12.1: at least 48 dp). */
+private const val CUT_BUTTON_DP: Float = 48f
+private const val CUT_BUTTON_GAP_DP: Float = 16f
 
 /**
  * The back gesture takes drags that start at the left and right edges: keep it off the handles there, each handle's strip
@@ -224,7 +274,7 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
      */
     fun keepZoom(frame: com.highsierralabs.photobench.core.model.IntSize) {
         val k = kept ?: return
-        if (vm.trimDrag != null) return
+        if (vm.cutDrag != null) return
         kept = null
         if (frame == k.size || frame.isEmpty || k.size.isEmpty) return
         val fitScale = state.contentToScreen.sx
@@ -240,16 +290,27 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
     /** The handles as drawn now, in viewport px: the very list [drawJoin] draws ([shownHandles]), so a handle not drawn is not hit. */
     fun handles(): List<JoinHandle> = shownHandles(vm, vm.display, state.contentToScreen, density)
 
-    /** How many handles have no room on screen now (0 while handles are not shown at all). */
+    /** How many handles have no room on screen now (0 while handles are not shown at all, or a cut is pending). */
     fun dropped(): Int {
-        if (!handlesOn(vm)) return 0
+        if (!handlesOn(vm) || vm.locked) return 0
         val d = vm.display
         return HandlePlacement.dropped(vm.shown, d.drawn, d.drawnToFrame then state.contentToScreen, density, vm.selectedIndex)
+    }
+
+    /**
+     * The checkmark (JN-9): the cut goes in as one step. A cut accepted while zoomed in keeps the zoom across its commit
+     * (the canvas changes and the viewport refits; [keepZoom] puts the zoom back), as a v1.1 trim made zoomed in did.
+     */
+    fun applyCut() {
+        kept = if (state.isZoomed) Kept(state.contentToScreen.sx, state.centre, vm.layoutOf(vm.committed).canvas) else null
+        vm.applyCut()
     }
 
     fun hit(at: Vec2): Hit {
         if (vm.panel != null) return Hit.Background
         HandlePlacement.nearest(handles(), at, (HandlePlacement.TOUCH_RADIUS_DP * density).toDouble())?.let { return Hit.Handle(it) }
+        // A pending cut: only its handle answers; the rest of the canvas only pans the view (JN-9).
+        if (vm.locked) return Hit.Background
         val i = cellUnder(at)
         if (i < 0) return Hit.Background
         val doc = vm.shown
@@ -274,7 +335,7 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
             is ArbiterEvent.End -> end(e.at)
             ArbiterEvent.Cancel -> cancel()
             is ArbiterEvent.Tap -> tap(e.at)
-            is ArbiterEvent.Pan -> if (e.onCell && !state.isZoomed && !vm.hintShown) {
+            is ArbiterEvent.Pan -> if (e.onCell && !state.isZoomed && !vm.hintShown && !vm.locked) {
                 vm.hintShown = true
                 onHint()
             }
@@ -284,20 +345,24 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
     private fun start(e: ArbiterEvent.Start) {
         kind = e.kind
         vm.dragStartAt = e.at
-        val doc = vm.committed
         when (e.kind) {
             GestureKind.HANDLE -> {
                 val h = (e.hit as Hit.Handle).handle
-                dragHandle = h
-                kept = if (state.isZoomed) Kept(state.contentToScreen.sx, state.centre, vm.layoutOf(doc).canvas) else null
                 // The floor (R2): the picture keeps at least KEEP_DP on screen at this zoom, and 10% of its side.
                 // The same share HandlePlacement's show rule uses, so a handle that is shown has range (review round 1, 5).
                 val keep = HandlePlacement.keepCanvasPx(density, scale())
-                vm.trimDrag = TrimDrag(doc, h.cell, h.edge, vm.layoutOf(doc), keepCanvasPx = keep)
+                // The handle's point on the edge as it stands (its centre less the inset), in canvas px: the cut's anchor.
+                val onEdge = h.centre - inward(h.edge) * (HandlePlacement.INSET_DP * density).toDouble()
+                if (vm.beginCut(h, content(onEdge), keep, density)) {
+                    dragHandle = h
+                    vm.cutFinger = e.at
+                } else {
+                    kind = null
+                }
             }
             GestureKind.FILL -> {
                 val i = (e.hit as Hit.Cell).index
-                vm.fillDrag = FillDrag(doc, i, vm.layoutOf(doc))
+                if (!vm.beginFill(i)) kind = null
             }
             GestureKind.REORDER -> {
                 val i = (e.hit as Hit.Cell).index
@@ -312,10 +377,10 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
         val s = scale()
         when (kind) {
             GestureKind.HANDLE -> {
-                val t = vm.trimDrag ?: return
                 val h = dragHandle ?: return
                 val delta = if (h.edge == Edge.LEFT || h.edge == Edge.RIGHT) d.x / s else d.y / s
-                vm.proposal = t.update(delta)
+                vm.cutFinger = at
+                vm.dragCut(delta)
             }
             GestureKind.FILL -> vm.fillDrag?.let { vm.proposal = it.update(d.x / s, d.y / s) }
             GestureKind.REORDER -> vm.lift?.let { vm.lift = it.copy(at = at, target = cellUnder(at)) }
@@ -325,9 +390,10 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
 
     private fun end(at: Vec2) {
         when (kind) {
-            GestureKind.HANDLE, GestureKind.FILL -> {
+            // JN-9: the lift leaves the cut pending (X and the checkmark), or nothing when it cuts nothing.
+            GestureKind.HANDLE -> vm.endCut()
+            GestureKind.FILL -> {
                 val p = vm.proposal
-                vm.trimDrag = null
                 vm.fillDrag = null
                 if (p != null) vm.commit(p) else vm.proposal = null
             }
@@ -350,6 +416,8 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
     }
 
     private fun tap(at: Vec2) {
+        // A pending cut: taps on the canvas change nothing (no selection, swap or add); the X or the checkmark decide.
+        if (vm.locked) return
         if (vm.panel != null) {
             vm.selectSeam(nearestSeam(at))
             return
@@ -394,9 +462,15 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
 /** Whether handles are shown at all: not in swap mode, with the trim panel open, or while a picture is lifted. */
 internal fun handlesOn(vm: JoinViewModel): Boolean = !vm.swapMode && vm.panel == null && vm.lift == null
 
-/** The handles on screen, for the draw and the hit test alike (one list: v1.1 fixes, R1). frameToScreen: the viewport's map. */
-internal fun shownHandles(vm: JoinViewModel, d: Display, frameToScreen: Affine, density: Float): List<JoinHandle> =
-    if (!handlesOn(vm)) emptyList() else HandlePlacement.place(vm.shown, d.drawn, d.drawnToFrame then frameToScreen, density, vm.selectedIndex)
+/**
+ * The handles on screen, for the draw and the hit test alike (one list: v1.1 fixes, R1). frameToScreen: the viewport's map.
+ * With a cut pending (JN-9) only its own handle, on the cut line.
+ */
+internal fun shownHandles(vm: JoinViewModel, d: Display, frameToScreen: Affine, density: Float): List<JoinHandle> {
+    val cut = vm.cut
+    if (cut != null) return listOfNotNull(CutGeometry.handle(d.drawn, cut, d.drawnToFrame then frameToScreen, density))
+    return if (!handlesOn(vm)) emptyList() else HandlePlacement.place(vm.shown, d.drawn, d.drawnToFrame then frameToScreen, density, vm.selectedIndex)
+}
 
 private fun RectD.offset(): Offset = Offset(left.toFloat(), top.toFloat())
 private fun RectD.size(): Size = Size(width.toFloat(), height.toFloat())
@@ -463,6 +537,14 @@ private fun DrawScope.drawJoin(vm: JoinViewModel, d: Display, frameToScreen: Aff
             drawLine(plus, c - Offset(0f, arm), c + Offset(0f, arm), w)
         }
     }
+    // The cut (JN-9): the part it would remove, shaded on the committed layout from the cell's edge to the cut line.
+    val cut = vm.cut
+    if (cut != null) {
+        CutGeometry.shade(d.drawn, cut)?.let { r ->
+            val s = toScreen.mapRect(r)
+            drawRect(argbColor(JoinColours.CUT_SHADE), s.offset(), s.size())
+        }
+    }
     // The empty-space preview: hatched strips where bands were found.
     vm.panel?.let { panel -> drawBands(vm, panel, d.drawn, toScreen, density, primary) }
     // Selection, or the swap partner to choose.
@@ -497,10 +579,11 @@ private fun DrawScope.drawJoin(vm: JoinViewModel, d: Display, frameToScreen: Aff
     }
     // Handles: pills hugging the edge they trim, as long as the edge allows; seam pills thinner than end and crop pills.
     val handles = shownHandles(vm, d, frameToScreen, density)
-    val drag = vm.trimDrag
+    val dragging = vm.cutDrag != null
     for (h in handles) {
-        val active = drag != null && drag.cell == h.cell && drag.edge == h.edge
-        val long = h.lengthPx.toFloat() + if (active) 8f * density else 0f
+        // A cut's own handle (the only one shown while it is pending) in the scheme's primary; longer while dragged.
+        val active = cut != null && cut.cell == h.cell && cut.edge == h.edge
+        val long = h.lengthPx.toFloat() + if (active && dragging) 8f * density else 0f
         val thin = (if (h.kind == HandleKind.SEAM && !active) 5.5f else HandlePlacement.PILL_THIN_DP) * density
         val size = if (h.alongVertical) Size(thin, long) else Size(long, thin)
         val tl = Offset(h.centre.x.toFloat() - size.width / 2, h.centre.y.toFloat() - size.height / 2)
@@ -508,11 +591,10 @@ private fun DrawScope.drawJoin(vm: JoinViewModel, d: Display, frameToScreen: Aff
         drawRoundRect(Color.Black.copy(alpha = 0.55f), tl - Offset(density, density), Size(size.width + 2 * density, size.height + 2 * density), CornerRadius(thin))
         drawRoundRect(fill, tl, size, CornerRadius(thin / 2))
     }
-    // A label with the trim while a handle is dragged.
-    if (drag != null) {
-        val t = doc.cells.getOrNull(drag.cell)?.trim?.of(drag.edge) ?: 0
-        val h = handles.firstOrNull { it.cell == drag.cell && it.edge == drag.edge }
-        if (h != null) drawLabel("$t px", Offset(h.centre.x.toFloat(), h.centre.y.toFloat() - 34f * density), density, primary, onPrimary)
+    // A label with the cut's amount while its handle is dragged (after the lift the X and the checkmark sit there).
+    if (cut != null && dragging) {
+        val h = handles.firstOrNull { it.cell == cut.cell && it.edge == cut.edge }
+        if (h != null) drawLabel("${cut.amount} px", Offset(h.centre.x.toFloat(), h.centre.y.toFloat() - 34f * density), density, primary, onPrimary)
     }
 }
 

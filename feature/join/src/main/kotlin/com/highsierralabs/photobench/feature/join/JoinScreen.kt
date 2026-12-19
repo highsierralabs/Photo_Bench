@@ -3,6 +3,7 @@ package com.highsierralabs.photobench.feature.join
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -101,6 +103,9 @@ internal object JoinTags {
     const val HINT = "join.hint"
     const val ZOOM_HINT = "join.hint.zoom"
     const val MAIN_HINT = "join.hint.main"
+    /** A pending cut's X and checkmark (JN-9). */
+    const val CUT_CANCEL = "join.cut.cancel"
+    const val CUT_APPLY = "join.cut.apply"
     fun layout(g: JoinGrid) = "join.layout.${g.rows}x${g.cols}"
     fun mode(m: GridMode) = "join.mode.${m.name.lowercase()}"
 }
@@ -110,6 +115,9 @@ internal object JoinWords {
     const val MOVE_HINT = "Press and hold a picture to move it"
     const val ZOOM_HINT = "Zoom in to reach the handles of small pictures"
     const val MAIN_HINT = "Tap a picture to crop it. Press and hold to move it."
+    /** The X and checkmark's labels (JN-9). */
+    const val CUT_CANCEL = "Cancel cut"
+    const val CUT_APPLY = "Apply cut"
 }
 
 /** The display name the sender gave a URI, or null. */
@@ -141,24 +149,27 @@ fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -
         snackbar.currentSnackbarData?.dismiss()
         snackbar.showSnackbar(m)
     }
-    val add = { if (JoinReducer.canAdd(vm.committed)) addLauncher.launch() }
+    val add = { if (JoinReducer.canAdd(vm.committed) && !vm.locked) addLauncher.launch() }
+    // JN-9: with a cut pending, Back drops the cut and stays (the app's own Back handler, composed before, leaves).
+    BackHandler(enabled = vm.locked) { vm.dropCut() }
     BenchScaffold(
         modifier = modifier,
         // The join's states (a cell selected, the trim panel) reach the controls' whole share: take it from the start, so
         // the preview does not move when one opens (T11).
         reserveControls = true,
         topBar = {
+            // Part 2's seam (ED-10): the Preview button goes in this bar, enabled by vm.canPreview.
             TopBar(
                 count = doc.cells.size,
-                canUndo = vm.historyState.canUndo && vm.panel == null,
-                canRedo = vm.historyState.canRedo && vm.panel == null,
+                canUndo = vm.canUndo,
+                canRedo = vm.canRedo,
                 canReset = vm.canReset,
-                onBack = onBack,
+                onBack = { vm.back(onBack) },
                 onUndo = vm::undo,
                 onRedo = vm::redo,
                 onReset = vm::reset,
                 onNext = { vm.next(onNext) },
-                canNext = !vm.applying,
+                canNext = vm.canNext,
             )
         },
         picture = {
@@ -173,7 +184,7 @@ fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -
                         ) {
                             Text(JoinWords.MOVE_HINT, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
                         }
-                    } else if (vm.handlesDropped > 0 && vm.trimDrag == null) {
+                    } else if (vm.handlesDropped > 0 && !vm.locked) {
                         // R1: a handle with no room is not drawn and not active; say how to reach it.
                         Surface(
                             color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.85f),
@@ -254,13 +265,15 @@ private fun LabelledIcon(icon: Int, label: String, tag: String, enabled: Boolean
 private fun CellBar(vm: JoinViewModel, onReplace: () -> Unit) {
     val doc = vm.committed
     val fill = doc.mode == GridMode.FILL && JoinReducer.hasModes(doc.grid)
+    // JN-9: every cell action is off while a cut is pending.
+    val on = !vm.locked
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            LabelledIcon(BenchIcons.Replace, "Replace", JoinTags.REPLACE, onClick = onReplace)
-            LabelledIcon(BenchIcons.Remove, "Remove", JoinTags.REMOVE, enabled = JoinReducer.canRemove(doc), onClick = vm::removeSelected)
-            LabelledIcon(BenchIcons.Swap, "Swap", JoinTags.SWAP, onClick = vm::startSwap)
-            LabelledIcon(BenchIcons.Reset, "Reset crop", JoinTags.RESET, onClick = vm::resetSelectedCrop)
-            LabelledIcon(BenchIcons.Check, "Done", JoinTags.DESELECT) { vm.select(null) }
+            LabelledIcon(BenchIcons.Replace, "Replace", JoinTags.REPLACE, enabled = on, onClick = onReplace)
+            LabelledIcon(BenchIcons.Remove, "Remove", JoinTags.REMOVE, enabled = on && JoinReducer.canRemove(doc), onClick = vm::removeSelected)
+            LabelledIcon(BenchIcons.Swap, "Swap", JoinTags.SWAP, enabled = on, onClick = vm::startSwap)
+            LabelledIcon(BenchIcons.Reset, "Reset crop", JoinTags.RESET, enabled = on, onClick = vm::resetSelectedCrop)
+            LabelledIcon(BenchIcons.Check, "Done", JoinTags.DESELECT, enabled = on) { vm.select(null) }
         }
         val note = when {
             !JoinReducer.canRemove(doc) -> "A join needs at least two pictures."
@@ -282,15 +295,16 @@ private fun SwapBar(vm: JoinViewModel) {
 
 /** A small diagram of a grid, drawn in code (plan §5 M3). */
 @Composable
-private fun LayoutDiagram(grid: JoinGrid, selected: Boolean, onClick: () -> Unit) {
+private fun LayoutDiagram(grid: JoinGrid, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val ring = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     val box = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     val name = JoinReducer.layoutName(grid)
     Box(
         Modifier
             .size(56.dp, 48.dp)
+            .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .border(if (selected) 2.dp else 1.dp, ring, RoundedCornerShape(8.dp))
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = name + if (selected) ", selected" else "" }
             .testTag(JoinTags.layout(grid)),
         contentAlignment = Alignment.Center,
@@ -306,6 +320,9 @@ private fun LayoutDiagram(grid: JoinGrid, selected: Boolean, onClick: () -> Unit
     }
 }
 
+/** Material's disabled content alpha, for the controls drawn here without an enabled state of their own. */
+private const val DISABLED_ALPHA: Float = 0.38f
+
 /** "1.2% (96 px)": the gap as a share of the join's short side, one decimal, with the output px. */
 internal fun gapText(gap: Int, shortSide: Int): String {
     val pct = if (shortSide > 0) BigDecimal(gap * 100.0 / shortSide).setScale(1, RoundingMode.HALF_UP).toPlainString() else "0.0"
@@ -317,13 +334,15 @@ internal fun gapText(gap: Int, shortSide: Int): String {
 private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement: ToolPlacement, onAdd: () -> Unit) {
     val committed = vm.committed
     val pad = Modifier.padding(horizontal = 16.dp)
+    // JN-9: every control that changes the join is off while a cut is pending (the view model refuses them too).
+    val on = !vm.locked
     // Add and Trim first (T11): with a cell selected its actions sit above, and these stayed out of sight below the fold.
     Row(pad.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = onAdd, enabled = JoinReducer.canAdd(committed), modifier = Modifier.testTag(JoinTags.ADD)) {
+        FilledTonalButton(onClick = onAdd, enabled = on && JoinReducer.canAdd(committed), modifier = Modifier.testTag(JoinTags.ADD)) {
             Icon(painterResource(BenchIcons.Add), null)
             Text("Add", Modifier.padding(start = 6.dp))
         }
-        OutlinedButton(onClick = vm::openPanel, modifier = Modifier.testTag(JoinTags.TRIM)) {
+        OutlinedButton(onClick = vm::openPanel, enabled = on, modifier = Modifier.testTag(JoinTags.TRIM)) {
             Icon(painterResource(BenchIcons.Trim), null)
             Text("Trim empty space", Modifier.padding(start = 6.dp))
         }
@@ -345,12 +364,12 @@ private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement:
         )
     }
     FlowRow(pad.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (g in layoutsFor(committed.cells.size)) LayoutDiagram(g, g == committed.grid) { vm.setLayout(g) }
+        for (g in layoutsFor(committed.cells.size)) LayoutDiagram(g, g == committed.grid, on) { vm.setLayout(g) }
     }
     if (JoinReducer.hasModes(committed.grid)) {
         Row(pad.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((m, label) in listOf(GridMode.FILL to "Fill", GridMode.FIT to "Fit", GridMode.TIGHT to "Tight")) {
-                FilterChip(selected = committed.mode == m, onClick = { vm.setMode(m) }, label = { Text(label) }, modifier = Modifier.testTag(JoinTags.mode(m)))
+                FilterChip(selected = committed.mode == m, onClick = { vm.setMode(m) }, enabled = on, label = { Text(label) }, modifier = Modifier.testTag(JoinTags.mode(m)))
             }
         }
     }
@@ -365,16 +384,21 @@ private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement:
             onValueChange = { vm.previewGap(it.roundToInt().coerceIn(0, maxGap)) },
             onValueChangeFinished = vm::commitProposal,
             valueRange = 0f..maxGap.toFloat(),
+            enabled = on,
             modifier = Modifier.weight(1f).testTag(JoinTags.GAP),
         )
         Text(gapText(doc.gap, short), style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(96.dp).padding(start = 8.dp).testTag(JoinTags.GAP_LABEL))
     }
     Row(pad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Border", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = committed.border, onCheckedChange = vm::setBorder, enabled = committed.gap > 0, modifier = Modifier.testTag(JoinTags.BORDER))
+        Switch(checked = committed.border, onCheckedChange = vm::setBorder, enabled = on && committed.gap > 0, modifier = Modifier.testTag(JoinTags.BORDER))
     }
     Text("Background", style = MaterialTheme.typography.bodyMedium, modifier = pad.padding(top = 4.dp))
-    ColourRow(BackgroundPalette, committed.background, vm::setBackground, modifier = pad.fillMaxWidth(), tagPrefix = JoinTags.BACKGROUND)
+    // ColourRow has no enabled state (ui/common): dimmed here, and the view model refuses the pick while a cut is pending.
+    ColourRow(
+        BackgroundPalette, committed.background, vm::setBackground,
+        modifier = pad.fillMaxWidth().alpha(if (on) 1f else DISABLED_ALPHA), tagPrefix = JoinTags.BACKGROUND,
+    )
     Spacer(Modifier.height(8.dp))
     if (placement == ToolPlacement.BESIDE) Spacer(Modifier.height(8.dp))
 }

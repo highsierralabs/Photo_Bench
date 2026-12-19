@@ -1,6 +1,7 @@
 package com.highsierralabs.photobench.feature.join
 
 import android.net.Uri
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -93,8 +94,34 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     /** Which cell a Replace is for, kept here so a result after a rotation still applies to it. */
     internal var pendingReplace: String? = null
 
-    /** The handle drag in progress, if any (its start layout is the viewport's frame meanwhile). */
-    internal var trimDrag by mutableStateOf<TrimDrag?>(null)
+    /**
+     * The cut (JN-9, v1.2): made by a drag on a trim handle (seam, end, or the selected picture's four), shown as a shade on
+     * the committed layout, applied by the checkmark ([applyCut]) or dropped by the X, Back or Undo ([dropCut]). Not in the
+     * history: it survives rotation (this view model) and is gone after process death. Set from the drag's start (with
+     * nothing cut yet) to the X or the checkmark; one at a time.
+     */
+    internal var cut by mutableStateOf<PendingCut?>(null)
+        private set
+
+    /** The drag of [cut] in progress (the finger is down), or null. */
+    internal var cutDrag by mutableStateOf<CutDrag?>(null)
+        private set
+
+    /** The cut as it was before the drag in progress (null for a new cut): what a cancelled drag returns to. */
+    private var cutBefore: PendingCut? = null
+
+    /** For the loupe (part 2): the finger in viewport px while a cut is dragged, else null. Read it in the draw phase. */
+    internal var cutFinger by mutableStateOf<Vec2?>(null)
+
+    /**
+     * While a cut is being made or waits for X or the checkmark, the actions that change the join or leave the screen are
+     * refused here and disabled on screen; Undo and Back drop the cut. Derived, so a finger move recomposes nothing.
+     */
+    internal val locked: Boolean by derivedStateOf { cut != null }
+
+    /** A cut waits for X or the checkmark (the finger is up): the two buttons show. */
+    internal val cutWaiting: Boolean by derivedStateOf { cut != null && cutDrag == null }
+
     internal var fillDrag: FillDrag? = null
     internal var dragStartAt: Vec2 = Vec2.ZERO
 
@@ -120,11 +147,15 @@ class JoinViewModel internal constructor(internal val services: Services, initia
         return l
     }
 
+    /**
+     * What the viewport shows. Since v1.2 (JN-9) a trim handle's drag changes no cell: the committed layout stays on screen
+     * and the cut is a shade over it, so frame and drawn are one layout (a fill drag or the gap slider still show their
+     * proposal live).
+     */
     internal val display: Display
         get() {
             val live = layoutOf(shown)
-            val d = trimDrag ?: return Display(live, live, Affine.IDENTITY)
-            return Display(d.startLayout, live, liveToStart(d.startLayout, live, d.cell, d.edge))
+            return Display(live, live, Affine.IDENTITY)
         }
 
     internal val selectedIndex: Int? get() = selectedId?.let { id -> shown.cells.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
@@ -148,14 +179,104 @@ class JoinViewModel internal constructor(internal val services: Services, initia
         syncPreviews()
     }
 
+    /** Undo; with a cut pending it drops the cut only (JN-9), the step before stays. */
     internal fun undo() {
+        if (locked) {
+            dropCut()
+            return
+        }
         cancelGesture()
         setHistory(historyState.undo())
     }
 
     internal fun redo() {
+        if (locked) return
         cancelGesture()
         setHistory(historyState.redo())
+    }
+
+    /** Undo is offered when there is a step to undo or a cut to drop, and not while the "Trim empty space" panel is open. */
+    internal val canUndo: Boolean get() = (historyState.canUndo || locked) && panel == null
+    internal val canRedo: Boolean get() = historyState.canRedo && panel == null && !locked
+
+    /** Next: not while Apply measures (R7) nor while a cut is pending (JN-9). */
+    internal val canNext: Boolean get() = !applying && !locked
+
+    /**
+     * Part 2's seam: the Preview button (ED-10) is offered when this is true. It shows the join as it stands, with no
+     * pending cut (architecture.md §12.1), and is one of the controls a pending cut disables.
+     */
+    internal val canPreview: Boolean get() = !locked && panel == null && !applying
+
+    /** Back (the top bar's and the system's): with a cut pending it drops the cut and stays; else it leaves. */
+    internal fun back(onBack: () -> Unit) {
+        if (locked) dropCut() else onBack()
+    }
+
+    // ---- the cut (JN-9) ----
+
+    /**
+     * A finger took handle [h]; [anchor] is the handle's point on the edge as it stands, in canvas px of the committed
+     * layout; [keepCanvasPx] the floor's share at this zoom ([HandlePlacement.keepCanvasPx]). With a cut pending only its
+     * own handle can be taken (the others are hidden), and the drag starts from that cut. False when refused.
+     */
+    internal fun beginCut(h: JoinHandle, anchor: Vec2, keepCanvasPx: Double, density: Float): Boolean {
+        if (panel != null || cutDrag != null) return false
+        val doc = committed
+        val c = doc.cells.getOrNull(h.cell) ?: return false
+        val pending = cut
+        if (pending != null && (pending.cellId != c.id || pending.edge != h.edge)) return false
+        cutBefore = pending
+        cutDrag = CutDrag(doc, h.cell, h.edge, layoutOf(doc), keepCanvasPx, startTrim = pending?.trim)
+        cut = pending ?: PendingCut(
+            cellId = c.id, cell = h.cell, edge = h.edge, kind = h.kind,
+            base = c.trim.of(h.edge), trim = c.trim.of(h.edge), anchor = anchor, lengthDp = h.lengthPx / density,
+        )
+        return true
+    }
+
+    /** The finger moved: totalDelta since the drag started, in canvas px of the committed layout along the edge's normal. */
+    internal fun dragCut(totalDelta: Double) {
+        val d = cutDrag ?: return
+        val c = cut ?: return
+        val t = d.update(totalDelta)
+        if (t != c.trim) cut = c.copy(trim = t)
+    }
+
+    /** The finger lifted: the cut waits for X or the checkmark, or is gone when it cuts nothing (dragged back to the edge). */
+    internal fun endCut() {
+        if (cutDrag == null) return
+        cutDrag = null
+        cutBefore = null
+        cutFinger = null
+        if ((cut?.amount ?: 0) <= 0) cut = null
+    }
+
+    /** A second finger or the system took the drag: back to the cut as it was before this drag (none for a new cut). */
+    private fun cancelCutDrag() {
+        if (cutDrag == null) return
+        cutDrag = null
+        cutFinger = null
+        cut = cutBefore
+        cutBefore = null
+    }
+
+    /** The checkmark: the cut through the trim path as one history step; the layout closes up (JN-6). */
+    internal fun applyCut() {
+        val c = cut ?: return
+        if (cutDrag != null) return
+        cut = null
+        cutBefore = null
+        val next = c.applyTo(committed) ?: return
+        commit(next)
+    }
+
+    /** The X, Back or Undo: the cut is dropped and the join is as it was. */
+    internal fun dropCut() {
+        cutDrag = null
+        cutBefore = null
+        cutFinger = null
+        cut = null
     }
 
     /**
@@ -169,8 +290,11 @@ class JoinViewModel internal constructor(internal val services: Services, initia
         setHistory(historyState.reset())
     }
 
-    /** Reset is offered when it would change something, and not while the "Trim empty space" panel is open or measuring. */
-    internal val canReset: Boolean get() = historyState.canReset && panel == null && !applying
+    /**
+     * Reset is offered when it would change something, and not while the "Trim empty space" panel is open or measuring, nor
+     * while a cut is pending (JN-9).
+     */
+    internal val canReset: Boolean get() = historyState.canReset && panel == null && !applying && !locked
 
     internal fun say(text: String) = messages.say(text)
 
@@ -184,25 +308,28 @@ class JoinViewModel internal constructor(internal val services: Services, initia
 
     /** Next: hands the committed join to onNext (the app opens the editor on it, JN-5); nothing while [applying]. */
     internal fun next(onNext: (JoinDoc) -> Unit) {
-        if (applying) return
+        if (!canNext) return
         onNext(history.value.present)
     }
 
+    /** Ends a gesture in progress: a proposal, a fill drag, a lift, and a cut's drag (back to the cut before it). */
     internal fun cancelGesture() {
         proposal = null
-        trimDrag = null
         fillDrag = null
         lift = null
+        cancelCutDrag()
     }
 
-    // ---- actions ----
+    // ---- actions (each refused while a cut is pending, JN-9) ----
 
     internal fun select(index: Int?) {
+        if (locked) return
         selectedId = index?.let { shown.cells.getOrNull(it)?.id }
         if (index == null) swapMode = false
     }
 
     internal fun startSwap() {
+        if (locked) return
         if (selectedId != null) swapMode = true
     }
 
@@ -212,15 +339,20 @@ class JoinViewModel internal constructor(internal val services: Services, initia
 
     /** In swap mode: the selected cell and the tapped one exchange places. */
     internal fun swapWith(index: Int) {
+        if (locked) return
         val i = selectedIndex ?: return
         swapMode = false
         if (index == i) return
         commit(JoinReducer.swap(committed, i, index))
     }
 
-    internal fun move(from: Int, to: Int) = commit(JoinReducer.move(committed, from, to))
+    internal fun move(from: Int, to: Int) {
+        if (locked) return
+        commit(JoinReducer.move(committed, from, to))
+    }
 
     internal fun removeSelected() {
+        if (locked) return
         val i = selectedIndex ?: return
         if (!JoinReducer.canRemove(committed)) {
             say("A join needs at least two pictures")
@@ -233,23 +365,47 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     }
 
     internal fun resetSelectedCrop() {
+        if (locked) return
         val i = selectedIndex ?: return
         commit(JoinReducer.resetCrop(committed, i))
     }
 
-    internal fun setLayout(g: JoinGrid) = commit(JoinReducer.setLayout(committed, g))
-    internal fun setMode(m: GridMode) = commit(JoinReducer.setMode(committed, m))
-    internal fun setBackground(argb: Int) = commit(JoinReducer.setBackground(committed, argb))
-    internal fun setBorder(on: Boolean) = commit(JoinReducer.setBorder(committed, on))
+    internal fun setLayout(g: JoinGrid) {
+        if (!locked) commit(JoinReducer.setLayout(committed, g))
+    }
+
+    internal fun setMode(m: GridMode) {
+        if (!locked) commit(JoinReducer.setMode(committed, m))
+    }
+
+    internal fun setBackground(argb: Int) {
+        if (!locked) commit(JoinReducer.setBackground(committed, argb))
+    }
+
+    internal fun setBorder(on: Boolean) {
+        if (!locked) commit(JoinReducer.setBorder(committed, on))
+    }
 
     /** The gap slider moving: a proposal only. */
     internal fun previewGap(gap: Int) {
+        if (locked) return
         proposal = JoinReducer.setGap(committed, gap)
     }
 
     /** The slider released. */
     internal fun commitProposal() {
+        if (locked) {
+            proposal = null
+            return
+        }
         proposal?.let { commit(it) }
+    }
+
+    /** A fill drag (the picture slides in its cell) starting; refused while a cut is pending. */
+    internal fun beginFill(i: Int): Boolean {
+        if (locked) return false
+        fillDrag = FillDrag(committed, i, layoutOf(committed))
+        return true
     }
 
     private fun switchNote(g: JoinGrid, n: Int) = "Layout changed to ${JoinReducer.layoutName(g)} for $n pictures"
@@ -324,6 +480,7 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     // ---- trim empty space (JN-7) ----
 
     internal fun openPanel() {
+        if (locked) return
         cancelGesture()
         selectedId = null
         swapMode = false

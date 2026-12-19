@@ -75,12 +75,13 @@ class HandlePlacementTest {
         val ls = layout(sliver)
         val hs = HandlePlacement.place(sliver, ls, Affine.scale(1000.0 / ls.canvas.width), 1f, 1)
         assertTrue(hs.none { it.cell == 1 })
-        // Right, top and bottom are counted for the zoom hint. Its left edge is untrimmed and the picture is already under
-        // its 10% floor, so no drag can move it at any zoom: not shown, not counted (review round 1, finding 5; was ">= 4").
-        assertEquals(3, HandlePlacement.dropped(sliver, ls, Affine.scale(1000.0 / ls.canvas.width), 1f, 1))
-        // At twice the size (14 dp) still too narrow; at 40 dp wide its right handle (which untrims) shows, and top and bottom.
+        // Top and bottom are counted for the zoom hint. Its left edge is untrimmed and the picture is already under its 10%
+        // floor, so no drag can move it at any zoom: not shown, not counted (review round 1, finding 5; was ">= 4"). Its
+        // right edge is past the floor and, since v1.2 (JN-9), a drag never untrims: no range either (was 3, right counted).
+        assertEquals(2, HandlePlacement.dropped(sliver, ls, Affine.scale(1000.0 / ls.canvas.width), 1f, 1))
+        // At 40 dp wide top and bottom show; right and left still have no range (v1.1 showed the right one, to untrim).
         val wide = HandlePlacement.place(sliver, ls, Affine.scale(6000.0 / ls.canvas.width), 1f, 1)
-        assertTrue(wide.any { it.cell == 1 && it.edge == Edge.RIGHT })
+        assertTrue(wide.none { it.cell == 1 && it.edge == Edge.RIGHT })
         assertTrue(wide.none { it.cell == 1 && it.edge == Edge.LEFT })
         assertTrue(wide.any { it.cell == 1 && it.edge == Edge.TOP })
     }

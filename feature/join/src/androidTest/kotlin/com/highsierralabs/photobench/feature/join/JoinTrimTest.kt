@@ -61,6 +61,8 @@ class JoinTrimTest {
             val d = canvasDelta(host, 90.0)
             Touch.drag(h, Vec2(h.x - d, h.y), 700)
             host.settle()
+            // v1.2 (JN-9): the lift leaves the cut pending; the checkmark applies it and the layout closes up.
+            host.applyCut()
             val doc: JoinDoc = host.onMain { vm.committed }
             val t0 = doc.cells[0].trim
             assertTrue("the left card's right edge is trimmed by more than its 40 px band: $t0", t0.right > 50)
@@ -83,12 +85,14 @@ class JoinTrimTest {
             host.settle()
             assertEquals("the second finger left the committed trim", doc, host.onMain { vm.committed })
             assertNull("no proposal left", host.onMain { vm.proposal })
-            assertNull("no drag left", host.onMain { vm.trimDrag })
-            // The second finger pinched: zoomed in now. A trim made while zoomed keeps the zoom across its commit.
+            assertNull("no cut left (JN-9: a cancelled first drag leaves none)", host.onMain { vm.cut })
+            assertNull("no drag left", host.onMain { vm.cutDrag })
+            // The second finger pinched: zoomed in now. A cut accepted while zoomed keeps the zoom across its commit.
             val zoomed = host.onMain { vm.lastContentToScreen.sx }
             val h3 = host.handle(HandleKind.SEAM, 0, Edge.RIGHT)
             Touch.drag(h3, Vec2(h3.x - canvasDelta(host, 20.0), h3.y), 500)
             host.settle()
+            host.applyCut()
             val t3 = host.onMain { vm.committed }.cells[0].trim.right
             assertTrue("the zoomed trim went in: ${t0.right} -> $t3", t3 > t0.right)
             val after = host.onMain { vm.lastContentToScreen.sx }
@@ -116,6 +120,7 @@ class JoinTrimTest {
                 }
                 Touch.drag(h, to, 600)
                 host.settle()
+                host.applyCut()
             }
             val doc: JoinDoc = host.onMain { vm.committed }
             val t = doc.cells[0].trim

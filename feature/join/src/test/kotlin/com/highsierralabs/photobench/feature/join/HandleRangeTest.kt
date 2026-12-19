@@ -25,16 +25,16 @@ class HandleRangeTest {
         JoinGrid(1, 4),
     )
 
-    /** How far a drag started on h, at the zoom of m, moves its edge inward (or outward, for an edge already trimmed). */
+    /**
+     * How far a cut started on h, at the zoom of m, moves its edge inward. Since v1.2 (JN-9) a drag only cuts further in,
+     * so inward is the only way a handle can move (v1.1 also counted an untrim outward).
+     */
     private fun reach(doc: JoinDoc, l: JoinLayout, m: Affine, h: JoinHandle): Int {
         // As GestureController.start does: KEEP_DP on screen at this zoom.
-        val t = TrimDrag(doc, h.cell, h.edge, l, keepCanvasPx = HandlePlacement.KEEP_DP * density / m.sx)
-        val before = doc.cells[h.cell].trim.of(h.edge)
+        val d = CutDrag(doc, h.cell, h.edge, l, keepCanvasPx = HandlePlacement.KEEP_DP * density / m.sx)
         val inward = if (h.edge == Edge.LEFT || h.edge == Edge.TOP) 1.0 else -1.0
-        val inAfter = t.update(inward * 1e6).cells[h.cell].trim.of(h.edge)
-        val outAfter = TrimDrag(doc, h.cell, h.edge, l, keepCanvasPx = HandlePlacement.KEEP_DP * density / m.sx)
-            .update(-inward * 1e6).cells[h.cell].trim.of(h.edge)
-        return maxOf(inAfter - before, before - outAfter)
+        assertEquals("a cut never goes outward", d.base, CutDrag(doc, h.cell, h.edge, l).update(-inward * 1e6))
+        return d.update(inward * 1e6) - d.base
     }
 
     @Test
@@ -59,26 +59,33 @@ class HandleRangeTest {
     }
 
     @Test
-    fun aTrimmedEdgeStaysShownSoItCanBeUntrimmed() {
-        // The first picture trimmed on its left to about 21 dp at the fit: its left handle untrims; its right cannot trim.
+    fun aTrimmedEdgeShowsOnlyWhileItCanCutFurther() {
+        // v1.2 (JN-9; in v1.1 a trimmed edge always showed, to untrim): the first picture trimmed on its left to about
+        // 20 dp at the fit. Neither of its handles can cut at this zoom (the 24 dp floor), so neither shows, and both are
+        // counted for the zoom hint; zoomed in twice, both show and cut further in.
         val trimmed = JoinReducer.applyTrims(row, mapOf(0 to Trim(left = 40)))
         val l = layout(trimmed)
         val m = Affine.scale(312.0 * density / l.canvas.width)
-        val hs = HandlePlacement.place(trimmed, l, m, density, null).filter { it.cell == 0 }
-        assertEquals(setOf(Edge.LEFT), hs.map { it.edge }.toSet())
-        for (h in hs) assertTrue(reach(trimmed, l, m, h) > 0)
+        assertTrue(HandlePlacement.place(trimmed, l, m, density, null).none { it.cell == 0 })
+        assertTrue(HandlePlacement.dropped(trimmed, l, m, density, null) >= 2)
+        val z = Affine.scale(2 * m.sx)
+        val hs = HandlePlacement.place(trimmed, l, z, density, null).filter { it.cell == 0 }
+        assertEquals(setOf(Edge.LEFT, Edge.RIGHT), hs.map { it.edge }.toSet())
+        for (h in hs) assertTrue(reach(trimmed, l, z, h) > 0)
     }
 
     @Test
     fun aHandleWithNoRangeAtAnyZoomIsLeftOutAndNotCounted() {
-        // Two 1000x1000 pictures; the first already trimmed to its 10% floor from the right: its left end cannot move.
+        // Two 1000x1000 pictures; the first already trimmed to its 10% floor from the right: its left end cannot move, and
+        // (v1.2, JN-9: no untrim by a drag) neither can its right, already at the floor.
         val two = JoinDoc((0 until 2).map { JoinCell("c${it + 1}", TestDocs.ref(it, 1000, 1000)) }, JoinGrid(1, 2))
         val doc = JoinReducer.applyTrims(two, mapOf(0 to Trim(right = 900)))
         val l = layout(doc)
         val m = Affine.scale(1.0)
         val hs = HandlePlacement.place(doc, l, m, 1f, null)
         assertTrue("left end with no range: $hs", hs.none { it.cell == 0 && it.edge == Edge.LEFT })
-        assertTrue(hs.any { it.cell == 0 && it.edge == Edge.RIGHT })
+        assertTrue("right edge at its floor: $hs", hs.none { it.cell == 0 && it.edge == Edge.RIGHT })
+        assertTrue("the other picture's handles stay", hs.any { it.cell == 1 && it.edge == Edge.LEFT })
         assertEquals("zooming would not help, so no hint", 0, HandlePlacement.dropped(doc, l, m, 1f, null))
     }
 }

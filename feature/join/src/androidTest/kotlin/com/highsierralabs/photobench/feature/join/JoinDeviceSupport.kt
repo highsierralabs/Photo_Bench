@@ -64,6 +64,32 @@ internal object Touch {
 
     /** A drag with no hold: down, moves over moveMs, up. */
     fun drag(from: Vec2, to: Vec2, moveMs: Long) = holdThenDrag(from, to, 0, moveMs)
+
+    /** A finger that stays down until [Held.up]: to look at the screen while it is held (JN-9's shade). */
+    fun down(at: Vec2): Held {
+        val t = SystemClock.uptimeMillis()
+        inject(ev(t, MotionEvent.ACTION_DOWN, at))
+        return Held(t, at)
+    }
+
+    class Held internal constructor(private val downTime: Long, var at: Vec2) {
+        /** Moves to `to` in moveMs at 60 Hz; the finger stays down. */
+        fun moveTo(to: Vec2, moveMs: Long) {
+            val from = at
+            val steps = max(1, (moveMs * 60 / 1000).toInt())
+            val t0 = SystemClock.uptimeMillis()
+            for (i in 1..steps) {
+                SystemClock.sleep(max(0, t0 + moveMs * i / steps - SystemClock.uptimeMillis()))
+                inject(ev(downTime, MotionEvent.ACTION_MOVE, from + (to - from) * (i.toDouble() / steps)))
+            }
+            at = to
+        }
+
+        fun up() {
+            SystemClock.sleep(50)
+            inject(ev(downTime, MotionEvent.ACTION_UP, at))
+        }
+    }
 }
 
 /** One debug host launched for a case, with ways to find things on screen and to export the doc. */
@@ -149,6 +175,34 @@ internal class JoinHost(private val rule: ComposeTestRule, extras: Map<String, S
             .firstOrNull { it.kind == kind && it.cell == cell && it.edge == edge }
             ?: throw AssertionError("no $kind handle for cell $cell $edge")
         h.centre + vm.viewportOrigin
+    }
+
+    /** A pending cut's own handle on screen (the only one shown while it is pending, JN-9). */
+    fun pendingHandle(): Vec2 = onMain {
+        val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        val h = shownHandles(vm, vm.display, vm.lastContentToScreen, density).singleOrNull()
+            ?: throw AssertionError("no pending cut's handle on screen")
+        h.centre + vm.viewportOrigin
+    }
+
+    /** A node's bounds on screen (the activity draws edge to edge, so the window is the screen). */
+    fun bounds(tag: String): androidx.compose.ui.geometry.Rect {
+        rule.waitForIdle()
+        return rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+    }
+
+    /** Taps a node with a real touch at its centre (through the same input path as a finger, not performClick). */
+    fun tapNode(tag: String) {
+        val b = bounds(tag)
+        Touch.tap(Vec2(b.center.x.toDouble(), b.center.y.toDouble()))
+        settle()
+    }
+
+    /** After a handle drag: the checkmark of the pending cut (JN-9; v1.1's drag committed at the lift). */
+    fun applyCut() {
+        waitFor("the cut's checkmark") { vm.cutWaiting }
+        tapNode(JoinTags.CUT_APPLY)
+        waitFor("the cut applied") { vm.cut == null }
     }
 
     /** The viewport as drawn, through Compose's captureToImage (viewport px). */

@@ -65,6 +65,8 @@ class JoinEndHandleTest {
         }
         Touch.drag(h, to, 700)
         host.settle()
+        // v1.2 (JN-9): the lift leaves the cut pending; the checkmark applies it and the layout closes up.
+        host.applyCut()
         return host.onMain { host.vm.committed }
     }
 

@@ -47,17 +47,17 @@ class TrimFloorTest {
         val l = layout(far)
         val shown = l.cells[0].dst.width * screenPerCanvas / 2.625
         assertTrue("shown $shown dp", shown >= HandlePlacement.KEEP_DP - 0.5)
-        // Its handles stay on the picture, on the canvas. The left one (it untrims) is shown; the right one has no range at
-        // this zoom (the picture is at the floor), so it is left out and counted for the zoom hint (review round 1, finding 5;
-        // this asserted both shown before).
+        // At this zoom the picture is at the floor: neither handle has range (v1.2, JN-9: the left one no longer untrims; in
+        // v1.1 it showed), so both are left out and counted for the zoom hint (review round 1, finding 5). Zoomed in, both
+        // are back, on the picture.
         val m = Affine.scale(screenPerCanvas)
-        val d = m.mapRect(l.cells[0].dst.toRectD())
-        val hs = HandlePlacement.place(far, l, m, 2.625f, null).filter { it.cell == 0 }
-        assertEquals(setOf(Edge.LEFT), hs.map { it.edge }.toSet())
-        for (h in hs) assertTrue("$h inside $d", d.contains(h.centre.x, h.centre.y))
-        assertTrue(HandlePlacement.dropped(far, l, m, 2.625f, null) > 0)
+        assertTrue(HandlePlacement.place(far, l, m, 2.625f, null).none { it.cell == 0 })
+        assertTrue(HandlePlacement.dropped(far, l, m, 2.625f, null) >= 2)
         val z = Affine.scale(2 * screenPerCanvas)
-        assertTrue("zoomed in, the right one is back", HandlePlacement.place(far, l, z, 2.625f, null).any { it.cell == 0 && it.edge == Edge.RIGHT })
+        val d = z.mapRect(l.cells[0].dst.toRectD())
+        val hs = HandlePlacement.place(far, l, z, 2.625f, null).filter { it.cell == 0 }
+        assertEquals("zoomed in, both are back", setOf(Edge.LEFT, Edge.RIGHT), hs.map { it.edge }.toSet())
+        for (h in hs) assertTrue("$h inside $d", d.contains(h.centre.x, h.centre.y))
     }
 
     @Test

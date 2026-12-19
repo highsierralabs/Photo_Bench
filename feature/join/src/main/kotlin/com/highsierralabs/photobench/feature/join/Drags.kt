@@ -91,6 +91,9 @@ internal class FillDrag(val startDoc: JoinDoc, val cell: Int, val startLayout: J
 }
 
 /**
+ * v1.1 only; the screen no longer uses it since v1.2 (JN-9: a trim handle's drag keeps the committed layout on screen and
+ * shades the cut, so nothing reflows during the drag). Kept, with its test, in case a live view of the closed-up join returns.
+ *
  * During a handle drag the viewport keeps the start layout's frame; the live layout is drawn into it by this map (canvas px
  * of live -> canvas px of start): the cap's content scale is undone (so a source px keeps its size on screen) and the
  * dragged cell's opposite edge stays where it was, so the edge being dragged follows the finger. Identity for an unknown cell.

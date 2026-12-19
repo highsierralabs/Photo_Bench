@@ -100,13 +100,21 @@ class JoinResetTest {
         vm.previewGap(20)
         vm.commitProposal()
         vm.select(1)
-        val l = vm.layoutOf(vm.committed)
-        vm.trimDrag = TrimDrag(vm.committed, 1, Edge.RIGHT, l)
-        vm.proposal = vm.trimDrag!!.update(-30.0)
+        // v1.2 (JN-9): a trim handle's drag is a pending cut, during which Reset is off and does nothing.
+        val h = JoinHandle(HandleKind.CROP, 1, Edge.RIGHT, com.highsierralabs.photobench.core.model.Vec2.ZERO, true, 20.0)
+        assertTrue(vm.beginCut(h, com.highsierralabs.photobench.core.model.Vec2.ZERO, 0.0, 1f))
+        vm.dragCut(-30.0)
+        assertFalse("Reset is off while a cut is made", vm.canReset)
+        vm.reset()
+        assertEquals("and does nothing then", 20, vm.committed.gap)
+        vm.endCut()
+        vm.dropCut()
+        // A gesture in progress that Reset does drop: the gap slider held.
+        vm.previewGap(45)
         vm.reset()
         assertEquals(first, vm.committed)
         assertEquals(null, vm.proposal)
-        assertEquals(null, vm.trimDrag)
+        assertEquals(null, vm.cut)
         assertEquals(1, vm.selectedIndex)
     }
 

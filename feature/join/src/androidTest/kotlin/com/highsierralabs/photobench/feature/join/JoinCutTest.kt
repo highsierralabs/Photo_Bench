@@ -1,0 +1,165 @@
+package com.highsierralabs.photobench.feature.join
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.highsierralabs.photobench.core.join.Edge
+import com.highsierralabs.photobench.core.join.layout
+import com.highsierralabs.photobench.core.model.Argb
+import com.highsierralabs.photobench.core.model.IntRect
+import com.highsierralabs.photobench.core.model.RectD
+import com.highsierralabs.photobench.core.model.Vec2
+import com.highsierralabs.photobench.testing.PixelProbe
+import com.highsierralabs.photobench.testing.TestPictures
+import com.highsierralabs.photobench.testing.TestReport
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.math.abs
+
+/**
+ * JN-9 (v1.2), architecture.md §12.3, on the ruled scene: a row of two 600 x 400 cards, each with a 40 px band of its own
+ * colour along every edge (left: grey with red bands; right: blue-grey with yellow bands). One case for the brief's list:
+ * the held drag, the X, the checkmark and Undo. Planted fault (§12.3): the checkmark trims the opposite edge.
+ */
+@RunWith(AndroidJUnit4::class)
+class JoinCutTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private val red = HostPictures.RULE_COLOURS[0]
+    private val yellow = HostPictures.RULE_COLOURS[1]
+    private val leftFill = TestPictures.MID_GREY
+    private val rightFill = 0xFF4060A0.toInt()
+
+    private fun luma(c: Int) = 0.299 * Argb.red(c) + 0.587 * Argb.green(c) + 0.114 * Argb.blue(c)
+
+    private fun at(b: Bitmap, x: Int, y: Int) = PixelProbe.colourAt(b, x.coerceIn(0, b.width - 1), y.coerceIn(0, b.height - 1))
+
+    /** Each cell's picture on screen (screen px), as the canvas draws it now (the display's drawn layout, through its maps). */
+    private fun screenRects(host: JoinHost): List<RectD> = host.onMain {
+        val d = host.vm.display
+        val m = d.drawnToFrame then host.vm.lastContentToScreen
+        val o = host.vm.viewportOrigin
+        d.drawn.cells.sortedBy { it.index }.map { m.mapRect(it.dst.toRectD()).let { r -> RectD(r.left + o.x, r.top + o.y, r.right + o.x, r.bottom + o.y) } }
+    }
+
+    private fun canvasDelta(host: JoinHost, canvasPx: Double): Double = canvasPx * host.onMain { host.vm.lastContentToScreen.sx }
+
+    @Test
+    fun cutThenConfirm() {
+        JoinHost(rule, mapOf("pb.scene" to "ruled")).use { host ->
+            val vm = host.ready()
+            val doc0 = host.onMain { vm.committed }
+            val hist0 = host.onMain { vm.historyState }
+            val l0 = host.layoutNow()
+            val rects0 = screenRects(host)
+            val shot0 = host.viewport(rule)
+            val left = l0.cells.first { it.index == 0 }.dst
+            val cy = (left.top + left.bottom) / 2.0
+            // Inside the part the cut will take (it reaches 120 canvas px in; the band is 40), outside it, the other card.
+            val inShade = Vec2(left.right - 75.0, cy)
+            val outside = Vec2(left.left + 150.0, cy)
+            val other = centreOf(l0.cells.first { it.index == 1 }.dst)
+            val before = listOf(inShade, outside, other).map { host.colourOnScreen(shot0, it) }
+            shot0.recycle()
+
+            // 1. A held drag: nothing moves or resizes, the part to cut is shaded.
+            val h = host.handle(HandleKind.SEAM, 0, Edge.RIGHT)
+            val finger = Touch.down(h)
+            var c: PendingCut? = null
+            var during: List<Int> = emptyList()
+            try {
+                finger.moveTo(Vec2(h.x - canvasDelta(host, 120.0), h.y), 700)
+                host.settle(600)
+                c = host.onMain { vm.cut }
+                assertNotNull("a cut is being made", c)
+                assertTrue("it cuts more than the band: ${c!!.amount}", c.amount > 60)
+                assertEquals("the committed doc is unchanged during the drag", doc0, host.onMain { vm.committed })
+                assertEquals("the layout on screen is the committed one", l0, host.onMain { vm.layoutOf(vm.shown) })
+                val held = screenRects(host)
+                for (i in rects0.indices) assertRectNear("cell $i on screen during the held drag", rects0[i], held[i])
+                val shot1 = host.viewport(rule)
+                during = listOf(inShade, outside, other).map { host.colourOnScreen(shot1, it) }
+                shot1.recycle()
+                assertTrue("the part to cut is darker: %08x -> %08x".format(before[0], during[0]), luma(during[0]) < 0.6 * luma(before[0]))
+                assertColour("the rest of the left card is as it was", during[1], before[1])
+                assertColour("the right card is as it was", during[2], before[2])
+            } finally {
+                // Always lift: a pointer left down makes the next injected stream refused (seen once on phone3).
+                finger.up()
+            }
+            host.settle()
+
+            // 2. After the lift: the X and the checkmark above the handle; the doc still unchanged.
+            assertTrue("the cut waits", host.onMain { vm.cutWaiting })
+            assertEquals(doc0, host.onMain { vm.committed })
+            val ph = host.pendingHandle()
+            val x = host.bounds(JoinTags.CUT_CANCEL)
+            val ok = host.bounds(JoinTags.CUT_APPLY)
+            val min = 48f * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density - 1f
+            for ((what, b) in listOf("X" to x, "checkmark" to ok)) {
+                assertTrue("$what is at least 48 dp: $b", b.width >= min && b.height >= min)
+                assertTrue("$what is above the handle at ${ph.y}: $b", b.bottom <= ph.y)
+            }
+            assertTrue("side by side, X first", x.right <= ok.left && abs(x.center.y - ok.center.y) < 1f)
+            assertEquals("the pair centred over the handle", ph.x, ((x.left + ok.right) / 2.0), 2.0)
+            TestReport.line("JN-9: during a held drag of ${c!!.amount} px the two cells kept their screen rectangles and the part to cut went from %08x to %08x; after the lift X at (%.0f, %.0f) and the checkmark at (%.0f, %.0f), above the handle at (%.0f, %.0f)".format(before[0], during[0], x.center.x, x.center.y, ok.center.x, ok.center.y, ph.x, ph.y))
+
+            // 3. The X: nothing changes.
+            host.tapNode(JoinTags.CUT_CANCEL)
+            assertNull("the X drops the cut", host.onMain { vm.cut })
+            assertEquals("the X leaves the doc", doc0, host.onMain { vm.committed })
+            assertEquals("and the history", hist0, host.onMain { vm.historyState })
+
+            // 4. A cut and the checkmark: the v1.1 trim of that amount; the layout closes up.
+            val h2 = host.handle(HandleKind.SEAM, 0, Edge.RIGHT)
+            Touch.drag(h2, Vec2(h2.x - canvasDelta(host, 90.0), h2.y), 700)
+            host.settle()
+            val amount = host.onMain { vm.cut!!.amount }
+            host.applyCut()
+            val doc = host.onMain { vm.committed }
+            assertEquals("the checkmark gives the trim of that amount on that edge", doc0.withTrim(0, Edge.RIGHT, amount), doc)
+            assertEquals("one step", hist0.past.size + 1, host.onMain { vm.historyState.past.size })
+            val l = layout(doc)
+            assertEquals("the canvas narrowed by the cut (no gap)", l0.canvas.width - amount, l.canvas.width)
+            assertEquals("the pictures touch", l.cells[0].dst.right, l.cells[1].dst.left)
+            val b = host.export(doc)
+            try {
+                val lc = edgeColours(b, l.cells[0].dst)
+                val rc = edgeColours(b, l.cells[1].dst)
+                assertColour("left card, right edge: band gone", lc.getValue(Edge.RIGHT), leftFill)
+                for (e in listOf(Edge.LEFT, Edge.TOP, Edge.BOTTOM)) assertColour("left card, $e band kept", lc.getValue(e), red)
+                for (e in Edge.values()) assertColour("right card, $e band kept", rc.getValue(e), yellow)
+                assertColour("right card's middle", at(b, centreOf(l.cells[1].dst).x.toInt(), centreOf(l.cells[1].dst).y.toInt()), rightFill)
+            } finally {
+                b.recycle()
+            }
+
+            // 5. Undo: the join before the cut.
+            rule.onNodeWithTag(JoinTags.UNDO).performClick()
+            host.waitFor("the untrimmed join") { vm.committed == doc0 }
+            assertEquals(l0, host.layoutNow())
+            TestReport.line("JN-9: the X left the doc and history unchanged; a cut of $amount px and the checkmark gave the trim of that amount, canvas ${l0.canvas.width} -> ${l.canvas.width}, the left card's right band gone from the export; Undo gave the untrimmed join")
+        }
+    }
+
+    private fun edgeColours(b: Bitmap, r: IntRect): Map<Edge, Int> {
+        val cx = (r.left + r.right) / 2
+        val cy = (r.top + r.bottom) / 2
+        return mapOf(
+            Edge.LEFT to at(b, r.left + 5, cy), Edge.RIGHT to at(b, r.right - 6, cy),
+            Edge.TOP to at(b, cx, r.top + 5), Edge.BOTTOM to at(b, cx, r.bottom - 6),
+        )
+    }
+
+    private fun assertRectNear(what: String, want: RectD, got: RectD) {
+        val d = listOf(abs(want.left - got.left), abs(want.top - got.top), abs(want.right - got.right), abs(want.bottom - got.bottom)).max()
+        assertTrue("$what: $want, now $got", d < 0.5)
+    }
+}

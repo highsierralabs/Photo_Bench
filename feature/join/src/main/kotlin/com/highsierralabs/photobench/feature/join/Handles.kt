@@ -54,13 +54,14 @@ internal object HandlePlacement {
     private enum class Range { NOW, ZOOM, NONE }
 
     /**
-     * Whether a handle on [edge] of [cell] can move (review round 1, finding 5): a trimmed edge can always untrim; an
-     * untrimmed one only when the drag's floor ([TrimDrag.floorLimit], with keepCanvas from [keepCanvasPx]) lies above 0.
-     * So a handle that is shown always has range, and the show rule and the drag's floor are one computation.
+     * Whether a handle on [edge] of [cell] can move (review round 1, finding 5): when the drag's floor ([TrimDrag.floorLimit],
+     * with keepCanvas from [keepCanvasPx], the very floor [CutDrag] gets) lies above the edge's trim. So a handle that is
+     * shown always has range, and the show rule and the drag's floor are one computation. Since v1.2 (JN-9) a drag only cuts
+     * further in from the edge as it stands (a part already cut comes back by Undo or Reset), so a trimmed edge has no range
+     * of its own any more (in v1.1 it could always untrim).
      */
     private fun range(doc: JoinDoc, layout: JoinLayout, cell: Int, edge: Edge, keepCanvas: Double): Range {
         val t = doc.cells.getOrNull(cell)?.trim?.of(edge) ?: return Range.NONE
-        if (t > 0) return Range.NOW
         if (TrimDrag.floorLimit(doc, cell, edge, layout, keepCanvas) > t) return Range.NOW
         return if (TrimDrag.floorLimit(doc, cell, edge, layout, 0.0) > t) Range.ZOOM else Range.NONE
     }

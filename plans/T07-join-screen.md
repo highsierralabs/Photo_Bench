@@ -244,6 +244,70 @@ Acceptance (M6):
   reviewer's zoomed, panned 3x3; the visible bottom-left handle gets a strip.
 - `node scripts/check-task.mjs T07 --device --on phone` passes.
 
+**M9. Version 1.2 (DC-02), part 1: cut, then confirm (JN-9; `architecture.md` §1 JN-9 and the v1.2 notes on JN-6 and
+JN-8, §12.1 "Cut, then confirm", §12.3).** Written 2026-12-18 before any code. Role `phone3`. Brief:
+`.tmp/RUN/v12-wave2.md` "T07 ... part 1". `feature/join/src/**` only; no change to `core/join`. Part 2 (the Preview
+button, the loupe on the join handles) comes after T13 lands.
+
+- **The pending cut** (new file `Cut.kt`, pure): `PendingCut(cellId, cell, edge, kind, base, trim, anchor, lengthDp)`:
+  the edge's trim as committed (`base`) and after the cut (`trim`), `amount = trim - base`; `anchor` is the handle's point
+  on the edge as it stands, in canvas px of the committed layout (so it survives rotation, zoom and pan); `kind` and
+  `lengthDp` say how to draw it. `CutDrag(committed, cell, edge, layout, keepCanvasPx, startTrim)`: the drag in canvas px
+  of the committed layout through T03's `trimForDrag` (the existing trim path), clamped to `[base, floor]` where the floor
+  is v1.1's (`TrimDrag.floorLimit`, 10% or 24 dp at the drag's start; never below a re-drag's start), and rebased at both
+  ends as `TrimDrag` is, so a reversal answers at once. `PendingCut.applyTo(doc)`: the committed doc with that one trim set
+  (what `trimForDrag` returns for that amount; asserted equal to a v1.1 `TrimDrag` of the same delta). `CutGeometry`
+  (pure): the source-to-canvas scale of the cell on the edge's axis (dst over src of the committed layout, the scale
+  `trimForDrag` uses); `shade` (the cell's dst from the edge inward by amount x scale, canvas px); `handle` (the pending
+  handle on screen: the cut line at the anchor's height, `INSET_DP` inside); `buttons` (the X and checkmark pair's top-left
+  in viewport px: centred over the handle, above it, below when it would pass the top, moved sideways and kept inside the
+  viewport); `focus` (for part 2's loupe: the point of the cut line level with the finger).
+- **The view model holds it** (`JoinViewModel.cut`, `cutDrag`; not in `history`, so it survives rotation and is gone after
+  process death): `beginCut`, `dragCut(totalDelta)`, `endCut` (nothing pending when the amount is 0), the drag's cancel
+  (a second finger or a system cancel: back to the cut as it was before this drag, none for a first drag), `applyCut` (one
+  `commit`, one history step; dropped instead if the committed trim no longer equals `base`), `dropCut` (X, Back, Undo:
+  Undo drops the cut only, it does not also undo the step before). `locked` (a `derivedStateOf`, so the screen does not
+  recompose per finger move): true while a cut is pending or being dragged.
+- **While locked** the actions that change the join or leave the screen are refused in the view model and disabled on
+  screen: layout, grid mode, gap, colour, border, Add, Trim empty space, the cell bar (Replace, Remove, Swap, Reset crop,
+  Done), reorder, fill drag, taps on cells and empty slots, Redo, Reset, Next (and Preview, part 2: `canPreview`). Undo and
+  Back stay enabled and drop the cut. Pinch and pan of the view stay (they change nothing). Handles: only the pending one is
+  drawn and hit (`shownHandles` returns it alone: one list for both, as R1).
+- **The canvas** draws the committed layout during the drag (no cell moves or resizes; `Display` loses the v1.1 live
+  layout and `liveToStart`'s frame), the pending part shaded black at 55% alpha from the cell's edge to the cut line, the
+  handle on the cut line under the finger (in every mode, since the layout no longer reflows). The "N px" label shows the
+  cut's amount during the drag. On lift, an X ("Cancel cut", `BenchIcons.Close`) and a checkmark ("Apply cut",
+  `BenchIcons.Check`) at 48 dp, 16 dp apart, above the handle, in the overlay; T13's accept and drop icons replace these
+  in part 2 when they land. Tags `join.cut.cancel`, `join.cut.apply`. The checkmark keeps the zoom across its commit (the
+  v1.1 rule for a trim made zoomed in, now taken at the checkmark).
+- **Show rule** (v1.1 F5, "a handle shows only when it can move"): under JN-9 a drag never untrims, so a trimmed edge no
+  longer has range by being trimmed; a handle shows when the floor at this zoom lies above its trim. One at its floor is
+  left out (counted for the zoom hint when a closer zoom gives room).
+- **Part 2 seam:** `JoinViewModel.cutFinger` (viewport px of the finger during a cut drag), `CutGeometry.focus`, the line
+  kind from the cut's edge, and `canPreview`; the overlay marks where the loupe goes, the top bar where Preview goes.
+
+Acceptance (M9):
+
+- JVM `CutTest` (architecture.md §12.3 JN-9): a drag changes no cell rectangle (`display` and `layoutOf(shown)` equal the
+  committed layout through the drag) and changes nothing in `history`; lift leaves a pending cut; the checkmark gives the
+  same doc as a v1.1 `TrimDrag` of that amount, as one step; X, Back and Undo leave the doc and history unchanged; the
+  disabled controls (every guarded action is a no-op while pending, and the flags the screen reads say so); dragging back
+  to the edge leaves nothing pending; a drag never goes outward of the edge as it stands nor past the floor; a re-drag of
+  the pending cut starts from it, and a second finger on it returns it to where it was; `buttons` placement (default,
+  left edge, right edge, top, a small viewport); the shade and the pending handle.
+- JVM: `HandleRangeTest`, `JoinResetTest` updated for the new rule (same intent: a shown handle can move; Reset during a
+  gesture), every other existing test unchanged and passing.
+- Device `JoinCutTest.cutThenConfirm` (ruled cards; one case for the brief's list): during a held drag the cells' screen
+  rectangles equal those before it and the pending part is darker on screen than before, the rest unchanged; after lift the
+  X and the checkmark are on screen above the handle; X leaves the doc and history unchanged; a second cut and the
+  checkmark: the doc equals the v1.1 trim of that amount, the export closes up (the band gone, the canvas narrower, the
+  pictures touching); Undo gives the untrimmed join. Planted fault (§12.3): the checkmark trims the opposite edge.
+- Device `JoinTrimTest`, `JoinEndHandleTest` (and `resetThenUndo`'s trim) now drag, then tap the checkmark; their
+  intent and assertions otherwise kept.
+- `node scripts/check-task.mjs T07 --device --on phone3` passes. Screenshots on phone3, portrait and landscape: a held
+  drag with its shade (held pointer through `device.mjs input`), the X and checkmark after lift, near an edge and the top.
+  Gesture cases: short, slow, reversed (back to the edge: nothing pending), from the edge.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T07` exits 0 (compile and JVM tests).
@@ -516,6 +580,51 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   3x3 (scripted input has one pointer, so the pinch to that zoom was not made); the strips are checked on the JVM only.
 - Failed repairs (M8): none.
 
+### Version 1.2 (DC-02), M9 part 1 (2026-12-18)
+
+- [x] M9 written into §5 before code (2026-12-18).
+- [x] Built. Files: `Cut.kt` (new: `PendingCut`, `CutDrag`, `CutGeometry`, `withTrim`, `inward`), `JoinViewModel.kt` (`cut`,
+  `cutDrag`, `cutFinger`, `locked`, `cutWaiting`, `beginCut`/`dragCut`/`endCut`/`applyCut`/`dropCut`, `back`, `canUndo`,
+  `canRedo`, `canNext`, `canPreview`, `beginFill`; every join-changing action refused while locked; `trimDrag` and the
+  live-layout `Display` gone), `JoinCanvas.kt` (the controller drives the cut; the shade; only the pending handle drawn and
+  hit; `CutButtons`; `applyCut` keeps the zoom; taps and reorder off while locked), `JoinScreen.kt` (`BackHandler`, Back,
+  Undo, Redo, Reset, Next, every control disabled while locked; tags `join.cut.cancel` / `join.cut.apply`), `Handles.kt`
+  (show rule: no untrim range), `Drags.kt` (KDoc only). Tests: `CutTest` (new, 9), device `JoinCutTest` (new, 1); updated
+  `HandleRangeTest`, `JoinResetTest`, `HandlePlacementTest.handlesHiddenWithoutRoom`,
+  `TrimFloorTest.theFloorAlsoKeepsWhatTheScreenShows` (the v1.1 untrim rule), device `JoinTrimTest` (both cases) and
+  `JoinEndHandleTest` (the three) now drag, then tap the checkmark (`JoinHost.applyCut`, a real touch on the node).
+- [x] `node scripts/check-task.mjs T07 --device --on phone3` (final code): "feature/join: JVM 73/73 passed",
+  "feature/join: device 11/11 passed", "CHECK PASS T07" (95 s). Report lines: "JN-9: during a held drag of 121 px the two
+  cells kept their screen rectangles and the part to cut went from ff808080 to ff3a3a3a; after the lift X at (344, 682) and
+  the checkmark at (512, 682), above the handle at (428, 813)"; "JN-9: the X left the doc and history unchanged; a cut of
+  91 px and the checkmark gave the trim of that amount, canvas 1200 -> 1109, the left card's right band gone from the
+  export; Undo gave the untrimmed join". The v1.1 cases report as before (91 px trims, canvas 1200 -> 1109, 800 -> 709).
+- [x] **Planted faults** (copies in `.tmp/T07/v12/orig/`, restored; `grep PLANTED feature/join/src` finds nothing):
+  - the checkmark trims the opposite edge (§12.3's fault, in `GestureController.applyCut`): device 5/11; `cutThenConfirm`
+    "the checkmark gives the trim of that amount on that edge expected:<...Trim(left=0, top=0, right=91, ...)> but
+    was:<...Trim(left=91, top=0, right=0, ...)>", and every v1.1 trim case failed with the opposite edge trimmed.
+  - the layout closes up during the drag (`display` drawing the cut applied): JVM `CutTest#aDragChangesNoCellAndNothing
+    InTheHistory` failed (so check-task skipped the device run); with `CutTest` moved aside for one run, `cutThenConfirm`
+    "cell 0 on screen during the held drag: RectD(left=63.0, top=654.0, right=540.0, bottom=972.0), now RectD(left=63.0,
+    top=636.17, right=486.51, bottom=989.83)".
+  - no shade drawn: `cutThenConfirm` "the part to cut is darker: ff808080 -> ff808080".
+- [x] **Looked at on phone3** (`.tmp/T07/v12/`, all opened), the ruled scene: `p-start.png` (row of two, six handles);
+  `p-held.png` (held pointer, `device.mjs input path` with a 8 s dwell and a `shot` during it: the left card kept its size
+  and place, black shade from the seam to the handle under the finger, label "181 px", every other handle gone, Add, Trim
+  empty space, layouts, gap, border and colours dimmed, Undo live, Redo, Reset and Next off); `p-lifted.png` (X light and
+  checkmark dark, side by side above the handle, overlapping the picture's top band, inside the viewport); `p-applied.png`
+  (the checkmark: band gone, the row closed up and refit, Reset enabled); `col.png`, `g-top.png` (a column's top end
+  handle 78 px under the viewport's top: the pair went below the handle); `l-start.png`, `l-held.png`, `l-lifted.png`
+  (landscape, tools beside: the same shade, label and pair). Not looked at: dark theme.
+- [x] **Gesture cases** (`device.mjs input`, screen px): short (6 px, 150 ms on the left end handle) was a tap and selected
+  the picture, four crop handles (`g-short.png`); slow (the top crop handle 80 px over 1.7 s): shade at the top, the cell bar
+  (Replace, Remove, Swap, Reset crop, Done) dimmed (`g-slow.png`), then the X: the picture as it was, still selected
+  (`g-x.png`); reversed (the right end handle in 150 px and back past its edge): nothing pending, no buttons, the doc
+  unchanged (`g-reversed.png`); from the edge (x = 30 at the left end handle's height): the handle took it, the host stayed
+  open, the pair moved right to stay inside (`g-edge.png`); then a system back swipe from the right edge dropped the cut and
+  the host stayed (`g-sysback.png`); a pending cut survived the host's Recreate (`g-recreate.png`).
+- Failed repairs (M9): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. `device.mjs input tap` does nothing on this screen: adb's `input tap` sends DOWN and UP in the same
@@ -549,6 +658,15 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
 - 2026-12-18 (v1.1 fixes). The stranger's "hidden handles still trim" did not reproduce on `phone` (two drags at the
   hidden handles' places did nothing); likely an inference from screenshots of pictures that carry their own white
   margins. The hide rule was the real defect. `[O]`
+- 2026-12-18 (v1.2). **An injected pointer left down blocks the next stream.** A device case that failed an assertion
+  while `Touch.down` held a finger left that pointer down; the next runs' first `injectInputEvent` was refused
+  ("injectInputEvent refused", twice). A shell swipe through `device.mjs input` cleared it. `JoinCutTest` now lifts in a
+  `finally`. Worth carrying to AGENTS.md for any held-pointer case. `[O]`
+- 2026-12-18 (v1.2). With the layout held still during a cut, the handle follows the finger in fill mode too (the v1.1
+  surprise of a seam handle moving less than the finger in fill mode is gone during the drag; at the checkmark the fill
+  window reflows as before). `[I]`, fill mode not looked at on screen.
+- 2026-12-18 (v1.2). A background `device.mjs input path` and a `device.mjs shot` under the same task id run side by side
+  (the lease is per task): that is how the held-pointer screenshots were taken. `[O]`
 
 ## 10. Decision log
 
@@ -667,6 +785,29 @@ All numbers are starting values the executor may move with an entry here.
   viewport and comes within the gesture inset count; each side's are served by distance to the window edge (end and crop
   before seam at an equal distance), each strip clipped to the viewport's height and charged that height, until 180 dp.
 
+- 2026-12-18 (v1.2, JN-9). **The cut lives in the view model as an edge's target trim plus an anchor**, not as a doc:
+  the checkmark sets that one trim (`PendingCut.applyTo`), which is exactly what `trimForDrag` returns for the amount
+  (JVM-checked against a v1.1 `TrimDrag`), so "through the existing trim path" holds without a second history entry or a
+  proposal. A cut whose base no longer matches the committed trim is dropped, not applied.
+- 2026-12-18 (v1.2, JN-9). **Locked from the drag's start, not only after the lift**: the cut exists (with nothing cut)
+  as soon as a handle is taken, so the other handles and the controls go at once. Undo with a cut pending drops the cut
+  only (the step before stays); Back (the top bar's and the system's, `BackHandler` composed inside the screen, so it
+  wins over the app's) drops it and stays. Pinch and pan stay; taps on the canvas do nothing while locked.
+- 2026-12-18 (v1.2, JN-9). **A re-drag starts from the pending cut**; a second finger or a system cancel returns it to
+  where it was before that drag (none for a first drag), as v1.1's cancel reverted to the committed value.
+- 2026-12-18 (v1.2, JN-9). **The X and checkmark stay inside the viewport** (the brief says "inside the canvas"; on a phone
+  a row's canvas can be shorter than the pair is tall plus its gap from the handle, so the viewport is the bound that is
+  always possible). 48 dp each, 16 dp apart, 12 dp above the pill's end; below the handle when above would pass the
+  viewport's top. X tonal (light), checkmark filled (primary), both with a shadow. Icons: `BenchIcons.Close` and
+  `BenchIcons.Check` until T13's accept and drop icons land (part 2).
+- 2026-12-18 (v1.2, JN-9). **The drag label shows the cut's amount** ("181 px", source px cut), not the edge's total trim.
+- 2026-12-18 (v1.2, JN-9; changes v1.1 F5's "a trimmed edge always has range"). **A handle shows only when it can cut
+  further** at this zoom; a trimmed edge no longer shows to untrim (a drag never untrims). Lost: an edge dragged to its
+  floor loses its handle until the user zooms in (the hint says so) or undoes.
+- 2026-12-18 (v1.2). `ColourRow` (ui/common) has no enabled state: the screen dims it with alpha 0.38 and the view model
+  refuses the pick; TalkBack does not hear it as disabled. Not a blocker; noted for T13 (an `enabled` parameter).
+- 2026-12-18 (v1.2). `liveToStart` is no longer used by the screen; kept with its JVM test (Drags.kt KDoc says so).
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each request's fate is at its start. None open.
@@ -686,6 +827,17 @@ Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each 
 10. [folded (T00 §4.1): main `:core:join`, `:ui:common`, lifecycle-viewmodel-compose; androidTest `:imaging` and `:testing-ui`] **Build (T00, `feature/join/build.gradle.kts`):** `core/join`, `lifecycle-viewmodel-compose`, and `imaging` for the androidTest source set and debug host only. Why: T03's maths, the ViewModel, and real services in device cases.
 
 ## 12. Outcomes and retrospective
+
+Version 1.2 part 1 (M9, JN-9, 2026-12-18): cut, then confirm. A trim handle's drag (seam, end, or the selected picture's
+four) now leaves the committed layout on screen, shades the part to cut and lifts into an X and a checkmark above the
+handle; the checkmark is one history step through the trim path, and the X, Back and Undo drop the cut. While a cut is
+pending, the join's controls are disabled and only its own handle shows. `check-task T07 --device --on phone3`: JVM 73/73,
+device 11/11; the new device case failed on each of three planted faults. Not verified: the dark theme; fill and fit modes
+on screen (JVM covers fit); a real finger; TalkBack reading the two buttons; a real rotation (only the host's Recreate, the
+same view model); process death (the cut is not in `history`, so it cannot be persisted: by construction, not run).
+**Part 2 seam:** the overlay comment in `JoinViewport` (the loupe: `vm.cutDrag != null`, `vm.cutFinger`,
+`CutGeometry.focus`, line kind from the cut's edge), the top bar comment in `JoinScreen` (Preview, `vm.canPreview`), and
+`CutButtons`' icons (swap in T13's accept and drop).
 
 Version 1.1 review repairs (M8, 2026-12-18, 10:14 to 10:25 by the clock): findings 5 and 6 repaired, each with a JVM test
 seen to fail on the code as it stood (`HandleRangeTest`, `ExclusionBudgetTest`). A handle now shows only when a drag can
