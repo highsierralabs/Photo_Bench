@@ -5,7 +5,18 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import com.highsierralabs.photobench.ui.common.Loupe
+import com.highsierralabs.photobench.ui.common.LoupeDetail
+import com.highsierralabs.photobench.ui.common.LoupeLine
+import com.highsierralabs.photobench.ui.common.drawLoupe
+import com.highsierralabs.photobench.ui.common.rememberLoupe
+import com.highsierralabs.photobench.ui.common.rememberLoupeDetail
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -156,6 +167,134 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
 
     private var drag: CropDragSession? = null
 
+    // ---- the crop magnifier (v1.2, ED-11) ----
+
+    /** The editor's picture and painter; null under another host (no loupe there). */
+    private val pictures: EditorPictureHost? = host as? EditorPictureHost
+
+    /** The handle whose drag shows the loupe (an edge or a corner), or null. Read in the draw phase only. */
+    private var loupeHandle by mutableStateOf<CropHandle?>(null)
+    private val fingerX = mutableFloatStateOf(0f)
+    private val fingerY = mutableFloatStateOf(0f)
+
+    /** Screen to frame px for the drag in progress (fixed during it: a second finger cancels). */
+    private var dragInverse: com.highsierralabs.photobench.core.model.Affine? = null
+
+    /** Set from the overlay's composition. */
+    internal var loupe: Loupe? = null
+    internal var detail: LoupeDetail? = null
+
+    /** The straightened picture's outline on screen, rebuilt in each draw (no allocation). */
+    private val outline = Path()
+
+    /** The box as drawn this frame, for the loupe's scene. */
+    private var frameBox = RectD(0.0, 0.0, 0.0, 0.0)
+
+    /** The loupe's scene, made once (PF-3). */
+    private val loupeScene: DrawScope.() -> Unit = { drawLoupeScene() }
+
+    private fun startLoupe(handle: CropHandle, p: Offset) {
+        if (pictures == null || handle == CropHandle.MOVE) return
+        fingerX.floatValue = p.x
+        fingerY.floatValue = p.y
+        loupeHandle = handle
+    }
+
+    private fun moveLoupe(p: Offset) {
+        val h = loupeHandle ?: return
+        fingerX.floatValue = p.x
+        fingerY.floatValue = p.y
+        val det = detail ?: return
+        val l = loupe ?: return
+        val pics = pictures ?: return
+        val inv = dragInverse ?: return
+        val crop = host.shown.geometry.crop
+        val f = inv.mapPoint(Vec2(p.x.toDouble(), p.y.toDouble()))
+        val fx = when (h) {
+            CropHandle.LEFT, CropHandle.TOP_LEFT, CropHandle.BOTTOM_LEFT -> crop.left
+            CropHandle.RIGHT, CropHandle.TOP_RIGHT, CropHandle.BOTTOM_RIGHT -> crop.right
+            else -> f.x.coerceIn(crop.left, crop.right)
+        }
+        val fy = when (h) {
+            CropHandle.TOP, CropHandle.TOP_LEFT, CropHandle.TOP_RIGHT -> crop.top
+            CropHandle.BOTTOM, CropHandle.BOTTOM_LEFT, CropHandle.BOTTOM_RIGHT -> crop.bottom
+            else -> f.y.coerceIn(crop.top, crop.bottom)
+        }
+        // The committed document: a crop's TURNED pixels do not depend on its crop, so the copy stays good for the drag.
+        det.request(host.committed, ToolFrame.TURNED, Vec2(fx, fy), host.frameToScreen.meanScale, l, hostScale = pics.previewScale)
+        CropLoupeProbe.detailRequests++
+    }
+
+    private fun stopLoupe() {
+        loupeHandle = null
+        detail?.clear()
+    }
+
+    /**
+     * The loupe for the handle being dragged, in the overlay's draw phase: focus on the shown crop line at the finger (the
+     * edge's point level with the finger, kept on the edge; or the corner), placed by T13's [drawLoupe].
+     */
+    private fun DrawScope.drawCropLoupe(box: RectD) {
+        val h = loupeHandle
+        val l = loupe
+        if (h == null || l == null || pictures?.preview == null || box.isEmpty) {
+            CropLoupeProbe.showing = false
+            return
+        }
+        val fx = fingerX.floatValue
+        val fy = fingerY.floatValue
+        val left = box.left.toFloat()
+        val top = box.top.toFloat()
+        val right = box.right.toFloat()
+        val bottom = box.bottom.toFloat()
+        val focusX = when (h) {
+            CropHandle.LEFT, CropHandle.TOP_LEFT, CropHandle.BOTTOM_LEFT -> left
+            CropHandle.RIGHT, CropHandle.TOP_RIGHT, CropHandle.BOTTOM_RIGHT -> right
+            else -> fx.coerceIn(left, right)
+        }
+        val focusY = when (h) {
+            CropHandle.TOP, CropHandle.TOP_LEFT, CropHandle.TOP_RIGHT -> top
+            CropHandle.BOTTOM, CropHandle.BOTTOM_LEFT, CropHandle.BOTTOM_RIGHT -> bottom
+            else -> fy.coerceIn(top, bottom)
+        }
+        val line = when (h) {
+            CropHandle.LEFT, CropHandle.RIGHT -> LoupeLine.Vertical
+            CropHandle.TOP, CropHandle.BOTTOM -> LoupeLine.Horizontal
+            CropHandle.TOP_LEFT -> CORNER_TOP_LEFT
+            CropHandle.TOP_RIGHT -> CORNER_TOP_RIGHT
+            CropHandle.BOTTOM_RIGHT -> CORNER_BOTTOM_RIGHT
+            else -> CORNER_BOTTOM_LEFT
+        }
+        frameBox = box
+        val c = drawLoupe(l, Offset(fx, fy), Offset(focusX, focusY), line, scene = loupeScene)
+        CropLoupeProbe.centreX = c.x
+        CropLoupeProbe.centreY = c.y
+        CropLoupeProbe.focusX = focusX
+        CropLoupeProbe.focusY = focusY
+        CropLoupeProbe.fingerX = fx
+        CropLoupeProbe.fingerY = fy
+        CropLoupeProbe.showing = true
+    }
+
+    /**
+     * What the crop view draws, without the box line, the handles and the grid: the picture clipped to its outline as the
+     * screen paints it, the sharper copy over it where one is held, then the shade outside the box.
+     */
+    private fun DrawScope.drawLoupeScene() {
+        val pics = pictures ?: return
+        val preview = pics.preview ?: return
+        val m = host.frameToScreen
+        drawIntoCanvas { c ->
+            val nc = c.nativeCanvas
+            val saved = nc.save()
+            nc.clipPath(outline.asAndroidPath())
+            pics.imaging.paint(nc, host.shown, preview, ToolFrame.TURNED, m)
+            detail?.draw(this, m)
+            nc.restoreToCount(saved)
+        }
+        drawCropShade(frameBox, outline)
+    }
+
     /** The box when the drag began: the back-gesture exclusion stays there while a finger is down (no per-frame update). */
     private var dragStartBox = RectD(0.0, 0.0, 0.0, 0.0)
 
@@ -181,14 +320,17 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
         val doc = host.shown
         dragDoc = doc
         dragStartBox = boxOnScreen()
+        dragInverse = inv
         drag = CropDragSession(doc.geometry, src, handle, Vec2(p.x.toDouble(), p.y.toDouble()), inv, preset)
         dragging = true
+        startLoupe(handle, p)
     }
 
     fun dragTo(p: Offset) {
         val d = drag ?: return
         val doc = dragDoc ?: return
         host.propose(doc.copy(geometry = d.move(Vec2(p.x.toDouble(), p.y.toDouble()))))
+        moveLoupe(p)
     }
 
     fun endDrag() {
@@ -196,7 +338,9 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
         val doc = dragDoc
         drag = null
         dragDoc = null
+        dragInverse = null
         dragging = false
+        stopLoupe()
         if (d == null || doc == null) return
         host.commit(doc.copy(geometry = d.release()))
     }
@@ -205,7 +349,9 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
         val had = drag != null
         drag = null
         dragDoc = null
+        dragInverse = null
         dragging = false
+        stopLoupe()
         if (had) host.cancel()
     }
 
@@ -302,6 +448,15 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
     override fun Overlay(modifier: Modifier) {
         val density = LocalDensity.current
         val targetPx = with(density) { HANDLE_TARGET.toPx() }.toDouble()
+        val pics = pictures
+        if (pics != null) {
+            val l = rememberLoupe()
+            val d = rememberLoupeDetail(pics.imaging)
+            SideEffect {
+                loupe = l
+                detail = d
+            }
+        }
         LaunchedEffect(nudgesDone) {
             if (nudgesDone == 0) return@LaunchedEffect
             gridLingers = true
@@ -326,14 +481,17 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                 val sz = host.sourceSize
                 val w = sz.width.toDouble()
                 val h = sz.height.toDouble()
-                val quad = Path().apply {
-                    moveTo(m.mapX(0.0, 0.0).toFloat(), m.mapY(0.0, 0.0).toFloat())
-                    lineTo(m.mapX(w, 0.0).toFloat(), m.mapY(w, 0.0).toFloat())
-                    lineTo(m.mapX(w, h).toFloat(), m.mapY(w, h).toFloat())
-                    lineTo(m.mapX(0.0, h).toFloat(), m.mapY(0.0, h).toFloat())
-                    close()
-                }
-                drawCropOverlay(boxOnScreen(), quad, dragging, straightening || gridLingers)
+                // One path for the session, rebuilt each frame (PF-3: no allocation here).
+                outline.reset()
+                outline.moveTo(m.mapX(0.0, 0.0).toFloat(), m.mapY(0.0, 0.0).toFloat())
+                outline.lineTo(m.mapX(w, 0.0).toFloat(), m.mapY(w, 0.0).toFloat())
+                outline.lineTo(m.mapX(w, h).toFloat(), m.mapY(w, h).toFloat())
+                outline.lineTo(m.mapX(0.0, h).toFloat(), m.mapY(0.0, h).toFloat())
+                outline.close()
+                val box = boxOnScreen()
+                drawCropOverlay(box, outline, dragging, straightening || gridLingers)
+                // ED-11: the loupe over everything while a handle is dragged.
+                drawCropLoupe(box)
             }
             // The left and right screen edges belong to the back gesture: the box's side edges (the corner and edge targets)
             // are excluded from it, three rects a side within the system's 200 dp per edge.
@@ -564,6 +722,12 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
         /** How long the fine grid stays after a nudge is let go (E-2). */
         const val GRID_AFTER_NUDGE_MS: Long = 1000
 
+        /** The loupe's corner lines, along the crop's two edges from each corner (made once). */
+        private val CORNER_TOP_LEFT = LoupeLine.Corner(1, 1)
+        private val CORNER_TOP_RIGHT = LoupeLine.Corner(-1, 1)
+        private val CORNER_BOTTOM_RIGHT = LoupeLine.Corner(-1, -1)
+        private val CORNER_BOTTOM_LEFT = LoupeLine.Corner(1, -1)
+
         /**
          * Part [part] of the exclusion along one side edge of [b]: the side's targets span top - half .. bottom + half; within
          * [cap] that span is cut in three; beyond it, the two corner targets and the middle of what the cap leaves.
@@ -595,6 +759,12 @@ private val Light = Color(0xFFFFFFFF)
 private val Shade = Color(0x99000000)
 private val Scrim = Color(0x80000000)
 
+/** A 50% scrim over the picture outside the box (the backdrop around the picture is left as it is). */
+internal fun DrawScope.drawCropShade(b: RectD, picture: Path) {
+    if (b.isEmpty) return
+    clipRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), ClipOp.Difference) { drawPath(picture, Scrim) }
+}
+
 /** The dimmed outside, the box, the corner marks and edge bars, and the thirds or fine grid. */
 internal fun DrawScope.drawCropOverlay(b: RectD, picture: Path, thirds: Boolean, fine: Boolean) {
     if (b.isEmpty) return
@@ -602,8 +772,7 @@ internal fun DrawScope.drawCropOverlay(b: RectD, picture: Path, thirds: Boolean,
     val t = b.top.toFloat()
     val r = b.right.toFloat()
     val btm = b.bottom.toFloat()
-    // A 50% scrim over the picture outside the box (the backdrop around the picture is left as it is).
-    clipRect(l, t, r, btm, ClipOp.Difference) { drawPath(picture, Scrim) }
+    drawCropShade(b, picture)
 
     val hair = 1.dp.toPx()
     if (thirds || fine) {

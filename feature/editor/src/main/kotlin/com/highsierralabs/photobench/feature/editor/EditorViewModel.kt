@@ -82,8 +82,30 @@ class EditorViewModel(private val services: Services, initial: EditorSnapshot) :
         }
     }
 
+    /** The preview's px per upright source px (at most 1), once it is asked for. */
+    private var previewScaleValue = 1.0
+
+    /**
+     * (v1.2, ED-10) The full-screen Preview is open. Plain state here, not saved state: a rotation keeps it open (at fit),
+     * process death forgets it (PL-4). Opening and closing touch neither the document nor the history.
+     */
+    var previewOpen: Boolean by mutableStateOf(false)
+        private set
+
+    /** Opens the Preview once the screen's preview has loaded; nothing is committed or finished (ED-10: read-only). */
+    fun openPreview() {
+        if (previewState != null) previewOpen = true
+    }
+
+    fun closePreview() {
+        previewOpen = false
+    }
+
     /** The host the active tool talks to. Every value is snapshot-backed. */
-    val host: ToolHost = object : ToolHost {
+    val host: ToolHost = object : ToolHost, EditorPictureHost {
+        override val imaging: Imaging get() = services.imaging
+        override val preview: Preview? get() = previewState
+        override val previewScale: Double get() = previewScaleValue
         override val shown: EditDoc get() = sessionState.shown
         override val committed: EditDoc get() = sessionState.committed
         override val sourceSize: IntSize get() = sessionState.shown.sourceSize
@@ -102,6 +124,8 @@ class EditorViewModel(private val services: Services, initial: EditorSnapshot) :
         previewRequested = true
         val longSide = maxOf(Limits.PREVIEW_LONG_SIDE, windowLongSidePx)
         val source = holder.committed.source
+        val sourceLong = holder.committed.sourceSize.longSide
+        if (sourceLong > 0) previewScaleValue = minOf(1.0, longSide.toDouble() / sourceLong)
         viewModelScope.launch {
             try {
                 previewState = services.imaging.loadPreview(source, longSide)

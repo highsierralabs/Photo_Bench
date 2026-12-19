@@ -109,7 +109,12 @@ class HostSetup(app: Application, private val picture: String, private val size:
                             FixtureUris.ofFile(app, "host-${f.name}", f, mime)
                         }
                         else -> {
-                            val bmp = if (picture == "neutral") TestPictures.neutral(size.width, size.height) else TestPictures.card(size.width, size.height)
+                            val bmp = when (picture) {
+                                "neutral" -> TestPictures.neutral(size.width, size.height)
+                                // v1.2 (ED-11): columns numbered by colour, for the loupe's case.
+                                "columns" -> ColumnCard.bitmap(size.width, size.height)
+                                else -> TestPictures.card(size.width, size.height)
+                            }
                             try { FixtureUris.png(app, "host-$picture-${size.width}x${size.height}.png", bmp) } finally { bmp.recycle() }
                         }
                     }
@@ -179,7 +184,7 @@ class HostSetup(app: Application, private val picture: String, private val size:
 /**
  * T05's debug host: the real editor (EditorScreen with editorOwnTools()) over real Imaging from T04's factory with a
  * session it creates. `node scripts/device.mjs host T05 --on phone [--extra key=value ...]`. Extras: pb.picture = card
- * (default) | neutral | file:<device path>; pb.size = WxH (default 3000x2000); pb.tool = geometry | resize; pb.scene =
+ * (default) | neutral | columns (v1.2: columns numbered by colour, [ColumnCard]) | file:<device path>; pb.size = WxH (default 3000x2000); pb.tool = geometry | resize; pb.scene =
  * straightened | cropped | turned | marked; pb.hostRoom = true (the editor below the Recreate button); pb.probe = true logs one `PB_PROBE {json}` line per layout change (window px); pb.theme and
  * pb.orientation are the base's.
  */

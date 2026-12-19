@@ -54,6 +54,7 @@ import com.highsierralabs.photobench.core.model.EditDoc
 import com.highsierralabs.photobench.core.model.SourceRef
 import com.highsierralabs.photobench.ui.common.BenchIcons
 import com.highsierralabs.photobench.ui.common.BenchScaffold
+import com.highsierralabs.photobench.ui.common.PreviewPage
 import com.highsierralabs.photobench.ui.common.R as CommonR
 import com.highsierralabs.photobench.ui.common.ToolPlacement
 import com.highsierralabs.photobench.ui.common.ZoomableViewport
@@ -71,6 +72,9 @@ object EditorTags {
 
     /** (v1.1, ED-9) The top bar's Reset: back to the document as opened. */
     const val RESET: String = "pb.editor.reset"
+
+    /** (v1.2, ED-10) The top bar's Preview: the picture full screen as it will be saved. */
+    const val PREVIEW: String = "pb.editor.preview"
     const val SAVE: String = "pb.editor.save"
     const val REMOVE_METADATA: String = "pb.editor.removeMetadata"
     const val FIT: String = "pb.editor.fit"
@@ -131,11 +135,13 @@ fun EditorScreen(
                     canUndo = canUndo && !loading,
                     canRedo = canRedo && !loading,
                     canReset = canReset && !loading,
+                    canPreview = !loading,
                     canSave = !loading,
                     onBack = { if (vm.back()) onEvent(EditorEvent.Back) },
                     onUndo = { vm.undo() },
                     onRedo = { vm.redo() },
                     onReset = { vm.reset() },
+                    onPreview = { vm.openPreview() },
                     onSave = { onEvent(EditorEvent.Save(vm.prepareSave())) },
                 )
             },
@@ -203,7 +209,19 @@ fun EditorScreen(
                 }
             },
         )
+        if (vm.previewOpen) EditorPreview(vm)
     }
+}
+
+/**
+ * (v1.2, ED-10) The full-screen Preview of the document as it stands ([EditorViewModel.shown]: the committed document, or a
+ * tool's live proposal such as markup's text being typed, which Save would commit), with the screen's own preview as its
+ * base. Its own scope, so reading the document here recomposes only this while it is open.
+ */
+@Composable
+private fun EditorPreview(vm: EditorViewModel) {
+    val preview = vm.preview ?: return
+    PreviewPage(doc = vm.shown, imaging = vm.imaging, preview = preview, onClose = { vm.closePreview() })
 }
 
 @Composable
@@ -211,11 +229,13 @@ private fun TopBar(
     canUndo: Boolean,
     canRedo: Boolean,
     canReset: Boolean,
+    canPreview: Boolean,
     canSave: Boolean,
     onBack: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onReset: () -> Unit,
+    onPreview: () -> Unit,
     onSave: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -234,6 +254,10 @@ private fun TopBar(
             Icon(painterResource(BenchIcons.ResetAll), stringResource(CommonR.string.pb_reset))
         }
         Spacer(Modifier.weight(1f))
+        // ED-10: beside Save, the other way to see the result (Back, Undo, Redo, Reset ... Preview, Save).
+        IconButton(onClick = onPreview, enabled = canPreview, modifier = Modifier.testTag(EditorTags.PREVIEW)) {
+            Icon(painterResource(BenchIcons.Preview), stringResource(CommonR.string.pb_preview))
+        }
         FilledTonalButton(onClick = onSave, enabled = canSave, modifier = Modifier.padding(end = 4.dp).testTag(EditorTags.SAVE)) {
             Icon(painterResource(BenchIcons.Save), null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
