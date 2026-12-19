@@ -42,6 +42,13 @@ internal object Bitmaps {
         if (Build.VERSION.SDK_INT >= 34 && b.hasGainmap()) b.gainmap = null
     }
 
+    /** The colour space a decode of file gives (a bounds decode), when it is RGB, else sRGB. */
+    fun storedColorSpace(file: File): ColorSpace {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, o)
+        return o.outColorSpace?.takeIf { it.model == ColorSpace.Model.RGB } ?: SRGB
+    }
+
     fun storedBounds(file: File): IntSize {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, o)

@@ -21,7 +21,11 @@ import com.highsierralabs.photobench.contracts.PictureSource
 import com.highsierralabs.photobench.contracts.PreparedPicture
 import com.highsierralabs.photobench.contracts.Preview
 import com.highsierralabs.photobench.contracts.Purpose
+import com.highsierralabs.photobench.contracts.RegionLayout
+import com.highsierralabs.photobench.contracts.RenderedRegion
 import com.highsierralabs.photobench.contracts.SessionId
+import com.highsierralabs.photobench.contracts.renderRegionByPainting
+import kotlinx.coroutines.Job
 import com.highsierralabs.photobench.contracts.SessionStore
 import com.highsierralabs.photobench.contracts.ToolFrame
 import com.highsierralabs.photobench.contracts.copyInto
@@ -191,6 +195,95 @@ internal class AndroidImaging(
         markPainter.draw(canvas, doc.marks, sourceToCanvas)
         canvas.restoreToCount(saved)
     }
+
+    // ------------------------------------------------------------------ the region renderer (M11, ED-10, ED-11)
+
+    /**
+     * T00's contract (KDoc on [Imaging.renderRegion]) with region decodes: the part of the source (or of each join cell)
+     * the bitmap shows, at the export's reduction chain for the scale ([RegionPlan], [RegionDecode]), drawn by [paintDoc]
+     * under the layout's frame-to-bitmap map, so the pixels are the export's for that rectangle (D-01). No scale cap here:
+     * the caller caps (T00's KDoc). The heavy lane only when one decoded strip would pass [Bitmaps.LANE_FREE_PX]. A file the
+     * platform's region decoder cannot open falls back to the contract's default body (a known limit, plan §10).
+     */
+    override suspend fun renderRegion(doc: EditDoc, frame: ToolFrame, frameRect: RectD, scale: Double): RenderedRegion {
+        val layout = RenderedRegion.layout(frameRect, scale)
+        val sourceToBitmap = sourceToFrame(doc, frame) then layout.frameToBitmap
+        val bounds = RectD(0.0, 0.0, layout.size.width.toDouble(), layout.size.height.toDouble())
+        val visible = if (frame == ToolFrame.OUTPUT) layout.frameToBitmap.mapRect(RectD.of(doc.outputPixelSize())).intersect(bounds) else bounds
+        val inv = sourceToBitmap.inverse()
+        return try {
+            withContext(Dispatchers.IO) {
+                val src = doc.source
+                val space: android.graphics.ColorSpace
+                val planner: (RectD) -> RegionBand.Plan
+                when (src) {
+                    is SourceRef.File -> {
+                        space = Bitmaps.storedColorSpace(fileOf(src))
+                        val s = ReductionPlan.axisScale(sourceToBitmap)
+                        planner = { seen ->
+                            val p = inv?.let { RegionPlan.of(src, it.mapRect(seen), s) }
+                            RegionBand.Plan(listOfNotNull(p)) { check -> if (p == null) EmptyPicture(src.size) else RegionDecode.decode(fileOf(src), src, p, check) }
+                        }
+                    }
+                    is SourceRef.Join -> {
+                        space = JoinPictureSource(src, ::fileOf).commonSpace()
+                        val probe = JoinPicture(src, ::fileOf, space) {}
+                        planner = { seen ->
+                            // Each visible cell's part (a cell outside the band has no plan and is not decoded).
+                            val plans = probe.regionPlans(sourceToBitmap, seen)
+                            RegionBand.Plan(plans.values.toList()) { check -> JoinPicture(src, ::fileOf, space, plans, check) }
+                        }
+                    }
+                }
+                val bands = RegionBand.split(layout.size, visible, planner)
+                val work = suspend { renderBands(doc, frame, layout, space, bands) }
+                if (bands.any { it.plan.heldPx > Bitmaps.LANE_FREE_PX }) HeavyLane.run { work() } else work()
+            }
+        } catch (e: RegionUnsupported) {
+            android.util.Log.w("PhotoBench", "region decode unavailable for this picture; rendering the region from a preview")
+            renderRegionByPainting(doc, frame, frameRect, scale)
+        }
+    }
+
+    /**
+     * A fresh transparent bitmap of the layout, painted band by band by [paintDoc] (each band clipped to its own rows, with
+     * the picture its plan builds, released before the next), so only one band's decode is held at once; freed on failure.
+     */
+    private suspend fun renderBands(doc: EditDoc, frame: ToolFrame, layout: RegionLayout, space: android.graphics.ColorSpace, bands: List<RegionBand>): RenderedRegion =
+        withContext(Dispatchers.Default) {
+            val job = coroutineContext[Job]
+            val check: () -> Unit = { job?.ensureActive() }
+            var bitmap: Bitmap? = null
+            try {
+                check()
+                val b = Bitmaps.create(layout.size.width, layout.size.height, true, space)
+                bitmap = b
+                val c = Canvas(b)
+                try {
+                    for (band in bands) {
+                        check()
+                        val p = band.plan.make(check)
+                        try {
+                            val saved = c.save()
+                            c.clipRect(0, band.top, b.width, band.bottom)
+                            paintDoc(c, doc, p, frame, layout.frameToBitmap)
+                            c.restoreToCount(saved)
+                        } finally {
+                            p.release()
+                        }
+                    }
+                } finally {
+                    c.setBitmap(null)
+                }
+                check()
+                RenderedRegion(b, frame, layout.frameRect, layout.scale).also { bitmap = null }
+            } finally {
+                bitmap?.recycle()
+            }
+        }
+
+    private fun sourceToFrame(doc: EditDoc, frame: ToolFrame): Affine =
+        if (frame == ToolFrame.OUTPUT) doc.sourceToOutput() else doc.geometry.sourceToTurned(doc.sourceSize)
 
     override fun plan(doc: EditDoc): OutputPlan = OutputPlans.of(doc)
 

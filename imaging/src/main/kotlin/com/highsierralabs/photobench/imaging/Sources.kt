@@ -11,6 +11,7 @@ import com.highsierralabs.photobench.contracts.copyInto
 import com.highsierralabs.photobench.core.model.Affine
 import com.highsierralabs.photobench.core.model.Argb
 import com.highsierralabs.photobench.core.model.IntSize
+import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.SourceRef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,6 +43,12 @@ internal class FilePictureSource(private val ref: SourceRef.File, private val fi
         val pic = if (Bitmaps.needsLane(ref.format, stored, scale)) HeavyLane.run { decode() } else decode()
         return FilePicture(pic)
     }
+}
+
+/** Draws nothing (M11: a region that shows none of the picture still gets its marks). */
+internal class EmptyPicture(override val sourceSize: IntSize) : PreparedPicture {
+    override fun draw(canvas: Canvas, sourceToCanvas: Affine) = Unit
+    override fun release() = Unit
 }
 
 /** Adds what the export asks to a decoded bitmap picture. */
@@ -94,7 +101,7 @@ internal class JoinPictureSource(private val ref: SourceRef.Join, private val re
     }
 
     /** The cells' common colour space (bounds decodes only), else sRGB (architecture.md §5). */
-    private fun commonSpace(): ColorSpace {
+    fun commonSpace(): ColorSpace {
         var common: ColorSpace? = null
         for (p in ref.layout.cells) {
             val cell = ref.doc.cells.getOrNull(p.index) ?: continue
@@ -107,10 +114,16 @@ internal class JoinPictureSource(private val ref: SourceRef.Join, private val re
     }
 }
 
+/**
+ * [regions] (M11, the region renderer): null draws every cell from its whole file (the export, the preview); otherwise,
+ * keyed by the cell's position in `layout.cells`, the part of each visible cell's file to decode ([regionPlans]), and a
+ * cell with no entry is not decoded (it is outside the region; the background is still drawn).
+ */
 internal class JoinPicture(
     private val ref: SourceRef.Join,
     private val resolve: (SourceRef.File) -> File,
     override val colorSpace: ColorSpace,
+    private val regions: Map<Int, RegionPlan>? = null,
     private val check: () -> Unit,
 ) : ExportablePicture {
     override val sourceSize: IntSize get() = ref.size
@@ -127,13 +140,18 @@ internal class JoinPicture(
         canvas.concat(m)
         canvas.drawRect(0f, 0f, layout.canvas.width.toFloat(), layout.canvas.height.toFloat(), background)
         canvas.restore()
-        for (p in layout.cells) {
+        for ((pos, p) in layout.cells.withIndex()) {
             check()
             if (released) return
             val cell = ref.doc.cells.getOrNull(p.index) ?: continue
             if (p.dst.isEmpty || p.src.isEmpty) continue
             val cellToJoin = cellToJoin(p)
-            val pic = Bitmaps.decodeReduced(resolve(cell.source), cell.source, cellScale(cellToJoin, sourceToCanvas), false, check)
+            val pic = if (regions == null) {
+                Bitmaps.decodeReduced(resolve(cell.source), cell.source, cellScale(cellToJoin, sourceToCanvas), false, check)
+            } else {
+                val plan = regions[pos] ?: continue
+                RegionDecode.decode(resolve(cell.source), cell.source, plan, check)
+            }
             try {
                 canvas.save()
                 sourceToCanvas.copyInto(m)
@@ -157,6 +175,24 @@ internal class JoinPicture(
         if (cell == null || p.dst.isEmpty || p.src.isEmpty) return@any false
         val s = cell.source
         Bitmaps.needsLane(s.format, OrientationMatrix.storedSize(s.orientation, s.size), cellScale(cellToJoin(p), sourceToCanvas))
+    }
+
+    /**
+     * M11: for each cell whose dst meets [visible] (canvas px) under [sourceToCanvas], the part of its file to decode: dst
+     * and visible intersected, mapped back into the cell's upright px, inside its src; at the scale draw uses.
+     */
+    fun regionPlans(sourceToCanvas: Affine, visible: RectD): Map<Int, RegionPlan> {
+        val out = HashMap<Int, RegionPlan>()
+        for ((pos, p) in ref.layout.cells.withIndex()) {
+            val cell = ref.doc.cells.getOrNull(p.index) ?: continue
+            if (p.dst.isEmpty || p.src.isEmpty) continue
+            val cellToCanvas = cellToJoin(p) then sourceToCanvas
+            val seen = sourceToCanvas.mapRect(p.dst.toRectD()).intersect(visible) ?: continue
+            val inv = cellToCanvas.inverse() ?: continue
+            val need = inv.mapRect(seen).intersect(p.src) ?: continue
+            RegionPlan.of(cell.source, need, ReductionPlan.axisScale(cellToCanvas))?.let { out[pos] = it }
+        }
+        return out
     }
 
     private fun cellToJoin(p: com.highsierralabs.photobench.core.model.CellPlacement): Affine = Affine.rectToRect(p.src, p.dst.toRectD())
