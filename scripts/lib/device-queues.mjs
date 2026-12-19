@@ -18,7 +18,7 @@ import { dirname } from 'node:path';
  */
 export const DEFAULT_WEIGHTS = {
   app: 215, testing: 16, 'ui/common': 18, 'testing-ui': 14, imaging: 29, 'feature/editor': 79, 'feature/markup': 47,
-  'feature/join': 54, 'feature/save': 39, 'feature/clean': 14, 'check:restore': 122,
+  'feature/join': 54, 'feature/save': 39, 'feature/clean': 14, 'feature/gallery': 60, 'check:restore': 122,
 };
 export const UNKNOWN_WEIGHT = 60;
 

@@ -43,8 +43,8 @@ android {
     defaultConfig {
         applicationId = "com.highsierralabs.photobench"
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.3.4"
+        versionCode = 9
+        versionName = "1.4.0"
     }
 
     signingConfigs {
@@ -101,6 +101,7 @@ dependencies {
     implementation(project(":feature:join"))
     implementation(project(":feature:save"))
     implementation(project(":feature:clean"))
+    implementation(project(":feature:gallery"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.core.ktx)

@@ -1306,6 +1306,8 @@ Failed repairs (M11): none.
 
 - [x] `app/build.gradle.kts` versionCode 4, versionName "1.3.0" (the orchestrator). `node scripts/check-task.mjs T00`: `scripts: 82/82 script tests passed`, `CHECK PASS T00`.
 
+- [x] **2026-12-19, version 1.4 (DC-06, architecture.md §14.3 step 1):** the `feature/gallery` module for T14 (`settings.gradle.kts`, `feature/gallery/build.gradle.kts` on the feature rules: `:ui:common`, lifecycle view model and saved state; `imaging` and `testing-ui` in device tests only), `:app` depends on it, version 1.4.0 (versionCode 9). `scripts/test/modules.test.mjs` counts sixteen modules; `device-queues.mjs` gives the module a starting weight. `deps-check`: "16 modules follow R1 to R8"; the scripts' tests 82/82; `:feature:gallery:assembleDebug :app:assembleDebug` built.
+
 ## 9. Surprises and discoveries
 
 All `[O]`, 2026-12-17.
