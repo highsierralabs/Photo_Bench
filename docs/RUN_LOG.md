@@ -1412,3 +1412,33 @@ push: "Yes".
 - Released as `docs/release/photo-bench-1.3.1.apk` (3,282,803 bytes, SHA-256
   `10363d9efad14c3e38fda1cf3be67de017c57693ab6b8c60abb32176198ac440`), tag
   `photo-bench-v1.3.1`, pushed at the operator's word. Commits are again on request only.
+
+### Version 1.3.2 (2026-12-19)
+
+The operator, after 1.3.1, confirmed the keystore backed up (two copies, checked here by
+SHA-256 against the original), then asked for two changes:
+
+1. "I want to be able to dismiss the (i) panels that appear at the top of the remove
+   metadata page. They should be shown to the user and if the user dismisses them they do
+   not reappear after that."
+2. "Earlier, the stranger's eyes complaint about the join page was it wanted more room. I
+   think i have a compromise. The X and checkmark look good, but they are too far outside
+   the image. They should be lined up o they are halfway overlapping the edge of the image.
+   That would give back the buffer space around the outside."
+
+Asked whether to release both as 1.3.2 and push: "Yes".
+
+- Notes (T09, `4e13f68`): an X on each note; dismissal kept in private preferences across
+  flows. Decisions made for the operator: the file-name note's three wordings are one note;
+  no in-app way to bring the notes back (clearing the app's storage does).
+- Cut buttons (T07 M16, `9477bcc`): centred on the picture's edge; 1.3's strips removed,
+  which reverses the "Always reserved" layout of DC-04 at the operator's word. Decisions made
+  for the operator: zoomed in near the screen's edge the pair covers more of the picture;
+  the glyphs stay plain (no outline), though the red X was seen faint over a red border.
+- Version 1.3.2, versionCode 6 (`0e6a3f0`). The first gate over it failed one app case that asked for
+  1.3's rule (buttons off the picture), rewritten for the new one (T10, `7135795`). Gate over `7135795`: PASS (12 min 38 s; the first run, over 0e6a3f0, failed one app case written for 1.3's rule, since rewritten).
+  Release checks for 1.3.1 then 1.3.2 over it, four PASS lines each, first install time kept;
+  `release-check --selftest` 32 of 32.
+- Not done: review, stranger's pass, tablet and Android 10 smoke, new stills, a real device.
+- Released as `docs/release/photo-bench-1.3.2.apk` (3,282,795 bytes, SHA-256
+  `d40ca13884c81469382d0b3c9f4d112b02c4cfa93e5f38d4bef3c92bb5ab4296`), tag `photo-bench-v1.3.2`, pushed at the operator's word.

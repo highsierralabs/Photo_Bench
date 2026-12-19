@@ -142,7 +142,8 @@ the afternoon of 2026-12-18, and released as 1.2.0 the same evening; that reques
 with that release. **Version 1.3** (DC-04, `architecture.md` §13) was built the same way, at
 the operator's request of the evening of 2026-12-18, and released as 1.3.0 early on 2026-12-19; that request
 ended with that release, and commits and pushes are again made only when the operator asks. **Version 1.3.1** (the join's
-top bar regrouped, `plans/T07-join-screen.md` M15) was released and pushed at the operator's word the same morning. What follows is how the
+top bar regrouped, `plans/T07-join-screen.md` M15) was released and pushed at the operator's word the same morning, and **1.3.2** (dismissible notes on
+Remove metadata, T09; the cut's X and checkmark on the picture's edge with 1.3's strips removed, T07 M16) after it. What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The
