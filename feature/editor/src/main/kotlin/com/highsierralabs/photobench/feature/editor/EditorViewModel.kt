@@ -161,6 +161,9 @@ class EditorViewModel(private val services: Services, initial: EditorSnapshot) :
         return leave
     }
 
+    /** (v1.3, ED-13) Called before the screen raises [EditorEvent.Home]: pending work finished, the tool left open. */
+    fun home() = holder.home()
+
     /** "Remove metadata" is offered for an unedited single stored file. */
     val removeMetadataSource: SourceRef.File?
         get() {

@@ -26,4 +26,11 @@ sealed interface EditorEvent {
 
     /** Leave the editor. */
     data object Back : EditorEvent
+
+    /**
+     * (v1.3, ED-13) Go straight to the app's home screen, the whole flow ended. The app asks first, with Back's question,
+     * when there are unsaved changes. Raised after the active session's finishPending() (a text draft is committed) and with
+     * any leftover gesture proposal dropped; the active tool stays, so after the app's "Keep" the screen is as it was.
+     */
+    data object Home : EditorEvent
 }

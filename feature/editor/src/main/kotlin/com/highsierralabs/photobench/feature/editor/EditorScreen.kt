@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -78,6 +79,9 @@ object EditorTags {
     /** (v1.1, ED-9) The top bar's Reset: back to the document as opened. */
     const val RESET: String = "pb.editor.reset"
 
+    /** (v1.3, ED-13) The top bar's Home, right of Reset: straight to the app's home screen (the app asks first if unsaved). */
+    const val HOME: String = "pb.editor.home"
+
     /** (v1.2, ED-10) The top bar's Preview: the picture full screen as it will be saved. */
     const val PREVIEW: String = "pb.editor.preview"
     const val SAVE: String = "pb.editor.save"
@@ -96,7 +100,7 @@ internal val LocalEditorProbe = compositionLocalOf<EditorProbe?> { null }
 
 /**
  * The editor (ED-1 to ED-4, ED-6, PL-1): the picture in a zoomable viewport, painted only through Imaging.paint (D-01); the
- * top bar (Back, Undo, Redo, Reset (v1.1, ED-9), Save); the tool rail; the active tool's overlay over the picture and its controls under it (or
+ * top bar (Back, Undo, Redo, Reset (v1.1, ED-9), Home (v1.3, ED-13) ... Preview (v1.2, ED-10), Save); the tool rail; the active tool's overlay over the picture and its controls under it (or
  * beside it on a wide window, BenchScaffold's rule). [tools] is the rail in order; a snapshot's tool id that matches none is
  * ignored.
  */
@@ -140,12 +144,17 @@ fun EditorScreen(
                     canUndo = canUndo && !loading,
                     canRedo = canRedo && !loading,
                     canReset = canReset && !loading,
+                    canHome = !loading,
                     canPreview = !loading,
                     canSave = !loading,
                     onBack = { if (vm.back()) onEvent(EditorEvent.Back) },
                     onUndo = { vm.undo() },
                     onRedo = { vm.redo() },
                     onReset = { vm.reset() },
+                    onHome = {
+                        vm.home()
+                        onEvent(EditorEvent.Home)
+                    },
                     onPreview = { vm.openPreview() },
                     onSave = { onEvent(EditorEvent.Save(vm.prepareSave())) },
                 )
@@ -254,12 +263,14 @@ private fun TopBar(
     canUndo: Boolean,
     canRedo: Boolean,
     canReset: Boolean,
+    canHome: Boolean,
     canPreview: Boolean,
     canSave: Boolean,
     onBack: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onReset: () -> Unit,
+    onHome: () -> Unit,
     onPreview: () -> Unit,
     onSave: () -> Unit,
 ) {
@@ -278,12 +289,22 @@ private fun TopBar(
         IconButton(onClick = onReset, enabled = canReset, modifier = Modifier.testTag(EditorTags.RESET)) {
             Icon(painterResource(BenchIcons.ResetAll), stringResource(CommonR.string.pb_reset))
         }
+        // ED-13 (v1.3): right of Reset; enabled with nothing to reset too. The app asks about unsaved changes, not this screen.
+        IconButton(onClick = onHome, enabled = canHome, modifier = Modifier.testTag(EditorTags.HOME)) {
+            Icon(painterResource(BenchIcons.Home), stringResource(CommonR.string.pb_home))
+        }
         Spacer(Modifier.weight(1f))
         // ED-10: beside Save, the other way to see the result (Back, Undo, Redo, Reset ... Preview, Save).
         IconButton(onClick = onPreview, enabled = canPreview, modifier = Modifier.testTag(EditorTags.PREVIEW)) {
             Icon(painterResource(BenchIcons.Preview), stringResource(CommonR.string.pb_preview))
         }
-        FilledTonalButton(onClick = onSave, enabled = canSave, modifier = Modifier.padding(end = 4.dp).testTag(EditorTags.SAVE)) {
+        // v1.3: Material's padding for a button with a leading icon (16 dp start, not 24), so the bar keeps room with Home in it.
+        FilledTonalButton(
+            onClick = onSave,
+            enabled = canSave,
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            modifier = Modifier.padding(end = 4.dp).testTag(EditorTags.SAVE),
+        ) {
             Icon(painterResource(BenchIcons.Save), null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(CommonR.string.pb_save))

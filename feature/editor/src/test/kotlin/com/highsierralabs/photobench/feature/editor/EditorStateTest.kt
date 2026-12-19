@@ -108,6 +108,24 @@ class EditorStateHolderTest {
         assertEquals(listOf("undo", "redo", "switch", "save", "back-with-tool", "back"), calls)
     }
 
+    /** v1.3, ED-13: Home finishes pending work (a text draft is committed), drops a leftover proposal, keeps the tool. */
+    @Test
+    fun homeFinishesPendingDropsTheProposalAndKeepsTheTool() {
+        val h = holder()
+        h.selectTool("markup")
+        val draft = cropped(START, RectD(0.0, 0.0, 50.0, 50.0))
+        val leftover = cropped(START, RectD(0.0, 0.0, 70.0, 70.0))
+        var calls = 0
+        // As markup's finishPending: the draft is committed; then a gesture's proposal is left standing.
+        h.finishPending = { calls++; h.commit(draft); h.propose(leftover) }
+        h.home()
+        assertEquals("finishPending was not called once", 1, calls)
+        assertEquals("the draft was not committed", draft, h.committed)
+        assertEquals(2, h.session.history.size)
+        assertNull("a leftover proposal outlived Home", h.session.proposal)
+        assertEquals("Home closed the tool", "markup", h.toolId)
+    }
+
     @Test
     fun snapshotChangesOnlyOnCommitUndoRedoSwitch() {
         val h = holder()

@@ -110,6 +110,15 @@ class EditorStateHolder(initial: EditorSnapshot) {
         return true
     }
 
+    /**
+     * (v1.3, ED-13) Before the screen raises Home: the active session's finishPending (as Back and Save), then a leftover
+     * proposal is dropped (as Undo and Reset). The tool stays (unlike Back), so after the app's "Keep" nothing has moved.
+     */
+    fun home() {
+        finishPending()
+        set(session.cancel())
+    }
+
     private fun set(next: EditSession<EditDoc>) {
         if (next === session) return
         session = next
