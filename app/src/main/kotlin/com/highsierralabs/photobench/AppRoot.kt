@@ -155,7 +155,12 @@ private fun EditorRoute(app: AppViewModel, entry: RouteEntry) {
                 is EditorEvent.Save -> app.openSave(e.doc)
                 is EditorEvent.RemoveMetadata -> app.onEditorRemoveMetadata(e.source)
                 EditorEvent.Back -> app.back()
-                EditorEvent.Home -> app.home()
+                is EditorEvent.Home -> {
+                    // Review finding 1: judge from the snapshot taken after finishPending (a typed text without Done is in
+                    // it), not the collector's last value, which arrives only after this click has been handled.
+                    app.onEditorSnapshot(entry.id, e.snapshot)
+                    app.home()
+                }
             }
         })
         val doc = app.saveDoc

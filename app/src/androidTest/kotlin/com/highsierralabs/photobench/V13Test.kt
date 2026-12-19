@@ -242,7 +242,10 @@ class SaveNameAndRotatedTextThroughTheAppTest {
  * ED-13 through the app: Home is right of Reset in the editor's and the join's top bars. In a share-begun editor with
  * nothing changed Home goes straight to the app's home (not out of the app). With an edit it asks; Keep stays with the edit;
  * Discard goes home and ends the flow. From an editor reached from a join (a join commit, then Next) Home asks once and
- * the whole flow ends at the home. Planted fault: a Home that skips the question.
+ * the whole flow ends at the home. Review repairs (M13): a text typed and not Done, then Home: it asks, Keep stays with the
+ * text, Discard goes home (finding 1); the join's own Home: unchanged straight home, changed asks, Keep stays on the join,
+ * Discard goes home (finding 9). Planted faults: a Home that skips the question; the editor's Home snapshot dropped; the
+ * join's `onHome` not wired.
  */
 @RunWith(AndroidJUnit4::class)
 class HomeThroughTheAppTest {
@@ -314,13 +317,66 @@ class HomeThroughTheAppTest {
         assertAtHome("edited editor, Discard")
         TestReport.line("T10 ED-13: edited editor: Home asked, Keep stayed (history equal), Discard went home")
 
-        // ---- a join: Home right of Reset; a commit, Next, the editor: one question, the whole flow ends ----
-        val cards = listOf(E2E.card("v13_home_c", TestPictures.RED), E2E.card("v13_home_d", TestPictures.GREEN), E2E.card("v13_home_e", TestPictures.BLUE))
-        E2E.start(E2E.share(cards))
-        E2E.waitForRoute(Route.JOIN)
-        E2E.waitForPicture(JoinT.VIEWPORT)
+        // ---- a text typed and not Done (review finding 1): Home asks; Keep stays with the text; Discard goes home ----
+        E2E.start(E2E.share(listOf(E2E.card("v13_home_t", TestPictures.GREEN))))
+        E2E.waitForRoute(Route.EDITOR)
+        E2E.waitForPicture(EditorTags.VIEWPORT)
+        E2E.tap(EditorTags.tool("markup"))
+        E2E.tap(MarkupTags.kind(MarkKind.TEXT))
+        E2E.settle(600)
+        val tvp = E2E.bounds(EditorTags.VIEWPORT)
+        E2E.tapAt(Vec2(tvp.exactCenterX().toDouble(), tvp.exactCenterY().toDouble()))
+        val typed = "Home draft"
+        E2E.find(MarkupTags.TEXT).text = typed
+        E2E.settle(600)
+        assertTrue("the typed text is already in the history before Home (not a draft)", E2E.app().flowForTest!!.editor!!.history.present.marks.none { it is Mark.Text })
+        E2E.tap(EditorTags.HOME)
+        assertTrue("Home after typing a text without Done did not ask (the draft was lost)", E2E.has(AppTags.GUARD_KEEP, 3000))
+        E2E.tap(AppTags.GUARD_KEEP)
         E2E.settle(800)
+        E2E.assertTop(Route.EDITOR)
+        val kept = E2E.app().flowForTest!!.editor!!.history.present.marks.filterIsInstance<Mark.Text>()
+        TestReport.line("T10 ED-13: typed text, Home: asked; Keep: texts in the history ${kept.map { "\"${it.content}\"" }}")
+        assertEquals("Keep did not stay with the typed text", listOf(typed), kept.map { it.content })
+        E2E.tap(EditorTags.HOME)
+        assertTrue("Home with the kept text asked nothing", E2E.has(AppTags.GUARD_DISCARD, 3000))
+        E2E.tap(AppTags.GUARD_DISCARD)
+        assertAtHome("typed text, Discard")
+        TestReport.line("T10 ED-13: typed text without Done: Home asked, Keep stayed with it, Discard went home")
+
+        // ---- a join, its own Home (review finding 9): unchanged straight home; changed asks, Keep stays, Discard home ----
+        fun shareJoin(tag: String) {
+            val cs = listOf(E2E.card("v13_home_${tag}1", TestPictures.RED), E2E.card("v13_home_${tag}2", TestPictures.GREEN), E2E.card("v13_home_${tag}3", TestPictures.BLUE))
+            E2E.start(E2E.share(cs))
+            E2E.waitForRoute(Route.JOIN)
+            E2E.waitForPicture(JoinT.VIEWPORT)
+            E2E.settle(800)
+        }
+        shareJoin("j")
         assertRightOf(V13.JOIN_HOME, V13.JOIN_RESET, "join")
+        E2E.tap(V13.JOIN_HOME)
+        E2E.settle(800)
+        assertFalse("the join's Home with nothing changed asked a question", E2E.has(AppTags.GUARD_KEEP, 800))
+        assertAtHome("unchanged join, its own Home")
+        shareJoin("k")
+        E2E.tap(JoinT.layout(3, 1))
+        E2E.settle(1200)
+        val joined = E2E.app().flowForTest!!.join!!
+        assertEquals("the column layout is one commit", 2, joined.size)
+        E2E.tap(V13.JOIN_HOME)
+        assertTrue("the join's Home after a change did not ask", E2E.has(AppTags.GUARD_KEEP, 3000))
+        E2E.tap(AppTags.GUARD_KEEP)
+        E2E.settle(800)
+        E2E.assertTop(Route.JOIN)
+        assertEquals("Keep changed the join's history", joined, E2E.app().flowForTest!!.join!!)
+        E2E.tap(V13.JOIN_HOME)
+        assertTrue("the join's Home asked nothing the second time", E2E.has(AppTags.GUARD_DISCARD, 3000))
+        E2E.tap(AppTags.GUARD_DISCARD)
+        assertAtHome("changed join, its own Home, Discard")
+        TestReport.line("T10 ED-13: join's own Home: unchanged went home; changed asked, Keep stayed (history equal), Discard went home")
+
+        // ---- a join: a commit, Next, the editor: one question, the whole flow ends ----
+        shareJoin("e")
         E2E.tap(JoinT.layout(3, 1))
         E2E.settle(1200)
         assertEquals("the column layout is one commit", 2, E2E.app().flowForTest!!.join!!.size)

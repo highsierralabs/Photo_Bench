@@ -29,7 +29,7 @@ reads:
   - plans/T08-save.md
   - plans/T09-clean.md
   - plans/T13-ui-common.md
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # T10: The app: wiring, share targets, restore, release build
@@ -328,6 +328,20 @@ Device role `phone` (`phone2` free as a second). Landed: T08 (b1a685a), T06 (1c5
 - **Release:** `:app:assembleRelease` 1.3.0, versionCode 4, no `android.permission`; looked at in both orientations.
 - Acceptance: `check-task T10` and `check-task T10 --device --on phone` pass (both restore checks included); each new case
   seen to fail once on its plant, then pass; the release facts; screenshots opened and described.
+
+**M13. Version 1.3 review repairs (triage-10 findings 1 and 9).** Written 2026-12-19 before any code. Role `phone`
+(`phone2` free). T05's side landed in 8f9d828 (`EditorEvent.Home(val snapshot)`, taken after `finishPending()`).
+- **Finding 1 (ED-13, data loss).** `AppRoot.kt`: on `EditorEvent.Home` the app takes `e.snapshot` through
+  `app.onEditorSnapshot(entry.id, e.snapshot)` before `app.home()`, so the guard judges a history that holds the committed
+  draft. No other place in `app/` names `EditorEvent.Home`. Case: `HomeThroughTheAppTest` gains a section: a card shared
+  in, Markup, Text, the picture tapped, a text typed, Home without Done: the guard asks; Keep stays with the text in the
+  history; Home again, Discard goes home. Failing first on the plant `is EditorEvent.Home -> app.home()` (the snapshot
+  dropped, what the old wiring amounted to).
+- **Finding 9 (a check that passed a wrong product).** The same case's join part presses the join's own Home: unchanged,
+  straight home; after a layout change it asks, Keep stays on the join (history unchanged), Discard goes home; then the
+  existing editor-over-a-join part. Failing first with `onHome` removed from `JoinScreen(...)` in `AppRoot.kt`.
+- Acceptance: both plants fail the case, restored by SHA-256; `check-task T10 --device --on phone` passes, both restore
+  checks included.
 
 **Defects found elsewhere.** A case that fails because of another module's code is not worked round here: no copy of its code, no cast, no local patch. The executor records it under Surprises as "Defect in Tnn: <one line>", with the failing case, what it expected and saw, the file and line in that module, and the smallest way to see it (a debug host scene or a single test); tells the orchestrator in its next report; and carries on with the milestones the defect does not block. The orchestrator reopens that plan (`in-progress`) and has its executor fix it; this task reruns the case afterwards. If the defect blocks every remaining milestone, this plan goes `blocked` with the reason in Progress.
 
@@ -819,6 +833,26 @@ planted-fault pass):
   `checks/: 2 passed, 0 failed, 0 skipped` (restore-v11 171 s, restore 235 s), `CHECK PASS T10` in 813 s.
   `plans-check --unowned`: OK; `deps-check`: OK (15 modules). Lease released. Failed repairs (M12): none.
 
+### Version 1.3 review repairs, M13 (2026-12-19, role phone)
+
+- [x] M13 written into §5 before code. Files: `app/src/main/.../AppRoot.kt` (the editor's Home takes `e.snapshot` through
+  `app.onEditorSnapshot(entry.id, e.snapshot)`, then `app.home()`), `app/src/androidTest/.../V13Test.kt`
+  (`HomeThroughTheAppTest` grows: a typed text without Done; the join's own Home, unchanged and changed), this plan.
+  `EditorEvent.Home` is named nowhere else in `app/` (grep over `app/src`). Scratch: `.tmp/T10/v13r/` (`plant.mjs`, logs).
+- [x] **Finding 1, failing first** (plant Q1: `app.home()` alone, `e.snapshot` dropped, what the old wiring amounted to;
+  `check-task T10 --device --on phone --class ...HomeThroughTheAppTest`): `AssertionError: Home after typing a text without
+  Done did not ask (the draft was lost)`, `app: device 0/1 passed`. Restored: SHA-256 88b99de5... equal to before: true.
+- [x] **Finding 9, failing first** (plant Q2: `onHome` removed from `JoinScreen(...)` in `AppRoot.kt`): `AssertionError:
+  timed out waiting for the home (unchanged join, its own Home)`, `app: device 0/1 passed`. In the same run, with the
+  repair in place, the finding-1 section passed: `T10 ED-13: typed text, Home: asked; Keep: texts in the history ["Home
+  draft"]`; `typed text without Done: Home asked, Keep stayed with it, Discard went home`. Restored: SHA-256 equal to
+  before: true; `grep PLANTED app/src`: none.
+- [x] **Final:** `node scripts/check-task.mjs T10 --device --on phone`: `app: JVM 22/22 passed`, `app: device 21/21 passed`
+  (the Home case: `join's own Home: unchanged went home; changed asked, Keep stayed (history equal), Discard went home`
+  and the typed-text lines above), `checks/: 2 passed, 0 failed, 0 skipped` (restore-v11 173 s, restore 238 s), `CHECK
+  PASS T10`. `plans-check --unowned`: OK; `deps-check`: OK (15 modules). Lease released. No new screenshots: the change is
+  wiring and a check; the guard over the editor was looked at in M12. Failed repairs (M13): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-18 (M12). `UiObject2.setText("")` on the save sheet's name field left the default in it (the field kept its text);
@@ -1009,6 +1043,13 @@ app's own instrumentation is the app's package, while the provider is declared i
 - **Noted for T02 and T00, not a request** [settled: the contract is `MetadataStripper.strip(input: File, output: File, policy)` (T00 §4.2.8), T02 implements it as `FileStripper` (T02 §4), and there is no `MetadataInspector` (T00 D-T00-25)]: T00 §4.2.6 defines `MetadataStripper.strip(ByteArray, policy)` and `MetadataInspector.inspect(ByteArray)`; T02 §4 publishes `Meta.strip(ByteSource, OutputStream, mode)` and `Meta.report`. This task adapts whichever exists; T04's request C-1 asks for the streaming form in the contract.
 
 ## 12. Outcomes and retrospective
+
+### Version 1.3 review repairs (M13, 2026-12-19)
+
+Findings 1 and 9 repaired. The editor's Home now hands the app the snapshot T05 takes after `finishPending()`, so a text
+typed without Done is judged unsaved: the guard asks, Keep stays with it. The Home case presses the join's own Home
+(unchanged, changed with Keep and Discard), so an unwired `onHome` fails it. Each seen failing on its plant, then passing.
+Not verified: on the phone hardware (emulator only); no new screenshots.
 
 ### Version 1.3 (M12, 2026-12-18)
 
