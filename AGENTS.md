@@ -476,6 +476,14 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - A test tag on a `Text` inside a `combinedClickable` tile is found by a Compose test only with `useUnmergedTree`;
   UiAutomator finds the tile's own tag `[O: T14, T10]`.
 - In the app's device cases, `E2E.app()` already runs on the main thread: never call it inside `E2E.onMain { }` `[O: T10]`.
+- Compose Foundation 1.11.4's `rememberPagerState` saves only the page number: after the list changes a restored pager opens
+  another item; a pager's key lambda that reads a list captured at composition can index past its end after a big change
+  (it crashed). Read the list through `rememberUpdatedState` and guard the index `[O: T14]`.
+- A child coroutine on `Dispatchers.Unconfined` waiting in `awaitCancellation` cancels a blocking call's `CancellationSignal`
+  at once; `Job.invokeOnCompletion` runs only when the job completes `[O: T14, review]`.
+- Releasing a persisted grant with the read flag alone leaves its write half persisted: release each flag `[O: T14]`.
+- `rememberSaveable` state is keyed by its place in the composition: a panel that moves between "under" and "beside" on a
+  rotation loses it unless given an explicit `key` `[O: T05]`.
 - Material's `FilterChip` keeps 8 dp inside its edges; four columns of "200%" did not fit the editor's side panel in
   phone landscape. `LocalMinimumInteractiveComponentSize` sets the touch height of a group `[O: T05]`.
 
