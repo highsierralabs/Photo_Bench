@@ -139,8 +139,9 @@ below as whoever the operator has put in charge of a change. **Version 1.1** (DC
 and released as 1.1.0 the same day; that request ended with that release. **Version 1.2**
 (DC-02, `architecture.md` §12) was built the same way, at the operator's request of
 the afternoon of 2026-12-18, and released as 1.2.0 the same evening; that request ended
-with that release. **Version 1.3** (DC-04, `architecture.md` §13) is being built the same way, at
-the operator's request of the evening of 2026-12-18; that request ends with the 1.3.0 release. What follows is how the
+with that release. **Version 1.3** (DC-04, `architecture.md` §13) was built the same way, at
+the operator's request of the evening of 2026-12-18, and released as 1.3.0 early on 2026-12-19; that request
+ended with that release, and commits and pushes are again made only when the operator asks. What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The
@@ -411,6 +412,29 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - A device case must not sample pixels at fixed coordinates where moving labels or the
   loupe can land; place samples from their positions. And a case must not depend on files
   left by earlier runs (unique names per run).
+
+### What version 1.3 learned `[O]` (2026-12-18 and 19)
+
+- **An event that leaves a screen must carry the state it was judged on.** The editor's
+  snapshot reaches the app through a `StateFlow` collector that runs after the click that
+  raised the event: Home judged the flow clean before a just-committed text arrived.
+  `EditorEvent.Home` carries its snapshot; Save carries its document for the same reason.
+- **Angles from atan2 wrap.** A drag across +-180 degrees about the centre gives a raw
+  difference near 360; wrap it into (-180, 180] before snapping and before a "no change"
+  test, or a net zero turn rebuilds the affine and enters history (-0.0 becomes +0.0).
+- **A drag shorter than the touch slop arrives as a tap** in `ToolPointerRules`, and under
+  an immediate-start mode (Freehand) as a cancel then a tap: keep the down position
+  yourself when a small movement means something.
+- A timer started by a composable dies with it when the screen is left; a flag it was to
+  clear lives on in the view model. Run such timers in the view model.
+- `Modifier.padding(end=)` and `offset` follow the layout direction; the manifest enables
+  RTL. A canvas placed in physical coordinates must be laid out LTR.
+- A top bar that measures copies of itself (to choose a compact form) gives a test
+  duplicate tags unless the copies carry none. `hasVisualOverflow` misreads text that is
+  narrower than its maximum width: compare the width the text needs with the width it got.
+- A release build left on an emulator after taking stills makes the next suite's debug
+  install fail (signatures differ, I-13): uninstall it when done.
+- A subagent's Write tool may refuse a report file; the orchestrator saves the report.
 
 ### Pictures and metadata, from the operator's nine test photos `[O]`
 

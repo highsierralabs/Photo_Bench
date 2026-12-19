@@ -733,6 +733,23 @@ Times read from the clock, 2026-12-18.
   QUALIFY). JVM 813/813; device app 21/21, testing 14/14 plus one two-phase, ui/common 9/10
   and join 14/15 (a bench each), testing-ui 1/1, imaging 11/11, editor 17/17, markup 8/8,
   save 11/11, clean 5/5; both restore checks passed. No "Process crashed" (I-12).
+- 00:46, the reserve repair committed (`2c63043`, JVM 103/103; device 9/9 by its executor):
+  the turn wrapped into (-180, 180] before and after the snap; the down position kept under
+  Freehand's immediate start; a last fallback clamping the knob into the visible picture.
+  Each failed first on `0218fb7`'s file (JVM 100/103) and a planted no-wrap failed the new
+  device case (history 2 then 3). 00:46, gate run 3 started on it and the reserve's
+  confirmation sent (Reviews table); 00:52 back: the three fixed, three new limits. The
+  product is final at `2c63043`.
+- 00:46 to 00:59, gate run 3 over `2c63043`: GATE PASS in 12 min 50 s (over budget,
+  QUALIFY). JVM 816/816; device app 21/21, testing 14/14 plus one two-phase, ui/common 9/10
+  and join 14/15 (a bench each), testing-ui 1/1, imaging 11/11, editor 17/17, markup 9/9,
+  save 11/11, clean 5/5; both restore checks passed. Its release APK is the shipped one:
+  3,282,795 bytes, SHA-256 `23de32f9...b9c5c2ad`. Phone2 to phone4 stopped; tablet and api29
+  booted; T12 resumed for part 2.
+- 00:59 to 01:07, the release smoke over `2c63043`: Android 10 SMOKE PASS (14 cases, dark
+  mode skipped, needs API 31). Tablet: the first run failed before any case, the debug
+  install refused by the 1.2.0 release build left on the tablet by 1.2's stills (I-13);
+  this build's own package uninstalled, then SMOKE PASS (14 cases).
 
 ## Design changes
 
@@ -906,6 +923,7 @@ testing.
 | v1.2 DC-03 confirmation (the operator's added round) | 2026-12-18 20:49 to 20:52 | Packet 9: `git archive` of `b697553`, plus `DC03.diff` since `3a8ec88` (the loupe snap; test and check changes); request `review-9.md` | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-9.out`) | FIXED for both loupes; no regression; one inferred exposure in Preview (half-pixel filtering of an upscaled picture below or at exactly 100%) | Kept as a limit: below 100% one-pixel detail cannot show anyway; at 100% a fractional placement is a little soft | None: the product is final at `b697553` |
 | v1.3 round 1 of 2 (defect-seeking) | 2026-12-18 23:36 to 23:45 | Packet 10: `git archive` of `a29c6b8` without docs, plans and hooks, plus `V13.diff` since `photo-bench-v1.2.0` (131,419 bytes; scanned for home paths, the account and the machine name: none); request `review-10.md` (the four changes and what they may break) | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-10.out`) | 10: 6 COMMITMENT (ED-13 x2, ED-12, JN-9 x2, PL-1), 4 LESSER (Home enabled during a gesture, the stem off the outline during a move, no case presses the join's Home, no case sees the turn while held). It built nothing and ran no test | 9 to repair, 1 a decision (7; `triage-10.md`) | The v1.3 repair batch |
 | v1.3 round 2 of 2 (confirmation) | 2026-12-19 00:30 to 00:37 | Packet 11: `git archive` of `0218fb7` without docs, plans and hooks, plus `REPAIRS.diff` since `a29c6b8` (127,861 bytes) and its round-1 findings as `FINDINGS.md`; scanned, clean; request `review-11.md` names each repair and the stranger's short-turn fix | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-11.out`) | 7 FIXED (1, 4, 5, 7 by decision, 8, 9, 10), 4 PARTLY (2, 3, 6, 11); one regression (a short wobble across the left knob's 180-degree line commits an invisible edit) | One blocker: 3 with the regression; 11 and, if simple, 2 ride with it in the reserve repair (T06); 6 a limit (`triage-11.md`) | The reserve repair (T06) |
+| v1.3 reserve (its confirmation) | 2026-12-19 00:47 to 00:52 | Packet 12: `git archive` of `2c63043` without docs, plans and hooks, plus `RESERVE.diff` since `0218fb7` (18,694 bytes) and the confirmation's text as `CONFIRMATION.md`; scanned, clean; request `review-12.md` asks about 3 (with the regression), 11 and 2 only | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-12.out`) | 3, 11 and 2 FIXED. Three new: the clamped fallback knob, once turned at a high zoom, stays near the text's centre at Fit, so after shrinking the text a drag on its body turns it instead of moving it (COMMITMENT ED-5 as marked; 8x zoom, a pan that hides every knob line, a turn, Fit, a smaller size); the fallback knob can sit on the centre (a 2 dp move turns 180 degrees; LESSER); the new device case assumes the phone's viewport | Not blocking, by the orchestrator's call: each needs the fallback, which needs a zoom and pan that hides all four knob lines; zooming in again or Undo gets out of it. Written down as limits | None: after the last round the product does not change; final at `2c63043` |
 
 ## Planted faults
 
@@ -966,6 +984,14 @@ say in. One line each, with where the reasoning is.
 | 2026-12-18 (v1.2) | In a Fill grid a cut keeps its line and shows nothing hidden, at the price of fixing the window's far edge as a trim and losing part of the picture across the other axis; kept instead of the reviewed behaviour, where hidden content came into view. Exact Fill cuts (cell shapes that do not follow trims) are offered as the next step | `architecture.md` D-39 |
 | 2026-12-18 (v1.2) | In Crop & turn the picture sits further in from the screen's sides (the system gesture strip plus 12 dp), so its crop edges are out of the Back gesture's reach; about 35 px less picture a side on a phone in portrait | `plans/T05-editor.md` M11 |
 | 2026-12-18 (v1.2) | The loupe's one-off first-draw frames (up to 400 ms when Crop & turn first opens, 150 to 265 ms on a first drag or lift) are left as a limit after two repairs; measured on the emulator only | `architecture.md` D-38 |
+| 2026-12-18 (v1.3) | Home asks only when something is unsaved, with Back's question, and ends the whole flow (an editor opened from a join too); "the home screen" read as the app's own | `architecture.md` §13.1; `plans/T10-integration.md` M12 |
+| 2026-12-18 (v1.3) | The X and checkmark sit 8 dp outside the picture's top or right edge, not at the far side of the reserved strip; the strips are 48 dp, so at fit the join's picture is about 13% smaller in portrait (the operator chose "Always reserved") | `plans/T07-join-screen.md` M13 |
+| 2026-12-18 (v1.3) | On a phone in portrait the join's title "N pictures" is left out when it does not fit whole (TalkBack still hears "Join N pictures") | `plans/T07-join-screen.md` M13 |
+| 2026-12-18 (v1.3) | A text being typed has no rotate handle; it gets one once committed | `plans/T06-markup.md` M7 |
+| 2026-12-19 (v1.3) | Home stays enabled during a canvas gesture, as every other top-bar button does (review finding 7) | `architecture.md` §13.1 |
+| 2026-12-19 (v1.3) | At narrow widths or large fonts the editor's Save becomes an icon button (labelled for TalkBack) and the join's Next a compact button; at 320 dp each editor control gets 45.7 dp, under Material's 48 | `plans/T05-editor.md` M13, `plans/T07-join-screen.md` M14 |
+| 2026-12-19 (v1.3) | The reserve confirmation's three new findings (the fallback rotate knob after a high-zoom turn; a knob on the text's centre; a device case that assumes the phone's viewport) kept as limits, not repaired: each needs a zoom and pan that hides all four knob lines | `triage-11.md`, the Reviews table |
+| 2026-12-19 (v1.3) | The stranger's other items (Undo deselects, markup opens on Arrow, the px bubble, Remove metadata behind the share sheet's arrow, handles over content) left as they are: behaviour before 1.3 | 00:20 line in the clock |
 
 ## Incidents
 
@@ -973,6 +999,7 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
+| I-13 | 2026-12-19, 01:04 | The tablet smoke failed before its first case: the 1.2.0 release build installed for 1.2's stills (2026-12-18 21:14) was still on the tablet, and the debug build cannot install over it (signatures differ) | One rerun, about 8 minutes | Closed: the package uninstalled; T12 told to leave no release build installed after its stills |
 | I-12 | 2026-12-18, about 23:55 | One of T06's full device runs ended "Process crashed" in `MarkupRotateTest` during the export step after its held check passed; four runs since passed; no crash line found in the phone's crash buffer or main log afterwards | One rerun | Open: watched in the gate runs; cause not known |
 | I-11 | 2026-12-18, about 18:15 | T05's follow-up and T10 both wanted `phone`; T05 waited about 5 minutes for T10's lease | Five minutes of one executor | Closed; the lease works as designed |
 | I-10 | 2026-12-18, about 17:10 | T07's held-touch run failed with a pointer still down on phone3 (an injected DOWN with no UP); the next runs' first injection was refused | A few reruns | Closed: a shell swipe cleared it, and `JoinCutTest` now always lifts the finger. For `AGENTS.md` |
@@ -1279,3 +1306,88 @@ handles show only where they can cut further; the pending handle sits on its cut
    you want the exact Fill cut as a next version.
 5. **Housekeeping:** the review files for 1.2 are in the go-claude-go reviews folder under
    `photo-bench` (`review-7` to `review-9`, `stranger-3`, `triage-7`, `triage-8`).
+
+### Version 1.3.0 (DC-04)
+
+**Version 1.3 ended complete, with limits recorded and none open that blocks it.** All four
+changes are built and each is verified on emulators by the checks in `architecture.md`
+§13.3. The review the agreement gives 1.3 has run in full: one round, its confirmation and
+the reserve with its confirmation. Nothing of 1.3 has run on the operator's phone or tablet:
+neither was attached.
+
+| | |
+|---|---|
+| How it ended | Complete. One design change, DC-04 (the operator's request itself, tagged `photo-bench-design-4`). No blocker open |
+| Closeout written | 2026-12-19 01:24, from the clock. The gate over the closeout commit, the tag and the push come after this commit |
+| Active time | 164 minutes from 22:39 to the cost section. The operator's answers came by 22:40, while work went on. No ceiling |
+| Review | 3 requests to Codex CLI on `gpt-6.3-astra` as its header reported: round 1 (10 findings: 6 COMMITMENT, 4 LESSER; the worst, Home losing a typed text), the confirmation (7 fixed, 4 partly, 1 regression; one blocker, an invisible edit from a turn across 180 degrees), the reserve's confirmation (its three fixed; three new edge cases of the fallback knob kept as limits). Beside round 1: a stranger's pass (no crash, no wrong file; one defect, a short drag on the handle did nothing) |
+| Release tag | `photo-bench-v1.3.0` |
+| Gate | `node scripts/gate.mjs`: PASS over the product's final commit `2c63043` (gate run 3, 00:46 to 00:59): 816 JVM tests, 82 script tests, builds, API lint, release manifest, 85 device cases and the two-phase run on two emulators, both restore checks; 12 min 50 s, over its 10-minute budget (QUALIFY). Runs 1 and 2 passed too. It runs again over the closeout commit before the tag |
+| Release checks | `node tools/release-check.mjs` on 1.3.0: four PASS lines; 1.3.0 installs over 1.0.0, 1.1.0 and 1.2.0 as an update (first install time kept), on phone, and passes on the tablet. `device-suite.mjs --avd tablet --smoke`: PASS, 14 cases (after I-13); `--avd api29 --smoke`: PASS, 14 cases, one skipped (per-app night mode needs API 31); both over `2c63043`. `notices --check` current (110 modules); `docs-check` 43 links and 19 pictures; a byte scan of the new files and the APK clean. The phone suite did not run: no phone attached |
+| The APK | `docs/release/photo-bench-1.3.0.apk`, 3,282,795 bytes, SHA-256 `23de32f977aa09b66976a8147a955dad30e079d60a020e96943e5930b9c5c2ad`, built by gate run 3 from `2c63043`, signed with the 1.0.0 key. The earlier files stay beside it |
+| Usage at finish | Session meter 870.07 USD at 01:23 against 781.66 at 22:39, so 88.41 USD for 1.3, main session and subagents; weekly meter 16% (12% at the start) |
+| Build cost | 2 h 44 min active; 1,108 API responses; 731,968 output tokens; 12 subagents, all Opus 5.5, several resumed for later work. Tables in `docs/BUILD.md`, "Build cost" |
+| Installed | Nothing new on the machine for 1.3 |
+
+**Design drift** (`git diff photo-bench-design-4 -- architecture.md`): §13.1's Home no
+longer disabled by a canvas gesture (review finding 7, decided); §13.2's stills rule set
+back to 1.2's (generated or public-domain). No requirement changed after design 4.
+Starting values that moved: the reserved strips 48 dp (56 proposed), the X and checkmark
+8 dp from the picture's edge, the rotate knob on a 28 dp stem, the snap at 4 degrees as
+proposed, a short turn from 2 dp of movement.
+
+**Verified, and how** (emulators; [O] unless said).
+
+- OUT-7: a cleared field has no text and no node showing the default inside it, through a
+  format change and a recreate; the line under it names the default; Save stores it (device
+  cases in feature/save and the app; the stranger the same through a rotation and retyping).
+- ED-12: a held drag turns the drawn text while the finger is down; a quarter turn ends at
+  90.00 degrees and saves turned (the saved bounds tall); the snap at 0, 90 and 270; a turn
+  back to the start, or across 180 degrees, makes no history step; a short drag turns by
+  its angle; the knob reachable when zoomed and panned (JVM with the reviewer's numbers).
+- ED-13: Home right of Reset in both bars; with nothing unsaved it goes home, with an edit
+  it asks, Keep stays, Discard goes home; a typed text without Done counts as unsaved;
+  from an editor over a join it ends the whole flow; the join's own Home the same.
+- JN-9 (v1.3): with a cut pending the X and checkmark lie above the picture side by side
+  for a vertical line and right of it, X above, for a horizontal one, within 12 dp of the
+  edge, never over it; the cells do not move; RTL keeps the same places; the move hint
+  never covers them.
+- The release APK: signature, version 1.3.0 (4), no permission, updates over 1.0.0, 1.1.0
+  and 1.2.0.
+
+**Not verified, and why.**
+
+- Anything of 1.3 on the operator's phone or tablet (not attached).
+- A real finger on the rotate handle: the stranger's 4 to 5 degree lag did not reproduce
+  with 60 Hz scripted moves, and its own sparse shell drags were not replayed.
+- TalkBack: the rotate handle has a label but no action (a screen-reader user cannot turn
+  a text); the icon-only Save's label was read from the semantics tree only.
+- A real RTL locale (the host forced the direction); a real 320 dp device or system font
+  setting (a host box and a density override stood in).
+- I-12: the one "Process crashed" in a device run; it did not recur in three gate runs.
+
+**Unfinished or uncertain.**
+
+- The limits listed in `docs/BUILD.md` for 1.3: the join's picture about 13% smaller at
+  fit in portrait (the reserved strips); the fallback rotate knob's three edge cases after a
+  high-zoom pan; the compact Next at 325 dp with a 1.3x font (calculated); the RTL Back icon
+  and bidi punctuation (before 1.3).
+- What I would do next: a smaller cost for the reserved strips (for example, only the top
+  strip, with the horizontal-line pair placed above the picture's top-right corner instead
+  of at its right), if the smaller join picture bothers you on the phone; exact Fill cuts
+  (D-39), still open from 1.2.
+
+**Waiting on the operator (1.3).**
+
+1. **Back up the keystore folder** (`.keystores/photo-bench` in your home folder): 1.3.0 is
+   signed with the same key as the earlier releases.
+2. **Install it:** `docs/release/photo-bench-1.3.0.apk`; it updates over 1.2.0 (seen on an
+   emulator), keeping the app's data.
+3. **Try by hand:** clear the save name and see it stay empty; select a text, turn it by its
+   handle (slowly and quickly, near level, a small nudge), save and look at the file; Home
+   from the editor and the join, with and without changes, and after typing a text without
+   Done; a join cut on a side-by-side seam and on a stacked one, in portrait and landscape:
+   are the X and checkmark easy to hit, and is the smaller join picture acceptable?
+4. **Decisions made for you** (above, dated (v1.3)).
+5. **Housekeeping:** the review files for 1.3 are in the go-claude-go reviews folder under
+   `photo-bench` (`review-10` to `review-12`, `stranger-4`, `triage-10`, `triage-11`).
