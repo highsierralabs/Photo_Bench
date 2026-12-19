@@ -44,14 +44,14 @@ Every Gradle command needs `JAVA_HOME` set to Android Studio's `jbr` folder firs
 node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rules, its JVM tests (and device cases); 5 to 75 s
 node scripts/gate.mjs                   # the whole gate, below; 7 to 10 min with two phone emulators
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
-node tools/release-check.mjs docs/release/photo-bench-1.3.0.apk --on phone4 --task T12   # the release file's four checks; about 10 s
-node tools/release-check.mjs docs/release/photo-bench-1.2.0.apk --on phone4 --task T12   # the same for 1.2.0 (the release is read from the file name), 1.1.0 and 1.0.0
+node tools/release-check.mjs docs/release/photo-bench-1.3.1.apk --on phone4 --task T12   # the release file's four checks; about 10 s
+node tools/release-check.mjs docs/release/photo-bench-1.3.0.apk --on phone4 --task T12   # the same for 1.3.0 (the release is read from the file name), 1.2.0, 1.1.0 and 1.0.0
 node tools/release-check.mjs --selftest # the check's own parsing and judging against recorded and edited tool output
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
 
-**The release files.** All four are package `com.highsierralabs.photobench`, signed with
+**The release files.** All five are package `com.highsierralabs.photobench`, signed with
 the same key, and each arrived in the repository in a commit after the one it was built from (a
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
@@ -59,12 +59,13 @@ byte for byte the same.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
-| [`docs/release/photo-bench-1.3.0.apk`](release/photo-bench-1.3.0.apk) (the current release) | 1.3.0, versionCode 4 | 3,282,795 bytes | `23de32f977aa09b66976a8147a955dad30e079d60a020e96943e5930b9c5c2ad` | `2c63043d08dee4904c0d7a147988d47c416d67de`, by the gate's own release build (gate run 3) |
+| [`docs/release/photo-bench-1.3.1.apk`](release/photo-bench-1.3.1.apk) (the current release) | 1.3.1, versionCode 5 | 3,282,803 bytes | `10363d9efad14c3e38fda1cf3be67de017c57693ab6b8c60abb32176198ac440` | `3c6f996`, by the gate's own release build |
+| [`docs/release/photo-bench-1.3.0.apk`](release/photo-bench-1.3.0.apk) | 1.3.0, versionCode 4 | 3,282,795 bytes | `23de32f977aa09b66976a8147a955dad30e079d60a020e96943e5930b9c5c2ad` | `2c63043d08dee4904c0d7a147988d47c416d67de`, by the gate's own release build (gate run 3) |
 | [`docs/release/photo-bench-1.2.0.apk`](release/photo-bench-1.2.0.apk) | 1.2.0, versionCode 3 | 3,248,631 bytes | `0aff118f6f2fbb4048c1679e8e75a70116db597d7198e9ed1c54ed9477fda777` | `b6975534c767ad2a499185183ed34e70af569644`, by the gate's own release build (gate run 4) |
 | [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
 | [`docs/release/photo-bench-1.0.0.apk`](release/photo-bench-1.0.0.apk) | 1.0.0, versionCode 1 | 3,040,047 bytes | `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b` | `6dee13999945175e84bfbb676d984289a594f3eb`, by `:app:assembleRelease` with a clean working tree (a second build in the same folder, every task up to date, gave the same bytes) |
 
-Each installs over the ones before it as an update (1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
+Each installs over the ones before it as an update (1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
 1.2.0 over 1.1.0 or 1.0.0; 1.1.0 over 1.0.0): same package, same key, a higher
 versionCode. For 1.2.0 the release task showed both on a phone emulator: 1.0.0's release
 check, then 1.2.0's over it, and 1.1.0's, then 1.2.0's over it, four PASS lines each, the
@@ -72,7 +73,10 @@ first install time kept and a later update time.
 For 1.3.0 the release task did the same three times on a phone emulator: 1.0.0's release
 check, then 1.3.0's over it; then 1.1.0's and 1.3.0's; then 1.2.0's and 1.3.0's. Each run
 printed four PASS lines, and each time 1.3.0 kept the earlier version's first install time
-and got a later update time.
+and got a later update time. For 1.3.1: 1.3.0's release check on a phone emulator, then
+1.3.1's over it, four PASS lines each; the package then read versionCode 5 with the first
+install time kept (06:26:32) and a later update time (06:26:39). 1.3.1 was not installed over
+the older releases or on the tablet or Android 10 emulators.
 
 **Signing.** The release key is outside the repository, in a `.keystores/photo-bench`
 folder in the user's home folder (`keystore.properties` there names the keystore and its
@@ -85,7 +89,7 @@ accepts an update only when it is signed with the same key, so a new key means u
 first, and the app's sessions and settings go with it.
 
 **Installing it.** Open the APK on the phone or tablet and allow the install, or
-`adb install -r docs/release/photo-bench-1.3.0.apk`. There is no Play Store listing.
+`adb install -r docs/release/photo-bench-1.3.1.apk`. There is no Play Store listing.
 
 ## What was checked, and what was not
 
@@ -871,6 +875,19 @@ Each was looked at and left as it is on purpose; any of them is a small change i
   frame drawn inside the picture; colour swatches greyed out while a cut waits; the outline
   of a text partly cropped away. Its wish for a bigger join picture is the cost of the room
   kept for the X and the checkmark.
+
+## Version 1.3.1
+
+One change, asked for by the operator after trying 1.3.0 on the phone: the join screen's
+top bar puts Back, Undo, Redo, Reset and Home together on the left, as the editor's does,
+with the title (when it fits whole) in the gap and Preview and Next on the right. No
+behaviour changed. Checked: the join module's device case for the bar, rewritten for the new
+order, passed at 411 dp, 320 dp and a 1.3x font on a phone emulator; a screenshot of the
+join's debug host showed the new order; the whole gate passed over `3c6f996` (816 JVM
+tests, every module's device cases, both restore checks; 13 min 56 s); the release checks
+above. Not done: no review round, no stranger's pass, no smoke pass on the tablet or
+Android 10, no new stills (the join stills show 1.3.0's bar), nothing on a real device.
+The work took about 30 minutes; its cost was not measured separately.
 
 ## Pictures in the screenshots
 

@@ -567,6 +567,11 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
     `plans-check --unowned`: OK.
   - For part 2: the final gate and smoke passes, the confirmation round (and any limits it leaves), whether the
     phone ran anything of 1.3, then the APK, the update runs, the stills (§5 M9), every placeholder.
+- [x] 2026-12-19, release 1.3.1 (the join's top bar, T07 M15), at the operator's word: `RELEASES` gains 1.3.1
+  (versionCode 5) and the self-test three cases (29 of 29 as expected). `docs/release/photo-bench-1.3.1.apk` is the
+  gate's release build over `3c6f996` (3,282,803 bytes). On the phone emulator 1.3.0's check, then 1.3.1's over it:
+  four PASS lines each, first install time kept. README and BUILD.md name 1.3.1; docs-check 45 links and 19 pictures;
+  notices current. No new stills.
 
 Failed repairs: none
 

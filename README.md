@@ -1,6 +1,6 @@
 # Photo Bench
 
-**Install: open [`docs/release/photo-bench-1.3.0.apk`](docs/release/photo-bench-1.3.0.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
+**Install: open [`docs/release/photo-bench-1.3.1.apk`](docs/release/photo-bench-1.3.1.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
 A small, private picture editor for Android. Crop, turn, straighten and resize a photo,
 write on it with text you can turn to any angle, arrows, lines, circles and a pen, or join
@@ -192,6 +192,11 @@ save sheet now stays empty, where 1.2 showed the default name in grey inside it 
 typed; the line under it still says what the copy will be called.
 [1.3.0](docs/release/photo-bench-1.3.0.apk) installs over 1.2.0, 1.1.0 and 1.0.0 as an
 update; the earlier files are kept beside it in `docs/release/`.
+
+**1.3.1** changes one thing: on the join screen Back, Undo, Redo, Reset and Home now sit
+together on the left, as in the editor, with Preview and Next on the right.
+[1.3.1](docs/release/photo-bench-1.3.1.apk) installs over 1.3.0 and every earlier version.
+The join stills below were taken on 1.3.0 and show its bar, with Undo to Home on the right.
 
 | | | | |
 |---|---|---|---|
