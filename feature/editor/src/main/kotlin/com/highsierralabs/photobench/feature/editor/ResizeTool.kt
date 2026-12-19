@@ -56,6 +56,9 @@ object ResizeTool : EditorTool {
     override fun rememberSession(host: ToolHost): ToolSession = remember(host) { ResizeSession(host) }
 }
 
+/** (v1.4) The second row of percentage presets, for enlarging, under 25 to 100%. */
+internal val ENLARGE_PRESETS: List<Int> = listOf(125, 150, 175, 200)
+
 private val FormSaver = listSaver<ResizeForm, Any>(
     save = { listOf(it.base.width, it.base.height, it.widthText, it.heightText, it.percentText, it.lastTyped.name, it.locked) },
     restore = {
@@ -165,6 +168,18 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
                     edit(form.typePercent(it))
                 }
                 for (p in listOf(25, 50, 75, 100)) {
+                    FilterChip(
+                        selected = form.percentText == p.toString(),
+                        onClick = { edit(form.choosePercent(p)) },
+                        label = { Text("$p%") },
+                        modifier = Modifier.testTag("pb.resize.percent.$p"),
+                    )
+                }
+            }
+            // v1.4 (the operator's request, 2026-12-19): enlarging presets in a second row just below, at the end, under the
+            // first row's chips. A result over the pixel cap is capped at the save, with the cap notice above (as when typed).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
+                for (p in ENLARGE_PRESETS) {
                     FilterChip(
                         selected = form.percentText == p.toString(),
                         onClick = { edit(form.choosePercent(p)) },
