@@ -2,6 +2,10 @@ package com.highsierralabs.photobench.feature.editor
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,13 +16,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,8 +61,17 @@ object ResizeTool : EditorTool {
     override fun rememberSession(host: ToolHost): ToolSession = remember(host) { ResizeSession(host) }
 }
 
-/** (v1.4) The second row of percentage presets, for enlarging, under 25 to 100%. */
+/** The first row of percentage presets. */
+internal val REDUCE_PRESETS: List<Int> = listOf(25, 50, 75, 100)
+
+/** (v1.4) The second row of percentage presets, for enlarging, under the first. */
 internal val ENLARGE_PRESETS: List<Int> = listOf(125, 150, 175, 200)
+
+/** (v1.4) The % field's width beside the two rows of presets. */
+private val PERCENT_FIELD_WIDTH = 72.dp
+
+/** (v1.4) The presets' touch height: 40 dp, so the two rows sit snug (8 dp apart). */
+private val PRESET_TOUCH_HEIGHT = 40.dp
 
 private val FormSaver = listSaver<ResizeForm, Any>(
     save = { listOf(it.base.width, it.base.height, it.widthText, it.heightText, it.percentText, it.lastTyped.name, it.locked) },
@@ -156,37 +170,55 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
                     modifier = Modifier.testTag("pb.resize.reset"),
                 ) { Text(stringResource(R.string.pb_resize_reset)) }
             }
-            // One row (report 3.1: the fourth chip wrapped below the fold in phone landscape): the chips at their size, the
-            // percent field the rest, at least 72 dp.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // v1.4 (the operator's request and their note on the first try, 2026-12-19): the % field on the left, and beside it
+            // two rows of presets, 25 to 100% and 125 to 200%, snug one above the other, each chip a column's width so the
+            // rows line up. The chips' touch height is 40 dp, not Material's 48 dp, so the rows sit 8 dp apart (report 3.1:
+            // the panel must stay short for phone landscape). A result over the pixel cap is capped at the save, with the cap
+            // notice above (as when typed).
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 // Labelled "%" (a 72 dp field broke "Percent" over two lines); TalkBack still hears "Percent".
                 val percentName = stringResource(R.string.pb_resize_percent)
                 NumberField(
                     form.percentText, "%", "pb.resize.percent",
-                    Modifier.weight(1f).widthIn(min = 72.dp).semantics { contentDescription = percentName }, decimal = true,
+                    Modifier.width(PERCENT_FIELD_WIDTH).semantics { contentDescription = percentName }, decimal = true,
                 ) {
                     edit(form.typePercent(it))
                 }
-                for (p in listOf(25, 50, 75, 100)) {
-                    FilterChip(
-                        selected = form.percentText == p.toString(),
-                        onClick = { edit(form.choosePercent(p)) },
-                        label = { Text("$p%") },
-                        modifier = Modifier.testTag("pb.resize.percent.$p"),
-                    )
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides PRESET_TOUCH_HEIGHT) {
+                    Column(Modifier.weight(1f)) {
+                        for (row in listOf(REDUCE_PRESETS, ENLARGE_PRESETS)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                for (p in row) {
+                                    PresetChip("$p%", form.percentText == p.toString(), Modifier.weight(1f).testTag("pb.resize.percent.$p")) {
+                                        edit(form.choosePercent(p))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            // v1.4 (the operator's request, 2026-12-19): enlarging presets in a second row just below, at the end, under the
-            // first row's chips. A result over the pixel cap is capped at the save, with the cap notice above (as when typed).
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
-                for (p in ENLARGE_PRESETS) {
-                    FilterChip(
-                        selected = form.percentText == p.toString(),
-                        onClick = { edit(form.choosePercent(p)) },
-                        label = { Text("$p%") },
-                        modifier = Modifier.testTag("pb.resize.percent.$p"),
-                    )
-                }
+        }
+    }
+
+    /**
+     * (v1.4) A preset: a filter chip's look (outline, the secondary container when chosen) with 2 dp inside its edges
+     * instead of the chip's 8 dp, so four columns of "200%" fit the side panel in phone landscape. Selectable for TalkBack.
+     */
+    @Composable
+    private fun PresetChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+        val scheme = MaterialTheme.colorScheme
+        Surface(
+            selected = selected,
+            onClick = onClick,
+            shape = RoundedCornerShape(8.dp),
+            color = if (selected) scheme.secondaryContainer else scheme.surface.copy(alpha = 0f),
+            contentColor = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+            border = if (selected) null else BorderStroke(1.dp, scheme.outline),
+            modifier = modifier,
+        ) {
+            Box(Modifier.height(32.dp).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
             }
         }
     }

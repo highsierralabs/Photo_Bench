@@ -9,7 +9,8 @@ import org.junit.runner.RunWith
 
 /**
  * v1.4 (the operator's request of 2026-12-19): the resize panel has a second row of presets, 125% to 200%, just below the
- * 25% to 100% row. Each fills the form and Apply enlarges the document by that much.
+ * 25% to 100% row, snug under it and lined up with it, both rows beside the % field. Each fills the form and Apply
+ * enlarges the document by that much.
  */
 @RunWith(AndroidJUnit4::class)
 class ResizeEnlargePresetsTest {
@@ -22,6 +23,15 @@ class ResizeEnlargePresetsTest {
             assertTrue("the 125-200% row is not below the 25-100% row: $first / $second", second.all { it.top >= firstBottom })
             assertTrue("the second row is not one row", second.map { it.top }.distinct().size == 1)
             assertTrue("the second row is not in order left to right", second.zipWithNext().all { (a, b) -> a.right <= b.left })
+            // The operator's note on the first try: the rows snug, both beside the % field, lined up in columns.
+            val dp = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+            val gap = second.minOf { it.top } - firstBottom
+            assertTrue("the rows are not snug: $gap px apart", gap <= (4 * dp).toInt())
+            for (i in 0..3) assertTrue("column $i not lined up: ${first[i]} / ${second[i]}", kotlin.math.abs(first[i].left - second[i].left) <= 2 && kotlin.math.abs(first[i].right - second[i].right) <= 2)
+            val field = rig.find("pb.resize.percent").visibleBounds
+            assertTrue("the % field is not left of both rows: $field", field.right <= (first + second).minOf { it.left })
+            assertTrue("the % field is not beside both rows: $field", field.centerY() in first.minOf { it.top }..second.maxOf { it.bottom })
+            TestReport.line("T05 v1.4 layout: gap $gap px, field $field, first ${first.first()}, second ${second.first()}")
             TestReport.line("T05 v1.4 presets: first row bottom $firstBottom, second row tops ${second.map { it.top }}")
 
             for ((p, w, h) in listOf(Triple(150, 1800, 1200), Triple(200, 2400, 1600), Triple(125, 1500, 1000), Triple(175, 2100, 1400))) {
