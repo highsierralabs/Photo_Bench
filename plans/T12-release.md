@@ -19,7 +19,7 @@ reads:
   - plans/*.md
   - plans/T00-foundation.md
   - scripts/lib/manifest-check.mjs
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # T12: Release
@@ -145,6 +145,60 @@ Stale and why: every editor and join still shows the 1.1 top bar (no Preview: se
 during the drag, which no longer happens (a cut waits for its checkmark). Kept: `home-dark-phone.jpg`,
 `viewer-phone.jpg`, `remove-metadata-phone.jpg` (screens 1.2 did not touch). If time runs short the retakes go in this
 order: the lead, `crop-phone`, the joins, the GIF, then the rest; anything not retaken is said in BUILD.md as from 1.1.0.
+
+**M9. Version 1.3.0 (DC-04, `architecture.md` §13).** Goal: the 1.3.0 release beside 1.0.0, 1.1.0 and 1.2.0,
+proven, shown and described; the product is not changed. Written 2026-12-19 before any change
+(`.tmp/RUN/v13-common.md`). Two parts, as M8 (orchestrator, 2026-12-19): the product is in its confirmation round and
+gate run 2.
+- **Part 1 (now; no emulator, no APK built or copied):** `tools/release-check.mjs` 1.3 knows 1.3.0 (versionCode 4)
+  as the latest; its self-test gains the cases (1.3.0 badging passes for 1.3.0; 1.2.0 fails for 1.3.0 and 1.3.0 for
+  1.2.0, each naming both fields; 1.3.0 with versionCode 3 fails; the file-name pick and "latest" include 1.3.0;
+  dumpsys reads versionCode 4) and is seen to fail on a copy without the 1.3.0 row (`.tmp/T12/rcb/`). Install logic
+  unchanged: 1.3.0 over an installed 1.0.0, 1.1.0 or 1.2.0 (same signer, lower versionCode) is "installing over it",
+  and an older release over 1.3.0 uninstalls it first. README and `docs/BUILD.md` drafted for 1.3 from the run log
+  (Clock "Version 1.3 (DC-04)", DC-04, Reviews, I-12), `architecture.md` §13 and the plans' v1.3 Outcomes (T05 M12 and
+  M13, T06 M6 and M7, T07 M13 and M14, T08 M8, T10 M12 and M13, T13 M13), with placeholders where part 2 or the
+  orchestrator decides, each a token `[[PART2: ...]]` or `[[ORCH: ...]]` (grep for `[[`) or an HTML comment
+  `<!-- T12 part 2: ... -->`: the APK's size, SHA-256 and commit; the final gate; the confirmation round; devices;
+  the new stills; "Pictures in the screenshots"; the build cost (the orchestrator's). Links stay on files that exist
+  (the install line names 1.2.0 until the 1.3.0 file is copied), so `docs-check` passes.
+- **Part 2 (with the final release APK):** as M8 part 2: copy to `docs/release/photo-bench-1.3.0.apk`, size,
+  SHA-256, commit; on the emulator role given, `release-check` on 1.3.0 (four PASS), then each of 1.0.0, 1.1.0 and
+  1.2.0 followed by 1.3.0 over it (the update path, first install time kept); the tablet once; `--selftest`;
+  `notices --check`; the stills and the GIF below; every placeholder and `T12 part 2` comment gone; `docs-check`;
+  the byte scan over the new files and the APK; the pictures' own metadata; `plans-check --unowned`.
+
+Acceptance (M9): `--selftest` all cases as expected, exit 0, and exit 1 on the copy without the 1.3.0 row;
+`docs-check` exit 0 after part 1 and after part 2; four PASS lines on 1.3.0 and the three update runs (part 2); no `[[`
+token or `T12 part 2` comment left after part 2; each still opened as PNG and as JPEG; byte scan clean.
+
+**The stills for 1.3** (part 2, all from the final release build; the pictures in `.tmp/T12/pictures/` with
+`SOURCES.md`: the public-domain photographs and generated ones, never the operator's photos; demo mode; phone 540 px
+wide, tablet 1280 px; each opened as PNG and again as JPEG; COM dropped; the same tools as 1.2: `.tmp/T12/pb.mjs`
+driving `device.mjs` share intents, the Photo Picker for joins, `input motionevent DOWN`/`MOVE`/shot after about
+500 ms/`UP` for held gestures, `screenrecord` for the GIF, `ffmpeg` and `.tmp/T12/picmeta.mjs --fix`):
+
+| New or retaken | Shows | Device | Picture |
+|---|---|---|---|
+| new `rotate-text-phone.jpg` | Markup, a selected text ("Main entrance", Box) turned about 20 degrees, its outline turned with it, the round handle on its stem; the top bar with Home right of Reset | phone | courthouse |
+| new `join-cut-row-phone.jpg` | A row of two or three in landscape, or a 2-picture row in portrait, a seam cut waiting: the red X and green checkmark side by side just above the picture, centred on the line, nothing over the picture | phone | Arches photos |
+| new `name-empty-phone.jpg` | The save sheet with the name field cleared: empty, the cursor at its start, "Left empty, it is saved as ..." under it | phone | courthouse |
+| new `home-guard-phone.jpg` (only if it adds something beside the others) | Home pressed with an edit: "Discard your changes?", Discard and Keep editing | phone | lake |
+| retaken `join-cut-phone.jpg` | The column of three, the bottom end cut waiting: X over the checkmark just right of the picture, centred on the line; Home in the top bar; the reserved strips | phone | three Arches photos |
+| retaken `join-cut-tablet.jpg` | As in 1.2 (row of three, seam held, the magnifier), the top bar with Home | tablet | three Arches photos |
+| retaken `straighten-tablet.jpg` (the lead) | As in 1.2; Home in the top bar | tablet | lake |
+| retaken `crop-phone.jpg` (the controls still) | As in 1.2; Home in the top bar | phone | lake |
+| retaken `circle-phone.jpg`, `loupe-crop-phone.jpg`, `reset-phone.jpg` | As in 1.2; Home in the top bar | phone | courthouse, lake |
+| retaken `rename-phone.jpg` | As in 1.2 (a typed name, the size limit); Home in the dimmed top bar | phone | courthouse |
+| retaken `join-ends-phone.jpg` | As in 1.2, after the checkmark; Home in the bar, the strips | phone | Arches photos |
+| retaken `in-use.gif` | The 1.2 story, with a text placed and turned by its handle before Preview and the save; at most 30 s and 10 MB, the magnifier hold shortened if needed | phone | lake |
+
+Stale and why: every editor and join still shows a top bar without Home; the join stills show the 1.2 X and checkmark
+on discs over the picture and the picture at its 1.2 fit (no strips); the GIF shows the old bar. Kept:
+`home-dark-phone.jpg`, `viewer-phone.jpg`, `remove-metadata-phone.jpg` (screens 1.3 did not touch),
+`preview-phone.jpg` and `preview-pixels-phone.jpg` (the Preview page has no top bar; to be checked against the 1.3
+build once, and retaken only if it differs). If time runs short the retakes go in this order: the lead, the two join
+cuts, the rotate still, `crop-phone`, the GIF, then the rest; anything not retaken is said in BUILD.md as from 1.2.0.
 
 ## 6. Validation and acceptance
 
@@ -428,6 +482,92 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
     finished; if a finding becomes a limit, it goes under "Known limits". Whether the phone suite ran on 1.2 before the
     release decides the README's "Checked on" line and BUILD.md's "Devices for 1.2".
 
+- [x] M9 Version 1.3.0 (2026-12-19). **Part 2 done (00:59 to about 01:35):**
+  - Gate run 3's APK (`.tmp/RUN/app-release-v13-gate3-2c63043.apk`) copied to `docs/release/photo-bench-1.3.0.apk`:
+    **3,282,795 bytes, SHA-256 `23de32f977aa09b66976a8147a955dad30e079d60a020e96943e5930b9c5c2ad`** (both files, by
+    `sha256sum`), **built from `2c63043d08dee4904c0d7a147988d47c416d67de`** (HEAD at the copy; `git status` showed only
+    this task's files and the run log modified).
+  - On `phone`: `release-check photo-bench-1.3.0.apk`: four PASS (the debug app, another signer, uninstalled first);
+    then 1.0.0 (four PASS, "newer (versionCode 4 over 1 ...): uninstalled") and 1.3.0 over it ("has the release signer
+    (versionCode 1): installing over it", four PASS; dumpsys firstInstallTime 01:01:15 kept, lastUpdateTime 01:01:25);
+    1.1.0 then 1.3.0 (versionCode 2; first 01:01:32 kept, update 01:01:41); 1.2.0 then 1.3.0 (versionCode 3; first
+    01:01:48 kept, update 01:01:57). Every run exit 0. On `tablet`: `release-check photo-bench-1.3.0.apk --on tablet`:
+    four PASS (the smoke's debug app uninstalled first).
+  - `--selftest` 26 of 26; `notices --check`: current, 110 modules (Apache-2.0 110); `docs-check`: "43 relative links
+    in 2 documents, 19 pictures in docs/screenshots/; all resolve", exit 0; `plans-check --unowned`: OK.
+  - Stills, all from the 1.3.0 file on `phone` and `tablet` (demo mode; the phone's Safety Center notification
+    swiped away first), each opened as PNG and again as JPEG (three contact sheets), sizes in bytes: new
+    `rotate-text-phone.jpg` 91,923 ("Main entrance", red on a box, turned about -18 degrees by a scripted drag of
+    the handle, outline turned, handle on its stem); `home-guard-phone.jpg` 60,799 (Home after the text: "Discard
+    your changes?", Keep editing, Discard); `name-empty-phone.jpg` 55,698 (field empty with its cursor, "Left empty,
+    it is saved as building-courthouse_edited.jpg", the dimmed editor bar with Home); `join-cut-row-phone.jpg` 67,693
+    (1200x540, phone landscape, a row of three, seam cut waiting: X and check side by side above the picture,
+    centred on the line, x 662 and 809 about the line at 735; "3 pictures"). Retaken: `join-cut-phone.jpg` 79,238
+    (column, bottom end cut: X over check right of the picture at y 1002 and 1149 about the line at 1076; no title in
+    portrait; Home greyed); `join-cut-tablet.jpg` 93,225 (row of three, seam held, loupe, "1383 px"); `straighten-tablet.jpg`
+    119,597 (the lead, -4.7 deg held, Undo lit, Home); `crop-phone.jpg` 57,295; `circle-phone.jpg` 91,308;
+    `loupe-crop-phone.jpg` 64,403 (a snowy peak in the loupe, Undo lit); `reset-phone.jpg` 118,470 (1086x1200);
+    `rename-phone.jpg` 61,883 ("987 KB (987,083 bytes) at quality 79"); `join-ends-phone.jpg` 97,499. Kept: home-dark,
+    viewer, remove-metadata, preview, preview-pixels (Preview opened once on 1.3.0: the same page, no top bar).
+    `picmeta --fix`: every JPEG "(no APP or COM)" after.
+  - GIF (`.tmp/T12/movie13.mjs` on `phone`): MP4 24.7 s, 6,800,723 bytes; GIF from 1.4 s (before that the
+    launcher) plus 2.5 s of the saved sheet shot right after (the recording ends on "Writing to Pictures/Photo
+    Bench", as in 1.1 and 1.2): **25.7 s, 1,920,304 bytes**, 360x800, 257 frames, one NETSCAPE2.0 block, no comment.
+    Story: crop edge held with the loupe, corner in, arrow, "Lake McDonald" typed, turned by its handle, Preview with
+    a double-tap to actual size, Save with 1 MB ("It will be 965 KB ... quality 82"), saved. Frames looked at: splash,
+    crop, the text typed, Preview at fit and actual size, the size search, saved. The straighten nudge of 1.2's story
+    was dropped to keep it under 30 s.
+  - Seen on the release file along the way: Home with nothing changed went straight home (editor and join); with an
+    edit it asked; Discard went home.
+  - Byte scan (`.tmp/T12/scan.mjs`) over README, BUILD.md, this plan, the tool, the notices, the APK (135 entries
+    inflated) and the 19 pictures: `CLEAN 160 buffers (25 files)`. `.githooks/public-safety.sh HEAD`: exit 0 (it scans
+    the committed tree only, so the new files rest on the scan above).
+  - README and BUILD.md finished: install line and "What's new in 1.3" to 1.3.0, the four 1.3 phone stills in a row
+    and the landscape row cut below; `join-cut-phone.jpg` moved from 1.2's section to 1.3's; the GIF's caption; the
+    1.3.0 release row; the update runs; gate run 3 and all three 1.3 gate runs; smoke passes (tablet's first try
+    tripped on the 1.2.0 release this task left there in 1.2); no real phone in 1.3; the confirmation round and the
+    reserve; "Found by the 1.3 review and left as limits" (the knob's last fallback x2, the device case's viewport,
+    Next at 325 dp 1.3x); the tester's lag not reproduced; "Pictures in the screenshots" rewritten. Left on purpose:
+    the orchestrator's `[[ORCH: build cost 1.3.0]]` markers (README 1, BUILD.md 1).
+  - Cleanup: demo mode off and `sysui_demo_allowed` 0 on both; phone rotation set to auto (this task set it to
+    portrait; its state before was not read); tablet rotation not touched; the samples (`Pictures/T12v13/`, rows and
+    files) and `/data/local/tmp/photobench-t12` removed on both; this task's one save on phone
+    (`horizon-lake_edited.jpg`, id 2599) deleted; **the release build uninstalled from both** (orchestrator's
+    request; `pm path` empty); leases released ("released phone, tablet").
+  **Part 1 done** (no emulator touched, no APK built or copied):
+  - `tools/release-check.mjs` 1.3: `RELEASES` gains `'1.3.0': '4'` (the latest); usage line, header and version
+    history updated; the self-test gains four cases (1.3.0 badging passes for 1.3.0; 1.2.0 fails for 1.3.0 and 1.3.0
+    for 1.2.0, each naming both fields; 1.3.0 with versionCode 3 fails), and the file-name case (now `1 2 3 4 1.3.0
+    null 1`) and the dumpsys case (versionCode 4) include 1.3.0. Install logic unchanged (1.3.0 over versionCode 1
+    to 3 with the release signer installs over it; an older release over 1.3.0 uninstalls first): proven on a
+    device in part 2. `node tools/release-check.mjs --selftest`: **26 of 26, exit 0** (22 before). A copy without the
+    1.3.0 row (`.tmp/T12/rcb13/release-check.mjs`, imports pointed back at `scripts/lib`): exit 1, a TypeError at the
+    first 1.3.0 case (unknown release), as in M8.
+  - README: the paragraph (text you can turn); "What it does" (the rotate handle under Mark up; Home with Undo, redo
+    and Reset; the X and checkmark beside the picture and the room kept; the cleared name field); two gesture rows
+    (the rotate handle, Home) and the cut row's wording; Home in the top-bar sentence and Save as an icon when
+    narrow; the controls still's caption for its retake; "Good to know": the 13% smaller join picture and the title,
+    the handle's missing TalkBack action, 1.3 in the "Checked on" line; "What's new in 1.3" above 1.2's; the build
+    cost sentence. Strings read from the code: "Discard your changes?", "Discard", "Keep editing" (`app`), "Rotate
+    text" (`feature/markup`), "Home" (`ui/common`), "Left empty, it is saved as ..." (`SaveWording.kt`); no
+    `values-*` folder (no translation).
+  - BUILD.md: commands and install line to 1.3.0 (code, not links); "All four"; the 1.3.0 row with placeholders,
+    unlinked; the update-path sentence; "### Version 1.3" under "What was checked, and what was not" (gate run 1
+    on `a29c6b8`, the checks of each change, the planted faults, devices, the fourth stranger, review round 1's 10
+    findings, not verified with I-12); known limits: the rotate handle (no TalkBack action, under 2 dp a tap, under
+    the slop no live turn, the snap, no handle while typing), the join title, the room kept (about 13%, the
+    operator's choice), the top bars at 320 dp (45.7 dp each), RTL (predates 1.3), Home's behaviour, 1.3 on no real
+    device; the 1.3 tester's left-as-they-are items; "### Version 1.3.0" under "Build cost" with "Filled in at the
+    closeout." and the orchestrator's marker.
+  - Placeholders left (lines with `[[`: README 1, the build-cost marker; BUILD.md 9, the 1.3.0 row, the update
+    runs, the gate, devices (3), the stills looked at, the confirmation, the build-cost marker); lines with
+    `T12 part 2` comments: README 6, BUILD.md 5.
+  - `node tools/docs-check.mjs`: "37 relative links in 2 documents, 15 pictures in docs/screenshots/; all
+    resolve", exit 0. Byte scan over README, BUILD.md, this plan and the tool: `CLEAN 4 buffers (4 files)`.
+    `plans-check --unowned`: OK.
+  - For part 2: the final gate and smoke passes, the confirmation round (and any limits it leaves), whether the
+    phone ran anything of 1.3, then the APK, the update runs, the stills (§5 M9), every placeholder.
+
 Failed repairs: none
 
 ## 9. Surprises and discoveries
@@ -477,6 +617,12 @@ Failed repairs: none
   phone3 after the reinstalls; why was not looked into.
 - 2026-12-18 (v1.2). On phone3 the Safety Center "Set a screen lock" notification was not removed by "Clear all
   silent notifications"; swiping its row away was.
+
+- 2026-12-19 (v1.3). The 1.2 release left the 1.2.0 release build installed on the tablet, and the 1.3 tablet smoke
+  pass failed before its first case (the debug install refused: signatures differ) until the orchestrator removed
+  it. From 1.3 on this task uninstalls the release build from every emulator it used, at its end.
+- 2026-12-19 (v1.3). A drag shorter than the touch slop (about 21 px on the phone emulator) on a crop edge shows no
+  magnifier: a held "re-drag" for a still must move past the slop and back.
 
 ## 10. Decision log
 
@@ -542,6 +688,14 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-18 (v1.2). BUILD.md leaves out the stranger's 3x figure for double-tap on a capped picture: it could not be
   reconciled with the zoom rule here (100% of a 50 MP picture on a 1080 px screen is about 5.7x fit), so the page says
   only that double-tap goes to the saved picture's actual size.
+- 2026-12-19 (v1.3). Placeholders as `[[PART2: ...]]` and `[[ORCH: ...]]` tokens plus `<!-- T12 part 2: -->`
+  comments, so one grep finds every one before the release; the 1.3.0 row unlinked and the install line on 1.2.0
+  until the file exists, so `docs-check` passes in part 1 (as M8).
+- 2026-12-19 (v1.3). The stills use the same pictures as 1.2 (`.tmp/T12/pictures/`: public-domain photographs and
+  one generated picture), never the operator's photos. `architecture.md` §13.2 says "generated pictures only"; read
+  here as "no operator photo", since retaken stills on other pictures than their 1.2 versions would compare badly.
+  Asked of the orchestrator in the part 1 report; if generated-only is meant, the new stills use generated cards
+  and the retakes keep their photographs.
 - 2026-12-18. No trim-empty-space still: the release brief's list is covered by seven stills and the GIF, and the
   time went to the GIF's second take.
 
@@ -613,6 +767,22 @@ bytes). The notices did not change (110 modules, Apache-2.0).
 **For the closeout:** tag `b697553` as `photo-bench-v1.2.0`; commit README.md, docs/BUILD.md,
 docs/release/photo-bench-1.2.0.apk, docs/screenshots/ (five new, seven changed with the GIF, one deleted),
 tools/release-check.mjs and this plan; fill both "Build cost" sections; the keystore folder still needs its backup.
+
+**Version 1.3.0 (M9), 2026-12-19.** What ships: `docs/release/photo-bench-1.3.0.apk` (3,282,795 bytes, SHA-256
+`23de32f977aa09b66976a8147a955dad30e079d60a020e96943e5930b9c5c2ad`, built by gate run 3 from
+`2c63043d08dee4904c0d7a147988d47c416d67de`, the certificate of 1.0.0) beside the three earlier files;
+`tools/release-check.mjs` 1.3 (26 self-test cases), which passes all four and showed 1.3.0 installing over 1.0.0,
+1.1.0 and 1.2.0 as an update on `phone`; README and BUILD.md with the four changes, the 1.3 checks, reviews and
+limits; four new stills, nine retaken, and a new GIF (25.7 s, 1,920,304 bytes). The notices did not change.
+
+**For the closeout:** tag `2c63043` as `photo-bench-v1.3.0`; commit README.md, docs/BUILD.md,
+docs/release/photo-bench-1.3.0.apk, docs/screenshots/ (four new, ten changed with the GIF), tools/release-check.mjs
+and this plan; fill both "Build cost" places (the `[[ORCH: build cost 1.3.0]]` markers); the keystore folder still
+needs its backup.
+
+Not verified by this task for 1.3: anything on a real phone or tablet; the shipped file's screens in dark mode or on
+Android 10; TalkBack. What BUILD.md says about the checks, reviews and limits is taken from the run log (the 1.3
+clock lines, the Reviews table's v1.3 rows), the orchestrator's message and the plans' v1.3 Outcomes, not re-run here.
 
 Not verified by this task for 1.2: anything on a real phone or tablet; the 4x square pixels on a full-size picture
 (shown on a 400 px resized copy, since the scripts cannot pinch); the dark theme and TalkBack for the additions. What

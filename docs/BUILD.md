@@ -44,14 +44,14 @@ Every Gradle command needs `JAVA_HOME` set to Android Studio's `jbr` folder firs
 node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rules, its JVM tests (and device cases); 5 to 75 s
 node scripts/gate.mjs                   # the whole gate, below; 7 to 10 min with two phone emulators
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
-node tools/release-check.mjs docs/release/photo-bench-1.2.0.apk --on phone4 --task T12   # the release file's four checks; about 10 s
-node tools/release-check.mjs docs/release/photo-bench-1.1.0.apk --on phone4 --task T12   # the same for 1.1.0 (the release is read from the file name), and for 1.0.0
+node tools/release-check.mjs docs/release/photo-bench-1.3.0.apk --on phone4 --task T12   # the release file's four checks; about 10 s
+node tools/release-check.mjs docs/release/photo-bench-1.2.0.apk --on phone4 --task T12   # the same for 1.2.0 (the release is read from the file name), 1.1.0 and 1.0.0
 node tools/release-check.mjs --selftest # the check's own parsing and judging against recorded and edited tool output
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
 
-**The release files.** All three are package `com.highsierralabs.photobench`, signed with
+**The release files.** All four are package `com.highsierralabs.photobench`, signed with
 the same key, and each arrived in the repository in a commit after the one it was built from (a
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
@@ -59,14 +59,20 @@ byte for byte the same.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
-| [`docs/release/photo-bench-1.2.0.apk`](release/photo-bench-1.2.0.apk) (the current release) | 1.2.0, versionCode 3 | 3,248,631 bytes | `0aff118f6f2fbb4048c1679e8e75a70116db597d7198e9ed1c54ed9477fda777` | `b6975534c767ad2a499185183ed34e70af569644`, by the gate's own release build (gate run 4) |
+| [`docs/release/photo-bench-1.3.0.apk`](release/photo-bench-1.3.0.apk) (the current release) | 1.3.0, versionCode 4 | 3,282,795 bytes | `23de32f977aa09b66976a8147a955dad30e079d60a020e96943e5930b9c5c2ad` | `2c63043d08dee4904c0d7a147988d47c416d67de`, by the gate's own release build (gate run 3) |
+| [`docs/release/photo-bench-1.2.0.apk`](release/photo-bench-1.2.0.apk) | 1.2.0, versionCode 3 | 3,248,631 bytes | `0aff118f6f2fbb4048c1679e8e75a70116db597d7198e9ed1c54ed9477fda777` | `b6975534c767ad2a499185183ed34e70af569644`, by the gate's own release build (gate run 4) |
 | [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
 | [`docs/release/photo-bench-1.0.0.apk`](release/photo-bench-1.0.0.apk) | 1.0.0, versionCode 1 | 3,040,047 bytes | `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b` | `6dee13999945175e84bfbb676d984289a594f3eb`, by `:app:assembleRelease` with a clean working tree (a second build in the same folder, every task up to date, gave the same bytes) |
 
-Each installs over the ones before it as an update (1.2.0 over 1.1.0 or 1.0.0, 1.1.0 over
-1.0.0): same package, same key, a higher versionCode. For 1.2.0 the release task showed
-both on a phone emulator: 1.0.0's release check, then 1.2.0's over it, and 1.1.0's, then
-1.2.0's over it, four PASS lines each, the first install time kept and a later update time.
+Each installs over the ones before it as an update (1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
+1.2.0 over 1.1.0 or 1.0.0; 1.1.0 over 1.0.0): same package, same key, a higher
+versionCode. For 1.2.0 the release task showed both on a phone emulator: 1.0.0's release
+check, then 1.2.0's over it, and 1.1.0's, then 1.2.0's over it, four PASS lines each, the
+first install time kept and a later update time.
+For 1.3.0 the release task did the same three times on a phone emulator: 1.0.0's release
+check, then 1.3.0's over it; then 1.1.0's and 1.3.0's; then 1.2.0's and 1.3.0's. Each run
+printed four PASS lines, and each time 1.3.0 kept the earlier version's first install time
+and got a later update time.
 
 **Signing.** The release key is outside the repository, in a `.keystores/photo-bench`
 folder in the user's home folder (`keystore.properties` there names the keystore and its
@@ -79,14 +85,149 @@ accepts an update only when it is signed with the same key, so a new key means u
 first, and the app's sessions and settings go with it.
 
 **Installing it.** Open the APK on the phone or tablet and allow the install, or
-`adb install -r docs/release/photo-bench-1.2.0.apk`. There is no Play Store listing.
+`adb install -r docs/release/photo-bench-1.3.0.apk`. There is no Play Store listing.
 
 ## What was checked, and what was not
 
-Version 1.1 added five things and version 1.2 three more, and only one behaviour was
-changed (a join closes up when a cut is accepted, not during the drag), so everything
-checked for 1.0 and 1.1 below still stands for the code it covered; the first part says
-what was done for 1.2.
+Version 1.1 added five things, version 1.2 three more and version 1.3 two more. Three
+behaviours were changed: a join closes up when a cut is accepted, not during the drag
+(1.2); a cleared name field stays empty, and the join's X and checkmark are smaller and
+sit beside the picture, with room kept for them (1.3). Everything checked for the earlier
+versions below still stands for the code it covered; each version's part says what was
+done for it.
+
+### Version 1.3
+
+**The gate** over the final 1.3 tree (`2c63043`, the commit the APK was built from, gate
+run 3) passed in 12 min 50 s. It ran 816 JVM tests and every module's device cases on the
+phone emulators: app 21, testing 14 and a two-phase run, ui/common 9, join 14 (ui/common
+and join each left out one benchmark for want of its argument), testing-ui 1, imaging 11,
+editor 17, markup 9, save 11, clean 5. Both external restore checks passed, and the release
+manifest has no `android.permission`. That is over the gate's own 10-minute budget, and
+the gate says so. Three gate runs were made for 1.3 and all passed. Run 1, before the
+review (`a29c6b8`), took 13 min 23 s with 797 JVM tests. Run 2, after the review's repairs
+(`0218fb7`), took 13 min 28 s with 813 JVM tests and showed no repeat of the test-process
+crash under "Not verified".
+
+**What was checked for each change** (JVM tests for the pure parts, device cases on the
+phone emulators, and three cases through the whole app):
+
+- **The empty name field:** with the field cleared, its text is empty and nothing inside
+  it shows the default name; the line under it names the default; Save stores the copy
+  under the default name; the field stays empty over a change of format and when Android
+  recreates the screen. The case failed on 1.2's code ("a node inside the field shows the
+  default"). Through the whole app, a cleared name is saved under the default and read
+  back.
+- **The rotate handle:** in unit tests, the angle from a drag about the text's centre, the
+  snap on both sides of level and at a quarter turn, a flipped and a turned picture, one
+  history step and its undo, a turn back to the start that makes no step, the handle kept
+  on the visible picture when zoomed in and panned, and a drag through the shared touch
+  rules ending exactly at the finger's angle. On the emulator, a held drag on the handle
+  turns the drawn text while the finger is still down (a red text bar read by its
+  bounding box: 295 x 27 pixels, then 27 x 295), the saved file shows it turned, a drag
+  ending 2 degrees short of level leaves it level, and a short drag under the touch slop
+  turns it by its own angle. Through the whole app, a text turned, saved and found turned
+  in the file.
+- **Home:** in unit tests, Home finishes an edit in progress and hands the app a snapshot
+  that holds a text typed without Done. On the emulator, Home sits right of Reset, raises
+  one event and changes nothing by itself. Through the whole app, from the editor and from
+  the join screen: with nothing changed it goes straight home; with an edit it asks, Keep
+  editing stays and Discard goes home; from an editor reached from a join it ends the
+  whole flow. The editor's top bar was measured at 320 dp wide and at 411 dp with the font
+  at 1.0, 1.3 and 2.0 times (seven controls in order, none cut or overlapping; Save turns
+  into an icon where its label does not fit); the join's at 320 dp too.
+- **The X and the checkmark:** in unit tests, where the two go for an up-and-down and a
+  side-to-side cut line, near the ends of the screen. On the emulator, with a cut waiting
+  on a vertical seam the two lie side by side above the picture's top, on a horizontal one
+  at its right with the X above, each within 12 dp of the picture's edge and neither over
+  it, and the pictures' places on screen are the same before, during and after the drag.
+  The join area keeps its layout under a right-to-left language. Through the whole app,
+  both line directions.
+
+**Deliberate faults, for 1.3.** Each executor saw each of its new device cases fail once,
+on 1.2's code or on a fault planted in what the case checks. Then four faults were planted
+in the app's wiring: a name field that shows the default as its text, a turn that goes the
+opposite way, a Home that skips the question, and the X and checkmark drawn over the
+picture. Each failed its case, and each was removed and checked gone by its file's
+SHA-256.
+
+**Devices for 1.3.** The phone emulators (Android 16) ran every device case.
+On the final tree (`2c63043`) the tablet emulator and the Android 10 emulator each passed
+a smoke pass of 14 cases. On Android 10 one case was skipped, because per-app dark mode
+needs Android 12. The tablet's first try failed before any case ran: the 1.2.0 release
+build, left installed there by the 1.2 release task, refused the debug install because
+the signatures differ. That build was removed and the pass run again. The 1.3 cases are
+not in the smoke set. The operator's Pixel 9 Pro XL was not attached during 1.3 (the
+device list showed only emulators), and the run log records no 1.3 run on it: nothing of
+1.3 has run on a real phone. The release task installed 1.3.0 over 1.0.0, 1.1.0 and 1.2.0
+on a phone emulator as an update. On the tablet emulator it installed 1.3.0 over the debug
+app after removing it (four PASS lines). It then removed the release build from both
+emulators.
+
+**Looked at, for 1.3.** A fourth tester who saw no code used the release build of gate run
+1 on an emulator for 32 minutes with generated pictures, the four changes first. Nothing
+crashed and no saved file was wrong; the four changes held in the saved files. It found
+one thing broken: it read the turned text as lagging the finger by 4 to 5 degrees, so a
+drag ending near level could miss the snap. A device case traced it to drags shorter than
+the touch slop (8 dp), which reached the handle as a tap and turned nothing; a long drag
+was not seen to lag. Short drags now turn the text when the finger lifts. Its wish for a
+bigger join picture is the cost of the room kept for the X and the checkmark, which the
+operator chose. What else it raised predates 1.3 or is Android's, and is under "Known
+limits". The orchestrating agent looked at every task's screenshots before it was
+accepted, the X and checkmark in portrait light and landscape dark among them.
+The release task looked at every 1.3 still in this repository as it was taken from the
+release file. On the release file it also saw Home go straight to the home screen from
+an unedited picture and from an unchanged join, and ask first after an edit.
+
+**Reviewed, for 1.3.** Codex CLI (model `gpt-6.3-astra`, as its own header reported) read
+the source and the whole difference since 1.2.0, read-only, and ran no build or device.
+It made 10 findings: 6 that it said left a promise unmet (Home could lose a text typed
+without Done, because the app judged the screen before the text was committed; a text
+turned back to where it started still counted as an edit; the rotate handle out of reach
+on a zoomed and panned picture; the join's move hint left on after its time; under a
+right-to-left language the join's picture sat 126 px off; at 320 dp the top bars cut Save
+and Next) and 4 lesser ones (Home enabled during a drag on the picture; the stem drawn off
+the outline during a move; no case pressing the join's own Home; no case seeing the turn
+while the finger is down). Nine were repaired by their owners, each with a test seen to
+fail first. The tenth, Home during a drag, was decided without a change: Home stays
+enabled then, as every other top-bar button does.
+The confirmation round read the repaired code, the short-drag repair from the tester among
+them (counted as an eleventh item). It found 7 items fixed (one of them finding 7, by
+decision), 4 partly fixed and 1 regression. The regression: a short wobble across the 180
+degree line of the knob's left-hand place committed an edit that changed nothing visible.
+That regression, with finding 3 (a turn back to the start counted as an edit), was
+blocking. The one spare repair went to it, and the two partly fixed rotate items rode
+along: the short-drag item, and the handle out of reach on a zoomed and panned picture.
+The turn is now wrapped into one turn either way before and after the snap. The finger's
+first position on the knob is kept in the case that lost it before. A last fallback keeps
+the knob inside the visible picture. Each repair failed its test first. The partly fixed top-bar item (a
+narrow screen with a large font) is a limit. Codex's confirmation of the spare repair
+found all three fixed. It also raised three new cases, each of which needs the knob's last
+fallback (a zoom and pan that hides all four places the knob can take): they are limits,
+listed under "Known limits", because the product does not change after the last review.
+
+**Not verified, for 1.3.**
+
+- **A real phone, a real tablet, real fingers.** Every 1.3 gesture (the rotate handle, a
+  join cut, Home) was driven by scripted input on emulators.
+- **TalkBack.** "Rotate text", "Home" and the icon-only Save have labels, checked in the
+  layout's own tree, not listened to; the rotate handle has no accessibility action.
+- **The tablet, dark mode and Android 10 for the changes**, beyond the smoke passes and the
+  orchestrating agent's look at the X and checkmark in dark; the 1.3 cases are not in the
+  smoke set.
+- **A real right-to-left language** (the direction was forced in a test host), and a large
+  system font on a real phone (made by a font-scale override in a test host).
+- **The rotate handle on a flipped, stretched or straightened picture on the device**
+  (unit tests only), a second finger during a turn, and the handle near the left, top or
+  bottom screen edge (only the right edge was driven).
+- **The tester's lag.** The 4 to 5 degrees the tester read did not show with moves sent
+  at 60 a second. Its own sparse shell drags were not replayed.
+- **Android closing the app while Home's question is open:** the question is not brought
+  back, as Back's is not.
+- **One crash of the test process** (I-12 in the run log): one run of the rotate case of
+  five ended "Process crashed" during its export step, after its checks on screen had
+  passed; no crash line was found in the emulator's logs afterwards and the runs since
+  passed. Its cause is not known.
 
 ### Version 1.2
 
@@ -484,6 +625,14 @@ items were repaired.
   strip plus 12 dp), so that a crop edge is never under the back gesture: about 35 px less
   picture a side on a phone in portrait. A picture zoomed and panned so that an edge lies in
   that strip was not tried.
+- **The text's rotate handle.** It has no TalkBack action, so a screen-reader user cannot
+  turn a text (the handle is labelled "Rotate text"). A text being typed has no handle until
+  Done. A drag on the handle of less than 2 dp is a tap and turns nothing, so a finger's
+  jitter does not tilt the text; a drag shorter than the touch slop (8 dp) shows no turn
+  while the finger is down and turns the text when it lifts. The angle snaps to level or a
+  quarter turn within 4 degrees either side, so an angle less than 4 degrees off level
+  cannot be set by the handle. The handle sits above the text and moves to another side when that
+  place is off the visible picture.
 
 **Joins**
 
@@ -516,7 +665,14 @@ items were repaired.
   dropped if Android closes the app; an accepted one comes back by Undo or Reset, not by
   dragging back out.
 - On the join screen the title reads "N pictures" (spoken "Join N pictures"), so that
-  Preview fits in the top bar.
+  Preview and Home fit in the top bar; on a phone in portrait it does not fit whole and is
+  not shown at all (TalkBack still says "Join N pictures").
+- **Room kept for the X and the checkmark.** The join screen keeps a strip free above the
+  join and one at its right at all times, so that the picture never moves when a cut
+  starts and the two buttons never cover it. In phone portrait the joined picture is about
+  13% smaller at fit than in 1.2. This was the operator's choice ("Always reserved") over
+  making the room only during a cut. The buttons sit 8 dp outside the picture's top or
+  right edge, in the strip only when the picture reaches it or its edge is off screen.
 - **A cut in a filled grid** (architecture.md D-39). The checkmark keeps the cut line where
   the shade ended and shows no shaded or hidden pixel, but the grid's cell shape is worked
   out from every picture's trimmed size, so after a cut the cut picture is scaled to the
@@ -595,8 +751,22 @@ items were repaired.
 - No test photo was stored sideways, so turning a photo by its EXIF orientation was checked
   on generated files only. Wide-gamut (Display P3) colour was checked only with a picture
   made in code.
-- Nothing of versions 1.1 and 1.2 has run on a real phone or a real tablet (see "Devices
-  for 1.1" and "Devices for 1.2").
+- Nothing of versions 1.1, 1.2 and 1.3 has run on a real phone or a real tablet (see
+  "Devices for 1.1", "Devices for 1.2" and "Devices for 1.3").
+- **The top bars on a narrow screen.** The editor's bar holds seven controls (Back, Undo,
+  Redo, Reset, Home, Preview, Save). Where Save's label does not fit (a narrow screen, a
+  large system font) Save shows as its icon alone, labelled "Save" for TalkBack; at 320 dp
+  wide the seven share the width at 45.7 dp each, under the 48 dp that Android's
+  guidelines ask of a touch target. The join's bar at 320 dp uses 44 dp slots and a short
+  Next. At 325 dp with the font at 1.3 times, the short Next can lose a few pixels of its
+  label. That was worked out by the last review, not seen. All of these were measured in a
+  test host with the width and the font scale set, not on a real small phone.
+- **Right-to-left languages** (from before 1.3, seen with the direction forced in a test
+  host): the Back arrow is not mirrored, and the English text shows its punctuation on the
+  wrong side. The app has no translation; the join area keeps its left-to-right layout.
+- **Home** asks only when something is not saved, with Back's question; it stays enabled
+  while a finger is on the picture, as every other top-bar button does. "Home" is the
+  app's own home screen, not Android's.
 
 **Found by the 1.1 review and left as limits**
 
@@ -659,6 +829,23 @@ inferred, not shown.
   100%, a placement between screen pixels is a little soft. Below 100% one-pixel detail
   cannot show anyway.
 
+**Found by the 1.3 review and left as limits**
+
+None changes a saved file. The first three need the rotate knob's last fallback, which
+comes only after a zoom and a pan that hide all four places the knob can take. Each was
+read in the code by the reviewer; none was seen in use.
+
+- Once the knob has taken that fallback and the text was turned from there, the knob can
+  stay near the text's centre at Fit. After the text is made smaller, a drag on its body
+  then turns it instead of moving it. Zooming in again, or Undo, gets out of it.
+- That fallback knob can sit on the text's centre, where a move of 2 dp turns the text
+  180 degrees.
+- The device case for a wobble across the left knob's 180-degree line assumes the phone
+  emulator's screen size (a test limit, not the app's).
+- At 325 dp with the font at 1.3 times, the join's short Next can lose a few pixels of
+  its label (worked out, not seen; also under "Everywhere").
+
+
 **Matters of taste, left for the operator**
 
 Each was looked at and left as it is on purpose; any of them is a small change if wanted.
@@ -677,16 +864,25 @@ Each was looked at and left as it is on purpose; any of them is a small change i
   editor; a cropped picture in a row is scaled up to the row's height; the Remove metadata
   target is grouped under the app in Android's share sheet; a dark border is hard to see
   against Preview's black.
+- From 1.3's tester, left as they are (behaviour before 1.3, or Android's): Undo clears
+  the selection; Markup opens on Arrow; the size bubble on a join handle has no label;
+  Remove metadata sits behind the share sheet's arrow; Android's own handling of the
+  sample pictures' location; seam handles drawn over the pictures; the selected picture's
+  frame drawn inside the picture; colour swatches greyed out while a cut waits; the outline
+  of a text partly cropped away. Its wish for a bigger join picture is the cost of the room
+  kept for the X and the checkmark.
 
 ## Pictures in the screenshots
 
-The stills and the moving picture are of the shipped 1.2.0 file itself
-(`docs/release/photo-bench-1.2.0.apk`), taken on the phone emulator (1080x2400) and the
-tablet emulator (2560x1600) with the status bar in Android's demo mode, except three
-screens 1.2 did not change: the metadata viewer and Remove metadata stills are from 1.1.0
-(gate run 3's build, `9883c17`), and the home screen still from 1.0.0. The magnifier,
-the straighten ruler and the join seam were held down by scripted touch input while the
-picture was taken. The square-pixel still is a part of the Preview screen at its own size,
+Most stills and the moving picture are of the shipped 1.3.0 file itself
+(`docs/release/photo-bench-1.3.0.apk`). They were taken on the phone emulator (1080x2400)
+and the tablet emulator (2560x1600) with the status bar in Android's demo mode. Some
+stills are older, of screens that 1.3 did not change. The two Preview stills are from
+1.2.0 (the Preview page has no top bar; it was opened once on 1.3.0 and looked the same).
+The metadata viewer and Remove metadata stills are from 1.1.0 (gate run 3's build,
+`9883c17`), and the home screen still is from 1.0.0. The magnifier, the straighten ruler
+and the join seam were held down by scripted touch input while the picture was taken, and
+the rotate handle was turned by a scripted drag. The square-pixel still is a part of the Preview screen at its own size,
 on a copy of the courthouse photo resized in the app to 400 pixels wide, so that a
 double-tap reaches the 4x limit (the emulator's scripted input has no two-finger pinch).
 The photographs in
@@ -700,7 +896,7 @@ holds no location). Nothing in them is made up and no real person's location is 
 | Shown | Source | Author or institution | Licence |
 |---|---|---|---|
 | Lake McDonald at sunrise, Glacier National Park (straighten, crop and Reset, the magnifier, the moving picture, the metadata viewer and Remove metadata) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lake_McDonald_Sunrise_4_12_16_(26171445740).jpg) | National Park Service, Glacier National Park; photo by Jacob W. Frank | Public domain, `{{PD-USGov-NPS}}`: a work of a National Park Service employee made in the course of official duties |
-| The Joseph P. Kinneary U.S. Courthouse, Columbus, Ohio (circles and markup, the save sheet with a name, Preview) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Exterior,_Joseph_P._Kinnerary_U.S._Courthouse,_Columbus,_Ohio_LCCN2010719605.jpg) (Library of Congress, LCCN 2010719605) | Carol M. Highsmith, Carol M. Highsmith Archive, Library of Congress | Public domain, `{{PD-Highsmith}}`: the photographer placed her photographs in the public domain |
+| The Joseph P. Kinneary U.S. Courthouse, Columbus, Ohio (circles and markup, the turned text, Home's question, the save sheet with a name and with an empty name, Preview) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Exterior,_Joseph_P._Kinnerary_U.S._Courthouse,_Columbus,_Ohio_LCCN2010719605.jpg) (Library of Congress, LCCN 2010719605) | Carol M. Highsmith, Carol M. Highsmith Archive, Library of Congress | Public domain, `{{PD-Highsmith}}`: the photographer placed her photographs in the public domain |
 | Arches National Park, a red rock overhang, a sandstone fin and desert scrub (the joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(35303679382).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
 | Arches National Park, slickrock and balanced rocks framed by an arch (the joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(35430398476).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
 | Arches National Park, a low arch glowing orange (the joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(34660651503).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
@@ -711,6 +907,56 @@ What to try by hand on the real phone and tablet is in
 [the run log's closeout](RUN_LOG.md#closeout).
 
 ## Build cost
+
+### Version 1.3.0
+
+Figures as of 2026-12-19 01:23, when this section was written: the last gate run over the closeout
+commit, the tag and the push are not in them.
+
+| | |
+|---|---|
+| Started | 2026-12-18 22:39, when the operator's request for version 1.3 was read (run log, "Version 1.3 (DC-04)") |
+| Active time | 2 h 44 min from the request to this section, all active. The operator answered three questions by 22:40, while work went on |
+| The operator's part | One message with four requests and three answers |
+| Models | `claude-opus-5-5` orchestrating (the design change, the briefs, every check of a report, the commits, the triage of the reviews) and for all 12 subagents. Several subagents were resumed for later work, so a row can span its follow-ups. Reviewed by Codex CLI on `gpt-6.3-astra` in 3 requests (on the operator's OpenAI subscription, in no figure here) |
+| API responses | 1,108 |
+| Output tokens | 731,968 |
+| Input tokens | 2,292 uncached, 4,562,914 written to cache, 251,008,015 read from cache |
+| Metered cost | $88.41: the session meter read $870.07 at 2026-12-19 01:23 and $781.66 at 22:39, when 1.3 started. The meter counts the main session and its subagents |
+| Weekly meter | 16% at this section (12% at the start of 1.3) |
+
+**By stage**, from the run log's clock lines:
+
+| Stage | Minutes | What it covers |
+|---|---:|---|
+| The design change and the foundation | 5 | The request read, three questions, design 4 written and tagged, the version (22:39 to 22:44) |
+| The parallel tasks | 31 | The name field, the rotate handle, the Home icon and buttons, the X and checkmark and their follow-up (22:44 to 23:15) |
+| Integration | 19 | Home wired through the guard, the end-to-end cases, planted faults, the release build (23:15 to 23:34) |
+| Gate, review round 1, the stranger's pass starting | 15 | A gate run with the review beside it (23:34 to 23:49) |
+| Review and stranger repairs | 40 | Four owners, nine findings and the stranger's short-drag defect (23:49 to 00:29) |
+| Confirmation, the reserve, two gate runs | 30 | The confirmation, the reserve repair and its confirmation (00:29 to 00:59) |
+| Release and closeout | 24 | The smoke passes, the APK, stills, release checks, this page (00:59 on) |
+
+**By agent**, from Claude Code's own transcripts between 22:39 and 01:23, each API response
+counted once:
+
+| Agent | Model | API responses | Input (uncached) | Output | Cache writes | Cache reads | First to last response |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Main session | `claude-opus-5-5` | 164 | 374 | 85,218 | 246,361 | 44,257,526 | 164 min |
+| Subagent: T13: Home icon (v1.3) | `claude-opus-5-5` | 23 | 46 | 13,072 | 161,179 | 3,107,234 | 4 min |
+| Subagent: T08: empty name field (v1.3) | `claude-opus-5-5` | 34 | 68 | 17,355 | 186,936 | 5,006,533 | 6 min |
+| Subagent: T06: text rotate handle (v1.3) | `claude-opus-5-5` | 58 | 116 | 53,119 | 281,955 | 12,344,347 | 14 min |
+| Subagent: T07: join X/check off picture (v1.3) | `claude-opus-5-5` | 92 | 190 | 75,973 | 353,870 | 24,763,138 | 30 min |
+| Subagent: T05: editor Home button (v1.3) | `claude-opus-5-5` | 28 | 56 | 21,459 | 179,887 | 4,187,719 | 9 min |
+| Subagent: T10: v1.3 integration | `claude-opus-5-5` | 91 | 186 | 58,971 | 668,116 | 21,977,350 | 26 min |
+| Subagent: Stranger's pass on 1.3.0 | `claude-opus-5-5` | 167 | 334 | 77,685 | 251,675 | 25,820,396 | 32 min |
+| Subagent: T05 repairs v1.3 (1, 6) | `claude-opus-5-5` | 73 | 146 | 62,990 | 253,728 | 14,253,570 | 19 min |
+| Subagent: T06 repairs v1.3 (2,3,8,10) | `claude-opus-5-5` | 110 | 228 | 96,790 | 813,841 | 23,296,901 | 57 min |
+| Subagent: T07 repairs v1.3 (4,5,6) | `claude-opus-5-5` | 63 | 126 | 63,371 | 249,473 | 11,734,699 | 17 min |
+| Subagent: T10 repairs v1.3 (1, 9) | `claude-opus-5-5` | 25 | 52 | 14,859 | 215,306 | 2,496,542 | 18 min |
+| Subagent: T12 part 1: release prep 1.3 | `claude-opus-5-5` | 180 | 370 | 91,106 | 700,587 | 57,762,060 | 52 min |
+| **All agents** | `claude-opus-5-5` | 1,108 | 2,292 | 731,968 | 4,562,914 | 251,008,015 | |
+| **The run** | all models | 1,108 | 2,292 | 731,968 | 4,562,914 | 251,008,015 | |
 
 ### Version 1.2.0
 

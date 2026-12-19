@@ -1,22 +1,22 @@
 # Photo Bench
 
-**Install: open [`docs/release/photo-bench-1.2.0.apk`](docs/release/photo-bench-1.2.0.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
+**Install: open [`docs/release/photo-bench-1.3.0.apk`](docs/release/photo-bench-1.3.0.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
 A small, private picture editor for Android. Crop, turn, straighten and resize a photo,
-write on it with text, arrows, lines, circles and a pen, or join two to nine pictures into
-one; look it over full screen, down to its own pixels, before you save; then save a copy
+write on it with text you can turn to any angle, arrows, lines, circles and a pen, or join
+two to nine pictures into one; look it over full screen, down to its own pixels, before you save; then save a copy
 under the name you choose that carries nothing but the picture: no location, no camera
 details, no dates. It can also show you everything a photo carries, and strip it without
 touching the picture at all, so you can send it on as it is. It works offline, asks for no
 permission, and never changes your original.
 
-![Straightening a lake photo on a tablet: the fine grid shows while the ruler is dragged, the crop box keeps to the largest upright rectangle, and the tools sit beside the picture](docs/screenshots/straighten-tablet.jpg)
+![Straightening a lake photo on a tablet: the fine grid shows while the ruler is dragged, the crop box keeps to the largest upright rectangle, and the tools sit beside the picture, with Home beside Reset at the top](docs/screenshots/straighten-tablet.jpg)
 
-![Three desert photos joined in a row on a tablet, a seam handle held mid-drag: the pictures keep their sizes, the part of the right-hand picture to be cut is shaded, the magnifier above the finger shows the cut line, a label reads 1355 px, and the controls beside the join are greyed out until the cut is accepted or dropped](docs/screenshots/join-cut-tablet.jpg)
+![Three desert photos joined in a row on a tablet, a seam handle held mid-drag: the pictures keep their sizes, the part of the right-hand picture to be cut is shaded, the magnifier above the finger shows the cut line, a label reads 1383 px, and the controls beside the join are greyed out until the cut is accepted or dropped](docs/screenshots/join-cut-tablet.jpg)
 
 | | | | |
 |---|---|---|---|
-| ![Markup on a phone: a red arrow to a courthouse entrance, a filled yellow circle in the sky and a red outlined circle round the tower beside it, selected, with its round resize handle and the Outline and Filled choices under the colours](docs/screenshots/circle-phone.jpg) | ![The save sheet with "Limit file size" on and 1 MB chosen: "It will be 991 KB at quality 80", and the file name "Courthouse entrance" typed in, with .jpg beside it](docs/screenshots/rename-phone.jpg) | ![The metadata viewer on a lake photo, with the metadata it was published with: camera maker and model, lens, the dates and times it was taken and modified, and the start of its capture settings](docs/screenshots/viewer-phone.jpg) | ![The home screen in dark mode: Edit a picture, Join pictures, Remove metadata](docs/screenshots/home-dark-phone.jpg) |
+| ![Markup on a phone: a red arrow to a courthouse entrance, a filled yellow circle in the sky and a red outlined circle round the tower beside it, selected, with its round resize handle and the Outline and Filled choices under the colours](docs/screenshots/circle-phone.jpg) | ![The save sheet with "Limit file size" on and 1 MB chosen: "It will be 987 KB at quality 79", and the file name "Courthouse entrance" typed in, with .jpg beside it](docs/screenshots/rename-phone.jpg) | ![The metadata viewer on a lake photo, with the metadata it was published with: camera maker and model, lens, the dates and times it was taken and modified, and the start of its capture settings](docs/screenshots/viewer-phone.jpg) | ![The home screen in dark mode: Edit a picture, Join pictures, Remove metadata](docs/screenshots/home-dark-phone.jpg) |
 
 ## What it does
 
@@ -36,15 +36,22 @@ permission, and never changes your original.
   percentage; the new size is shown before you apply it.
 - **Mark up:** text in eight colours with a plain, outlined or boxed look; arrows, straight
   lines, circles (outlined or filled) and freehand drawing, each with its own colour and
-  width. Any mark can be selected, moved, restyled or deleted until you save.
-- **Undo, redo and Reset:** undo and redo cover every edit. Reset takes the picture or the
-  join back to how it was when you opened it, in one step, and Undo brings your edits back.
+  width. Any mark can be selected, moved, restyled or deleted until you save. A selected
+  text has a round handle on a short stem: drag it round to turn the text about its
+  centre, and it snaps level, or to an exact quarter turn, when you come within 4 degrees.
+- **Undo, redo, Reset and Home:** undo and redo cover every edit. Reset takes the picture
+  or the join back to how it was when you opened it, in one step, and Undo brings your
+  edits back. Home, right of Reset, takes you straight back to the app's home screen; if
+  anything is not saved it asks first, as Back does ("Discard your changes?").
 - **Join pictures:** two to nine, in a row, a column or a grid, filled, fitted or packed
   tight; drag to reorder, swap two, add, remove or replace one; set a gap, a border and a
   background colour. Trim each picture by hand at the seams and at the outer ends: the
   pictures keep their sizes while you drag, a shade shows what will be cut off, and when
-  you let go an X and a checkmark wait above the handle, to drop the cut or to accept it
-  and close the join up. The magnifier shows the cut line while you drag. Or let "Trim
+  you let go a red X and a green checkmark wait just outside the picture, never on it
+  (side by side above it for an up-and-down cut line, the X over the checkmark at its
+  right for a side-to-side one), to drop the cut or to accept it and close the join up.
+  The screen keeps room for them all the time, so the picture does not move when a cut
+  starts. The magnifier shows the cut line while you drag. Or let "Trim
   empty space" find and remove blank margins. The joined picture then goes on to the
   editor.
 - **Preview, full screen:** the Preview button in the editor and on the join screen shows
@@ -55,7 +62,8 @@ permission, and never changes your original.
 - **Save a copy that fits, under your name:** JPEG or PNG, a quality setting, and an
   optional file-size limit (500 KB to 10 MB, or your own figure). The app finds the highest
   JPEG quality that fits and tells you the size and quality before you save; the file is
-  never larger than the limit. Name the copy as you like; a name already taken gets a
+  never larger than the limit. Name the copy as you like, or clear the field: it stays
+  empty, and the line under it says the name the copy will get. A name already taken gets a
   number instead of replacing the other file. Every copy goes to `Pictures/Photo Bench`,
   and Share sends it on.
 - **See and remove metadata:** shows in plain words what each picture carries (location,
@@ -69,11 +77,11 @@ permission, and never changes your original.
 
 ## How to use it
 
-![Opening a lake photo, dragging the right edge of the crop box in with the magnifier on the edge, a corner in, nudging the straighten ruler, drawing an arrow, opening Preview, double-tapping to actual size and back, then saving with a 1 MB limit](docs/screenshots/in-use.gif)
+![Opening a lake photo, dragging the right edge of the crop box in with the magnifier on the edge, a corner in, drawing an arrow, typing "Lake McDonald", turning it by its rotate handle, opening Preview and double-tapping to actual size, then saving with a 1 MB limit](docs/screenshots/in-use.gif)
 
-*On a phone: open a photo, crop it with the magnifier showing the edge, straighten it a
-little, draw an arrow, look at it in Preview at full size, and save it under a 1 MB limit.
-The last frame, the saved copy, is a still of the same session.*
+*On a phone: open a photo, crop it with the magnifier showing the edge, draw an arrow, write
+a text and turn it by its handle, look at it in Preview at full size, and save it under a
+1 MB limit. The last frame, the saved copy, is a still of the same session.*
 
 | Do this | To |
 |---|---|
@@ -87,21 +95,24 @@ The last frame, the saved copy, is a still of the same session.*
 | Drag a selected circle's round handle | Make the circle bigger or smaller; its line keeps its width |
 | Tap the picture with Text chosen (Markup) | Start a new text there and type it |
 | Tap a mark, then drag it | Select it, then move it; Delete and Done appear while it is selected |
+| Drag the round handle on the short stem above a selected text (on another side when the top is off the picture) | Turn the text about its centre, the way your finger goes round it; it snaps level, or to a quarter turn, within 4 degrees. One Undo takes the turn back |
 | Tap a picture in a join | Select it: its edges get handles, and Replace, Remove, Swap and Reset crop appear |
 | Drag a seam handle in a join | Shade the part of the picture on that side of the seam to cut; the pictures keep their sizes |
 | Drag a handle on the outer edge of a join | Shade that picture's outer end to cut |
-| Let go of a join handle, then tap the checkmark or the X | Accept the cut, and the layout closes up; or drop it. Back and Undo drop it too, and the handle can be dragged again first |
+| Let go of a join handle, then tap the green checkmark or the red X beside the picture | Accept the cut, and the layout closes up; or drop it. Back and Undo drop it too, and the handle can be dragged again first |
 | Tap Preview (editor or join) | See the picture full screen as it will be saved |
+| Tap Home (editor or join) | Go back to the home screen; with changes not saved, you are asked first (Discard or Keep editing) |
 | Pinch, drag, or double-tap in Preview | Zoom up to 4x the saved pixels and move around; double-tap for actual size and back to the whole picture; Back closes it |
 | Drag a selected picture inside its cell (Fill) | Choose which part of it shows |
 | Press and hold a picture in a join, then drag it | Move it to another place |
 | Select a picture, tap Swap, tap another | Swap the two |
 
 The tools are in a row under the picture on a phone and beside it on a tablet: Crop &
-turn, Markup and Resize, with Undo, Redo, Reset, Preview and Save at the top. Each tool's
-own settings appear below its name.
+turn, Markup and Resize, with Undo, Redo, Reset, Home, Preview and Save at the top. Each
+tool's own settings appear below its name. On a very narrow screen or with a large system
+font, Save shows as its icon alone.
 
-![The editor on a phone with Crop & turn open: Back, Undo, Redo, Reset and Preview (the eye) at the top beside Save, the crop box with its handles, the shapes from Free to 9:16, the straighten ruler with -0.1 and +0.1, and rotate, flip, 0° and Reset crop](docs/screenshots/crop-phone.jpg)
+![The editor on a phone with Crop & turn open: Back, Undo, Redo, Reset, Home and Preview (the eye) at the top beside Save, the crop box with its handles, the shapes from Free to 9:16, the straighten ruler with -0.1 and +0.1, and rotate, flip, 0° and Reset crop](docs/screenshots/crop-phone.jpg)
 
 ## Your pictures and your privacy
 
@@ -140,7 +151,7 @@ own settings appear below its name.
 - Checked on Android emulators (phones and a tablet on Android 16, a phone on Android 10)
   and, for version 1.0's saving, cleaning, 50 MP photos and the speed of dragging, on a
   Pixel 9 Pro XL (Android 17), where straightening a 50 MP photo ran a little slower than
-  the build's own speed target; the additions of 1.1 and 1.2 only on the emulators. Not
+  the build's own speed target; the additions of 1.1, 1.2 and 1.3 only on the emulators. Not
   yet tried on a real tablet, on Android 11 to 15, or on phones from other makers. The
   things to try first on your own phone and tablet are in
   [the checklist](docs/RUN_LOG.md#closeout).
@@ -148,6 +159,12 @@ own settings appear below its name.
   its shape from the trimmed pictures, so after the checkmark the cut picture is scaled to
   the new shape and can lose some of its height (or width) too, and the other pictures'
   framing moves a little. Rows, columns, Fit and Tight cut exactly what was shaded.
+- **The join screen keeps room for the X and the checkmark** above and at the right of the
+  join at all times, so in phone portrait the joined picture shows about 13% smaller at
+  fit than in 1.2. On a phone in portrait the join screen's top bar has no room for its
+  title and shows none.
+- **The text's rotate handle** has no TalkBack action yet, so a text cannot be turned with
+  a screen reader.
 - Every known limit is listed in [docs/BUILD.md](docs/BUILD.md#known-limits).
 
 ## Under the hood
@@ -161,6 +178,26 @@ just the part of the original they show, decoded at the zoom's scale. Cleaning a
 metadata viewer work on the file's bytes, never on the picture. The stack, the build
 commands, what was checked and by whom, and the design are in [docs/BUILD.md](docs/BUILD.md), [architecture.md](architecture.md) and the
 [run log](docs/RUN_LOG.md).
+
+## What's new in 1.3
+
+Four changes, asked for after 1.2 was tried by hand. A selected text has a rotate handle,
+like a circle's, that turns it to any angle and snaps it level. Home, right of Reset in the
+editor and on the join screen, goes straight back to the home screen, asking first if
+anything is not saved. On the join screen the X and the checkmark are now a plain red X
+and green checkmark, smaller, with no disc behind them, and they sit just outside the
+picture instead of on it: above it, side by side, for an up-and-down cut line, and at its
+right, the X over the checkmark, for a side-to-side one. And a name field cleared in the
+save sheet now stays empty, where 1.2 showed the default name in grey inside it until you
+typed; the line under it still says what the copy will be called.
+[1.3.0](docs/release/photo-bench-1.3.0.apk) installs over 1.2.0, 1.1.0 and 1.0.0 as an
+update; the earlier files are kept beside it in `docs/release/`.
+
+| | | | |
+|---|---|---|---|
+| ![Markup on a phone: the text "Main entrance" in red on a white box, selected and turned about 18 degrees to follow the courthouse's facade, its dashed outline turned with it, and the round rotate handle on a short stem from the outline's top edge](docs/screenshots/rotate-text-phone.jpg) | ![A join of three desert photos in a column on a phone, after the bottom end handle was dragged up and let go: the cut part is shaded, and a red X over a green checkmark wait just right of the picture, level with the cut line, nothing over the picture; the other handles are hidden and the controls, Home among them, greyed out](docs/screenshots/join-cut-phone.jpg) | ![The save sheet with the file name field cleared: the field is empty, with only its cursor, and the line under it reads "Left empty, it is saved as building-courthouse_edited.jpg"](docs/screenshots/name-empty-phone.jpg) | ![Home pressed in the editor after a text was added: "Discard your changes? Your changes have not been saved.", with Keep editing and Discard](docs/screenshots/home-guard-phone.jpg) |
+
+![A row of three desert photos on a phone in landscape, a seam cut waiting after the lift: the part of the middle picture to be cut is shaded, and the red X and the green checkmark sit side by side just above the picture, centred on the cut line; the title reads "3 pictures" and Home sits right of Reset](docs/screenshots/join-cut-row-phone.jpg)
 
 ## What's new in 1.2
 
@@ -176,9 +213,9 @@ both earlier files are kept beside it in `docs/release/`.
 
 ![Preview on a phone: on the left the marked-up courthouse photo full screen at fit, with nothing over it but the close button; on the right the same Preview after a double-tap at the arrow's tip, at the saved picture's actual size, where the carved inscription beside the door can be read](docs/screenshots/preview-phone.jpg)
 
-| | | |
-|---|---|---|
-| ![Crop & turn on a phone, the right edge of the crop box held mid-drag: the magnifier sits above and to the left of the finger, shows a snowy peak three times larger, and its centre line falls on the crop edge, with the part to be cropped away shaded](docs/screenshots/loupe-crop-phone.jpg) | ![A join of three desert photos in a column on a phone, after the bottom end handle was dragged up and let go: the cut part is shaded, an X and a checkmark wait above the handle, the other handles are hidden and the controls greyed out](docs/screenshots/join-cut-phone.jpg) | ![Part of the Preview screen, at its own size, zoomed to four times the saved pixels on a copy of the courthouse photo resized to 400 pixels wide: the arrow's edge steps in square pixels](docs/screenshots/preview-pixels-phone.jpg) |
+| | |
+|---|---|
+| ![Crop & turn on a phone, the right edge of the crop box held mid-drag: the magnifier sits above and to the left of the finger, shows a snowy peak three times larger, and its centre line falls on the crop edge, with the part to be cropped away shaded](docs/screenshots/loupe-crop-phone.jpg) | ![Part of the Preview screen, at its own size, zoomed to four times the saved pixels on a copy of the courthouse photo resized to 400 pixels wide: the arrow's edge steps in square pixels](docs/screenshots/preview-pixels-phone.jpg) |
 
 ## What's new in 1.1
 
@@ -198,15 +235,16 @@ The 1.0.0 file is kept beside it in [`docs/release/`](docs/release/photo-bench-1
 
 Built by autonomous runs of the go-claude-go skill in Claude Code: version 1.0.0 on
 2026-12-17 and 18, version 1.1.0 on 2026-12-18 from the operator's five requests,
-version 1.2.0 the same evening from three more.
+version 1.2.0 the same evening from three more, and version 1.3.0, started late that
+evening, from four more.
 
-| | Version 1.2.0 | Version 1.1.0 | Version 1.0.0 |
-|---|---|---|---|
-| Time | 4 h 47 min, all active | 4 h 17 min, all active | 10 h 50 min, all active |
-| The operator's part | One message, four answers, one more answer (an added repair round) | One message and four answers | The brief and the design approval |
-| Agents | Claude Opus 5.5 orchestrating, with 12 subagents (11 Opus 5.5, 1 Sonnet 5.5); Codex CLI on `gpt-6.3-astra` reviewing in 3 requests | Claude Opus 5.5 orchestrating, with 30 subagents (25 Opus 5.5, 4 Sonnet 5.5, 1 Haiku 5.5); Codex CLI on `gpt-6.3-astra` reviewing in 3 requests | Claude Fable 5.2 orchestrating, with 41 subagents (39 Opus 5.5, 2 Sonnet 5.5); Codex CLI on `gpt-6.3-astra` reviewing in 3 requests |
-| Output | 1.4 million tokens over 1,647 API responses | 1.9 million tokens over 2,477 API responses | 4.8 million tokens over 3,949 API responses |
-| Metered cost | $162.39 | $180.78 | $431.50 |
+| | Version 1.3.0 | Version 1.2.0 | Version 1.1.0 | Version 1.0.0 |
+|---|---|---|---|---|
+| Time | 2 h 44 min, all active | 4 h 47 min, all active | 4 h 17 min, all active | 10 h 50 min, all active |
+| The operator's part | One message and three answers | One message, four answers, one more answer (an added repair round) | One message and four answers | The brief and the design approval |
+| Agents | Claude Opus 5.5 orchestrating, with 12 subagents (all Opus 5.5); Codex CLI on `gpt-6.3-astra` reviewing in 3 requests | Claude Opus 5.5 orchestrating, with 12 subagents (11 Opus 5.5, 1 Sonnet 5.5); Codex CLI on `gpt-6.3-astra` reviewing in 3 requests | Claude Opus 5.5 orchestrating, with 30 subagents (25 Opus 5.5, 4 Sonnet 5.5, 1 Haiku 5.5); Codex CLI on `gpt-6.3-astra` reviewing in 3 requests | Claude Fable 5.2 orchestrating, with 41 subagents (39 Opus 5.5, 2 Sonnet 5.5); Codex CLI on `gpt-6.3-astra` reviewing in 3 requests |
+| Output | 0.7 million tokens over 1,108 API responses | 1.4 million tokens over 1,647 API responses | 1.9 million tokens over 2,477 API responses | 4.8 million tokens over 3,949 API responses |
+| Metered cost | $88.41 | $162.39 | $180.78 | $431.50 |
 
 Metered cost is Claude Code's session meter at API prices: an estimate on a subscription,
 not a bill. The breakdown by agent and by stage, and what each figure covers, is in
