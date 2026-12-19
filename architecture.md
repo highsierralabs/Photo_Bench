@@ -9,8 +9,8 @@ Status: approved by the operator, 2026-12-17, tag `photo-bench-design-1`. Versio
 (§12, DC-02) asked for and approved by the operator 2026-12-18, tag `photo-bench-design-3`.
 Version 1.3 (§13, DC-04) asked for and approved by the operator 2026-12-18, tag
 `photo-bench-design-4`. Public under the MIT License at the operator's word, 2026-12-19
-(DC-05, A10). Version 1.4 (§14, DC-06, the gallery) proposed 2026-12-19: **awaiting the
-operator's approval**.
+(DC-05, A10). Version 1.4 (§14, DC-06, the gallery) asked for and approved by the operator 2026-12-19 12:51, tag
+`photo-bench-design-5`.
 
 Evidence tags: `[O]` observed in this build on this machine (the prototype's commands and
 figures are in §2.2); `[W]` from a source listed in `AGENTS.md`; `[I]` inferred, not

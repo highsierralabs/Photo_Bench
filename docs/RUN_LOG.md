@@ -763,7 +763,7 @@ a section below the table for each.
 | DC-03 | 2026-12-18 20:36, by the run | A11 (the review count for 1.2, used up), or A2c (ED-11's detail) | The loupe's sharp detail sometimes never arrives while the finger is held still (4 of 12 device runs); the count is used up | Approved 2026-12-18, asked 20:37, answered by 20:38: one more repair and confirmation for this race (A11 amended) | (no new design tag: the count, not the design, changed) |
 | DC-04 | 2026-12-18, by the operator | A2 (OUT-7 and JN-9 carry v1.3 notes; new rows ED-12, ED-13, as A2d), A10 (a 1.3.0 release file), A11 (a review count of its own for 1.3) | Version 1.3: an empty name field that stays empty, a rotate handle on text, Home, a smaller X and checkmark off the join picture | Approved 2026-12-18, between 22:39 and 22:40 | `photo-bench-design-4` |
 | DC-05 | 2026-12-19, by the operator | A10 (delivery: private, nothing public, no licence file) | The repository public under the MIT License, the help screen naming its maker | Agreed and done: public since 2026-12-19, version 1.3.4 | none (no design change beyond A10) |
-| DC-06 | 2026-12-19, by the operator | A1 (a seventh heading), A2e (new rows GL-1 to GL-8), A3 (the gallery's limits), A10 (a 1.4.0 release file), A11 (a review count of its own for 1.4) | Version 1.4: a read-only gallery of one folder the user chooses, through the folder picker, no permission | Proposed as design 5; awaiting approval | `photo-bench-design-5` on approval |
+| DC-06 | 2026-12-19, by the operator | A1 (a seventh heading), A2e (new rows GL-1 to GL-8), A3 (the gallery's limits), A10 (a 1.4.0 release file), A11 (a review count of its own for 1.4) | Version 1.4: a read-only gallery of one folder the user chooses, through the folder picker, no permission | Approved 2026-12-19 12:51 | `photo-bench-design-5` |
 
 ### DC-06: version 1.4, the gallery
 
@@ -790,6 +790,13 @@ Decisions in the design that the operator may want a say in (also in the approva
 subfolders shown as folder tiles inside the chosen folder; newest first by the file's modified
 time (not the date taken); no Share of an original from the gallery; the viewer zooms to 3x of
 a screen-size picture, not to actual pixels; the listing kept in memory only.
+
+Approval, 2026-12-19 12:51: the question "Photo Bench 1.4 gallery design (architecture.md §14,
+plans/T14-gallery.md): approve it? Approving starts the build: I commit each finished unit and
+push to the public repo at the 1.4.0 release, as for 1.3." with the options "Approve and build
+(Recommended)", "Change something", "Stop here"; the answer: "Approve and build (Recommended)".
+That is the operator's standing request, for version 1.4 only, that the orchestrator commit at
+each finished unit and push at the 1.4.0 release; it ends with that release.
 
 ### DC-05: public under the MIT License
 
