@@ -964,6 +964,29 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   shows the hint and the seam drag were run as above).
 - Failed repairs (M14): none.
 
+### M15 (2026-12-19, version 1.3.1, the operator's request after 1.3.0)
+
+The operator, from the phone: "the navigation icons on the join page are split with the back icon on the left and the
+rest of the icons on the right. They should all be together on the left."
+
+- [x] `JoinTopBar`: Back, Undo, Redo, Reset and Home side by side on the left, as in the editor's bar; the title (shown
+  only when it fits whole) takes the flexible gap, 8 dp after Home; Preview and Next stay on the right. No behaviour
+  changed, and `TopBarFit` is unchanged (the same seven items, the same widths).
+- [x] `JoinRepairTest.topBarFitsNarrowWidths` encoded the old order (48 dp steps from Undo to Preview). It now asks for
+  48 dp steps from Back to Home, Back within 12 dp of the left, at least 48 dp between Home and Preview, Next within
+  12 dp after Preview and of the right edge. The first full run on the new layout failed that case as written (the old
+  48 dp step from Home to Preview); the old layout fails the new gap rule (Home to Preview was 8 dp), not run.
+- [x] `node scripts/check-task.mjs T07 --device --on phone`, whole module first: "JVM 98/98 passed", "device 13/15
+  passed", the bench skipped by its assumption and that one case failing; after the test's update,
+  `--class ...JoinRepairTest`: "device 2/2 passed", "CHECK PASS T07", with "411 dp: buttons at
+  8.4/56.4/104.4/152.4/200.4/305.5/349.3 dp, Next 57.9 dp wide; 320 dp: buttons at 6.1/49.9/93.7/137.5/181.3/225.9/267.8
+  dp, Next 48.0 dp wide; 411 dp at font 1.3: buttons at 8.4/56.4/104.4/152.4/200.4/299.0/342.9 dp, Next 64.4 dp wide".
+- [x] **Looked at on phone** (`.tmp/T07/bar-v131.png`, the debug host, portrait): Back, Undo, Redo, Reset, Home together
+  at the left, a gap, the eye and "Next" at the right; the picture area as before.
+- Not tried for M15: landscape, RTL and the tablet (the layout code is the same Row in each; the RTL case ran in the
+  whole-module run above and passed).
+- Failed repairs (M15): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-18 (M14). Material 3 1.4's `IconButton` reports 40 dp semantics bounds inside its 48 dp layout slot (the

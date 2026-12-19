@@ -290,20 +290,9 @@ private fun TopBar(
         }
     }
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        // v1.3.1 (operator, 2026-12-19): Back, Undo, Redo, Reset and Home together on the left, as in the editor's bar;
+        // the title takes the gap, then Preview and Next on the right.
         slotted { IconButton(onClick = onBack, modifier = Modifier.testTag(JoinTags.BACK)) { Icon(painterResource(BenchIcons.Back), "Back") } }
-        // v1.2: "4 pictures" (was "Join 4 pictures", cut to "Join 4 pictur..." beside six buttons on a phone in portrait).
-        // v1.3: with Home there are eight items and it read "2 pict...": the title shows only when it fits whole, else the
-        // slot stays empty. TalkBack hears "Join N pictures" either way.
-        val title = "$count pictures"
-        val style = MaterialTheme.typography.titleMedium
-        val measurer = rememberTextMeasurer()
-        BoxWithConstraints(
-            Modifier.weight(1f).clearAndSetSemantics { contentDescription = "Join $count pictures" },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            val need = remember(title, style, measurer) { measurer.measure(title, style, maxLines = 1, softWrap = false).size.width }
-            if (need <= constraints.maxWidth) Text(title, style = style, maxLines = 1, softWrap = false, modifier = Modifier.testTag(JoinTags.TITLE))
-        }
         slotted { IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag(JoinTags.UNDO)) { Icon(painterResource(BenchIcons.Undo), "Undo") } }
         slotted { IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag(JoinTags.REDO)) { Icon(painterResource(BenchIcons.Redo), "Redo") } }
         slotted { IconButton(onClick = onReset, enabled = canReset, modifier = Modifier.testTag(JoinTags.RESET_ALL)) { Icon(painterResource(BenchIcons.ResetAll), "Reset") } }
@@ -312,6 +301,19 @@ private fun TopBar(
             IconButton(onClick = onHome, enabled = canHome, modifier = Modifier.testTag(JoinTags.HOME)) {
                 Icon(painterResource(BenchIcons.Home), stringResource(UiR.string.pb_home))
             }
+        }
+        // v1.2: "4 pictures" (was "Join 4 pictures", cut to "Join 4 pictur..." beside six buttons on a phone in portrait).
+        // v1.3: with Home there are eight items and it read "2 pict...": the title shows only when it fits whole, else the
+        // slot stays empty. TalkBack hears "Join N pictures" either way.
+        val title = "$count pictures"
+        val style = MaterialTheme.typography.titleMedium
+        val measurer = rememberTextMeasurer()
+        BoxWithConstraints(
+            Modifier.weight(1f).padding(start = 8.dp).clearAndSetSemantics { contentDescription = "Join $count pictures" },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val need = remember(title, style, measurer) { measurer.measure(title, style, maxLines = 1, softWrap = false).size.width }
+            if (need <= constraints.maxWidth) Text(title, style = style, maxLines = 1, softWrap = false, modifier = Modifier.testTag(JoinTags.TITLE))
         }
         // ED-10: Preview beside Next (look at the result, then go on with it).
         slotted {

@@ -211,8 +211,13 @@ class JoinRepairTest {
                     label == null && !described -> problems += "$name: Next shows no label and has none for TalkBack"
                 }
                 if (width == null && scale == null) {
-                    // As before M14: 48 dp slots (40 dp buttons) from Undo to Preview, then Material's labelled text button.
-                    for (i in 2 until 6) if (abs(b[i].left - b[i - 1].left - 48f * dens) > 1f) problems += "$name: ${tags[i]} is %.1f dp after ${tags[i - 1]}, not 48".format((b[i].left - b[i - 1].left) / dens)
+                    // v1.3.1: 48 dp slots (40 dp buttons) from Back to Home, together on the left; the title's gap; Preview in
+                    // the slot before Material's labelled text button.
+                    for (i in 1..4) if (abs(b[i].left - b[i - 1].left - 48f * dens) > 1f) problems += "$name: ${tags[i]} is %.1f dp after ${tags[i - 1]}, not 48".format((b[i].left - b[i - 1].left) / dens)
+                    if (b[0].left > 12f * dens) problems += "$name: Back starts %.1f dp from the left".format(b[0].left / dens)
+                    if (b[5].left - b[4].right < 48f * dens) problems += "$name: no gap between Home and Preview (%.1f dp)".format((b[5].left - b[4].right) / dens)
+                    if (b[6].left - b[5].right > 12f * dens) problems += "$name: Next is %.1f dp after Preview".format((b[6].left - b[5].right) / dens)
+                    if (limit - b[6].right > 12f * dens) problems += "$name: Next ends %.1f dp from the right".format((limit - b[6].right) / dens)
                     if (label == null || next.width - labelW < 24f * dens - 1f) problems += "$name: Next is not the labelled text button ($next, label $labelW px)"
                 }
                 lines += "$name: buttons at %s dp, Next %.1f dp wide (label %s)".format(b.joinToString("/") { "%.1f".format(it.left / dens) }, next.width / dens, if (label != null) "%.1f dp".format(labelW / dens) else "icon")
