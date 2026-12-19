@@ -721,6 +721,14 @@ planted-fault pass):
   passed`, `checks/: 2 passed, 0 failed, 0 skipped` (restore-v11 173 s, restore 237 s), `CHECK PASS T10` in 744 s.
   `plans-check --unowned`: OK; `deps-check`: OK (15 modules). Lease released.
 - Failed repairs (M11): none.
+- [x] 2026-12-18, after gate run 2 over 3a8ec88: `JoinPreviewAndCutThroughTheAppTest` failed "the part to cut is not darker
+  during the drag (red)" (red ffff0000 -> ff3d4752). Reproduced on phone (`.tmp/T10/v12/look/g2-held.png`): the shade is
+  drawn; since 65e78e8 the "296 px" label sits below the handle, on the case's fixed sample point. Not a product defect. The
+  case now places its red sample from the positions: the finger's rest point (a 90 dp drag), the label's reach (centred on
+  the dragged handle, at most 48 dp either side), the band's left edge read from the screen, and a row checked clear of the
+  loupe through `LoupePlacement`. Passing: "finger x 129, label reach to 255, band from 349; ... band (373) ffffff00 ->
+  ff737300, red (299) ffff0000 -> ff730000". Planted G5 (no shade, `drawCutShade` returns at once, SHA-256 restored equal):
+  "the part to cut is not darker during the drag (band)", red ffff0000 -> ffff0000.
 
 ## 9. Surprises and discoveries
 

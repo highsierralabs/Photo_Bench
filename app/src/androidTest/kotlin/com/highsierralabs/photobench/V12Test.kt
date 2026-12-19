@@ -405,6 +405,9 @@ class JoinPreviewAndCutThroughTheAppTest {
         E2E.cleanUp(before)
     }
 
+    /** Half the widest "N px" cut label ("9999 px" at 14 sp plus 16 dp of padding is about 72 dp), with room. */
+    private val LABEL_HALF_DP = 48.0
+
     private val red = TestPictures.RED
     private val yellow = TestPictures.YELLOW
     private val green = TestPictures.GREEN
@@ -492,17 +495,33 @@ class JoinPreviewAndCutThroughTheAppTest {
         val (seamX, midY, rowY) = seam()
         val handle = Vec2(seamX - 6.0 * density, midY.toDouble())
         val inBand = seamX - (3 * density).roundToInt()
-        val inRed = seamX - (40 * density).roundToInt()
+        // Where the finger will rest, and what the screen draws over the cut part there besides the shade: the "N px" label,
+        // centred on the dragged handle (which follows the finger), at most LABEL_HALF wide either side of it; and the
+        // loupe, where LoupePlacement puts it for that finger. The red sample sits right of the label's reach, left of the
+        // band, on a row the loupe does not cover.
+        val fingerAt = handle + Vec2(-90.0 * density, 0.0)
+        val bandLeft = V12.shot { b -> (0 until seamX).lastOrNull { !PixelProbe.matches(b.getPixel(it, rowY), yellow, 40) }?.plus(1) ?: seamX }
+        val labelRight = fingerAt.x + LABEL_HALF_DP * density
+        val inRed = ((labelRight + bandLeft - 2 * density) / 2).roundToInt()
+        assertTrue("no room in the cut part between the label's reach ($labelRight) and the band ($bandLeft)", inRed > labelRight + 2 && inRed < bandLeft - 2 * density)
+        val vp = E2E.bounds(JoinT.VIEWPORT)
+        val loupe = LoupePlacement.centre(
+            vp.width().toFloat(), vp.height().toFloat(), Offset((fingerAt.x - vp.left).toFloat(), (fingerAt.y - vp.top).toFloat()), LoupeInsets.Zero,
+            LoupeDefaults.Diameter.value * density, LoupeDefaults.FingerOffset.value * density,
+        )
+        fun clearOfLoupe(x: Int) = Math.hypot(x - (vp.left + loupe.x).toDouble(), rowY - (vp.top + loupe.y).toDouble()) > (LoupeDefaults.Diameter.value / 2 + 6) * density
+        assertTrue("the red sample ($inRed, $rowY) is under the loupe", clearOfLoupe(inRed))
+        assertTrue("the band sample ($inBand, $rowY) is under the loupe", clearOfLoupe(inBand))
         val bandBefore = pixel(inBand, rowY)
         val redBefore = pixel(inRed, rowY)
         HeldFinger(handle).use { f ->
-            f.moveTo(handle + Vec2(-60.0 * density, 0.0), 600)
+            f.moveTo(fingerAt, 700)
             f.hold(600)
             E2E.settle(300)
             val (seamDuring, _, _) = seam()
             val bandDuring = pixel(inBand, rowY)
             val redDuring = pixel(inRed, rowY)
-            TestReport.line("T10 JN-9: held: seam at $seamX then $seamDuring; band %08x -> %08x, red %08x -> %08x".format(bandBefore, bandDuring, redBefore, redDuring))
+            TestReport.line("T10 JN-9: held: finger x %.0f, label reach to %.0f, band from %d; seam at $seamX then $seamDuring; band (%d) %08x -> %08x, red (%d) %08x -> %08x".format(f.at.x, labelRight, bandLeft, inBand, bandBefore, bandDuring, inRed, redBefore, redDuring))
             assertTrue("the cards moved during the held drag (seam $seamX, now $seamDuring)", abs(seamDuring - seamX) <= 2)
             assertTrue("the part to cut is not darker during the drag (band)", V12.luma(bandDuring) < 0.75 * V12.luma(bandBefore))
             assertTrue("the part to cut is not darker during the drag (red)", V12.luma(redDuring) < 0.75 * V12.luma(redBefore))
