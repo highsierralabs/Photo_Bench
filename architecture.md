@@ -7,6 +7,8 @@ no metadata, and send it on. Offline and private: no accounts, no cloud, no netw
 Status: approved by the operator, 2026-12-17, tag `photo-bench-design-1`. Version 1.1
 (§11, DC-01) approved by the operator 2026-12-18, tag `photo-bench-design-2`. Version 1.2
 (§12, DC-02) asked for and approved by the operator 2026-12-18, tag `photo-bench-design-3`.
+Version 1.3 (§13, DC-04) asked for and approved by the operator 2026-12-18, tag
+`photo-bench-design-4`.
 
 Evidence tags: `[O]` observed in this build on this machine (the prototype's commands and
 figures are in §2.2); `[W]` from a source listed in `AGENTS.md`; `[I]` inferred, not
@@ -80,11 +82,13 @@ these rows.
 | ED-8 | **(v1.1)** Circle marks: placed by a tap (a default size) or by a drag outward from the centre; resized by dragging a handle on the edge; moved, restyled (colour, width, filled or outline), deleted and undone like every other mark (ED-5, ED-6); drawn round on the picture as placed, and thereafter treated as paint (D-25: a later unlocked resize may stretch it, as the saved file shows) |
 | ED-9 | **(v1.1)** Reset, beside Undo and Redo in the editor and on the join screen, returns the document to the state it was in when it was opened (for a join: the pictures, their order and the layout it started with). It is one step in the history: Undo takes it back. It asks nothing first and is disabled when there is nothing to reset |
 | JN-8 | **(v1.1)** Handles at the outer ends: besides the seam handles (JN-6), the ends of the joined picture carry handles without a cell being selected first (the left and right ends of a row, the top and bottom ends of a column, and every outer edge of a grid's border cells). Dragging one trims that picture's outer edge and the layout closes up, as a seam trim does (since v1.2, when the cut is accepted, JN-9) |
-| OUT-7 | **(v1.1)** The save sheet shows the file name it will use, in a field the user can change. The suffix follows the format and is not part of the field; characters a file name cannot hold are refused with a message; an empty field falls back to the default name; when the name is taken the stored name gets a number, and the result says the name actually stored |
+| OUT-7 | **(v1.1)** The save sheet shows the file name it will use, in a field the user can change. The suffix follows the format and is not part of the field; characters a file name cannot hold are refused with a message; an empty field falls back to the default name; when the name is taken the stored name gets a number, and the result says the name actually stored. **(v1.3, DC-04)** A field the user has cleared shows nothing inside it (no greyed default name); the line under it says what the file will be called |
 | OUT-8 | **(v1.1)** A metadata viewer: on the "Remove metadata" screen an (i) beside each picture's name opens every metadata value the app can read in that file, grouped by kind (location as coordinates and altitude, with no map; camera and lens; dates; capture settings; serial numbers and owner; software; the other EXIF fields; IPTC; comments; XMP as text), and for blocks it does not decode (content credentials, gain map, maker notes, thumbnail, unknown segments) that they are present and their size. Read-only and offline: the app logs, copies and stores none of the values. JPEG, PNG and WebP are read by the app's own parser; HEIC as far as AndroidX ExifInterface reads it |
 | ED-10 | **(v1.2)** Preview: a Preview button in the editor and on the join screen opens the picture full screen as it would be saved (crop, turn, flip, straighten and marks; for a join, the joined picture with its gap, background and border), with no controls over it. Pinch to zoom about the fingers, drag to pan, double-tap to zoom in at that point or back out to the whole picture; from the whole picture up to 4x actual pixels (four screen pixels per pixel of the saved picture), detail sharp at every zoom, single pixels shown as crisp squares past actual size. Back or a close button returns to the screen as it was. Read-only: it changes nothing in the document or its history |
 | ED-11 | **(v1.2)** Crop magnifier: while a finger drags a crop handle in the editor (an edge or a corner), and while it drags any trim handle on the join screen (seam, end, or a selected picture's four), a round magnifier shows the area where the crop line meets the finger, magnified about 3x, with the crop line drawn through its centre (two lines meeting at the centre for a corner). It sits above and to the left of the finger, moves to the right side when it would pass the left edge of the screen and below the finger when it would pass the top, and follows the finger until it lifts. Detail inside it is drawn from the full-resolution picture where the screen's copy is not sharp enough |
-| JN-9 | **(v1.2)** Cut, then confirm, on the join screen. While a trim handle (seam, end, or a selected picture's four) is dragged, the pictures keep their sizes and places and a shade covers the part of that picture that would be cut. On lift, the cut stays shaded and an X and a checkmark appear above the handle: the checkmark applies the cut, one undoable step, and the pictures join up as JN-6 says; the X drops it and the picture is as it was. A drag only cuts further in from the edge as it stands; a part already cut comes back by Undo or Reset (ED-9). One cut is pending at a time |
+| JN-9 | **(v1.2)** Cut, then confirm, on the join screen. While a trim handle (seam, end, or a selected picture's four) is dragged, the pictures keep their sizes and places and a shade covers the part of that picture that would be cut. On lift, the cut stays shaded and an X and a checkmark appear above the handle: the checkmark applies the cut, one undoable step, and the pictures join up as JN-6 says; the X drops it and the picture is as it was. A drag only cuts further in from the edge as it stands; a part already cut comes back by Undo or Reset (ED-9). One cut is pending at a time. **(v1.3, DC-04)** The X and the checkmark are a plain red X and a plain green checkmark with no solid backing, and they never cover the joined picture: for a vertical cut line they sit above the picture, level with the line, the X beside the checkmark; for a horizontal cut line they sit at the picture's right, level with the line, the X above the checkmark. Room for them is kept free above and at the right of the join at all times, so nothing moves when a cut starts |
+| ED-12 | **(v1.3)** A selected text mark has a rotate handle, drawn like the circle's handle (ED-8). Dragging it turns the text about its centre to follow the finger; within about 4 degrees of level (0, 90, 180 or 270 degrees) it snaps to exactly level. The text's size, colour and backing stay as they are. One drag is one step in the history (ED-6), and the saved file shows the text at the angle the screen shows (ED-7) |
+| ED-13 | **(v1.3)** Home: a Home button right of Reset (ED-9), in the editor and on the join screen, goes straight to the app's home screen. When the open picture or join has changes that are not saved, it first asks whether to discard them (the question Back asks); with nothing unsaved it asks nothing |
 
 ### Non-goals and gaps
 
@@ -433,6 +437,7 @@ change it and records why in the decision log (§9).
 | A2 | The requirements IN-1 to PL-5 as worded in §1, which are the brief's with five additions marked **(design)**: unsupported types are refused with a message (IN-4); content credentials and gain-map data are removed as metadata (OUT-4); a cleaned copy of a picture stored sideways keeps its orientation field and nothing else (OUT-5); what process death restores (PL-4); targetSdk written as 36 (PL-5). The numbers and methods in §5 and §6 are targets, not part of this row | §1 |
 | A2b | **(v1.1, DC-01)** The requirements ED-8, ED-9, JN-8, OUT-7 and OUT-8 as worded in §1 | §1 |
 | A2c | **(v1.2, DC-02)** The requirements ED-10, ED-11 and JN-9 as worded in §1, and the v1.2 notes on JN-6 and JN-8 | §1 |
+| A2d | **(v1.3, DC-04)** The requirements ED-12 and ED-13 as worded in §1, and the v1.3 notes on OUT-7 and JN-9 | §1 |
 | A3 | The non-goals stay non-goals: no Ultra HDR output, no filters or adjustments, no shapes beyond arrows, lines and (DC-01) circles, no layers or stickers, no keep-metadata option, no RAW, GIF animation or video, no batch editing apart from OUT-5, no Play Store, cloud or network, no "Edit with" or "Open with" | §1 |
 | A4 | Kotlin, Jetpack Compose with Material 3, and AndroidX, built with the Gradle wrapper; no NDK | §2 |
 | A5 | Third-party libraries shipped in the app: none. Adding one (Apache-2.0 or MIT only) changes this row. Test-only tools that never ship: JUnit 4 (EPL-1.0) and Hamcrest (BSD-3-Clause), which the AndroidX test runner needs | §2 |
@@ -440,8 +445,8 @@ change it and records why in the decision log (§9).
 | A7 | Private by construction: originals are never modified, saves go only through MediaStore to `Pictures/Photo Bench/`, every saved file passes through the metadata stripper, and nothing in the app can reach the network | §1, §3 |
 | A8 | Devices: the run may install its own builds on the operator's Pixel 9 Pro XL and tablet when they are connected, changes no setting and no other app on them, and never touches the old Pixel XL | the brief, section 5 |
 | A9 | The operator's test photos never enter the repository, a tracked file, a review packet or a report that leaves the machine; the signing keystore and its passwords live outside the repository | the brief, sections 5 and 7 |
-| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk`; **(DC-01)** version 1.1 at `docs/release/photo-bench-1.1.0.apk`, signed with the same key, beside the 1.0.0 file, committed and pushed when built; **(DC-02)** version 1.2 at `docs/release/photo-bench-1.2.0.apk` on the same terms | the brief, sections 2 and 7 |
-| A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures. **(DC-01)** Version 1.1 gets the same count of its own, on what changed since `photo-bench-v1.0.0`; **(DC-02)** version 1.2 likewise, on what changed since `photo-bench-v1.1.0`; **(DC-03)** plus one more repair and its confirmation, for the loupe detail race only | the brief, section 2 |
+| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk`; **(DC-01)** version 1.1 at `docs/release/photo-bench-1.1.0.apk`, signed with the same key, beside the 1.0.0 file, committed and pushed when built; **(DC-02)** version 1.2 at `docs/release/photo-bench-1.2.0.apk` on the same terms; **(DC-04)** version 1.3 at `docs/release/photo-bench-1.3.0.apk` on the same terms | the brief, sections 2 and 7 |
+| A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures. **(DC-01)** Version 1.1 gets the same count of its own, on what changed since `photo-bench-v1.0.0`; **(DC-02)** version 1.2 likewise, on what changed since `photo-bench-v1.1.0`; **(DC-03)** plus one more repair and its confirmation, for the loupe detail race only; **(DC-04)** version 1.3 gets the same count of its own (one round, one confirmation, one reserve), on what changed since `photo-bench-v1.2.0` | the brief, section 2 |
 
 ## 8. Task decomposition
 
@@ -717,3 +722,79 @@ milestone, written by its executor before its first line of code. Order:
 The planted-fault pass of §6 repeats for the new paths only: a preview that draws the
 source instead of the output, a loupe line off by its own width from the edge, and a
 checkmark that trims the opposite edge.
+
+## 13. Version 1.3
+
+Asked for by the operator on 2026-12-18, after trying 1.2.0 by hand ("Everything works as
+expected"), and approved with three answers the same evening (DC-04 in `docs/RUN_LOG.md`,
+with their words). Two additions, ED-12 and ED-13 in §1, and two changes of behaviour at
+their request: the save name field (OUT-7) and the place and look of the join's X and
+checkmark (JN-9). Everything else above still holds.
+
+### 13.1 Design
+
+- **The empty name field (OUT-7, T08).** The field's greyed placeholder showed the default
+  name inside a cleared field, so it looked as if clearing had not worked. The field shows
+  no placeholder; the line under it ("Left empty, it is saved as ...") stays the only place the
+  default appears. Nothing else about naming changes.
+- **The text rotate handle (ED-12, T06).** No contract change: a mark's `affine` may
+  already hold a rotation (D-03). A selected text (not a draft being typed, unless it is
+  simple to include) shows a handle drawn like the circle's: starting value, on a short
+  stem from the middle of the selection outline's top edge, turning with the text, moved to
+  another side of the outline when that place is off the visible picture. A drag on it
+  turns the mark about its local origin (the text block's centre) by the change in the
+  finger's angle about that centre, as seen on screen, so a flipped or turned picture
+  turns the text the way the finger goes. The angle on screen snaps to a multiple of 90
+  degrees within 4 degrees (starting value). The drag is one history step, proposed live
+  like a move. The handle has the circle's touch size, its back-gesture exclusion near a
+  side edge, and a TalkBack label.
+- **Home (ED-13, T13, T05, T07, T10).** T13 adds a Home icon and its label to `ui/common`.
+  T05 adds a Home button right of Reset in the editor's top bar, sending a new
+  `EditorEvent.Home`; T07 adds one in the join's top bar, through a new `onHome` callback
+  of `JoinScreen`. Both are disabled while a gesture or a pending cut (JN-9) holds the
+  screen, as Next and Reset are. T10 wires them to the app's existing guard: the same
+  unsaved-changes test and the same question as Back, then the flow ends at the home
+  screen (`endFlow(toHome = true)`), for an editor reached from a join too, and for a flow
+  that came in by a share. "Home" means the app's own home screen, not Android's.
+- **The X and the checkmark (JN-9, T07).** Plain glyphs: `BenchIcons.Drop` tinted red and
+  `BenchIcons.Accept` tinted green (colours chosen to read on the screen's surface in light
+  and dark, since they no longer sit on the picture), no disc or shadow behind them, at
+  least 48 dp touch targets around a smaller glyph (starting value 28 dp). The join's fit
+  keeps a strip free above the joined picture and one at its right at all times (starting
+  value 56 dp each, inside the canvas), so the picture never moves when a cut starts. A
+  vertical cut line (a column seam, a row's ends, a cell's left or right edge): X then
+  checkmark side by side in the top strip, centred on the line's x, held inside the
+  canvas. A horizontal line: X over the checkmark in the right strip, centred on the
+  line's y. The handle's own place does not change.
+
+### 13.2 Tasks
+
+The paths stay with the plans that own them (§8); each plan gets a "Version 1.3"
+milestone, written by its executor before its first line of code. Order:
+
+1. **T00** alone: version 1.3.0 (versionCode 4), and any script change the new cases need.
+2. In parallel: **T08** (the name field), **T06** (the rotate handle), **T13** (the Home
+   icon), **T07** (the X and checkmark, the reserved strips). T05 and T07's Home button
+   follow T13.
+3. **T05** and **T07**'s second part: the Home buttons.
+4. **T10**: the wiring, end-to-end cases (clear the name and see an empty field; rotate a
+   text, save, and find the text turned in the file; Home with and without unsaved changes,
+   from the editor and the join; a join cut showing X and checkmark off the picture for a
+   vertical and a horizontal line), the release build.
+5. The gate, a stranger's pass over the four changes on the release build, fixes by owner,
+   review round 1 (Codex) on the diff since `photo-bench-v1.2.0`, one batch of repairs, the
+   confirmation, then **T12**: the 1.3.0 APK, README and `docs/BUILD.md`, stills of the
+   changes (generated pictures only), the release checks, tag `photo-bench-v1.3.0`, push.
+
+### 13.3 Verification of the additions
+
+| Id | Check | Where |
+|---|---|---|
+| OUT-7 (v1.3) | Device: clear the field; the field's text node is empty and no node inside the field shows the default; the line under it names the default; Save stores the default name | phone AVD |
+| ED-12 | Unit: the angle from a handle drag about the centre, the snap both sides of level and at 90, a flipped and a turned picture, one history step, undo. Device: a held drag on the handle turns the drawn text; the saved file shows the text turned (a coloured bar of text read by its bounding direction) | JVM; phone AVD |
+| ED-13 | Device: Home with nothing changed goes straight home; with an edit it asks, Keep stays, Discard goes home; from an editor reached from a join it ends the whole flow; Home is right of Reset | phone AVD |
+| JN-9 (v1.3) | Unit: the button placement for vertical and horizontal lines, near the canvas ends. Device: with a cut pending on a vertical seam the two buttons' bounds lie above the picture's top and side by side; on a horizontal seam at its right, X above; neither overlaps the picture; the cells' screen rectangles are the same before, during and after the drag | JVM; phone AVD |
+
+The planted-fault pass of §6 repeats for the new paths only: a field that shows the
+default as its text, a rotate drag that turns the opposite way, a Home that skips the
+question, and buttons drawn over the picture.

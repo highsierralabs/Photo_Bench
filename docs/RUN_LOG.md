@@ -603,6 +603,18 @@ Times read from the clock, 2026-12-18.
 - 20:49 to 21:02, gate run 4 over `b697553`: GATE PASS in 12 min 41 s (over budget, QUALIFY). JVM 776/776; device app 18/18, testing 14/14 plus one two-phase, ui/common 9/10 and join 12/13 (a bench each, skipped without its argument), testing-ui 1/1, imaging 11/11, editor 15/15, markup 6/6, save 10/10, clean 5/5; both restore checks passed. Its release APK is the shipped one: 3,248,631 bytes, SHA-256 `0aff118f...77fda777`. 21:03, the tablet and Android 10 smoke started on that tree; T12 resumed for part 2 (the APK, the stills, the release checks).
 - 21:03 to 21:09, the release smoke over `b697553`: tablet SMOKE PASS (14 cases); Android 10 SMOKE PASS (14 cases, dark mode skipped, needs API 31).
 
+### Version 1.3 (DC-04)
+
+Times read from the clock, 2026-12-18.
+
+- The 1.2.0 closeout report went out after 21:22; the run waited for the operator. Their
+  message (DC-04) was read at 22:39, with the tree clean at `9a5f260`. Three questions were
+  asked at once and answered by 22:40.
+- 22:39, version 1.3 starts. Main session `claude-opus-5-5` (the usage log's model id).
+  Usage log: `cost.total_cost_usd` 781.66 USD (this session since the 1.0 work; the 1.3
+  figure is the difference at the end), weekly meter 12%. Subagents on Opus 5.5 unless a
+  line says otherwise. `architecture.md` §1, §7 and §13 written for design 4.
+
 ## Design changes
 
 Requests to change something under "What is agreed" in architecture.md. One row each, and
@@ -613,6 +625,48 @@ a section below the table for each.
 | DC-01 | 2026-12-18, by the operator | A2 (new rows ED-8, ED-9, JN-8, OUT-7, OUT-8, as A2b), A3 (circles are no longer a non-goal), A10 (a 1.1.0 release file), A11 (a review count of its own for 1.1) | Version 1.1: five additions asked for after the operator's hand check of 1.0.0 | Approved 2026-12-18, between 06:54 and 06:57 | `photo-bench-design-2` |
 | DC-02 | 2026-12-18, by the operator | A2 (new rows ED-10, ED-11, JN-9, as A2c, and a note on JN-6 and JN-8: a join trim closes up when accepted, not during the drag), A10 (a 1.2.0 release file), A11 (a review count of its own for 1.2) | Version 1.2: preview, crop magnifier, cut-then-confirm on the join screen | Approved 2026-12-18, between 16:35 and 16:40 | `photo-bench-design-3` |
 | DC-03 | 2026-12-18 20:36, by the run | A11 (the review count for 1.2, used up), or A2c (ED-11's detail) | The loupe's sharp detail sometimes never arrives while the finger is held still (4 of 12 device runs); the count is used up | Approved 2026-12-18, asked 20:37, answered by 20:38: one more repair and confirmation for this race (A11 amended) | (no new design tag: the count, not the design, changed) |
+| DC-04 | 2026-12-18, by the operator | A2 (OUT-7 and JN-9 carry v1.3 notes; new rows ED-12, ED-13, as A2d), A10 (a 1.3.0 release file), A11 (a review count of its own for 1.3) | Version 1.3: an empty name field that stays empty, a rotate handle on text, Home, a smaller X and checkmark off the join picture | Approved 2026-12-18, between 22:39 and 22:40 | `photo-bench-design-4` |
+
+### DC-04: version 1.3
+
+Raised by the operator, not by the run, after they tried 1.2.0 by hand. Their message,
+word for word:
+
+> Everything works as expected. Next round of feedback: When you go to save a file if you
+> blank out the file name the cursor goes all the way back to the left but the file name
+> still appears in the box until you start typing. It already says below it what the file
+> name will be renamed to if left empty. When the user clears it it should remain blank.
+>
+> I markup when selected the text should have a handle (like the circle has when
+> selected) that lets the text angle be changed.
+>
+> At the top to the right of the reset button add a home button that goes directly to the
+> home screen (asking first if you want to discard the changes).
+>
+> On the join page the X and checkmark are a bit big. Especially with the solid circle
+> backing them. They should be a simple red X and green checkmark. They should also not
+> cover the image being edited. They should appear above the image (x beside the
+> checkmark) when selecting a vertical seam and to the side of the image (x above the
+> checkmark) when selecting a horizontal seam.
+
+The orchestrator put three questions (AskUserQuestion), recommended option first; the
+answers, word for word:
+
+| Question | Options offered | Answer |
+|---|---|---|
+| How should I run it? | Build, commit, push (Recommended); Design first, then build; Build, local commits only | "Build, commit, push (Recommended)" |
+| The rotate handle on selected text: how should it turn the text? | Rotate, snapping level (Recommended); Rotate freely; Rotate and resize | "Rotate, snapping level (Recommended)" |
+| Where should the space for the join's X and checkmark come from? | Always reserved (Recommended); Made during a cut | "Always reserved (Recommended)" |
+
+The first answer is the operator's approval of the design change and their standing
+request, for version 1.3 only, that the orchestrator commit at each finished unit and
+push to the private remote at the release. It ends with the 1.3.0 release. The third
+question's text named the sides: above for a vertical seam, at the right for a horizontal
+one. Read by the orchestrator, recorded in `architecture.md` §13: "the home screen" is the
+app's own; Home asks only when something is unsaved, with Back's question; "a vertical
+seam" covers every vertical cut line (ends and a selected picture's left and right edges
+too). "Everything works as expected" is their hand check of 1.2.0 on their phone: by hand,
+nothing measured, and which of the closeout checklist's items they tried is not known.
 
 ### DC-03: the loupe detail race, with the count used up
 

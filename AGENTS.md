@@ -139,7 +139,8 @@ below as whoever the operator has put in charge of a change. **Version 1.1** (DC
 and released as 1.1.0 the same day; that request ended with that release. **Version 1.2**
 (DC-02, `architecture.md` §12) was built the same way, at the operator's request of
 the afternoon of 2026-12-18, and released as 1.2.0 the same evening; that request ended
-with that release, and commits and pushes are again made only when the operator asks. What follows is how the
+with that release. **Version 1.3** (DC-04, `architecture.md` §13) is being built the same way, at
+the operator's request of the evening of 2026-12-18; that request ends with the 1.3.0 release. What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The
