@@ -790,6 +790,20 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   this repair left (below).
 - Failed repairs (M11): none.
 
+### Reserve repair after the confirmation round, M12 (2026-12-18, 19:54 to 20:05): stopped, a limit
+
+- Regressions (a) and (b) of `review-8.out`. Measured (`.tmp/T07/m12/measure.txt`): with only the cut edge trimmed (at
+  the cut line) the grid's new cell aspect makes the cut picture's window longer than its unshaded part along the cut, by
+  98.0 px in (a) (2000x1000 + three 1000x1000, 200 px off the right) and 44.2 px in (b) (1200x4000 + three 1500x3000,
+  200 px off the bottom). A fill offset only moves that window, so hidden pixels must show at the far edge whatever it is.
+  (a)'s rule (no trim but the cut edge) and JN-9's (no hidden pixel) cannot both hold inside `feature/join`; by the brief,
+  stopped, `Cut.kt` left as committed (`65e78e8`), no code changed. Needs: the Fill cell aspect not following a cut
+  (§11's `cellAspect` note), a `core/join` and model change.
+- D-39 figures, M11 rule: four 1000x1000, 500 px off the right: the window keeps 594.5 of the unshaded 1000 px height,
+  40.5% lost (the reviewer's figure); the host's 2x2 (1200x800, 600x900, 800x800, 1000x500), 200 px off the first card's
+  right: 709.7 of 800, 11.3% lost; (a): 0.8%; (b): 0.0% across, but its far edge moves 1.45 px (rounding).
+- `node scripts/check-task.mjs T07 --device --on phone4`: JVM 82/82, device 12/13 and the bench skipped, CHECK PASS T07.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. `device.mjs input tap` does nothing on this screen: adb's `input tap` sends DOWN and UP in the same
