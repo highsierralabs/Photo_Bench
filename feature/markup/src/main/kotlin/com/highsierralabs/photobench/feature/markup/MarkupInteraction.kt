@@ -132,6 +132,14 @@ class MarkupInteraction(
         class Resize(val start: EditDoc, val mark: Mark.Circle, val centre: Vec2, val d0: Double, val scale: Double) : Gesture {
             var proposed: EditDoc? = null
         }
+        /**
+         * (ED-12) The selected text's rotate handle is dragged: the text turns on screen about its centre [centre] by the change
+         * of the finger's angle [beta0]; [alpha0] is the screen angle of its local +x axis at the start; [side] the outline
+         * edge the handle sits on, kept for the whole drag.
+         */
+        class Rotate(val start: EditDoc, val mark: Mark.Text, val centre: Vec2, val beta0: Double, val alpha0: Double, val side: Int) : Gesture {
+            var proposed: EditDoc? = null
+        }
     }
 
     private var gesture: Gesture? = null
@@ -410,6 +418,89 @@ class MarkupInteraction(
         return (at - h).length <= HANDLE_TOUCH_DP * density()
     }
 
+    // ------------------------------------------------------------------ the text rotate handle (ED-12)
+
+    /** The selected committed text (typed content applied), or null; a new text being typed has no rotate handle. */
+    fun selectedTextForRotate(): Mark.Text? {
+        val d = state.draft
+        if (d != null && d.isNew) return null
+        if (state.selectedId == null) return null
+        return selectedMark() as? Mark.Text
+    }
+
+    /**
+     * A text's rotate handle on [side] of its selection outline (0 top, 1 bottom, 2 right, 3 left, in the text's own
+     * terms, so it turns with the text): the edge's middle (the stem's foot) and the knob, a stem's length outward.
+     */
+    private fun rotateStemAt(m: Mark.Text, side: Int): Pair<Vec2, Vec2> {
+        val q = selectionQuad(m)
+        val (a, b) = when (side) {
+            0 -> q[0] to q[1]
+            1 -> q[2] to q[3]
+            2 -> q[1] to q[2]
+            else -> q[3] to q[0]
+        }
+        val foot = (a + b) * 0.5
+        val out = foot - (q[0] + q[1] + q[2] + q[3]) * 0.25
+        val len = out.length
+        val dir = if (len > 1e-9) out * (1.0 / len) else Vec2(0.0, -1.0)
+        return foot to foot + dir * (ROTATE_STEM_DP * density())
+    }
+
+    /** The text and side of the last turn: after a turn the handle stays where the finger left it while that is in sight. */
+    private var lastTurn: Pair<Long, Int>? = null
+
+    /**
+     * The side of the outline the handle takes: the side of this text's last turn when it is still on the visible picture
+     * (so the handle does not hop away from the finger after a lift); else the top, the bottom, the right, the left, the first
+     * on the visible picture; the top when none is.
+     */
+    private fun rotateSide(m: Mark.Text): Int {
+        val vis = visiblePicture()
+        val last = lastTurn
+        if (last != null && last.first == m.id && onVisible(vis, rotateStemAt(m, last.second).second)) return last.second
+        for (i in 0 until 4) if (onVisible(vis, rotateStemAt(m, i).second)) return i
+        return 0
+    }
+
+    /**
+     * The selected text's rotate handle as (stem foot, knob) on screen, or null. During a turn the side stays the one taken
+     * at its start; [live] puts it on the shown (proposed) text, so the drawn handle turns with the text as it happens.
+     */
+    fun rotateStem(live: Boolean = false): Pair<Vec2, Vec2>? {
+        val m = selectedTextForRotate() ?: return null
+        val g = gesture
+        val side = if (g is Gesture.Rotate) g.side else rotateSide(m)
+        val shown = if (live) host.shown.marks.firstOrNull { it.id == m.id } as? Mark.Text ?: m else m
+        return rotateStemAt(shown, side)
+    }
+
+    /** The rotate handle's knob on screen, or null when no committed text is selected. */
+    fun rotateHandle(): Vec2? = rotateStem()?.second
+
+    /** Whichever handle is shown (a circle's or a text's), for the back-gesture strip. */
+    fun anyHandle(): Vec2? = handle() ?: rotateHandle()
+
+    private fun onRotateHandle(at: Vec2): Boolean {
+        val h = rotateHandle() ?: return false
+        return (at - h).length <= HANDLE_TOUCH_DP * density()
+    }
+
+    /** The selected mark as its outline is drawn: during a turn, the shown (proposed) text, so the outline turns with it. */
+    fun outlinedMark(): Mark? {
+        val m = selectedMark() ?: return null
+        if (gesture !is Gesture.Rotate) return m
+        return host.shown.marks.firstOrNull { it.id == m.id } ?: m
+    }
+
+    /** The text of a turn at finger point [at]: turned on screen about its centre, its screen angle snapped to level. */
+    private fun rotated(g: Gesture.Rotate, at: Vec2): Mark.Text {
+        val alpha = snapLevel(g.alpha0 + (screenAngleDeg(at - g.centre) - g.beta0))
+        val s = host.sourceToScreen
+        val inv = s.inverse() ?: return g.mark
+        return g.mark.copy(affine = g.mark.affine then s then Affine.rotateDegrees(alpha - g.alpha0, g.centre.x, g.centre.y) then inv)
+    }
+
     /** The picture on screen clipped to the viewport (the whole picture rectangle when the viewport is not known). */
     fun visiblePicture(): RectD {
         val r = host.pictureOnScreen
@@ -489,7 +580,7 @@ class MarkupInteraction(
 
     // ------------------------------------------------------------------ pointer
 
-    fun claim(at: Vec2): Boolean = onHandle(at) || onSelected(at) || state.kind != MarkKind.TEXT
+    fun claim(at: Vec2): Boolean = onHandle(at) || onRotateHandle(at) || onSelected(at) || state.kind != MarkKind.TEXT
 
     /** Freehand strokes start at the finger (toolPointerInput's startImmediately). */
     val startImmediately: Boolean get() = state.kind == MarkKind.FREEHAND
@@ -508,7 +599,7 @@ class MarkupInteraction(
         val hit = direct ?: if (state.kind != MarkKind.TEXT) insideRing(marks, at) else null
         val sel = state.selectedId
         if (sel != null) {
-            if (direct == sel || onHandle(at)) return
+            if (direct == sel || onHandle(at) || onRotateHandle(at)) return
             // Inside the selected mark's outline and on no other mark: the selection stays (M-3).
             if (direct == null && onSelected(at)) return
             finishDraft()
@@ -530,6 +621,18 @@ class MarkupInteraction(
             val k = circle.affine then host.sourceToScreen
             val c = k.mapPoint(Vec2.ZERO)
             gesture = Gesture.Resize(host.committed, circle, c, (at - c).length, k.meanScale)
+            return
+        }
+        val text = selectedTextForRotate()
+        if (text != null && onRotateHandle(at)) {
+            val side = rotateSide(text)
+            lastTurn = text.id to side
+            // Typing not yet committed is committed first, as a move does (two actions, two entries).
+            finishDraft()
+            val m = committedMark(text.id) as? Mark.Text ?: return
+            val k = m.affine then host.sourceToScreen
+            val c = k.mapPoint(Vec2.ZERO)
+            gesture = Gesture.Rotate(host.committed, m, c, screenAngleDeg(at - c), screenAngleDeg(k.mapVector(Vec2(1.0, 0.0))), side)
             return
         }
         if (onDraft(at)) {
@@ -569,6 +672,11 @@ class MarkupInteraction(
                 g.proposed = doc
                 host.propose(doc)
             }
+            is Gesture.Rotate -> {
+                val doc = replace(g.start, rotated(g, at))
+                g.proposed = doc
+                host.propose(doc)
+            }
             is Gesture.Shape -> {
                 g.end = at
                 if ((at - g.q).length >= minShapePx) {
@@ -602,6 +710,13 @@ class MarkupInteraction(
             is Gesture.Move -> g.proposed?.let { host.commit(it) }
             is Gesture.MoveDraft -> Unit
             is Gesture.Resize -> g.proposed?.let { host.commit(it) }
+            is Gesture.Rotate -> g.proposed?.let {
+                host.commit(it)
+                // The selected text's draft is the turned mark now (the UI's report of the commit would do the same later).
+                val n = committedMark(g.mark.id) as? Mark.Text
+                val d = state.draft
+                if (n != null && d != null && !d.isNew && d.mark.id == n.id) state = state.copy(draft = TextDraft(n, isNew = false))
+            }
             is Gesture.Shape -> if ((g.end - g.q).length >= minShapePx) {
                 leaveSelection()
                 host.commit(addMark(shapeMark(g)))
@@ -637,6 +752,7 @@ class MarkupInteraction(
             is Gesture.MoveDraft -> false
             is Gesture.Move -> g.proposed != null
             is Gesture.Resize -> g.proposed != null
+            is Gesture.Rotate -> g.proposed != null
             is Gesture.Shape -> g.proposed
             is Gesture.Stroke -> g.proposed
         }
@@ -890,6 +1006,21 @@ class MarkupInteraction(
 
         /** (ED-8) The handle as drawn: its radius. */
         const val HANDLE_DRAWN_DP: Double = 9.0
+
+        /** (ED-12) The rotate handle's stem, from the middle of the outline's edge to the knob's centre. */
+        const val ROTATE_STEM_DP: Double = 28.0
+
+        /** (ED-12) A turned text's screen angle within this many degrees of a multiple of 90 is set to it exactly. */
+        const val ROTATE_SNAP_DEG: Double = 4.0
+
+        /** The screen angle of a vector, degrees (y down: clockwise on screen is positive, as Affine.rotateDegrees). */
+        fun screenAngleDeg(v: Vec2): Double = Math.toDegrees(atan2(v.y, v.x))
+
+        /** An angle snapped to the nearest multiple of 90 degrees when within [within] of it. */
+        fun snapLevel(deg: Double, within: Double = ROTATE_SNAP_DEG): Double {
+            val m = Math.round(deg / 90.0) * 90.0
+            return if (kotlin.math.abs(deg - m) <= within) m else deg
+        }
 
         /** How far outside the visible picture a handle place may lie and still count as on it (rounding), screen px. */
         const val ON_EDGE_PX: Double = 0.5

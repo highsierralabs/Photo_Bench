@@ -1,0 +1,90 @@
+package com.highsierralabs.photobench.feature.markup
+
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.highsierralabs.photobench.core.model.Affine
+import com.highsierralabs.photobench.core.model.Backing
+import com.highsierralabs.photobench.core.model.Mark
+import com.highsierralabs.photobench.core.model.Vec2
+import com.highsierralabs.photobench.testing.InputInjector
+import com.highsierralabs.photobench.testing.TestReport
+import com.highsierralabs.photobench.ui.common.MarkPalette
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * ED-12 (v1.3), through the UI on the debug host: a wide red text is selected by a tap; its rotate handle (on a stem above
+ * it) is dragged slowly a quarter turn clockwise round the text's centre. The red pixels on the screen go from wide to tall,
+ * the document's text stands at +90 degrees on screen (it followed the finger, not the other way), the drag is one history
+ * entry, and the export shows the text tall too.
+ * Planted fault: the turn applied the opposite way (the finger's angle change negated).
+ */
+@RunWith(AndroidJUnit4::class)
+class MarkupRotateTest {
+    private val red = MarkPalette[Dev.RED_I]
+
+    private fun text(sc: ActivityScenario<DebugHostActivity>, id: Long): Mark.Text =
+        Dev.onMain(sc) { Dev.mark(it, id) } as? Mark.Text ?: throw AssertionError("text $id is not in the document")
+
+    @Test
+    fun handleTurnsTheText() {
+        Dev.launch().use { sc ->
+            val q = Dev.inPicture(sc, 0.5, 0.55)
+            val sw = Dev.sourceToWindow(sc)
+            val id = Dev.onMain(sc) { st ->
+                val d = st.session.committed
+                // Upright on the screen at q, letters 36 px tall.
+                val a = SizeConversion.placement(sw, q)!!
+                val t = Mark.Text(d.nextMarkId(), a, red, 1.0, "Photo Bench 1234", 36.0 * SizeConversion.sourcePerScreen(sw), Backing.NONE)
+                st.commitDirect(d.copy(marks = d.marks + t))
+                t.id
+            }
+            Dev.settle()
+            val c = Dev.markOnWindow(sc, text(sc, id))
+            assertTrue("the text is not where it was placed: $c for $q", (c - q).length < 2.0)
+            val area = Dev.rectAround(c, 330.0)
+            val before = Dev.blob(Dev.screen(), red, area) ?: throw AssertionError("the red text is not on the screen")
+            TestReport.line("T06 rotate: before, red bounds ${before.bounds.width} x ${before.bounds.height}")
+            assertTrue("the text is not wide to start with", before.bounds.width > 3 * before.bounds.height)
+
+            Dev.tapAt(c)
+            assertEquals("the tap did not select the text", id, Dev.onMain(sc) { MarkupProbe.session!!.interaction.state.selectedId })
+            Dev.find(MarkupTags.ROTATE_HANDLE)
+            val h0 = Dev.history(sc)
+            val hd = Dev.onMain(sc) {
+                val o = MarkupProbe.overlayOrigin
+                MarkupProbe.session!!.interaction.rotateHandle()!! + Vec2(o.x.toDouble(), o.y.toDouble())
+            }
+            assertTrue("the handle is not above the text: $hd, centre $c", hd.y < c.y - 40 && kotlin.math.abs(hd.x - c.x) < 3.0)
+
+            // Slow: a quarter turn clockwise on the screen in 2 s, round the text's centre.
+            InputInjector.drag((0..18).map { Affine.rotateDegrees(it * 5.0, c.x, c.y).mapPoint(hd) }, 2000, 60)
+            Dev.settle()
+            assertEquals("a turn is one history entry", h0 + 1, Dev.history(sc))
+            val t = text(sc, id)
+            val k = t.affine then Dev.sourceToWindow(sc)
+            val angle = MarkupInteraction.screenAngleDeg(k.mapVector(Vec2(1.0, 0.0)))
+            TestReport.line("T06 rotate: text at %.2f degrees on screen, centre %s".format(angle, k.mapPoint(Vec2.ZERO)))
+            assertEquals("the text did not follow the finger a quarter turn clockwise", 90.0, angle, 1e-6)
+            assertTrue("the centre moved", (k.mapPoint(Vec2.ZERO) - c).length < 2.0)
+            val after = Dev.blob(Dev.screen(), red, area) ?: throw AssertionError("the turned text is not on the screen")
+            TestReport.line("T06 rotate: after, red bounds ${after.bounds.width} x ${after.bounds.height}")
+            assertTrue("the drawn text is not tall after the turn", after.bounds.height > 3 * after.bounds.width)
+            assertEquals("the letters' count changed", before.count.toDouble(), after.count.toDouble(), 0.2 * before.count)
+            assertNotNull("the handle is gone", Dev.find(MarkupTags.ROTATE_HANDLE))
+
+            // The saved file shows it turned too.
+            val png = Dev.onMain(sc) { it.session.committed }.let { doc -> Dev.export(MarkupHostProbe.state!!, doc) }
+            try {
+                val e = Dev.blob(png, red) ?: throw AssertionError("the text is not in the export")
+                TestReport.line("T06 rotate: export ${png.width} x ${png.height}, red bounds ${e.bounds.width} x ${e.bounds.height}")
+                assertTrue("the exported text is not tall", e.bounds.height > 3 * e.bounds.width)
+            } finally {
+                png.recycle()
+            }
+        }
+    }
+}

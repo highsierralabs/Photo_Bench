@@ -59,6 +59,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -107,6 +109,9 @@ object MarkupTags {
 
     /** (ED-8) The selected circle's resize handle (a node over its touch area). */
     const val HANDLE: String = "pb.markup.handle"
+
+    /** (ED-12) The selected text's rotate handle (a node over its touch area, labelled "Rotate text"). */
+    const val ROTATE_HANDLE: String = "pb.markup.rotateHandle"
 }
 
 /** Where the overlay sits in the window, for the debug host's probe and the device cases (same process). */
@@ -227,15 +232,16 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
     )
 
     /** The selected mark's (or the draft's) outline on screen, the four corners in viewport px. */
-    fun selectionQuad(): List<Vec2>? = interaction.selectedMark()?.let { interaction.selectionQuad(it) }
+    fun selectionQuad(): List<Vec2>? = interaction.outlinedMark()?.let { interaction.selectionQuad(it) }
 
     /**
      * A strip along the overlay's left or right side, over the picture's height (at most 200 dp, centred on it). While a
      * selected circle's handle is within 64 dp of that side (ED-8), the strip is centred on the handle instead, 180 dp tall
      * and wide enough to hold the handle's touch area: the system honours at most 200 dp a side, so one strip, not two.
+     * A selected text's rotate handle (ED-12) is treated the same way.
      */
     fun edgeStrip(w: Float, h: Float, px: Float, left: Boolean): androidx.compose.ui.geometry.Rect {
-        val hd = interaction.handle()
+        val hd = interaction.anyHandle()
         if (hd != null) {
             val hx = hd.x.toFloat()
             val gap = if (left) hx else w - hx
@@ -303,6 +309,17 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
                     drawCircle(shadow, radius = r + w * 1.2f, center = c)
                     drawCircle(ring, radius = r, center = c)
                 }
+                // A selected text's rotate handle (ED-12): the same disc, on a stem out from the outline's edge.
+                val rs = ix.rotateStem(live = true)
+                if (rs != null) {
+                    val foot = Offset(rs.first.x.toFloat(), rs.first.y.toFloat())
+                    val c = Offset(rs.second.x.toFloat(), rs.second.y.toFloat())
+                    val r = MarkupInteraction.HANDLE_DRAWN_DP.toFloat() * px
+                    drawLine(shadow, foot, c, strokeWidth = w * 2.2f)
+                    drawLine(ring, foot, c, strokeWidth = w)
+                    drawCircle(shadow, radius = r + w * 1.2f, center = c)
+                    drawCircle(ring, radius = r, center = c)
+                }
             }
             // While a drag means drawing or moving, the screen's side edges draw instead of going back (the back gesture would
             // otherwise take a stroke that starts there and close the screen). Child boxes placed from state in the layout
@@ -334,6 +351,19 @@ internal class MarkupSession(private val host: ToolHost, private val holder: Mar
                         .offset { IntOffset((hd.x - t).roundToInt(), (hd.y - t).roundToInt()) }
                         .size(with(d) { (2 * t).toDp() })
                         .testTag(MarkupTags.HANDLE),
+                )
+            }
+            val rh = ix.rotateHandle()
+            if (rh != null) {
+                val d = LocalDensity.current
+                val t = MarkupInteraction.HANDLE_TOUCH_DP.toFloat() * px
+                val label = stringResource(R.string.pb_markup_rotate_text)
+                Box(
+                    Modifier
+                        .offset { IntOffset((rh.x - t).roundToInt(), (rh.y - t).roundToInt()) }
+                        .size(with(d) { (2 * t).toDp() })
+                        .semantics { contentDescription = label }
+                        .testTag(MarkupTags.ROTATE_HANDLE),
                 )
             }
             val q = selectionQuad()

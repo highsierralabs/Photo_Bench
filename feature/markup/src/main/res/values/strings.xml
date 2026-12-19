@@ -20,6 +20,7 @@
     <string name="pb_markup_hint_circle_selected">Drag the circle to move it, or its handle to resize it.</string>
     <string name="pb_markup_fill_outline">Outline</string>
     <string name="pb_markup_fill_filled">Filled</string>
+    <string name="pb_markup_rotate_text">Rotate text</string>
     <string name="pb_markup_width">Width</string>
     <string name="pb_markup_text_size">Text size</string>
 </resources>
