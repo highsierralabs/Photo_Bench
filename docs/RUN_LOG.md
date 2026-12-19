@@ -572,6 +572,32 @@ Times read from the clock, 2026-12-18.
   is scaled up to the row's height (JN-3); the Remove metadata target grouped under the
   app in the share sheet; a dark border against the Preview's black. The test packages'
   share targets it saw are the emulator's test residue, not in the release.
+- 19:41, T07's repairs committed (`65e78e8`, JVM 82/82; device 12/13 plus a bench by its
+  executor): 1 (Fill: the cut moves the fill window; the remaining cross-axis change is
+  D-39), 2, 6, 9, 12 (the label Paint and text cached; the rest of `drawJoin` still
+  allocates), 13 (a magenta-painting renderer the base cannot imitate), and the stranger's
+  three (the hint, the label away from the loupe, fixed high-contrast X and checkmark).
+  The orchestrator looked at the Fill before and after: the shaded squares gone, nothing
+  new at the left, the card scaled up about 1.3x and the other cells' crops shifted, as
+  D-39 says. About 19:42, T12 part 1 reported (release-check knows 1.2.0, selftest 22/22;
+  README and BUILD.md drafted with placeholders; the stills plan), uncommitted until part 2.
+- 19:48, T05's fix committed (`8696c05`, JVM 67/67; device 15/15 by its executor): the
+  system allows 200 dp of exclusion a side, less than a tall crop edge, so in Crop & turn
+  the fit margin is now the system gesture strip plus 12 dp (the edge moved from x 63 to
+  110 on the emulator); `EdgeStripBackTest` failed first. Three single failures in its
+  earlier runs passed on rerun, cause unknown. Not covered: a zoomed view that pans an edge
+  into the strip. Then `3a8ec88` (RUN, D-39). 19:48, gate run 2 started on `3a8ec88`, and
+  the confirmation round (round 2 of the v1.2 count) sent to Codex on packet 8 (`git
+  archive` of `3a8ec88` without docs, plans and hooks, plus `REPAIRS.diff` since
+  `436574e`, 195,724 bytes; scanned, no home path, account or machine name); request
+  `review-8.md`.
+- 19:53, the confirmation came back (Reviews table; triage `triage-8.md`). One blocker: the Fill repair writes a trim on the edge opposite the cut, so switching to Fit shows 405 px gone that the user never cut. 19:55, the reserve repair (T07, Opus 5.5, phone4) started: the Fill window carried by the cell's fill offset, never by another trim. It is the second repair of that behaviour; a failure makes it a limit. Kept as limits: the cross-axis loss of Fill (D-39, to be measured), 4, 7, 9, 10, 12 and four regressions (a mixed lift-and-move event in a pinch, a few-pixel cut after an overshoot, a coarser sample in Preview for an extreme unlocked resize, no sharp detail for a HEIF the region decoder refuses).
+- About 19:58, the reserve repair stopped with no product change (T07 M12): with the cell shape following the trims, trimming only the cut edge makes the Fill window longer than the unshaded part (98.0 px in case a, 44.2 px in case b), so hidden pixels must show; exact cuts need a fixed cell shape in `core/join` and the model. Second failed repair of finding 1: a limit, D-39 rewritten with measured figures (cross-axis loss 40.5% in the reviewer's case, 11.3% in the test grid). Decided by the orchestrator: keep the committed behaviour (`65e78e8`, the far edge fixed as a trim) rather than the reviewed one (hidden content coming into view), and offer the fixed cell shape to the operator as the next step. The product is final at `3a8ec88`; gate run 2 over it was to be the release gate.
+- 19:48 to 20:01, gate run 2 over `3a8ec88`: GATE FAIL in 13 min 11 s. JVM 775/775; device app 17/18, testing 14/14 plus one two-phase, ui/common 9/10 and join 12/13 (a bench each), testing-ui 1/1, imaging 11/11, editor 15/15, markup 6/6, save 10/10, clean 5/5; both restore checks passed. The failure: T10's `JoinPreviewAndCutThroughTheAppTest`, "the part to cut is not darker during the drag (red)". 20:02, T10 resumed to find whether the product stopped shading or the case samples a point the moved label or the loupe now covers.
+- 20:03 to 20:09, the release smoke on `3a8ec88`: Android 10 SMOKE PASS (14 cases; dark mode skipped, needs API 31); tablet SMOKE FAIL on `MediaSaverTest`, which expected `pbtest_Holiday.jpg` while rows of that name from earlier runs were still on the tablet (the app stored `pbtest_Holiday (2).jpg` and reported it, correctly). A check that rejected the product as it is: T04 gave the case names unique to each run (`d2c60f1`; a planted saver that ignores the typed name still fails it). 20:14, tablet SMOKE PASS (14 cases).
+- About 20:17, T10 found its gate case at fault, not the product: since `65e78e8` the "N px" label sits on the case's fixed sample point (its screenshot of the held drag shows the cut part shaded; seen by the orchestrator). The sample is now placed from the label's and the loupe's positions; a planted "no shade" fails it. Full `check-task T10 --device`: JVM 22/22, device 18/18, checks 2/2. Committed; 20:18, gate run 3 started. Since `3a8ec88` only device tests changed.
+- 20:18 to 20:29, gate run 3 over `9448a76`: GATE FAIL in 11 min 21 s. JVM 775/775; device app 18/18, editor 14/15, the rest as in run 2; both restore checks passed. The failure: T05's `LoupeDetailTest` on phone2, "the full-resolution detail did not reach the loupe: 0.00 of the stripes' dark-light flips"; it passed in run 2 on the same product code. 20:30, T05 resumed to tell a late detail (the check's timing) from a detail that never comes (a product race), by ten or more runs under load.
+- 20:35, T05 reported a product race, not a slow check: in 12 runs on phone2 (phone busy) the sharp copy reached the loupe 78 to 85 ms after the finger stopped in 8, and never (10 s) in 4; its host sent the same 36 requests in every run. That leaves ED-11 ("detail inside it is drawn from the full-resolution picture") failing about one hold in three, at the moment the user lines up the crop: a blocker. The count is used up (the reserve went to the Fill cut), no earlier gated commit is complete, so the run asks the operator (DC-03). Meanwhile T13 was resumed to find the cause and prepare a fix, held uncommitted until the answer. T05's case change (a condition wait, 10 s ceiling) is a check change.
 
 ## Design changes
 
@@ -582,6 +608,21 @@ a section below the table for each.
 |---|---|---|---|---|---|
 | DC-01 | 2026-12-18, by the operator | A2 (new rows ED-8, ED-9, JN-8, OUT-7, OUT-8, as A2b), A3 (circles are no longer a non-goal), A10 (a 1.1.0 release file), A11 (a review count of its own for 1.1) | Version 1.1: five additions asked for after the operator's hand check of 1.0.0 | Approved 2026-12-18, between 06:54 and 06:57 | `photo-bench-design-2` |
 | DC-02 | 2026-12-18, by the operator | A2 (new rows ED-10, ED-11, JN-9, as A2c, and a note on JN-6 and JN-8: a join trim closes up when accepted, not during the drag), A10 (a 1.2.0 release file), A11 (a review count of its own for 1.2) | Version 1.2: preview, crop magnifier, cut-then-confirm on the join screen | Approved 2026-12-18, between 16:35 and 16:40 | `photo-bench-design-3` |
+| DC-03 | 2026-12-18 20:36, by the run | A11 (the review count for 1.2, used up), or A2c (ED-11's detail) | The loupe's sharp detail sometimes never arrives while the finger is held still (4 of 12 device runs); the count is used up | Approved 2026-12-18, asked 20:37, answered by 20:38: one more repair and confirmation for this race (A11 amended) | (no new design tag: the count, not the design, changed) |
+
+### DC-03: the loupe detail race, with the count used up
+
+Raised by the run at 20:36. What is agreed: A11 gives version 1.2 one round, one confirmation and one reserve, and all three are spent (the reserve on the Fill cut, which failed and is D-39). What was found after them, on the device: T05's `LoupeDetailTest` holds a crop drag still on a 6000x4000 picture of 1-pixel stripes; in 12 runs on phone2 the full-resolution copy reached the loupe within 85 ms in 8 and never (10 s) in 4. The host's requests were the same in every run. ED-11 promises that detail. No earlier gated commit is complete (gate run 1's tree had the round-1 findings open).
+
+Ways forward, as put to the operator:
+
+1. **One more repair and confirmation for this race (recommended).** T13 is finding the cause now; the fix, its test and T05's case run ten times go to Codex as a confirmation, then the gate and the release. About 45 to 60 minutes more; one more review request.
+2. **Release as is, with the race as a limit.** ED-11 then holds as "sharp detail most of the time; if it stays coarse, move the finger a little". The tree as gated in run 3 plus the release work.
+3. **Stop without a release.** Everything is committed; no 1.2.0 tag, no APK in `docs/release/`, nothing pushed.
+
+Blocked meanwhile: the release (T12 part 2), the tag and the push. Not blocked: the search for the cause, the cost figures, the closeout draft.
+
+The operator's answer, word for word: "One more repair round (Recommended)". A11 now gives version 1.2 one more repair and confirmation for this race only.
 
 ### DC-02: version 1.2
 
@@ -684,6 +725,7 @@ testing.
 | v1.1 round 2 of 2 (confirmation) | 2026-12-18 10:25 to 10:33 | Packet 5: `git archive` of `390238e` without docs, plans and hooks, plus `REPAIRS.diff` since `3e91dae`; request `review-5.md` names each finding, its repair and tests, and the D-37 change; asked only: fixed? broke something beside it? | Codex CLI, read-only sandbox | gpt-6.3-astra (the tool's header) | Fixed 1, 3, 5, 7, 10; partly 2, 4, 6, 8, 9; D-37 partly; four regressions; two outside the repairs (both predating 1.1). It built nothing and ran no test; it read ExifInterface 1.4.2 bytecode | Blocking, by the orchestrator's call: D-37 on HEIC (ExifInterface turns a zero denominator into 0/1, so a redacted HEIC shows zero coordinates; the test's fake used a form that never occurs), with its siblings (an ASCII "0/0" taken as hidden; HEIC XMP NULs not routed through core/meta). Everything else written down as limits (`triage-5.md`) | The reserve repair, T09 `0c33325` |
 | v1.1 reserve (its confirmation) | 2026-12-18 10:51 to 10:54 | Packet 6: `git archive` of `0c33325` without docs, plans and hooks, plus `RESERVE.diff` since `390238e` (the HEIC listing and its tests only); request `review-6.md` asks the two questions of that change only, and says the rest of the confirmation is recorded as limits | Codex CLI, read-only sandbox | gpt-6.3-astra (the tool's header) | D-37 on HEIC fixed (a zeroed block hidden, a real 0/1 kept, an ASCII "0/0" kept, blanked and partly blanked XMP shown as hidden). Three new HEIC XMP regressions, from the code: a UTF-16 packet called partly hidden; CDATA text that looks like a wrapper dropped from a partly hidden packet; a crafted 16 MB packet of alternating NULs expanded to about 168 million characters while a card is prepared (out of memory not tested). A test caveat: the device case's partly-hidden assertion is weaker than the JVM one | Not blocking: each needs a crafted HEIC, and the original is never written. Written down as limits | No change: after the last round the product does not change |
 | v1.2 round 1 of 2 (defect-seeking) | 2026-12-18 19:02 to 19:08 | Packet 7: `git archive` of `436574e` (product as of `631de79`) without docs, plans and hooks, plus `V12.diff` since `photo-bench-v1.1.0`; request `review-7.md` (the three additions and what they may break) | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-7.out`) | 13: 9 COMMITMENT (JN-9 x3, ED-10 x4, ED-11 x2), 4 LESSER (region memory bound, a region lost on cancel, allocation in draw paths, loupe cases that pass without detail) | All 13 taken as real pending a failing test (`triage-7.md`) | The v1.2 repair batch |
+| v1.2 round 2 of 2 (confirmation) | 2026-12-18 19:48 to 19:53 | Packet 8: `git archive` of `3a8ec88` without docs, plans and hooks, plus `REPAIRS.diff` since `436574e`; request `review-8.md` names each finding, its repair and tests, D-39 and the stranger fixes | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-8.out`) | 7 FIXED, 6 PARTLY; 6 regressions, all marked COMMITMENT | One blocker: a Fill cut also trims the opposite edge for good (with a 1.45 px exposure); the rest kept as limits (`triage-8.md`) | The reserve repair (T07) |
 
 ## Planted faults
 
@@ -741,6 +783,8 @@ say in. One line each, with where the reasoning is.
 | 2026-12-18 | The release was not held for one missed target: straightening a 50 MP photo on the phone ran at a median of 10 ms a frame against the design's 8.3 ms, in both final runs. The target was not moved; the phone suite's FAIL line for that case is reported as printed | `architecture.md` D-35; "Closeout" below |
 | 2026-12-18 (v1.2) | The Preview shows the document as it is shown at that moment, a proposal included (only text being typed can be one), and commits nothing | `plans/T05-editor.md` M10 |
 | 2026-12-18 (v1.2) | On the join screen the title reads "N pictures" (spoken "Join N pictures") so that Preview fits in the top bar; the pending handle sits on its cut line | `plans/T07-join-screen.md` M10 |
+| 2026-12-18 (v1.2) | In a Fill grid a cut keeps its line and shows nothing hidden, at the price of fixing the window's far edge as a trim and losing part of the picture across the other axis; kept instead of the reviewed behaviour, where hidden content came into view. Exact Fill cuts (cell shapes that do not follow trims) are offered as the next step | `architecture.md` D-39 |
+| 2026-12-18 (v1.2) | In Crop & turn the picture sits further in from the screen's sides (the system gesture strip plus 12 dp), so its crop edges are out of the Back gesture's reach; about 35 px less picture a side on a phone in portrait | `plans/T05-editor.md` M11 |
 | 2026-12-18 (v1.2) | The loupe's one-off first-draw frames (up to 400 ms when Crop & turn first opens, 150 to 265 ms on a first drag or lift) are left as a limit after two repairs; measured on the emulator only | `architecture.md` D-38 |
 
 ## Incidents

@@ -45,6 +45,34 @@ object DetailCard {
 class LoupeDetailTest {
     private fun luma(argb: Int): Int = (((argb shr 16) and 0xFF) * 299 + ((argb shr 8) and 0xFF) * 587 + (argb and 0xFF) * 114) / 1000
 
+    /**
+     * One screenshot: the share of the expected dark-light alternations along the stripes row (0.4 r above the loupe's
+     * centre, inside the box), and the median luma of the translucent row (0.4 r below it, inside the box).
+     */
+    private fun measure(c: Vec2, r: Double, k: Double): Pair<Double, Int> {
+        val b = Screen.capture()
+        try {
+            val y = (c.y - 0.4 * r).roundToInt()
+            val xs = (c.x + 0.12 * r).roundToInt()..(c.x + 0.7 * r).roundToInt()
+            // Alternations between dark (< 96) and light (> 160), with hysteresis: the 1 px stripes give one about every k
+            // loupe px; the preview's copy holds none of them (a flat or slowly beating grey).
+            var state = 0
+            var flips = 0
+            for (x in xs) {
+                val v = luma(b.getPixel(x, y))
+                val s = if (v < 96) -1 else if (v > 160) 1 else state
+                if (state != 0 && s != state) flips++
+                state = s
+            }
+            val expected = xs.count() / k
+            val ty = (c.y + 0.4 * r).roundToInt()
+            val tv = ((c.x + 0.2 * r).roundToInt()..(c.x + 0.6 * r).roundToInt() step 7).map { luma(b.getPixel(it, ty)) }.sorted()
+            return flips / expected to tv[tv.size / 2]
+        } finally {
+            b.recycle()
+        }
+    }
+
     @Test
     fun detailReachesTheLoupeOnceOverTranslucentPixels() {
         EditorRig("pb.picture" to "detail", "pb.size" to "6000x4000", "pb.tool" to "geometry").use { rig ->
@@ -58,36 +86,37 @@ class LoupeDetailTest {
             val start = rig.handle(CropHandle.LEFT)
             val finger = Finger.down(start)
             finger.moveTo(start + Vec2(420.0, 0.0), 600)
-            finger.hold(1200)
+            val still = android.os.SystemClock.uptimeMillis()
+            val requestsAtStill = CropLoupeProbe.detailRequests
             rig.instr.waitForIdleSync()
             assertTrue("no loupe while the crop edge is held", CropLoupeProbe.showing)
             val c = Vec2(origin.x + CropLoupeProbe.centreX, origin.y + CropLoupeProbe.centreY)
             val m = rig.frameToScreen()
             val k = LoupeDefaults.MAGNIFICATION * m.sx
             val doc = rig.proposal()!!
-            val b = Screen.capture()
+            // The finger stays still; the sharp copy is waited for on its own condition (the stripes on screen), with a
+            // ceiling of 10 s, and its arrival time after the finger stopped is reported.
+            var measured = measure(c, r, k)
+            var captures = 1
+            while (measured.first < 0.5 && android.os.SystemClock.uptimeMillis() - still < 10_000) {
+                finger.hold(150)
+                measured = measure(c, r, k)
+                captures++
+            }
+            val arrivalMs = android.os.SystemClock.uptimeMillis() - still
+            TestReport.line(
+                "T05 loupe detail arrival: ${if (measured.first >= 0.5) "${arrivalMs} ms" else "not within 10 s"} after the finger stopped, " +
+                    "$captures captures, requests ${CropLoupeProbe.detailRequests} (${CropLoupeProbe.detailRequests - requestsAtStill} while still)",
+            )
+            if (measured.first < 0.5) {
+                val log = rig.instr.uiAutomation.executeShellCommand("logcat -d -s PB_LOUPE:*")
+                val text = android.os.ParcelFileDescriptor.AutoCloseInputStream(log).bufferedReader().readText()
+                TestReport.line("T05 loupe detail PB_LOUPE log: ${text.lines().takeLast(10).joinToString(" | ")}")
+            }
             val (fraction, translucent) = try {
-                // Stripes: the row 0.4 r above the centre (the top half), inside the box (right of the line).
-                val y = (c.y - 0.4 * r).roundToInt()
-                val xs = (c.x + 0.12 * r).roundToInt()..(c.x + 0.7 * r).roundToInt()
-                // Alternations between dark (< 96) and light (> 160), with hysteresis: the 1 px stripes give one about every k
-                // loupe px; the preview's copy holds none of them (a flat or slowly beating grey).
-                var state = 0
-                var flips = 0
-                for (x in xs) {
-                    val v = luma(b.getPixel(x, y))
-                    val s = if (v < 96) -1 else if (v > 160) 1 else state
-                    if (state != 0 && s != state) flips++
-                    state = s
-                }
-                val expected = xs.count() / k
-                // Translucent: 0.4 r below the centre (the bottom half), inside the box; the median of a few pixels.
-                val ty = (c.y + 0.4 * r).roundToInt()
-                val tv = ((c.x + 0.2 * r).roundToInt()..(c.x + 0.6 * r).roundToInt() step 7).map { luma(b.getPixel(it, ty)) }.sorted()
-                flips / expected to tv[tv.size / 2]
+                measured
             } finally {
                 finger.up()
-                b.recycle()
             }
             rig.settle(400)
 
