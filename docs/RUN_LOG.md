@@ -763,6 +763,33 @@ a section below the table for each.
 | DC-03 | 2026-12-18 20:36, by the run | A11 (the review count for 1.2, used up), or A2c (ED-11's detail) | The loupe's sharp detail sometimes never arrives while the finger is held still (4 of 12 device runs); the count is used up | Approved 2026-12-18, asked 20:37, answered by 20:38: one more repair and confirmation for this race (A11 amended) | (no new design tag: the count, not the design, changed) |
 | DC-04 | 2026-12-18, by the operator | A2 (OUT-7 and JN-9 carry v1.3 notes; new rows ED-12, ED-13, as A2d), A10 (a 1.3.0 release file), A11 (a review count of its own for 1.3) | Version 1.3: an empty name field that stays empty, a rotate handle on text, Home, a smaller X and checkmark off the join picture | Approved 2026-12-18, between 22:39 and 22:40 | `photo-bench-design-4` |
 | DC-05 | 2026-12-19, by the operator | A10 (delivery: private, nothing public, no licence file) | The repository public under the MIT License, the help screen naming its maker | Agreed and done: public since 2026-12-19, version 1.3.4 | none (no design change beyond A10) |
+| DC-06 | 2026-12-19, by the operator | A1 (a seventh heading), A2e (new rows GL-1 to GL-8), A3 (the gallery's limits), A10 (a 1.4.0 release file), A11 (a review count of its own for 1.4) | Version 1.4: a read-only gallery of one folder the user chooses, through the folder picker, no permission | Proposed as design 5; awaiting approval | `photo-bench-design-5` on approval |
+
+### DC-06: version 1.4, the gallery
+
+Raised by the operator after 1.3.4 went public, word for word:
+
+> I think what this app needs next is its own gallery option. That's the only place left I'm
+> jumping in between this and Google photos. Just above where the Edit a picture is, it should
+> have Open Gallery. The first time the user opens a gallery, it should ask them for a default
+> folder. They should be able to change the default later on if they want to. Would that
+> require asking a permission under Android?
+
+The orchestrator answered the question: no permission with Android's folder picker (a
+persisted read grant on the chosen folder), or the photos permission, which is faster but
+breaks PL-3; recommended the folder picker, read-only, with "Change folder", and a short design
+first. Asked "Should I write that design using the folder picker with no permission, read-only,
+with a 'Change folder' option in the gallery?", the operator answered: "Yes".
+
+Before the design: a prototype on the phone and Android 10 emulators (architecture.md §14.1):
+the picker driven, the grant kept after a forced stop, listing 2,002 files 2.3 to 3.9 s on
+Android 16 and about 60 ms on Android 10, thumbnails and opening cheap. Its seeded files and
+grants were removed afterwards on both emulators.
+
+Decisions in the design that the operator may want a say in (also in the approval summary):
+subfolders shown as folder tiles inside the chosen folder; newest first by the file's modified
+time (not the date taken); no Share of an original from the gallery; the viewer zooms to 3x of
+a screen-size picture, not to actual pixels; the listing kept in memory only.
 
 ### DC-05: public under the MIT License
 

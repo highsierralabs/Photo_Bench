@@ -9,7 +9,8 @@ Status: approved by the operator, 2026-12-17, tag `photo-bench-design-1`. Versio
 (§12, DC-02) asked for and approved by the operator 2026-12-18, tag `photo-bench-design-3`.
 Version 1.3 (§13, DC-04) asked for and approved by the operator 2026-12-18, tag
 `photo-bench-design-4`. Public under the MIT License at the operator's word, 2026-12-19
-(DC-05, A10).
+(DC-05, A10). Version 1.4 (§14, DC-06, the gallery) proposed 2026-12-19: **awaiting the
+operator's approval**.
 
 Evidence tags: `[O]` observed in this build on this machine (the prototype's commands and
 figures are in §2.2); `[W]` from a source listed in `AGENTS.md`; `[I]` inferred, not
@@ -37,6 +38,9 @@ tested; `[M]` from memory. The brief is `docs/BRIEF.md`; "the brief" below means
 6. **It fits the devices and stays private.** Works on 50 MP photos, on phone and tablet
    in both orientations, in light and dark, survives rotation, and asks for no network or
    storage permission.
+7. **(v1.4) A gallery of one folder you choose.** Browse it as thumbnails, look at a
+   picture full screen, and send one to the editor or Remove metadata, or several to a
+   join, without the Photo Picker. Read-only, and still no Android permission.
 
 ### Requirements
 
@@ -90,6 +94,14 @@ these rows.
 | JN-9 | **(v1.2)** Cut, then confirm, on the join screen. While a trim handle (seam, end, or a selected picture's four) is dragged, the pictures keep their sizes and places and a shade covers the part of that picture that would be cut. On lift, the cut stays shaded and an X and a checkmark appear above the handle: the checkmark applies the cut, one undoable step, and the pictures join up as JN-6 says; the X drops it and the picture is as it was. A drag only cuts further in from the edge as it stands; a part already cut comes back by Undo or Reset (ED-9). One cut is pending at a time. **(v1.3, DC-04)** The X and the checkmark are a plain red X and a plain green checkmark with no solid backing, and they never cover the joined picture: for a vertical cut line they sit above the picture, level with the line, the X beside the checkmark; for a horizontal cut line they sit at the picture's right, level with the line, the X above the checkmark. Room for them is kept free above and at the right of the join at all times, so nothing moves when a cut starts |
 | ED-12 | **(v1.3)** A selected text mark has a rotate handle, drawn like the circle's handle (ED-8). Dragging it turns the text about its centre to follow the finger; within about 4 degrees of level (0, 90, 180 or 270 degrees) it snaps to exactly level. The text's size, colour and backing stay as they are. One drag is one step in the history (ED-6), and the saved file shows the text at the angle the screen shows (ED-7) |
 | ED-13 | **(v1.3)** Home: a Home button right of Reset (ED-9), in the editor and on the join screen, goes straight to the app's home screen. When the open picture or join has changes that are not saved, it first asks whether to discard them (the question Back asks); with nothing unsaved it asks nothing |
+| GL-1 | **(v1.4)** "Open gallery" on the home screen, above "Edit a picture" |
+| GL-2 | **(v1.4)** The first time the gallery is opened it explains itself and asks for its folder through Android's own folder picker; the folder is remembered across restarts with a read-only grant and no Android permission. "Change folder" in the gallery picks another and gives up the old grant. When the grant is gone (the folder deleted or renamed, the grant revoked, the app's storage cleared) the gallery says so and asks again |
+| GL-3 | **(v1.4)** The gallery shows the folder's JPEG, PNG, WebP and HEIC pictures as thumbnails, newest first by the file's modified time; its subfolders appear as folder tiles above them and open inside the gallery; Back climbs to the chosen folder, never above it. Other files are not shown |
+| GL-4 | **(v1.4)** Tapping a picture shows it full screen: swipe to the next and previous picture of the same folder, double-tap or pinch to zoom; from there "Edit" opens it in the editor and "Remove metadata" in the clean flow, each through the same intake as the Photo Picker (IN-1, OUT-5) |
+| GL-5 | **(v1.4)** A long press starts a selection; taps add and remove pictures, numbered in the order picked; the selection offers "Join" (2 to 9 pictures, in the order picked, JN-*) and "Remove metadata" (any number, OUT-5); with more than nine, Join says why it is not offered |
+| GL-6 | **(v1.4)** Read-only: the gallery never deletes, moves, renames or changes a file, and offers no Share of an original (an original carries its metadata; a clean copy is shared from the flows) |
+| GL-7 | **(v1.4)** While a folder is read the gallery says so and can be left; a folder read once is shown at once when the gallery is opened again while the app runs, and read again quietly to catch changes. Nothing about the folder's pictures is written to the app's storage: thumbnails are kept in memory only; the folder's address is the one thing stored |
+| GL-8 | **(v1.4)** Rotation and process death keep the gallery: the folder, the subfolder open in it, the picture open full screen and the selection (PL-4). Not kept: the scroll position to the exact row, the zoom |
 
 ### Non-goals and gaps
 
@@ -98,7 +110,10 @@ cleaned Pixel photos are standard dynamic range, and the app's help says so; no 
 colour or exposure adjustment; no shapes beyond arrows, lines and (since v1.1) circles; no layers panel or
 stickers; no keep-metadata option; no RAW/DNG, animated GIF or video; no batch editing
 (OUT-5 alone cleans several at once); no Play Store listing, cloud or network; no "Edit
-with" or "Open with" entry (share only).
+with" or "Open with" entry (share only). **(v1.4)** The gallery shows one chosen folder and its
+subfolders, not every picture on the device; it shows no video, keeps no copy of a picture's
+thumbnail on disk, cannot reach pictures that are only in a cloud service, and never deletes, moves,
+renames or shares an original.
 
 Known before the build starts:
 
@@ -265,6 +280,7 @@ files, and the dependency rules are enforced by the build itself.
 | `feature/join` | Android library | The join screen |
 | `feature/save` | Android library | The save sheet: format, quality, target size, the cap notice, the result and Share |
 | `feature/clean` | Android library | The "Remove metadata" flow |
+| `feature/gallery` | Android library | **(v1.4)** The gallery: the folder grant and its store, the folder listing, thumbnails, the grid, the full-screen viewer, the selection |
 | `app` | Android application | The activity, navigation, the home screen, the share targets, session restore, wiring services to screens, the release build |
 
 Dependency rules, checked by `scripts/deps-check.mjs` in the gate (it reads each module's
@@ -284,7 +300,7 @@ Dependency rules, checked by `scripts/deps-check.mjs` in the gate (it reads each
 ### 3.3 One cycle
 
 Open: a picker or share URI is copied into the session's folder in the app's private,
-not-backed-up storage (the app keeps no long-lived claim on another app's file), its type and orientation are read, a preview is
+not-backed-up storage (the app keeps no long-lived claim on another app's file; **(v1.4)** the one exception is the read grant on the gallery's folder, which the user chose and can change), its type and orientation are read, a preview is
 decoded at screen scale. Edit: a tool proposes a new `EditDoc`; the editor shows it by
 repainting the canvas with the same painter the export uses; on release the new value is
 pushed on the undo stack and the session file is rewritten. Save: the export decodes the
@@ -434,20 +450,21 @@ change it and records why in the decision log (§9).
 
 | Id | Agreed | Where |
 |---|---|---|
-| A1 | The user gets what the six headings of §1 "What the user gets" name; the detail under each is a starting value | §1 |
+| A1 | The user gets what the six headings (seven since v1.4, DC-06) of §1 "What the user gets" name; the detail under each is a starting value | §1 |
 | A2 | The requirements IN-1 to PL-5 as worded in §1, which are the brief's with five additions marked **(design)**: unsupported types are refused with a message (IN-4); content credentials and gain-map data are removed as metadata (OUT-4); a cleaned copy of a picture stored sideways keeps its orientation field and nothing else (OUT-5); what process death restores (PL-4); targetSdk written as 36 (PL-5). The numbers and methods in §5 and §6 are targets, not part of this row | §1 |
 | A2b | **(v1.1, DC-01)** The requirements ED-8, ED-9, JN-8, OUT-7 and OUT-8 as worded in §1 | §1 |
 | A2c | **(v1.2, DC-02)** The requirements ED-10, ED-11 and JN-9 as worded in §1, and the v1.2 notes on JN-6 and JN-8 | §1 |
 | A2d | **(v1.3, DC-04)** The requirements ED-12 and ED-13 as worded in §1, and the v1.3 notes on OUT-7 and JN-9 | §1 |
-| A3 | The non-goals stay non-goals: no Ultra HDR output, no filters or adjustments, no shapes beyond arrows, lines and (DC-01) circles, no layers or stickers, no keep-metadata option, no RAW, GIF animation or video, no batch editing apart from OUT-5, no Play Store, cloud or network, no "Edit with" or "Open with" | §1 |
+| A2e | **(v1.4, DC-06)** The requirements GL-1 to GL-8 as worded in §1 | §1 |
+| A3 | The non-goals stay non-goals: no Ultra HDR output, no filters or adjustments, no shapes beyond arrows, lines and (DC-01) circles, no layers or stickers, no keep-metadata option, no RAW, GIF animation or video, no batch editing apart from OUT-5, no Play Store, cloud or network, no "Edit with" or "Open with"; **(DC-06)** the gallery's limits in §1 (one folder and its subfolders, no video, no thumbnail kept on disk, no delete, move, rename or Share of an original) | §1 |
 | A4 | Kotlin, Jetpack Compose with Material 3, and AndroidX, built with the Gradle wrapper; no NDK | §2 |
 | A5 | Third-party libraries shipped in the app: none. Adding one (Apache-2.0 or MIT only) changes this row. Test-only tools that never ship: JUnit 4 (EPL-1.0) and Hamcrest (BSD-3-Clause), which the AndroidX test runner needs | §2 |
 | A6 | An edit is a description applied to the original, never a change to pixels until the save; the screen and the saved file are drawn by the same code; crop, rotate, flip and straighten are one geometry | §3.1 |
 | A7 | Private by construction: originals are never modified, saves go only through MediaStore to `Pictures/Photo Bench/`, every saved file passes through the metadata stripper, and nothing in the app can reach the network | §1, §3 |
 | A8 | Devices: the run may install its own builds on the operator's Pixel 9 Pro XL and tablet when they are connected, changes no setting and no other app on them, and never touches the old Pixel XL | the brief, section 5 |
 | A9 | The operator's test photos never enter the repository, a tracked file, a review packet or a report that leaves the machine; the signing keystore and its passwords live outside the repository | the brief, sections 5 and 7 |
-| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk`; **(DC-01)** version 1.1 at `docs/release/photo-bench-1.1.0.apk`, signed with the same key, beside the 1.0.0 file, committed and pushed when built; **(DC-02)** version 1.2 at `docs/release/photo-bench-1.2.0.apk` on the same terms; **(DC-04)** version 1.3 at `docs/release/photo-bench-1.3.0.apk` on the same terms; **(DC-05, 2026-12-19)** the repository public on GitHub under the MIT License (`LICENSE`, Copyright (c) 2026 Kris E. Granholm), from version 1.3.4, whose help screen names the maker and the source address in plain text and shows the licence; the earlier words "private", "nothing public" and "no licence file" no longer hold | the brief, sections 2 and 7; DC-05 |
-| A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures. **(DC-01)** Version 1.1 gets the same count of its own, on what changed since `photo-bench-v1.0.0`; **(DC-02)** version 1.2 likewise, on what changed since `photo-bench-v1.1.0`; **(DC-03)** plus one more repair and its confirmation, for the loupe detail race only; **(DC-04)** version 1.3 gets the same count of its own (one round, one confirmation, one reserve), on what changed since `photo-bench-v1.2.0` | the brief, section 2 |
+| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk`; **(DC-01)** version 1.1 at `docs/release/photo-bench-1.1.0.apk`, signed with the same key, beside the 1.0.0 file, committed and pushed when built; **(DC-02)** version 1.2 at `docs/release/photo-bench-1.2.0.apk` on the same terms; **(DC-04)** version 1.3 at `docs/release/photo-bench-1.3.0.apk` on the same terms; **(DC-05, 2026-12-19)** the repository public on GitHub under the MIT License (`LICENSE`, Copyright (c) 2026 Kris E. Granholm), from version 1.3.4, whose help screen names the maker and the source address in plain text and shows the licence; the earlier words "private", "nothing public" and "no licence file" no longer hold; **(DC-06)** version 1.4 at `docs/release/photo-bench-1.4.0.apk` on the same terms, pushed to the public repository at the release | the brief, sections 2 and 7; DC-05; DC-06 |
+| A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures. **(DC-01)** Version 1.1 gets the same count of its own, on what changed since `photo-bench-v1.0.0`; **(DC-02)** version 1.2 likewise, on what changed since `photo-bench-v1.1.0`; **(DC-03)** plus one more repair and its confirmation, for the loupe detail race only; **(DC-04)** version 1.3 gets the same count of its own (one round, one confirmation, one reserve), on what changed since `photo-bench-v1.2.0`; **(DC-06)** version 1.4 likewise (one round, one confirmation, one reserve, by Codex Astra), on what changed since `photo-bench-v1.3.4`, after a stranger's pass on the release build | the brief, section 2 |
 
 ## 8. Task decomposition
 
@@ -800,3 +817,119 @@ milestone, written by its executor before its first line of code. Order:
 The planted-fault pass of §6 repeats for the new paths only: a field that shows the
 default as its text, a rotate drag that turns the opposite way, a Home that skips the
 question, and buttons drawn over the picture.
+
+## 14. Version 1.4
+
+Asked for by the operator on 2026-12-19, after 1.3.4 went public ("I think what this app
+needs next is its own gallery option. That's the only place left I'm jumping in between this
+and Google photos."), with the folder picker chosen over a photos permission (DC-06 in
+`docs/RUN_LOG.md`, with their words). One addition, the gallery (GL-1 to GL-8 in §1).
+Everything else above still holds; PL-3 holds unchanged: no Android permission is added.
+
+### 14.1 What the prototype showed `[O]`
+
+A throwaway instrumented case (`.tmp/proto/GalleryProtoTest.kt`, ignored; run inside the
+clean module's test APK and removed) seeded 2,002 JPEGs (2,000 of 50 KB with an EXIF
+thumbnail, two of 12 MP without) into `Pictures/pbproto` on the emulators, drove the real
+system folder picker with UiAutomator, kept the grant, and read the folder after a forced stop.
+
+| | Phone AVD (Android 16) | Android 10 AVD |
+|---|---|---|
+| The picker | `com.google.android.documentsui`; "Use this folder", then "Allow" | `com.android.documentsui`; "Allow access to ...", then "Allow" |
+| Grant kept after a forced stop | yes, read | yes, read |
+| Listing 2,002 children (all columns, three runs) | 3,867 / 3,557 / 3,930 ms, then 3,047 / 3,137 / 2,702 ms | 64 / 61 / 53 ms |
+| Listing, document id only | 2,322 ms | 23 ms |
+| 30 thumbnails at 288 px from the provider | 348 ms | 74 ms |
+| One 12 MP picture's thumbnail | 27 to 30 ms | 13 to 14 ms |
+| Opening a 12 MP file through the grant | 37 ms | 3 ms |
+| MediaStore, same folder (only the app's own rows, no permission) | 12 ms | 7 ms |
+
+So the folder picker works on both versions without a permission, thumbnails and opening are
+cheap, and **listing is the cost: about 1.2 to 1.9 ms a file on Android 16**, some forty times
+Android 10's. The cause is inferred, not measured: Android 11 moved shared storage behind a
+FUSE layer, and the storage provider looks at each file through it. The operator's phone runs
+Android 17; its speed is not known here (a faster processor, the same layer).
+
+### 14.2 Design
+
+- **Where it lives.** A new module, `feature/gallery` (T14), on the feature rules of §3.2: it
+  depends on `core/model`, `contracts` and `ui/common` and reaches no other feature. It hands
+  pictures to the app as content URIs through callbacks (`onEdit(uri)`, `onJoin(uris)`,
+  `onClean(uris)`); the app (T10) feeds them to the same intake the Photo Picker's results use,
+  which copies each into the session (D-14), so every flow after it is unchanged. No contract
+  change is foreseen; if one is needed it goes to T00 as an additive request.
+- **The folder.** `ACTION_OPEN_DOCUMENT_TREE` with an initial location of `DCIM` (starting
+  value), then `takePersistableUriPermission` for reading only. The tree URI is stored in the
+  module's private preferences (backup is already off, D-22). "Change folder" opens the picker
+  again; on a new choice the old grant is released. The gallery checks the grant on every open;
+  when it is gone it shows the first-run explanation again with a line saying why.
+- **Listing.** `DocumentsContract` children of the current folder, on a background dispatcher,
+  with the columns the grid needs (id, name, MIME type, modified time, flags). Kept: JPEG, PNG,
+  WebP, HEIC/HEIF by MIME type, and directories as folder tiles. Sorted newest first by modified
+  time, folders by name. The result for each folder is kept in memory for the life of the
+  process; opening a folder again shows that list at once and lists again in the background,
+  replacing it only when it changed. The first open of a folder shows a progress line with the
+  count when known; the screen stays usable (Back, Change folder).
+- **Thumbnails.** `DocumentsContract.getDocumentThumbnail` at the tile's pixel size, loaded for
+  visible tiles only, off the main thread, cancelled when a tile leaves the screen, held in a
+  memory cache bounded in bytes (starting value 32 MB). A failed thumbnail shows a plain tile
+  with the file's type. Nothing is written to disk.
+- **The viewer.** A full-screen pager over the current folder's pictures: each page decodes its
+  picture at screen size from the document URI (`ImageDecoder` with a target size, EXIF
+  orientation applied, gain map dropped as `imaging` does), neighbours preloaded one each side.
+  Double-tap and pinch zoom up to 3x of fit (starting value) on that screen-size decode: for
+  pixel-level detail, Edit and its Preview (ED-11). A bottom bar: Edit, Remove metadata. The
+  file's name and date in a top bar with Back.
+- **The selection.** A long press on a tile selects it and enters selection mode; the top bar
+  shows the count and a Cancel; each selected tile shows its number in the order picked. A
+  bottom bar: Join (enabled for 2 to 9; with more, a short line says a join takes at most nine)
+  and Remove metadata. Selection is within one folder; opening a subfolder ends it.
+- **Navigation (T10).** A new `Route.GALLERY` between home and the flows. From the gallery,
+  Edit, Join and Remove metadata push their flow above it; Back from that flow returns to the
+  gallery where the user was; Home (ED-13) still goes to the home screen. The home screen gets
+  "Open gallery" (icon and sub-line, as the other three) above "Edit a picture". The help
+  screen's privacy text gains the gallery: it sees the one folder chosen for it, can only read
+  it, and keeps nothing of it but the folder's address.
+- **State (GL-8).** The route, the folder path below the chosen folder, the open picture's
+  document id and the selected ids are saved in the gallery's `SavedStateHandle`; a restore
+  lists again and reopens them where they still exist.
+- **Icons (T13).** A gallery icon for the home button and a folder icon for folder tiles and
+  Change folder, in `ui/common`'s set, drawn like the others.
+
+### 14.3 Tasks
+
+Each plan gets a "Version 1.4" milestone, written by its executor before its first line of
+code; the new plan is `plans/T14-gallery.md`. Order:
+
+1. **T00** alone: the `feature/gallery` module (settings, its build file, the dependency rules,
+   the per-task check), version 1.4.0 (versionCode 9).
+2. In parallel: **T13** (the two icons) and **T14** (the gallery, against its debug host with a
+   seeded folder; it uses placeholders until T13's icons land).
+3. **T10**: the home button, the route and its restore, the wiring to the three flows, the help
+   text, end-to-end cases, the release build.
+4. The gate, a stranger's pass on the release build, fixes by owner, review round 1 (Codex
+   Astra) on the diff since `photo-bench-v1.3.4`, one batch of repairs, the confirmation, then
+   **T12**: the 1.4.0 APK, README and `docs/BUILD.md`, stills of the gallery (the public-domain
+   pictures already in `docs/screenshots/` sources, copied to an emulator folder; never the
+   operator's), the release checks, tag `photo-bench-v1.4.0`, push.
+
+### 14.4 Verification of the additions
+
+| Id | Check | Where |
+|---|---|---|
+| GL-1 | Device: the home screen's "Open gallery" is above "Edit a picture" (bounds) | phone AVD |
+| GL-2 | Device: the first open explains and opens the system picker, driven by UiAutomator to a seeded folder; the grid then shows it; after a forced stop the gallery opens on that folder without asking; Change folder to a second folder releases the first grant (`persistedUriPermissions`); a released grant brings the explanation back | phone AVD; Android 10 AVD |
+| GL-3 | Unit: the filter (types kept and dropped), the order, folder tiles first. Device: a seeded folder with JPEG, PNG, WebP, a GIF and a text file, and a subfolder: the right tiles, the subfolder opens, Back climbs and stops at the chosen folder | JVM; phone AVD |
+| GL-4 | Device: a tap opens the viewer on that picture; a swipe shows the next; Edit opens the editor whose session copy equals the file's bytes; Remove metadata opens the clean flow with it | phone AVD |
+| GL-5 | Device: three tiles selected in a set order open a join in that order; ten selected: Join is not offered and the line says why; Remove metadata with ten opens the clean flow with ten | phone AVD |
+| GL-6 | Device: after every case the seeded files' bytes and modified times are unchanged; the release manifest still holds no permission (PL-3, in the gate) | phone AVD; this PC |
+| GL-7 | Device: the listing time and the time to the first drawn tile for 2,000 seeded files on first open (recorded, starting budget 6 s on the phone AVD) and on a second open in the same process (starting budget 300 ms); the app's files hold no thumbnail after browsing (a scan of its data folder for image files outside sessions) | phone AVD |
+| GL-8 | Device: `recreate()` and a killed process with a subfolder open, with the viewer open, and with a selection of three: each comes back | phone AVD |
+
+The planted-fault pass of §6 repeats for the new paths only: a grant not kept (taken but not
+persisted), a filter that drops PNG, a selection that joins in tile order instead of the order
+picked, and a cache that writes thumbnails to disk.
+
+What cannot be verified here: the speed on the operator's phone (on the closeout checklist,
+with a count of the photos in the folder they choose), how the folder picker looks on it, and
+folders on an SD card or USB drive.

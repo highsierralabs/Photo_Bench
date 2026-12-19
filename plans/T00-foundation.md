@@ -26,6 +26,7 @@ owns:
   - feature/join/build.gradle.kts
   - feature/save/build.gradle.kts
   - feature/clean/build.gradle.kts
+  - feature/gallery/build.gradle.kts
   - scripts/**
 reads:
   - architecture.md
@@ -36,7 +37,7 @@ reads:
   - plans/*.md
   - .gitignore
   - .gitattributes
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # T00: Foundation: the build, the contracts, the tooling
