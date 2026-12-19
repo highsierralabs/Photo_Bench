@@ -59,6 +59,8 @@ class CleanFlowTest {
     @Before
     fun setUp() {
         MediaStoreFixtures.deleteWithPrefix(context)
+        // v1.3.2: the notes are dismissible and remembered; this case expects them shown.
+        context.getSharedPreferences(PrefsNoticeStore.FILE, android.content.Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @After

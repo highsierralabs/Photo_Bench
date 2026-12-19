@@ -149,6 +149,9 @@ internal object MetaWording {
 
     const val TITLE: String = "Remove metadata"
 
+    /** (v1.3.2) TalkBack's name for the X on a note at the top of the list. */
+    const val DISMISS_NOTE: String = "Dismiss this note"
+
     fun count(n: Int): String = if (n == 1) "1 picture" else "$n pictures"
 
     fun cleanButton(n: Int): String = if (n == 1) "Clean 1 picture" else "Clean $n pictures"

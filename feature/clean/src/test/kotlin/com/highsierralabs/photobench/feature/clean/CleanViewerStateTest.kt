@@ -84,6 +84,22 @@ class CleanViewerStateTest {
     private fun vm(h: SavedStateHandle, refs: List<SourceRef.File>, l: MetadataLister? = lister) =
         CleanViewModel(h, refs.map { CleanInput.FromSession(it) }, services, engine, l, dispatcher)
 
+    /** v1.3.2: a dismissed note is written to the store at once and is dismissed in a later flow over the same store. */
+    @Test
+    fun dismissedNotesStayDismissedInALaterFlow() {
+        val store = NoticeStore.InMemory()
+        val first = CleanViewModel(SavedStateHandle(), listOf(CleanInput.FromSession(jpegRef)), services, engine, lister, dispatcher, store)
+        assertEquals(emptySet<CleanNotice>(), first.dismissedNotices.value)
+        first.dismissNotice(CleanNotice.ULTRA_HDR)
+        assertEquals(setOf(CleanNotice.ULTRA_HDR), first.dismissedNotices.value)
+        assertEquals(setOf(CleanNotice.ULTRA_HDR), store.dismissed())
+        val second = CleanViewModel(SavedStateHandle(), listOf(CleanInput.FromSession(jpegRef)), services, engine, lister, dispatcher, store)
+        assertEquals(setOf(CleanNotice.ULTRA_HDR), second.dismissedNotices.value)
+        second.dismissNotice(CleanNotice.FILE_NAME)
+        second.dismissNotice(CleanNotice.FILE_NAME)
+        assertEquals(CleanNotice.entries.toSet(), store.dismissed())
+    }
+
     @Test
     fun opensFromTheSessionCopyAndCloses() {
         val h = SavedStateHandle()

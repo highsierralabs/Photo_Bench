@@ -125,7 +125,20 @@ class CleanViewModel internal constructor(
     private val lister: MetadataLister? = null,
     /** Where the viewer reads (IO; a test passes its own). */
     private val viewerDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** (v1.3.2) The notes the user has dismissed, remembered across flows; the app's factory binds the preferences store. */
+    private val notices: NoticeStore = NoticeStore.InMemory(),
 ) : ViewModel() {
+
+    private val _dismissed = MutableStateFlow(notices.dismissed())
+
+    /** The notes at the top of the list that are not to be shown again. */
+    internal val dismissedNotices: StateFlow<Set<CleanNotice>> = _dismissed.asStateFlow()
+
+    /** The user closed [notice]: hide it now and in every later flow. */
+    internal fun dismissNotice(notice: CleanNotice) {
+        notices.dismiss(notice)
+        _dismissed.value = _dismissed.value + notice
+    }
 
     /** A lister is bound, so the cards offer the (i). */
     internal val viewerAvailable: Boolean get() = lister != null
@@ -440,7 +453,8 @@ class CleanViewModel internal constructor(
                         }
                     }
                     val real = RealCleanEngine(services.imaging, services.mediaSaver, services.session, nameOf)
-                    CleanViewModel(createSavedStateHandle(), inputs, services, wrap(real), lister)
+                    val notices: NoticeStore = app?.let { PrefsNoticeStore(it) } ?: NoticeStore.InMemory()
+                    CleanViewModel(createSavedStateHandle(), inputs, services, wrap(real), lister, notices = notices)
                 }
             }
 

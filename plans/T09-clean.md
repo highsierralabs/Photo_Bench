@@ -20,7 +20,7 @@ reads:
   - plans/T13-ui-common.md
   - plans/T02-meta.md
   - plans/T04-imaging.md
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # T09: Remove metadata
@@ -550,6 +550,32 @@ M8, D-37 on HEIC, the reserve repair (2026-12-18, phone4; started 10:34 by the c
 - [x] `check-task T09 --device --on phone4`: JVM 70/70, device 5/5, CHECK PASS T09 (36 s); log check 1050 lines, none
   of 25 planted strings.
 - Failed repairs to D-37 on HEIC: one before this (M7 follow-up: its fake gave 0/0, a form the library never gives).
+
+### Dismissible notes (2026-12-19, version 1.3.2, the operator's request after 1.3.1)
+
+The operator: "I want to be able to dismiss the (i) panels that appear at the top of the remove metadata page. They
+should be shown to the user and if the user dismisses them they do not reappear after that."
+
+- [x] `NoticeStore.kt` (new): `CleanNotice` (ULTRA_HDR, FILE_NAME: one key for the file-name note in all three of its
+  wordings), `NoticeStore` with an in-memory store for tests, `PrefsNoticeStore` over SharedPreferences file
+  `clean_notices` (private; backup is off, D-22; clearing the app's storage brings the notes back). No new library.
+- [x] `CleanViewModel`: a `notices` parameter (in-memory by default), `dismissedNotices` and `dismissNotice`; the
+  factory binds `PrefsNoticeStore` on the application. `CleanScreen`: each note has an X (48 dp, TalkBack "Dismiss this
+  note", tag `<note tag>.dismiss`); a dismissed note is not composed, and the scroll-to-top effect follows only shown notes.
+- [x] Tests: JVM `CleanViewerStateTest.dismissedNotesStayDismissedInALaterFlow`; device `CleanNoticeTest` (both notes
+  shown with an X; the HDR one dismissed and gone, absent in a second flow from the real factory while the name note is
+  shown; the name note dismissed, neither in a third flow, the cards still there; the store on disk holds both).
+  `CleanFlowTest` clears the store first, since it expects the notes shown.
+- [x] `check-task T09 --device --on phone`: JVM 71/71, device 6/6, CHECK PASS T09; "v1.3.2 notes: both shown with an
+  X; HDR dismissed, gone in flow 2 while the name note stayed; name dismissed, neither in flow 3; stored [ULTRA_HDR,
+  FILE_NAME]".
+- [x] Planted faults, each restored: `dismissNotice` not writing to the store failed the JVM case
+  (CleanViewerStateTest.kt:95); the factory binding the in-memory store failed the device case
+  ("Failed: assertDoesNotExist", device 0/1).
+- [x] **Looked at on phone** (the debug host, portrait, `.tmp/T09/notes-132.png`, `notes-132b.png`): both notes with an
+  X at the right, the text wrapping beside it; a real tap on the first X removed it and the list moved up.
+- Not tried: landscape (the same list in the BESIDE placement), TalkBack, the app's own build on a device.
+- Failed repairs: none.
 
 ## 9. Surprises and discoveries
 

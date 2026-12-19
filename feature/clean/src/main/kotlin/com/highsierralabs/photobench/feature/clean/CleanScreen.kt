@@ -83,6 +83,9 @@ object CleanTags {
     const val DONE: String = "pb.clean.done"
 
     fun item(i: Int): String = "pb.clean.item.$i"
+
+    /** (v1.3.2) The X on the note tagged [notice] ([HDR_NOTICE] or [NAME_NOTICE]). */
+    fun dismiss(notice: String): String = "$notice.dismiss"
     fun report(i: Int): String = "pb.clean.item.$i.report"
     fun state(i: Int): String = "pb.clean.item.$i.state"
     fun jpegCopy(i: Int): String = "pb.clean.item.$i.jpeg"
@@ -170,9 +173,12 @@ private fun ItemList(state: CleanUiState, previews: Map<Int, Preview>, viewModel
     val listState = rememberLazyListState()
     // The notice arrives once a picture with a gain map has been read: keep it in view if the list is still at its top.
     // The same for the file-name notice (C-3).
-    val nameNotice = state.nameNotice
-    LaunchedEffect(state.anyGainMap, nameNotice) {
-        if ((state.anyGainMap || nameNotice != null) && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
+    // v1.3.2: a note the user dismissed is not shown again (CleanNotice, NoticeStore).
+    val dismissed by viewModel.dismissedNotices.collectAsStateWithLifecycle()
+    val hdrNotice = state.anyGainMap && CleanNotice.ULTRA_HDR !in dismissed
+    val nameNotice = state.nameNotice.takeIf { CleanNotice.FILE_NAME !in dismissed }
+    LaunchedEffect(hdrNotice, nameNotice) {
+        if ((hdrNotice || nameNotice != null) && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
     }
     LazyColumn(
         modifier.testTag(CleanTags.LIST),
@@ -180,11 +186,11 @@ private fun ItemList(state: CleanUiState, previews: Map<Int, Preview>, viewModel
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (state.anyGainMap) {
-            item(key = "hdr") { Notice(MetaWording.ULTRA_HDR, CleanTags.HDR_NOTICE) }
+        if (hdrNotice) {
+            item(key = "hdr") { Notice(MetaWording.ULTRA_HDR, CleanTags.HDR_NOTICE) { viewModel.dismissNotice(CleanNotice.ULTRA_HDR) } }
         }
         if (nameNotice != null) {
-            item(key = "name") { Notice(nameNotice, CleanTags.NAME_NOTICE) }
+            item(key = "name") { Notice(nameNotice, CleanTags.NAME_NOTICE) { viewModel.dismissNotice(CleanNotice.FILE_NAME) } }
         }
         items(state.items, key = { it.index }) { item ->
             ItemCard(
@@ -195,18 +201,21 @@ private fun ItemList(state: CleanUiState, previews: Map<Int, Preview>, viewModel
     }
 }
 
-/** One line of the notice area at the top of the list. */
+/** One note of the notice area at the top of the list, with an X that dismisses it for good (v1.3.2). */
 @Composable
-private fun Notice(text: String, tag: String) {
+private fun Notice(text: String, tag: String, onDismiss: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().testTag(tag)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(BenchIcons.Info), contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Text(
                 text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(start = 12.dp),
+                modifier = Modifier.padding(start = 12.dp).weight(1f),
             )
+            IconButton(onClick = onDismiss, modifier = Modifier.testTag(CleanTags.dismiss(tag))) {
+                Icon(painterResource(BenchIcons.Close), contentDescription = MetaWording.DISMISS_NOTE, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
         }
     }
 }
