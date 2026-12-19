@@ -44,43 +44,181 @@ Every Gradle command needs `JAVA_HOME` set to Android Studio's `jbr` folder firs
 node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rules, its JVM tests (and device cases); 5 to 75 s
 node scripts/gate.mjs                   # the whole gate, below; 7 to 10 min with two phone emulators
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
-node tools/release-check.mjs docs/release/photo-bench-1.1.0.apk --on phone4 --task T12   # the release file's four checks; about 10 s
-node tools/release-check.mjs docs/release/photo-bench-1.0.0.apk --on phone4 --task T12   # the same for 1.0.0 (the release is read from the file name)
+node tools/release-check.mjs docs/release/photo-bench-1.2.0.apk --on phone4 --task T12   # the release file's four checks; about 10 s
+node tools/release-check.mjs docs/release/photo-bench-1.1.0.apk --on phone4 --task T12   # the same for 1.1.0 (the release is read from the file name), and for 1.0.0
 node tools/release-check.mjs --selftest # the check's own parsing and judging against recorded and edited tool output
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
 
-**The release files.** Both are package `com.highsierralabs.photobench`, signed with the
-same key, and each arrived in the repository in a commit after the one it was built from (a
+**The release files.** All three are package `com.highsierralabs.photobench`, signed with
+the same key, and each arrived in the repository in a commit after the one it was built from (a
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
 byte for byte the same.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
-| [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) (the current release) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
+| [`docs/release/photo-bench-1.2.0.apk`](release/photo-bench-1.2.0.apk) (the current release) | 1.2.0, versionCode 3 | 3,248,631 bytes | `0aff118f6f2fbb4048c1679e8e75a70116db597d7198e9ed1c54ed9477fda777` | `b6975534c767ad2a499185183ed34e70af569644`, by the gate's own release build (gate run 4) |
+| [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
 | [`docs/release/photo-bench-1.0.0.apk`](release/photo-bench-1.0.0.apk) | 1.0.0, versionCode 1 | 3,040,047 bytes | `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b` | `6dee13999945175e84bfbb676d984289a594f3eb`, by `:app:assembleRelease` with a clean working tree (a second build in the same folder, every task up to date, gave the same bytes) |
 
-1.1.0 installs over 1.0.0 as an update: same package, same key, a higher versionCode.
+Each installs over the ones before it as an update (1.2.0 over 1.1.0 or 1.0.0, 1.1.0 over
+1.0.0): same package, same key, a higher versionCode. For 1.2.0 the release task showed
+both on a phone emulator: 1.0.0's release check, then 1.2.0's over it, and 1.1.0's, then
+1.2.0's over it, four PASS lines each, the first install time kept and a later update time.
 
 **Signing.** The release key is outside the repository, in a `.keystores/photo-bench`
 folder in the user's home folder (`keystore.properties` there names the keystore and its
 alias; the build also takes `-Ppb.keystoreProperties=<file>` or four `PHOTO_BENCH_*`
 environment variables). The certificate's SHA-256 is
-`f474626d0fcb12b0079d0c9e685c5408d29953e38b13c97c7f5183efc1cd596b`, for both releases;
+`f474626d0fcb12b0079d0c9e685c5408d29953e38b13c97c7f5183efc1cd596b`, for every release;
 `tools/release-check.mjs` holds it and refuses an APK signed with any other. **Without a
 backup of that folder, no update can ever be installed over the installed version**: Android
 accepts an update only when it is signed with the same key, so a new key means uninstalling
 first, and the app's sessions and settings go with it.
 
 **Installing it.** Open the APK on the phone or tablet and allow the install, or
-`adb install -r docs/release/photo-bench-1.1.0.apk`. There is no Play Store listing.
+`adb install -r docs/release/photo-bench-1.2.0.apk`. There is no Play Store listing.
 
 ## What was checked, and what was not
 
-Version 1.1 added five things and took nothing away, so everything checked for 1.0 below
-still stands for the code it covered; this first part says what was done for 1.1.
+Version 1.1 added five things and version 1.2 three more, and only one behaviour was
+changed (a join closes up when a cut is accepted, not during the drag), so everything
+checked for 1.0 and 1.1 below still stands for the code it covered; the first part says
+what was done for 1.2.
+
+### Version 1.2
+
+**The gate** over the final 1.2 tree (`b697553`, the commit the APK was built from, gate
+run 4): passed in 12 min 41 s with 776 JVM tests, every module's device cases on the
+phone emulators (app 18, testing 14 and a two-phase run, ui/common 9 and join 12 with one
+benchmark each left out for want of its argument, testing-ui 1, imaging 11, editor 15,
+markup 6, save 10, clean 5), both external restore checks, and no `android.permission` in
+the release manifest. That is over the gate's own 10-minute budget, and it says so. Four
+gate runs were made for 1.2. The first, before the review (`631de79`), passed. The second
+and third failed, each on one device case, and neither failure was let through. In run 2 a
+case sampled the join's shade where a moved label now sat; the case was at fault and now
+places its sample from the label's and the magnifier's positions. In run 3 the editor's
+magnifier case found the sharp detail missing on a hold, and that was a real defect (see
+"Reviewed", DC-03); it was repaired before run 4.
+
+**What was checked for each addition** (JVM tests for the pure parts, device cases on the
+phone emulators, and cases through the whole app):
+
+- **The region renderer** behind Preview and the magnifier: it decodes only the part of
+  each source it draws, in bands of at most 8 MP. A screen-sized region of a 50 MP picture
+  took about 60 ms and 38 MB on the emulator, decoding 3.5 of its 49.9 MP; its pixels
+  matched the same rectangle of the saved file (mean difference 0.00, largest 1 at full
+  scale), and a shift of one pixel fails the comparison.
+- **Preview:** the zoom maths (fit, the 4x limit, the point under the fingers kept there,
+  pan kept to the picture, double-tap both ways, a single tap never zooming) in unit tests;
+  on the emulator, through the whole app on a 24 MP checker card made in code, the page
+  opens at the saved picture's shape and, after a double-tap and a pinch, shows each saved
+  pixel as a 4x4 square drawn from the region renderer; Back leaves the picture and its
+  undo history as they were; one back swipe closes it.
+- **The magnifier:** where it goes (the default, the left edge, the top, a corner,
+  landscape) in unit tests; while a scripted drag is held without lifting, the loupe is on
+  screen where its placement says, with the crop line through its centre (a card whose
+  columns are numbered by colour shows the edge column there), and gone after the lift; the
+  same on a join's trim handles.
+- **Cut, then confirm:** in unit tests, a drag changes no picture's place, a lift leaves a
+  cut waiting, the checkmark gives the same join as a 1.1 trim of that amount, the X, Back
+  and Undo leave the join as it was, the controls are off while a cut waits, and dragging
+  back to the edge leaves nothing waiting. On the emulator, during a held drag the pictures
+  stay where they were and the shaded part is darker, the X and the checkmark show above
+  the handle, and after the checkmark the saved join closes up (coloured cards). A cut
+  waiting when Android closes the app is not brought back, by design, and a check that
+  kills and restores the app shows it. The 1.1 trim cases were changed to drag and tap the
+  checkmark, and the external restore check now taps it too.
+
+**Deliberate faults, for 1.2.** Each executor saw each of its new device cases fail once
+on a fault planted in what the case checks (three planted faults for the region
+renderer's case, three for the cut's). Then four faults were planted in the app's
+wiring: an Imaging whose Preview draws the original instead of the edited picture, the
+magnifier's line off the crop edge by its own width, a checkmark that trims the opposite
+edge, and a waiting cut that survives Android closing the app. Each failed its case, and
+each was removed and checked gone by its file's SHA-256.
+
+**Devices for 1.2.** The phone emulators (Android 16) ran every device case. The tablet
+emulator and the Android 10 emulator ran a smoke pass of 14 cases each on the final tree
+(`b697553`): both passed; on Android 10 one case was skipped (per-app dark mode needs
+Android 12). An earlier tablet pass failed because a case expected a file name that files
+from earlier runs had already taken (the app numbered the name and said so, correctly);
+the case now uses names unique to each run. The speed figures for the magnifier are from
+the emulator, which draws in software; they are under "Known limits". The operator's Pixel
+9 Pro XL was not attached when those figures were taken, nor when the release task ran
+(the device list showed none), and the run log records no 1.2 run on it: nothing of 1.2
+has run on a real phone. The
+release task installed 1.2.0 over 1.0.0 and over 1.1.0 on a phone emulator as an update,
+and over the debug app on the tablet emulator after removing it.
+
+**Looked at, for 1.2.** A third tester who saw no code used the release build on an
+emulator for 32 minutes with generated pictures, the three additions first. It found that
+Preview matched the saved file, that the magnifier's line fell within about one screen
+pixel of the saved crop edge, and that nothing crashed. It found two things broken (a crop
+edge near the screen's left edge, dragged away from its handle, was taken by Android's
+back gesture; in a filled grid an accepted cut refilled the picture, so what was cut was
+not what the shade showed) and three confusions or looks (a hint left over while a cut
+waits, the magnifier over the size label, the X hard to see in dark mode); all went to
+their owners. The back gesture was fixed by keeping the picture in Crop & turn clear of
+the screen's gesture strips (the strip plus 12 dp a side). The three confusions and looks
+were fixed (the hint, the label moved away from the magnifier, an X and checkmark of fixed
+high contrast). The filled grid is a limit (D-39, under "Known limits"). The
+orchestrating agent looked at every task's screenshots, the magnifier's among them, before
+it was accepted, and the filled grid before and after its repair. The release task looked
+at every 1.2 still in this repository as it was taken from the release file.
+
+**Reviewed, for 1.2.** Codex CLI (model `gpt-6.3-astra`, as its own header reported) read
+the source and the whole difference since 1.1.0, read-only, and ran no build or device.
+It made 13 findings: 9 that it said left a promise unmet (a filled grid's accepted cut
+showing parts that were shaded and hiding parts that were not; a slow Add or Replace
+committing under a waiting cut; a release back at the edge keeping the earlier cut; the
+sharp region drawn over the screen's copy with transparency, so see-through pixels counted
+twice; a capped picture's pixel grid taken from the smaller axis for both; a reversed drag
+leaving the magnifier coarse; the join's magnifier not held to the cut picture; a pinch
+applied finger by finger; a fit close to actual size snapped to actual size) and 4 lesser
+ones (how much a region may decode, a region lost when cancelled as it finished, memory
+taken on every frame, magnifier cases that would pass without the sharp detail). All 13
+were taken as real and repaired by their owners, each with a test seen to fail first.
+
+The confirmation round, on the repaired code, found 7 repairs fixed and 6 partly fixed,
+and 6 regressions. One was blocking: in a filled grid the repair kept the cut line exactly
+but turned the part of the picture that Fill was hiding beyond the far edge into a trim,
+so switching the join to Fit later showed that part gone, though the user never cut it.
+The one spare repair went to it, and it failed: with the grid's cells shaped by the
+trimmed pictures, an exact Fill cut cannot be had without either showing hidden content or
+changing the join's model. That is design work after the last review, so the behaviour of
+the first repair was kept and written down as a limit (D-39); the operator is offered
+fixed cell shapes as the next step. Everything else the confirmation raised is a limit
+too, listed under "Known limits".
+
+After that round, the third gate run's magnifier case found the sharp detail missing in
+about one hold in three on the emulator (4 of 12 runs). The review count was used up, so
+the question went to the operator (DC-03 in the run log), who approved one more repair and
+confirmation. The cause was not timing: a region asked for from a fractional pixel
+position was resampled between source pixels, and one-pixel detail averaged to grey. The
+request is now snapped to the region's pixel grid; the editor's case passed 12 runs of 12
+after it. Codex's confirmation of that repair found it fixed for both magnifiers, with no
+regression, and one inferred softness in Preview, kept as a limit.
+
+**Not verified, for 1.2.**
+
+- **A real phone, a real tablet, real fingers.** Every 1.2 gesture (pinch in Preview, a
+  held crop edge, a join cut) was driven by scripted input on emulators. How the
+  magnifier's first appearance and the first cut's buttons feel on a real phone, whose GPU
+  is not the emulator's, was not measured: it is first on the checklist.
+- **Preview on large real photos** beyond the 24 MP card made in code and the emulator's
+  50 MP region timing; a HEIC through the region renderer (no case opens one that way);
+  a capped join's actual size on a device (unit tests only).
+- **Exact Fill cuts.** In a filled grid an accepted cut does more than the shade showed
+  (D-39); measured in unit cases, not judged by a person on a real photo grid.
+- **The tablet, dark mode and Android 10 for the additions**, beyond the smoke passes and
+  the release task's tablet stills;
+  TalkBack reading Preview, the page and the cut's two buttons (labels set, not listened
+  to); Android's own notice on the first full-screen page, on the operator's phone.
+- **A drag cancelled by a second finger with the magnifier up**, and Preview opened after
+  Android recreates the screen from the editor (a rotation was tried on the page alone).
 
 ### Version 1.1
 
@@ -342,6 +480,10 @@ items were repaired.
   what was undone when the slider is let go.
 - A stroke started at the very left or right edge of the screen, outside the strip the app
   can keep from Android's back gesture, goes back instead of drawing.
+- In Crop & turn the picture sits further in from the screen's sides (Android's gesture
+  strip plus 12 dp), so that a crop edge is never under the back gesture: about 35 px less
+  picture a side on a phone in portrait. A picture zoomed and panned so that an edge lies in
+  that strip was not tried.
 
 **Joins**
 
@@ -367,6 +509,25 @@ items were repaired.
   landscape; where touch targets overlap the nearest wins, so a drag near a narrow picture
   can trim its neighbour.
 - Reset in a join is off while a trim panel is measuring or applying.
+- **A cut waiting for its checkmark.** While it waits, everything else on the join screen
+  is off (layout, gap, colours, border, adding, removing, replacing, swapping, moving,
+  Trim empty space, Redo, Reset, Next and Preview) and the other handles are hidden; tap
+  the X or the checkmark first. A waiting cut stays through a turn of the device but is
+  dropped if Android closes the app; an accepted one comes back by Undo or Reset, not by
+  dragging back out.
+- On the join screen the title reads "N pictures" (spoken "Join N pictures"), so that
+  Preview fits in the top bar.
+- **A cut in a filled grid** (architecture.md D-39). The checkmark keeps the cut line where
+  the shade ended and shows no shaded or hidden pixel, but the grid's cell shape is worked
+  out from every picture's trimmed size, so after a cut the cut picture is scaled to the
+  new shape and loses part of its unshaded area across the other axis (measured: 40.5% of
+  the height for four 1000 x 1000 pictures cut 500 px from the right, 11.3% in the test
+  grid, under 1% in two other cases), and the other cells' framing moves. To keep the line,
+  the part of the picture Fill was hiding beyond the far edge also becomes a trim (405 px of
+  a 2000 px picture in one case), which shows only if the join is later switched to Fit,
+  Tight, a row or a column. Fit, Tight, rows and columns cut exactly. Undo brings the cut
+  back. Exact Fill cuts need cell shapes that do not follow the trims, a design change
+  offered to the operator.
 
 **Remove metadata**
 
@@ -406,8 +567,24 @@ items were repaired.
   of 10 ms a frame on the Pixel 9 Pro XL against 8.3 ms (one frame at 120 Hz). That is
   about 100 frames a second, with no frame over 36 ms; whether it feels right under a
   finger has not been tried ("What was checked", above).
-- The picture looks soft when zoomed far in: the screen shows a reduced copy, while the
-  saved file is made from the original.
+- The picture looks soft when zoomed far in on the editing screens: they show a reduced
+  copy, while the saved file is made from the original. Preview shows the original's own
+  pixels.
+- **Preview** shows the picture as it is on screen at that moment, a text you are still
+  typing included, and changes nothing. Turning the device keeps it open but back at the
+  whole picture; it is gone if Android closes the app. Double-tap goes to the saved
+  picture's actual size, not to a fixed zoom, so how far it goes depends on the picture's
+  size. The system bars hide while it is open; a swipe
+  from the top or bottom shows them, and one back swipe from a side closes it.
+- **The magnifier's first appearance.** On the emulator, whose graphics are drawn in
+  software, the first time the magnifier is drawn costs one long frame: the first opening
+  of Crop & turn in a session about 400 ms, a crop-handle drag a worst frame of 150 to
+  200 ms (against 48 ms in 1.1; the median frame 21 ms), and the first lift of a join cut
+  one frame of 200 to 265 ms. Held join-handle drags stayed at 24 to 35 ms at worst. Two
+  repairs did not remove it, so it is left as a limit (architecture.md D-38). On a real
+  phone the graphics chip is expected to prepare those drawings once and Android to keep
+  them across launches, so the stall would be rarer or gone; that was not measured, and it
+  is first on the checklist.
 - Both share targets show the same icon in Android's share sheet; their labels tell them
   apart.
 - A colour chosen outside the palette shows no selected swatch.
@@ -418,7 +595,8 @@ items were repaired.
 - No test photo was stored sideways, so turning a photo by its EXIF orientation was checked
   on generated files only. Wide-gamut (Display P3) colour was checked only with a picture
   made in code.
-- Nothing of version 1.1 has run on a real phone or a real tablet (see "Devices for 1.1").
+- Nothing of versions 1.1 and 1.2 has run on a real phone or a real tablet (see "Devices
+  for 1.1" and "Devices for 1.2").
 
 **Found by the 1.1 review and left as limits**
 
@@ -455,6 +633,32 @@ ordinary use.
   default name that starts with a dot: the name field refuses it, and an emptied field falls
   back to it.
 
+**Found by the 1.2 review and left as limits**
+
+None changes a saved file; each was read in the code by the reviewer, and the last one is
+inferred, not shown.
+
+- Preview of a picture that is both capped at 64 MP and resized with its shape unlocked is
+  drawn at the smaller of its two scales, so one axis can look a little softer at the
+  closest zoom; the pixel grid itself is right.
+- A pinch in Preview during which one finger lifts in the same event as the other moves can
+  jump the zoom for a moment (1.2x in the reviewer's example).
+- On the join screen, a drag that overshoots outward and is let go at the edge can leave a
+  cut of a few pixels waiting; the X and the checkmark show with the amount, and X drops it.
+- When Android's region decoder refuses a file, a join's estimate of how much it will
+  decode instead can be under the real figure; no device here refused a file. A HEIF the
+  region decoder refuses gets no sharp detail in Preview or the magnifier, which then keep
+  the screen's copy.
+- A picture squashed hard by an unlocked resize gets a coarser sample in Preview than in
+  the saved file.
+- The join screen's drawing still makes a few small objects every frame (handles, lists);
+  held join drags measured 24 to 35 ms at worst on the emulator.
+- **Preview below or at exactly actual size** (inferred by the last confirmation, not seen):
+  the region asked for is placed on the saved picture's pixels even below 100%, so a
+  half-pixel offset in an enlarged copy can soften one-pixel detail again; at exactly
+  100%, a placement between screen pixels is a little soft. Below 100% one-pixel detail
+  cannot show anyway.
+
 **Matters of taste, left for the operator**
 
 Each was looked at and left as it is on purpose; any of them is a small change if wanted.
@@ -468,14 +672,24 @@ Each was looked at and left as it is on purpose; any of them is a small change i
   picture jump between mark kinds.
 - From 1.0: the home screen's actions sit at the bottom in portrait; the top bar keeps its
   full height in phone landscape.
+- From 1.2's tester, left as they are (behaviour of 1.0 and 1.1, or Android's): Trim empty
+  space trims at the seams only; trims follow a picture that is moved; two Backs leave the
+  editor; a cropped picture in a row is scaled up to the row's height; the Remove metadata
+  target is grouped under the app in Android's share sheet; a dark border is hard to see
+  against Preview's black.
 
 ## Pictures in the screenshots
 
-The stills and the moving picture are of version 1.1.0, taken on the phone emulator
-(1080x2400) and the tablet emulator (2560x1600) with the status bar in Android's demo mode,
-from the signed release build of gate run 3 (commit `9883c17`). The shipped file was built
-later from a tree whose only change is how a HEIC's hidden location is listed, which no still
-shows. The home screen still is from 1.0.0; that screen did not change. The photographs in
+The stills and the moving picture are of the shipped 1.2.0 file itself
+(`docs/release/photo-bench-1.2.0.apk`), taken on the phone emulator (1080x2400) and the
+tablet emulator (2560x1600) with the status bar in Android's demo mode, except three
+screens 1.2 did not change: the metadata viewer and Remove metadata stills are from 1.1.0
+(gate run 3's build, `9883c17`), and the home screen still from 1.0.0. The magnifier,
+the straighten ruler and the join seam were held down by scripted touch input while the
+picture was taken. The square-pixel still is a part of the Preview screen at its own size,
+on a copy of the courthouse photo resized in the app to 400 pixels wide, so that a
+double-tap reaches the 4x limit (the emulator's scripted input has no two-finger pinch).
+The photographs in
 them are public domain; the photographs themselves are not in this repository. The copies
 were scaled to 4000 pixels on their long side, which also dropped their metadata. The
 metadata viewer and the Remove metadata stills show the Lake McDonald photograph as
@@ -485,8 +699,8 @@ holds no location). Nothing in them is made up and no real person's location is 
 
 | Shown | Source | Author or institution | Licence |
 |---|---|---|---|
-| Lake McDonald at sunrise, Glacier National Park (straighten, crop and Reset, the moving picture, the metadata viewer and Remove metadata) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lake_McDonald_Sunrise_4_12_16_(26171445740).jpg) | National Park Service, Glacier National Park; photo by Jacob W. Frank | Public domain, `{{PD-USGov-NPS}}`: a work of a National Park Service employee made in the course of official duties |
-| The Joseph P. Kinneary U.S. Courthouse, Columbus, Ohio (circles and markup, the save sheet with a name) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Exterior,_Joseph_P._Kinnerary_U.S._Courthouse,_Columbus,_Ohio_LCCN2010719605.jpg) (Library of Congress, LCCN 2010719605) | Carol M. Highsmith, Carol M. Highsmith Archive, Library of Congress | Public domain, `{{PD-Highsmith}}`: the photographer placed her photographs in the public domain |
+| Lake McDonald at sunrise, Glacier National Park (straighten, crop and Reset, the magnifier, the moving picture, the metadata viewer and Remove metadata) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lake_McDonald_Sunrise_4_12_16_(26171445740).jpg) | National Park Service, Glacier National Park; photo by Jacob W. Frank | Public domain, `{{PD-USGov-NPS}}`: a work of a National Park Service employee made in the course of official duties |
+| The Joseph P. Kinneary U.S. Courthouse, Columbus, Ohio (circles and markup, the save sheet with a name, Preview) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Exterior,_Joseph_P._Kinnerary_U.S._Courthouse,_Columbus,_Ohio_LCCN2010719605.jpg) (Library of Congress, LCCN 2010719605) | Carol M. Highsmith, Carol M. Highsmith Archive, Library of Congress | Public domain, `{{PD-Highsmith}}`: the photographer placed her photographs in the public domain |
 | Arches National Park, a red rock overhang, a sandstone fin and desert scrub (the joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(35303679382).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
 | Arches National Park, slickrock and balanced rocks framed by an arch (the joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(35430398476).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
 | Arches National Park, a low arch glowing orange (the joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(34660651503).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
@@ -497,6 +711,58 @@ What to try by hand on the real phone and tablet is in
 [the run log's closeout](RUN_LOG.md#closeout).
 
 ## Build cost
+
+### Version 1.2.0
+
+Figures as of 2026-12-18 21:22, when this section was written: the last gate run over the closeout
+commit, the tag and the push are not in them.
+
+| | |
+|---|---|
+| Started | 2026-12-18 16:35, when the operator's request for version 1.2 was read (run log, "Version 1.2 (DC-02)") |
+| Active time | 4 h 47 min from the request to this section, all active. The operator answered four questions by 16:40 and one more (DC-03) in about a minute at 20:37, while work went on |
+| The operator's part | One message with three requests, four answers, and one answer to DC-03 (one more repair round) |
+| Models | `claude-opus-5-5` orchestrating (the design change, the briefs, every check of a report, the commits, the triage of the reviews) and for 11 subagents; `claude-sonnet-5-5` for 1. Several subagents were resumed for later work, so a row can span hours. Reviewed by Codex CLI on `gpt-6.3-astra` in 3 requests (on the operator's OpenAI subscription, in no figure here) |
+| API responses | 1,647 |
+| Output tokens | 1,416,988 |
+| Input tokens | 3,414 uncached, 9,028,235 written to cache, 452,807,308 read from cache |
+| Metered cost | $162.39: the session meter read $778.74 at 2026-12-18 21:22 and $616.35 at 16:40, when 1.2 started. The meter counts the main session and its subagents |
+| Weekly meter | 12% at this section (7% at the start of 1.2) |
+
+**By stage**, from the run log's clock lines:
+
+| Stage | Minutes | What it covers |
+|---|---:|---|
+| The design change and the foundation | 19 | The request read, four questions, design 3 written and tagged, the region renderer's contract (16:35 to 16:54) |
+| The parallel tasks | 53 | The region renderer, the Preview page and loupe, cut then confirm; then the hosts' Preview buttons and loupes (16:55 to 17:48) |
+| The loupe's first frames and integration | 60 | Two repairs of a first-draw stall (D-38); the app's end-to-end cases and planted faults (17:46 to 18:47) |
+| Gate and the stranger's pass, review round 1 | 22 | A gate run; 32 minutes of use by a tester who saw no code, with the review running beside it (18:47 to 19:09) |
+| Review and stranger repairs | 39 | Five owners in parallel, 13 findings and the stranger's items (19:09 to 19:48) |
+| Confirmation, the reserve, two gate runs | 47 | The confirmation, a reserve repair that failed (D-39), a flaky check traced to a product defect (19:48 to 20:35) |
+| DC-03 | 27 | The operator's added round: the cause found, the fix, its confirmation, the release gate (20:35 to 21:02) |
+| Release and closeout | 20 | The smoke passes, the APK, stills, release checks, this page (21:02 on) |
+
+**By agent**, from Claude Code's own transcripts between 16:35 and 21:22, each API response
+counted once:
+
+| Agent | Model | API responses | Input (uncached) | Output | Cache writes | Cache reads | First to last response |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Main session | `claude-opus-5-5` | 208 | 492 | 122,619 | 437,342 | 61,114,963 | 287 min |
+| Subagent: T00 v1.2 foundation | `claude-opus-5-5` | 39 | 78 | 56,086 | 232,669 | 7,063,312 | 13 min |
+| Subagent: T04 v1.2 region renderer | `claude-opus-5-5` | 55 | 110 | 87,571 | 261,843 | 11,725,576 | 19 min |
+| Subagent: T13 v1.2 preview and loupe | `claude-opus-5-5` | 189 | 382 | 259,138 | 1,419,323 | 69,798,112 | 234 min |
+| Subagent: T07 v1.2 cut and confirm | `claude-opus-5-5` | 162 | 326 | 186,897 | 1,069,933 | 60,409,246 | 85 min |
+| Subagent: T05 v1.2 preview and loupe | `claude-opus-5-5` | 153 | 326 | 123,463 | 2,233,051 | 47,175,221 | 190 min |
+| Subagent: T10 v1.2 integration | `claude-opus-5-5` | 152 | 308 | 105,264 | 871,316 | 50,462,739 | 153 min |
+| Subagent: Stranger's pass on 1.2.0 | `claude-opus-5-5` | 259 | 518 | 96,114 | 246,257 | 41,803,235 | 34 min |
+| Subagent: T04 v1.2 review repairs | `claude-opus-5-5` | 67 | 136 | 71,479 | 489,017 | 13,772,064 | 61 min |
+| Subagent: T13 v1.2 review repairs | `claude-opus-5-5` | 55 | 110 | 66,626 | 235,050 | 10,213,339 | 16 min |
+| Subagent: T07 v1.2 review repairs | `claude-opus-5-5` | 130 | 262 | 136,178 | 764,253 | 34,237,679 | 48 min |
+| Subagent: T00 v1.2 review repairs | `claude-sonnet-5-5` | 21 | 42 | 27,434 | 166,850 | 2,655,084 | 4 min |
+| Subagent: T12 v1.2 release, docs part | `claude-opus-5-5` | 157 | 324 | 78,119 | 601,331 | 42,376,738 | 105 min |
+| **All agents** | `claude-opus-5-5` | 1,626 | 3,372 | 1,389,554 | 8,861,385 | 450,152,224 | |
+| **All agents** | `claude-sonnet-5-5` | 21 | 42 | 27,434 | 166,850 | 2,655,084 | |
+| **The run** | all models | 1,647 | 3,414 | 1,416,988 | 9,028,235 | 452,807,308 | |
 
 ### Version 1.1.0
 
