@@ -139,6 +139,8 @@ class JoinCutTest {
             for ((what, b) in listOf("X" to x, "checkmark" to ok)) {
                 assertTargetSize(what, b)
                 assertTrue("$what is above the picture's top at $pictureTop: $b", b.bottom <= pictureTop + 0.5)
+                // Next to the picture, not at the area's far edge (the follow-up to M13): 8 dp off, within 12 dp.
+                assertTrue("$what is within 12 dp above the picture's top at $pictureTop: $b", pictureTop - b.bottom <= 12 * dp() + 0.5)
                 assertOverNoPicture(what, b, rects0)
             }
             assertTrue("side by side, X first", x.right <= ok.left && abs(x.center.y - ok.center.y) < 1f)
@@ -209,6 +211,7 @@ class JoinCutTest {
             for ((what, b) in listOf("X" to x2, "checkmark" to ok2)) {
                 assertTargetSize(what, b)
                 assertTrue("$what is right of the picture's right at $pictureRight: $b", b.left >= pictureRight - 0.5)
+                assertTrue("$what is within 12 dp right of the picture's right at $pictureRight: $b", b.left - pictureRight <= 12 * dp() + 0.5)
                 assertOverNoPicture(what, b, col0)
             }
             assertTrue("X above the checkmark", x2.bottom <= ok2.top && abs(x2.center.x - ok2.center.x) < 1f)
@@ -218,6 +221,8 @@ class JoinCutTest {
             TestReport.line("JN-9 (v1.3): on the column's seam X at (%.0f, %.0f) above the checkmark at (%.0f, %.0f), right of the picture's right at %.0f, centred on the line at y %.0f; the cells unmoved before, during and after the drag".format(x2.center.x, x2.center.y, ok2.center.x, ok2.center.y, pictureRight, ph2.y))
         }
     }
+
+    private fun dp(): Float = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
 
     private fun assertTargetSize(what: String, b: androidx.compose.ui.geometry.Rect) {
         val min = 48f * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density - 1f

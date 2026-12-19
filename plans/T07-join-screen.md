@@ -416,6 +416,21 @@ Acceptance (M13): the JVM cases pass; `node scripts/check-task.mjs T07 --device 
 case seen to fail once on the planted fault; screenshots on phone3 of a pending cut on a vertical and a horizontal seam,
 portrait and landscape, light and dark, opened and described.
 
+**M13 addendum (orchestrator's follow-up after `f874875`, 2026-12-18).** Written before code. Role `phone3`.
+- **The pair next to the picture.** In M13 the pair sat at the area's far edge (p-vert: y 378 against the picture's top at
+  737; p-horiz: x 1017 against its right at 757). Now `CutButtonPlacement.place` also takes the joined picture's screen
+  rectangle clipped to the viewport (area px; null when none of it shows) and a gap (`CUT_PICTURE_GAP_DP`, starting value
+  8 dp): a vertical line puts the targets' bottom that gap above the picture's top, a horizontal one their left that gap
+  right of its right; clamped so they never overlap the picture and never leave the area. When the picture reaches the
+  strip (or its top or right edge is off the viewport, so the clipped rectangle's edge is the viewport's), the pair falls
+  into the strip as in M13. Along the line: centred on it and clamped, as in M13. The strips stay.
+- **Checks.** JVM `CutButtonPlacementTest`: the picture well inside the area (the pair 8 dp off its edge), filling it up to
+  the strip (the pair in the strip), zoomed with the edge off screen (the strip), no picture shown, and the M13 sweep that
+  never overlaps. Device `JoinCutTest.cutThenConfirm`: the targets' near edge within 12 dp of the picture's edge (above
+  for the row's seam, right for the column's), seen to fail once on the M13 placement before the change.
+- **The portrait title.** "2 pict..." looks broken. Decision: the title shows only when "N pictures" fits whole in its slot
+  (measured with the bar's text style); otherwise the slot stays empty. TalkBack still hears "Join N pictures" either way.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T07` exits 0 (compile and JVM tests).
@@ -872,6 +887,23 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   the viewport's 24 dp margin from either strip, so no button can cover or be mistaken for one (and while a cut waits only
   its own handle shows).
 - Failed repairs (M13): none.
+- [x] **M13 addendum** (orchestrator's follow-up after `f874875`). `Cut.kt`: `CutButtonPlacement.place` takes the picture's
+  clipped screen rectangle and a pad (8 dp, `CUT_PICTURE_GAP_DP`); `JoinCanvas.kt` passes the drawn canvas mapped to the
+  screen and clipped to the viewport; `JoinScreen.kt`: the title is measured (`rememberTextMeasurer`) and shown only when
+  it fits whole, under `clearAndSetSemantics { contentDescription = "Join N pictures" }`, tag `join.title`. Tests:
+  `CutButtonPlacementTest` +4 (picture well inside, reaching the strip, zoomed with the edge off screen and none shown, a
+  no-overlap sweep with pictures); `JoinCutTest.cutThenConfirm` now also asserts each target within 12 dp of the picture's
+  edge. **Failing first**, on the M13 code: "X is within 12 dp above the picture's top at 738.0: Rect.fromLTRB(258.0,
+  315.0, 384.0, 441.0)". A JVM case I wrote with the wrong size (`s + 30` leaves room for the pair) failed and was resized
+  to `s + 10`; the code was right.
+- [x] `node scripts/check-task.mjs T07 --device --on phone3`: "JVM 91/91 passed", "device 12/13 passed" (the bench skipped),
+  "CHECK PASS T07" (107 s). Report lines: "X at (321, 654) and the checkmark at (468, 654), above the picture's top at 738"
+  (targets' bottom 717, 21 px = 8 dp off); "on the column's seam X at (840, 719) above the checkmark at (840, 866), right of
+  the picture's right at 756" (targets' left 777).
+- [x] **Looked at on phone3** (`.tmp/T07/v13b/`, opened): `p-vert.png` (portrait light: the red X and green checkmark side by
+  side just above the row's top edge, centred on the cut line; the title slot empty, Back then Undo); `p-horiz.png` (the
+  column: X over the checkmark just right of its right edge, centred on the line); `l-vert.png`, `l-horiz.png` (landscape
+  dark: the same, next to the picture; the title "2 pictures" whole).
 
 ## 9. Surprises and discoveries
 
@@ -1127,6 +1159,14 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-18 (v1.3, ED-13). **Home is enabled as Next is** (`!applying && !locked`); it only calls `onHome`, default `{}`
   so `app/` compiles until T10 wires it. Placed right of Reset, before Preview and Next.
 
+- 2026-12-18 (M13 addendum, JN-9). **The pair goes next to the picture, 8 dp off its screen edge** (the operator's "above
+  the image" and "to the side"), as the orchestrator asked after seeing M13's pair at the area's far edge. "The picture" is
+  the whole joined canvas (background, gap and border included) on screen, clipped to the viewport; when it reaches the
+  strip or its edge is off screen, the strip. The strips stay, so nothing moves when a cut starts.
+- 2026-12-18 (M13 addendum). **The top bar's title shows only when it fits whole**, else the slot stays empty (on a phone in
+  portrait, with eight items). Chosen over a shorter form: "2" alone says nothing, and the count is on the screen anyway.
+  TalkBack hears "Join N pictures" in both cases (`clearAndSetSemantics` on the slot).
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each request's fate is at its start. None open.
@@ -1162,6 +1202,12 @@ the line. A Home button sits right of Reset (`onHome`, default `{}`), off while 
 each failed on their planted faults. Not verified: a real finger; TalkBack reading the glyphs and Home; the tablet; a cut
 made zoomed in on screen (the strip is outside the clip by construction); Home through the app (T10's wiring). Left as
 known: the portrait top bar cuts the title to "2 pict..." with eight items (TalkBack hears the whole title).
+
+M13 addendum (2026-12-18): the pair now sits 8 dp off the picture's top or right edge on screen (clipped to the viewport),
+falling into the strip only when the picture reaches it or its edge is off screen; the portrait title shows only when it
+fits whole (empty slot on a phone in portrait, "2 pictures" in landscape). `check-task T07 --device --on phone3`: JVM
+91/91, device 12/13 plus the bench skipped; the stricter device assertion failed on the M13 placement first. Not
+verified: the zoomed fallback on screen (JVM only); TalkBack on the empty title slot.
 
 Version 1.2 part 2 (M10, ED-10 and ED-11 on the join, 2026-12-18): a Preview button beside Next opens T13's page on the
 committed join (never the pending cut), and Back leaves the join and history unchanged. T13's loupe shows on every trim

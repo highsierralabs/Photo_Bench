@@ -346,25 +346,34 @@ internal object CutGeometry {
  * The area is [areaWidth] x [areaHeight] px (origin at its top-left); the viewport, which clips the picture, is the area
  * less a [strip] px strip at the top and a [strip] px strip at the right, so the picture never reaches a strip at any zoom.
  * Each button is a [button] px square target, the two [gap] px apart.
- * - A vertical cut line (a LEFT or RIGHT edge), at area x = [line]: X then checkmark side by side in the top strip,
- *   centred on the line, moved sideways to stay inside the area (centred in it when the area is narrower than the pair).
- * - A horizontal one (TOP or BOTTOM), at area y = [line]: X over the checkmark in the right strip, centred on the line,
- *   moved up or down to stay inside the area.
- * Across its strip a button is centred in it (flush with the area's edge when the strip is narrower than the button).
+ * - A vertical cut line (a LEFT or RIGHT edge), at area x = [line]: X then checkmark side by side, their bottom [pad] px
+ *   above the [picture]'s top; centred on the line, moved sideways to stay inside the area (centred in it when the area
+ *   is narrower than the pair).
+ * - A horizontal one (TOP or BOTTOM), at area y = [line]: X over the checkmark, their left [pad] px right of the
+ *   [picture]'s right; centred on the line, moved up or down to stay inside the area.
+ * [picture] is the joined picture on screen clipped to the viewport (area px), null when none of it shows. Next to it, but
+ * never over it and never outside the area: when it reaches the strip (or its edge is off the viewport, so the clipped
+ * edge is the viewport's), or when none of it shows, the pair sits in the strip, centred across it (flush with the area's
+ * edge when the strip is narrower than the button).
  */
 internal object CutButtonPlacement {
     /** The two targets, area px. */
     data class Pair(val cancel: RectD, val apply: RectD)
 
-    fun place(vertical: Boolean, line: Double, areaWidth: Double, areaHeight: Double, strip: Double, button: Double, gap: Double): Pair {
+    fun place(
+        vertical: Boolean, line: Double, areaWidth: Double, areaHeight: Double, strip: Double, button: Double, gap: Double,
+        picture: RectD? = null, pad: Double = 0.0,
+    ): Pair {
         val span = 2 * button + gap
         val inStrip = max(0.0, (strip - button) / 2)
         return if (vertical) {
             val left = along(line, span, areaWidth)
-            val top = inStrip
+            // In the strip, or pad above the picture's top when there is room below the strip (never past its top).
+            val top = if (picture == null) inStrip else max(inStrip, picture.top - pad - button)
             Pair(RectD(left, top, left + button, top + button), RectD(left + button + gap, top, left + span, top + button))
         } else {
-            val left = areaWidth - strip + inStrip
+            val stripLeft = areaWidth - strip + inStrip
+            val left = if (picture == null) stripLeft else min(stripLeft, picture.right + pad)
             val top = along(line, span, areaHeight)
             Pair(RectD(left, top, left + button, top + button), RectD(left, top + button + gap, left + button, top + span))
         }

@@ -299,7 +299,14 @@ private fun CutButtons(vm: JoinViewModel, controller: GestureController, state: 
     val vertical = CutGeometry.isVertical(cut.edge)
     // The viewport sits at (0, strip) in the area: the line in area px.
     val line = if (vertical) h.centre.x else h.centre.y + strip
-    val p = CutButtonPlacement.place(vertical, line, vp.width + strip, vp.height + strip, strip, button, gap)
+    // The joined picture on screen, clipped to the viewport, in area px: the pair goes next to it (orchestrator's follow-up
+    // to M13), in the strip when it reaches the strip or is off the viewport.
+    val c = display.drawn.canvas
+    val onScreen = (display.drawnToFrame then state.contentToScreen).mapRect(RectD(0.0, 0.0, c.width.toDouble(), c.height.toDouble()))
+    val picture = onScreen.intersect(RectD(0.0, 0.0, vp.width.toDouble(), vp.height.toDouble()))
+        ?.let { RectD(it.left, it.top + strip, it.right, it.bottom + strip) }
+    val pad = with(d) { CUT_PICTURE_GAP_DP.dp.toPx() }.toDouble()
+    val p = CutButtonPlacement.place(vertical, line, vp.width + strip, vp.height + strip, strip, button, gap, picture, pad)
     val dark = BenchColors.isDark
     val red = Color(if (dark) CUT_RED_DARK else CUT_RED_LIGHT)
     val green = Color(if (dark) CUT_GREEN_DARK else CUT_GREEN_LIGHT)
@@ -329,6 +336,8 @@ internal const val CUT_STRIP_DP: Float = 48f
 private const val CUT_BUTTON_DP: Float = 48f
 private const val CUT_GLYPH_DP: Float = 28f
 private const val CUT_BUTTON_GAP_DP: Float = 8f
+/** From the picture's edge on screen to the buttons' targets (follow-up to M13; starting value). */
+private const val CUT_PICTURE_GAP_DP: Float = 8f
 /**
  * The glyphs' red and green by theme, on the viewport's backdrop (E4E4E4 light, 0C0C0C dark): light C62828 (contrast 4.4:1)
  * and 2E7D32 (4.0:1); dark EF5350 (5.6:1) and 66BB6A (8.3:1).

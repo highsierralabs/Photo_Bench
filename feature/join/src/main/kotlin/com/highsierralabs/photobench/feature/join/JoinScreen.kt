@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -48,8 +49,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.highsierralabs.photobench.core.join.layout
@@ -85,6 +88,8 @@ internal object JoinTags {
     const val RESET_ALL = "join.reset"
     /** The top bar's Home (ED-13), right of Reset. */
     const val HOME = "join.home"
+    /** The top bar's title, present only when it fits whole (v1.3). */
+    const val TITLE = "join.title"
     const val NEXT = "join.next"
     const val ADD = "join.add"
     const val ADD_NOTE = "join.add.note"
@@ -262,12 +267,19 @@ private fun TopBar(
 ) {
     Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, modifier = Modifier.testTag(JoinTags.BACK)) { Icon(painterResource(BenchIcons.Back), "Back") }
-        // v1.2: "4 pictures" (was "Join 4 pictures", cut to "Join 4 pictur..." beside six buttons on a phone in portrait);
-        // TalkBack still hears the whole title.
-        Text(
-            "$count pictures", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { contentDescription = "Join $count pictures" },
-        )
+        // v1.2: "4 pictures" (was "Join 4 pictures", cut to "Join 4 pictur..." beside six buttons on a phone in portrait).
+        // v1.3: with Home there are eight items and it read "2 pict...": the title shows only when it fits whole, else the
+        // slot stays empty. TalkBack hears "Join N pictures" either way.
+        val title = "$count pictures"
+        val style = MaterialTheme.typography.titleMedium
+        val measurer = rememberTextMeasurer()
+        BoxWithConstraints(
+            Modifier.weight(1f).clearAndSetSemantics { contentDescription = "Join $count pictures" },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val need = remember(title, style, measurer) { measurer.measure(title, style, maxLines = 1, softWrap = false).size.width }
+            if (need <= constraints.maxWidth) Text(title, style = style, maxLines = 1, softWrap = false, modifier = Modifier.testTag(JoinTags.TITLE))
+        }
         IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag(JoinTags.UNDO)) { Icon(painterResource(BenchIcons.Undo), "Undo") }
         IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag(JoinTags.REDO)) { Icon(painterResource(BenchIcons.Redo), "Redo") }
         IconButton(onClick = onReset, enabled = canReset, modifier = Modifier.testTag(JoinTags.RESET_ALL)) { Icon(painterResource(BenchIcons.ResetAll), "Reset") }

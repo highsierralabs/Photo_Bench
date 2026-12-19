@@ -89,6 +89,75 @@ class CutButtonPlacementTest {
         assertTrue(p.cancel.bottom < p.apply.top)
     }
 
+    private val pad = 21.0 // 8 dp at density 2.625
+
+    @Test
+    fun withThePictureWellInsideThePairSitsPadOffItsEdge() {
+        // p-vert's picture (follow-up to M13): its top at 737, well below the strip.
+        val picture = RectD(63.0, 737.0, 892.0, 1013.0)
+        val v = CutButtonPlacement.place(true, 396.0, 1080.0, 1300.0, s, b, g, picture, pad)
+        assertEquals("the targets' bottom 8 dp above the picture's top", 737.0 - pad, v.cancel.bottom, 1e-9)
+        assertEquals(v.cancel.top, v.apply.top, 1e-9)
+        assertEquals("still centred on the line", 396.0, (v.cancel.left + v.apply.right) / 2, 1e-9)
+        // p-horiz's picture: its right at 757.
+        val column = RectD(197.0, 500.0, 757.0, 1250.0)
+        val hz = CutButtonPlacement.place(false, 786.0, 1080.0, 1300.0, s, b, g, column, pad)
+        assertEquals("the targets' left 8 dp right of the picture's right", 757.0 + pad, hz.cancel.left, 1e-9)
+        assertEquals(hz.cancel.left, hz.apply.left, 1e-9)
+        assertEquals("still centred on the line", 786.0, (hz.cancel.top + hz.apply.bottom) / 2, 1e-9)
+        for (r in listOf(v.cancel, v.apply)) assertTrue(!overlaps(r, picture))
+        for (r in listOf(hz.cancel, hz.apply)) assertTrue(!overlaps(r, column))
+    }
+
+    @Test
+    fun aPictureThatReachesTheStripPutsThePairInTheStrip() {
+        // Filling the viewport (zoomed in, or a fit that touches the strip): the clipped picture is the viewport.
+        val full = viewport(1080.0, 1300.0)
+        assertEquals(0.0, CutButtonPlacement.place(true, 400.0, 1080.0, 1300.0, s, b, g, full, pad).cancel.top, 1e-9)
+        assertEquals(1080.0 - s, CutButtonPlacement.place(false, 700.0, 1080.0, 1300.0, s, b, g, full, pad).cancel.left, 1e-9)
+        // Less than pad + a target below the strip: the strip, not over the picture.
+        val near = RectD(50.0, s + 10.0, 1080.0 - s - 10.0, 1200.0)
+        val v = CutButtonPlacement.place(true, 400.0, 1080.0, 1300.0, s, b, g, near, pad)
+        assertEquals(0.0, v.cancel.top, 1e-9)
+        assertTrue(!overlaps(v.cancel, near))
+        // 10 px from the right strip: pad would pass the area's edge, so the strip.
+        val hz = CutButtonPlacement.place(false, 700.0, 1080.0, 1300.0, s, b, g, near, pad)
+        assertEquals(1080.0 - s, hz.cancel.left, 1e-9)
+        assertTrue(!overlaps(hz.cancel, near) && inside(hz.apply, 1080.0, 1300.0))
+    }
+
+    @Test
+    fun zoomedWithTheEdgeOffScreenTheStripIsThePlace() {
+        // Zoomed and panned: the picture's top is above the viewport (clipped to the viewport's top), its right on screen.
+        val clipped = RectD(0.0, s, 700.0, 1300.0)
+        assertEquals("top off screen: the strip", 0.0, CutButtonPlacement.place(true, 300.0, 1080.0, 1300.0, s, b, g, clipped, pad).cancel.top, 1e-9)
+        assertEquals("right on screen: next to it", 700.0 + pad, CutButtonPlacement.place(false, 600.0, 1080.0, 1300.0, s, b, g, clipped, pad).cancel.left, 1e-9)
+        // Panned so none of the picture shows: the strip.
+        assertEquals(0.0, CutButtonPlacement.place(true, 300.0, 1080.0, 1300.0, s, b, g, null, pad).cancel.top, 1e-9)
+        assertEquals(1080.0 - s, CutButtonPlacement.place(false, 600.0, 1080.0, 1300.0, s, b, g, null, pad).cancel.left, 1e-9)
+    }
+
+    @Test
+    fun nextToThePictureItNeverCoversItNorLeavesTheArea() {
+        val w = 1500.0
+        val h = 700.0
+        val vp = viewport(w, h)
+        val pictures = listOf(vp, RectD(60.0, 300.0, 1300.0, 650.0), RectD(400.0, s + 5.0, 900.0, h), RectD(0.0, 200.0, w - s, 500.0))
+        for (pic in pictures) {
+            var line = -100.0
+            while (line < 1700.0) {
+                for (vertical in listOf(true, false)) {
+                    val p = CutButtonPlacement.place(vertical, line, w, h, s, b, g, pic, pad)
+                    for (r in listOf(p.cancel, p.apply)) {
+                        assertTrue("$r over the picture $pic (vertical $vertical, line $line)", !overlaps(r, pic))
+                        assertTrue("$r inside the area", inside(r, w, h))
+                    }
+                }
+                line += 53.0
+            }
+        }
+    }
+
     @Test
     fun anAreaNarrowerThanThePairCentresIt() {
         val p = place(true, 10.0, w = 200.0)
