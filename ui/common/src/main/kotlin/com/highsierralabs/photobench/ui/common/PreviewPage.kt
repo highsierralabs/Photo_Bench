@@ -68,7 +68,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.max
-import kotlin.math.min
 
 /** Test tags of [PreviewPage]; UI Automator sees them as resource ids. */
 object PreviewTags {
@@ -90,7 +89,7 @@ object PreviewTags {
  *   loads one with `imaging.loadPreview(doc.source, max(Limits.PREVIEW_LONG_SIDE, the window's long side))` and releases
  *   it when it leaves. After the view has stayed still for [PreviewDefaults.SETTLE_MS], the visible rectangle is rendered
  *   by `imaging.renderRegion(doc, OUTPUT, ...)` at the zoom's scale, capped at the saved picture's own resolution (from
- *   `imaging.plan(doc)`), and drawn over the base; a newer request cancels an older one, and a replaced region is
+ *   `imaging.plan(doc)`, each axis on its own grid), and drawn in place of the base where it covers it ([RegionPainter]); a newer request cancels an older one, and a replaced region is
  *   released. Past 100% it is drawn unfiltered, so the saved picture's pixels are squares.
  * - **Gestures**: pinch about the fingers, drag to pan when zoomed in, double-tap to 100% at that point and back to fit;
  *   from fit up to [PreviewDefaults.MAX_ACTUAL] screen px per saved px ([PreviewZoom]).
@@ -184,8 +183,8 @@ private fun PreviewContent(doc: EditDoc, imaging: Imaging, given: Preview?, desc
     val configuration = LocalConfiguration.current
     var viewport by remember { mutableStateOf(IntSize(0, 0)) }
     val content = remember(doc) { doc.outputPixelSize() }
-    val actual = remember(doc, imaging) { savedPerOutput(imaging, doc, content) }
-    val zoom = remember(content, viewport, actual) { PreviewZoom(content, viewport, actual) }
+    val saved = remember(doc, imaging) { savedSize(imaging, doc) }
+    val zoom = remember(content, viewport, saved) { PreviewZoom.forSaved(content, viewport, saved) }
     var view by remember(zoom) { mutableStateOf(PreviewDebug.startView?.invoke(zoom)?.let(zoom::clamp) ?: zoom.fit()) }
     SideEffect { PreviewDebug.zoom = zoom }
 
@@ -219,8 +218,9 @@ private fun PreviewContent(doc: EditDoc, imaging: Imaging, given: Preview?, desc
     }
     val base = given ?: own
 
-    // The sharp region over it, for the view that has settled.
+    // The sharp region in place of it, for the view that has settled.
     var region by remember { mutableStateOf<RenderedRegion?>(null) }
+    val painter = remember { RegionPainter() }
     DisposableEffect(doc, imaging) {
         onDispose {
             region?.release()
@@ -262,46 +262,30 @@ private fun PreviewContent(doc: EditDoc, imaging: Imaging, given: Preview?, desc
                 .onSizeChanged { viewport = IntSize(it.width, it.height) }
                 .semantics { contentDescription = label }
                 .pointerInput(zoom) {
-                    val rules = ViewportGestureRules(viewConfiguration.touchSlop)
-                    val taps = DoubleTapRule(viewConfiguration.touchSlop.toDouble(), 100.dp.toPx().toDouble(), viewConfiguration.doubleTapTimeoutMillis)
+                    val gesture = PreviewGesture(zoom, viewConfiguration.touchSlop, 100.dp.toPx().toDouble(), viewConfiguration.doubleTapTimeoutMillis)
                     try {
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent()
+                                val changes = ArrayList<PreviewGesture.Change>(event.changes.size)
                                 for (c in event.changes) {
-                                    val id = c.id.value
-                                    val at = Vec2(c.position.x.toDouble(), c.position.y.toDouble())
-                                    if (c.changedToUpIgnoreConsumed() && c.isSyntheticCancel(event)) {
-                                        rules.cancelAll()
-                                        taps.reset()
-                                        continue
+                                    val kind = when {
+                                        c.changedToUpIgnoreConsumed() && c.isSyntheticCancel(event) -> PreviewGesture.Kind.CANCEL
+                                        c.changedToDownIgnoreConsumed() -> PreviewGesture.Kind.DOWN
+                                        c.changedToUpIgnoreConsumed() -> PreviewGesture.Kind.UP
+                                        c.pressed && c.positionChangedIgnoreConsumed() -> PreviewGesture.Kind.MOVE
+                                        else -> null
                                     }
-                                    val actions = when {
-                                        c.changedToDownIgnoreConsumed() -> {
-                                            taps.down(id, at, c.uptimeMillis)
-                                            rules.down(id, at, false)
-                                        }
-                                        c.changedToUpIgnoreConsumed() -> {
-                                            taps.up(id, at, c.uptimeMillis)?.let { p -> view = zoom.doubleTap(view, p) }
-                                            rules.up(id).also { if (rules.pointerCount == 0) view = zoom.snap(view) }
-                                        }
-                                        c.pressed && c.positionChangedIgnoreConsumed() -> {
-                                            taps.move(id, at)
-                                            rules.move(id, at, false, !zoom.isFit(view))
-                                        }
-                                        else -> emptyList()
-                                    }
-                                    for (a in actions) when (a) {
-                                        is ViewportGestureRules.Action.Pan -> view = zoom.panBy(view, a.dx.toDouble(), a.dy.toDouble())
-                                        is ViewportGestureRules.Action.Zoom -> view = zoom.zoomAbout(view, a.factor.toDouble(), a.focus)
+                                    if (kind != null) {
+                                        changes += PreviewGesture.Change(c.id.value, Vec2(c.position.x.toDouble(), c.position.y.toDouble()), c.uptimeMillis, kind)
                                     }
                                     c.consume()
                                 }
+                                if (changes.isNotEmpty()) view = gesture.onEvent(view, changes)
                             }
                         }
                     } finally {
-                        rules.cancelAll()
-                        taps.reset()
+                        gesture.reset()
                     }
                 },
         ) {
@@ -312,7 +296,8 @@ private fun PreviewContent(doc: EditDoc, imaging: Imaging, given: Preview?, desc
             drawIntoCanvas { canvas ->
                 val nc = canvas.nativeCanvas
                 base?.let { imaging.paint(nc, doc, it, ToolFrame.OUTPUT, m) }
-                region?.draw(nc, m, !zoom.isPastActual(v))
+                // In place of the base where it covers it, over the page's black (review finding 3).
+                painter.draw(nc, region, m, !zoom.isPastActual(v), BACKDROP_ARGB)
             }
         }
         Box(
@@ -335,18 +320,16 @@ private fun PreviewContent(doc: EditDoc, imaging: Imaging, given: Preview?, desc
     }
 }
 
-/** The saved picture's px per output px (below 1 for a capped picture or join); 1 when the plan is not to be had. */
-private fun savedPerOutput(imaging: Imaging, doc: EditDoc, out: IntSize): Double {
-    if (out.isEmpty) return 1.0
-    val saved = try {
-        imaging.plan(doc).size
-    } catch (e: Exception) {
-        return 1.0
-    }
-    if (saved.isEmpty) return 1.0
-    return min(saved.width.toDouble() / out.width, saved.height.toDouble() / out.height).coerceIn(1e-6, 1.0)
+/** The saved picture's size (from the export's plan); null when the plan is not to be had. */
+private fun savedSize(imaging: Imaging, doc: EditDoc): IntSize? = try {
+    imaging.plan(doc).size
+} catch (e: Exception) {
+    null
 }
 
 private const val LOG_TAG = "PB_PREVIEW"
+
+/** The page's backdrop (the Box's black), filled under the region. */
+private const val BACKDROP_ARGB: Int = 0xFF000000.toInt()
 private val CLOSE_DISC = Color(0x99000000)
 private val CLOSE_RIM = Color(0x80FFFFFF)

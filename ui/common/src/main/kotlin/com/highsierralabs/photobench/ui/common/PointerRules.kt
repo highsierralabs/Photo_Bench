@@ -18,6 +18,12 @@ class ViewportGestureRules(private val touchSlopPx: Float) {
     sealed interface Action {
         data class Pan(val dx: Float, val dy: Float) : Action
         data class Zoom(val factor: Float, val focus: Vec2) : Action
+
+        /**
+         * One pinch step ([moveAll] only): the content point under [from] (the fingers' last centroid) goes to [to] (their
+         * new one), the scale multiplied by [factor] (new mean span over the last).
+         */
+        data class Pinch(val from: Vec2, val to: Vec2, val factor: Double) : Action
     }
 
     private enum class Mode { IDLE, PENDING, PAN, NO_PAN, CLAIMED, PINCH, LOCKED }
@@ -63,6 +69,26 @@ class ViewportGestureRules(private val touchSlopPx: Float) {
             Mode.PINCH -> pinchStep()
             Mode.IDLE, Mode.NO_PAN, Mode.CLAIMED, Mode.LOCKED -> emptyList()
         }
+    }
+
+    /**
+     * Every pointer that moved in one event, together. In a pinch: all positions first, then one [Action.Pinch] from the
+     * centroid and span before the event to those after it (a caller applying it once clamps once; per-finger steps with
+     * clamps between moved the focal point and the zoom, review finding 7). Otherwise each as [move], in order.
+     */
+    fun moveAll(moved: List<Pair<Long, Vec2>>, consumed: Boolean, zoomed: Boolean): List<Action> {
+        if (mode != Mode.PINCH) return moved.flatMap { (id, at) -> move(id, at, consumed, zoomed) }
+        var any = false
+        for ((id, at) in moved) if (pointers.containsKey(id)) { pointers[id] = at; any = true }
+        if (!any) return emptyList()
+        val c = centroid()
+        val s = span(c)
+        val from = lastCentroid
+        val f = if (lastSpan > 1e-3 && s > 1e-3) s / lastSpan else 1.0
+        lastCentroid = c
+        lastSpan = s
+        if (c == from && abs(f - 1.0) <= 1e-6) return emptyList()
+        return listOf(Action.Pinch(from, c, if (abs(f - 1.0) <= 1e-6) 1.0 else f))
     }
 
     fun up(id: Long): List<Action> {

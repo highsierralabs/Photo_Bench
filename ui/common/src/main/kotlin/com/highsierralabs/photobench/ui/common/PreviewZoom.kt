@@ -35,9 +35,14 @@ class PreviewZoom(
     val viewport: IntSize,
     val actualScale: Double = 1.0,
     val maxActual: Double = PreviewDefaults.MAX_ACTUAL,
+    /** The saved picture's px per content unit across (the export caps each axis by its own factor). */
+    val actualX: Double = actualScale,
+    /** The same up and down. */
+    val actualY: Double = actualScale,
 ) {
     init {
         require(actualScale.isFinite() && actualScale > 0.0) { "actualScale must be finite and > 0, got $actualScale" }
+        require(actualX.isFinite() && actualX > 0.0 && actualY.isFinite() && actualY > 0.0) { "actualX and actualY must be finite and > 0" }
         require(maxActual.isFinite() && maxActual > 0.0) { "maxActual must be finite and > 0, got $maxActual" }
     }
 
@@ -93,17 +98,29 @@ class PreviewZoom(
     }
 
     /**
-     * At the end of a gesture (every finger up): a scale within [SNAP] (relative) of the maximum, of 100% or of fit becomes
-     * exactly that, about the viewport's centre. Touch resampling can overshoot the last move of a pinch, so a pinch held at
-     * the limit otherwise ends a little below it (3.98x seen on the emulator), and the pixels are no longer even squares.
+     * At the end of a gesture that pinched (every finger up): a scale within [SNAP] (relative) of fit, of the maximum or of
+     * 100% becomes exactly that, about the viewport's centre, fit first (review finding 8: an exact fit near 100% stays fit).
+     * Touch resampling can overshoot the last move of a pinch, so a pinch held at the limit otherwise ends a little below it
+     * (3.98x seen on the emulator), and the pixels are no longer even squares. [PreviewGesture] never calls it after a tap.
      */
     fun snap(v: ZoomView): ZoomView {
         if (empty) return fit()
-        for (target in listOf(maxScale, actualScale, fitScale)) {
+        for (target in listOf(fitScale, maxScale, actualScale)) {
             if (target < fitScale || target > maxScale) continue
-            if (v.scale != target && abs(v.scale / target - 1.0) < SNAP) return zoomTo(v, target, half)
+            if (abs(v.scale / target - 1.0) < SNAP) return if (v.scale == target) v else zoomTo(v, target, half)
         }
         return v
+    }
+
+    /**
+     * One pinch step (review finding 7): the content point under [from] goes to [to], the scale times [factor]; clamped
+     * once. A pure translation (factor 1) keeps the zoom; a symmetric spread keeps the point between the fingers.
+     */
+    fun pinch(v: ZoomView, from: Vec2, to: Vec2, factor: Double): ZoomView {
+        if (empty) return fit()
+        val s2 = if (factor > 0.0 && factor.isFinite()) (v.scale * factor).coerceIn(fitScale, maxScale) else v.scale
+        val under = screenToContent(v, from)
+        return clamp(ZoomView(s2, under - (to - half) * (1.0 / s2)))
     }
 
     /** content units -> screen px. */
@@ -115,21 +132,22 @@ class PreviewZoom(
 
     /**
      * What the region renderer is asked for at this view: the visible part of the content, snapped outward to the saved
-     * picture's pixel grid (multiples of 1 / actualScale content units, so its pixels land on the saved picture's when drawn
-     * as squares), and the scale min(v.scale, actualScale) (capped at the saved picture's own resolution). Null when
-     * nothing of the content is visible or a size is empty.
+     * picture's pixel grid on each axis (multiples of 1 / actualX content units across and 1 / actualY up and down, as the
+     * export caps each axis by its own factor, review finding 4), and the scale min(v.scale, actualScale) (capped at the
+     * saved picture's own resolution). Null when nothing of the content is visible or a size is empty.
      */
     fun regionFor(v: ZoomView): Pair<RectD, Double>? {
         if (empty) return null
         val a = screenToContent(v, Vec2.ZERO)
         val b = screenToContent(v, Vec2(viewport.width.toDouble(), viewport.height.toDouble()))
-        val g = 1.0 / actualScale
-        fun lo(x: Double) = floor(x / g + 1e-9) * g
-        fun hi(x: Double) = ceil(x / g - 1e-9) * g
-        val left = max(0.0, lo(a.x))
-        val top = max(0.0, lo(a.y))
-        val right = min(content.width.toDouble(), hi(b.x))
-        val bottom = min(content.height.toDouble(), hi(b.y))
+        val gx = 1.0 / actualX
+        val gy = 1.0 / actualY
+        fun lo(x: Double, g: Double) = floor(x / g + 1e-9) * g
+        fun hi(x: Double, g: Double) = ceil(x / g - 1e-9) * g
+        val left = max(0.0, lo(a.x, gx))
+        val top = max(0.0, lo(a.y, gy))
+        val right = min(content.width.toDouble(), hi(b.x, gx))
+        val bottom = min(content.height.toDouble(), hi(b.y, gy))
         if (right <= left || bottom <= top) return null
         return RectD(left, top, right, bottom) to min(v.scale, actualScale)
     }
@@ -143,6 +161,19 @@ class PreviewZoom(
     companion object {
         /** [snap]'s reach: 2%. */
         const val SNAP: Double = 0.02
+
+        /**
+         * The zoom for a picture whose output is [content] and whose saved picture is [saved] (from `imaging.plan(doc)`;
+         * null or empty: the output itself): [actualX] and [actualY] each axis's saved px per output px, capped at 1, and
+         * [actualScale] (100%, the 4x limit) the smaller of the two.
+         */
+        fun forSaved(content: IntSize, viewport: IntSize, saved: IntSize?): PreviewZoom {
+            if (content.isEmpty || saved == null || saved.isEmpty) return PreviewZoom(content, viewport)
+            val ax = (saved.width.toDouble() / content.width).coerceIn(1e-6, 1.0)
+            val ay = (saved.height.toDouble() / content.height).coerceIn(1e-6, 1.0)
+            val a = min(ax, ay)
+            return PreviewZoom(content, viewport, a, actualX = ax, actualY = ay)
+        }
     }
 }
 

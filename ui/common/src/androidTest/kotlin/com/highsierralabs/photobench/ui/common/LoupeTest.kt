@@ -34,6 +34,114 @@ class LoupeTest {
         try { return f(b) } finally { b.recycle() }
     }
 
+    /**
+     * Review findings 13 and 3: with a detail picture unlike the base (blue at 50% over the opaque card), the loupe shows the
+     * detail in place of the base: blue at 50% over the backdrop. A no-op LoupeDetail.draw leaves the card's colour; a draw
+     * over the base mixes blue with the card.
+     */
+    @Test
+    fun heldDragShowsTheDetailInPlaceOfTheBase() {
+        LoupeSceneProbe.lineX = 384.0
+        LoupeSceneProbe.lineY = 256.0
+        LoupeSceneProbe.detailPicture = "blue50"
+        try {
+            val intent = Intent(ApplicationProvider.getApplicationContext(), DebugHostActivity::class.java)
+                .putExtra("pb.scene", "loupe").putExtra("pb.theme", "light")
+            ActivityScenario.launch<DebugHostActivity>(intent).use {
+                instr.waitForIdleSync()
+                Thread.sleep(500)
+                val state = LoupeSceneProbe.state!!
+                val origin = LoupeSceneProbe.origin
+                val m0 = state.contentToScreen
+                val start = Vec2(origin.x + m0.mapX(LoupeSceneProbe.lineX, 0.0), origin.y + m0.mapY(0.0, 520.0))
+                val finger = V12Input.Finger(start)
+                finger.moveTo(start + Vec2(90.0, -20.0), 300)
+                instr.waitForIdleSync()
+                Thread.sleep(600)
+                assertTrue("the loupe is not showing while the finger is down", LoupeSceneProbe.holding)
+                val calls = (LoupeSceneProbe.imaging as com.highsierralabs.photobench.testing.FakeImaging).regionCalls
+                assertTrue("no detail was asked for or held: ${calls.size} call(s)", calls.isNotEmpty() && LoupeSceneProbe.detailHeld)
+                val loupe = LoupeSceneProbe.loupe!!
+                val c = Vec2(origin.x + LoupeSceneProbe.centre.x.toDouble(), origin.y + LoupeSceneProbe.centre.y.toDouble())
+                val r = loupe.diameterPx / 2.0
+                val bd = loupe.backdropArgb
+                fun mix(ch: Int) = (((bd shr ch) and 0xFF) + (((LoupeSceneProbe.BLUE50 shr ch) and 0xFF))) / 2
+                val want = intArrayOf(mix(16), mix(8), mix(0))
+                val got = shot { b -> listOf(Vec2(0.4, -0.4), Vec2(-0.5, 0.3), Vec2(0.4, 0.4)).map { o -> b.getPixel((c.x + o.x * r).roundToInt(), (c.y + o.y * r).roundToInt()) } }
+                finger.up()
+                for (p in got) {
+                    val rgb = intArrayOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF)
+                    TestReport.line("T13 loupe detail colour (%d,%d,%d), want (%d,%d,%d) (50%% blue over the backdrop)".format(java.util.Locale.ROOT, rgb[0], rgb[1], rgb[2], want[0], want[1], want[2]))
+                    for (i in 0..2) assertTrue(
+                        "the loupe shows (${rgb.joinToString()}), not the detail in place of the base (${want.joinToString()})",
+                        abs(rgb[i] - want[i]) <= 12,
+                    )
+                }
+            }
+        } finally {
+            LoupeSceneProbe.detailPicture = "card"
+        }
+    }
+
+    /**
+     * Review finding 5: region A held, a move far enough to ask for B, back to A while B renders and held still. The loupe must
+     * end with a region covering A (B cancelled, or its result not put in A's place).
+     */
+    @Test
+    fun reversingWhileARegionRendersEndsWithTheNewestFocusCovered() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val bitmap = LoupeSceneProbe.card()
+        val fake = com.highsierralabs.photobench.testing.FakeImaging({ bitmap })
+        var calls = 0
+        val imaging = object : com.highsierralabs.photobench.contracts.Imaging by fake {
+            override suspend fun renderRegion(
+                doc: com.highsierralabs.photobench.core.model.EditDoc, frame: com.highsierralabs.photobench.contracts.ToolFrame,
+                frameRect: com.highsierralabs.photobench.core.model.RectD, scale: Double,
+            ): com.highsierralabs.photobench.contracts.RenderedRegion {
+                calls++
+                if (calls == 2) gate.await()
+                return fake.renderRegion(doc, frame, frameRect, scale)
+            }
+        }
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main + kotlinx.coroutines.SupervisorJob())
+        val doc = com.highsierralabs.photobench.core.model.EditDoc.unedited(PreviewSceneProbe.ref(com.highsierralabs.photobench.core.model.IntSize(960, 640)))
+        lateinit var detail: LoupeDetail
+        lateinit var loupe: Loupe
+        instr.runOnMainSync {
+            loupe = Loupe(300f, 3f, 0f, 1f, 0xFFE4E4E4.toInt())
+            detail = LoupeDetail(imaging, scope, 0L)
+        }
+        val ff = com.highsierralabs.photobench.contracts.ToolFrame.OUTPUT
+        val a = Vec2(200.0, 300.0)
+        val b = Vec2(420.0, 300.0)
+        fun covers(focus: Vec2): Boolean {
+            var ok = false
+            instr.runOnMainSync {
+                val h = detail.region
+                ok = h != null && !h.isReleased && h.frameRect.left <= focus.x - 50 && h.frameRect.right >= focus.x + 50
+            }
+            return ok
+        }
+        try {
+            instr.runOnMainSync { detail.request(doc, ff, a, 1.0, loupe) }
+            assertTrue("region A never came", V12Input.waitFor(5000) { covers(a) })
+            instr.runOnMainSync { detail.request(doc, ff, b, 1.0, loupe) }
+            assertTrue("region B was not asked for", V12Input.waitFor(5000) { calls >= 2 })
+            instr.runOnMainSync { detail.request(doc, ff, a, 1.0, loupe) } // back to A, still held
+            gate.complete(Unit)
+            Thread.sleep(800)
+            instr.waitForIdleSync()
+            var held = ""
+            instr.runOnMainSync { held = detail.region.toString() }
+            TestReport.line("T13 loupe reversal: $calls render call(s), held $held, newest focus $a")
+            assertTrue("after reversing to A while B rendered, the held region ($held) does not cover A", covers(a))
+        } finally {
+            instr.runOnMainSync { detail.clear() }
+            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            bitmap.recycle()
+        }
+    }
+
     @Test
     fun heldDragShowsTheEdgeColumnAtTheCentre() {
         LoupeSceneProbe.lineX = 384.0

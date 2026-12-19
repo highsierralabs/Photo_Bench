@@ -184,6 +184,7 @@ fun ZoomableViewport(
                                 for (a in actions) when (a) {
                                     is ViewportGestureRules.Action.Pan -> state.panBy(Offset(a.dx, a.dy))
                                     is ViewportGestureRules.Action.Zoom -> state.zoomBy(a.factor, Offset(a.focus.x.toFloat(), a.focus.y.toFloat()))
+                                    is ViewportGestureRules.Action.Pinch -> Unit // only from moveAll, which this loop does not call
                                 }
                                 c.consume()
                             }

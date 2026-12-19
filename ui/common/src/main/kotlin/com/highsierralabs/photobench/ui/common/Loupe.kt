@@ -30,7 +30,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
@@ -397,11 +396,17 @@ fun DrawScope.primeLoupe(loupe: Loupe, scene: DrawScope.() -> Unit) {
 /**
  * The loupe's optional sharper copy (ED-11: "detail drawn from the full-resolution picture where the screen's copy is not
  * sharp enough"): a region around the focus rendered by [Imaging.renderRegion] at the loupe's scale, at most every
- * [LoupeDefaults.DETAIL_REFRESH_MS] while the finger moves, the newest request winning; the host's coarse copy shows
- * meanwhile. Made by [rememberLoupeDetail], which releases it on leaving composition. Main thread.
+ * [LoupeDefaults.DETAIL_REFRESH_MS] while the finger moves; the host's coarse copy shows meanwhile. Made by
+ * [rememberLoupeDetail], which releases it on leaving composition. Main thread.
+ *
+ * The newest focus always ends with a matching region (review finding 5): a render that would not cover the newest focus
+ * is cancelled when a newer request comes, and a finished one that does not cover it is dropped when the region held does
+ * (or followed by a request for it when neither does).
  *
  * Use: on each move of a drag call [request]; in [drawLoupe]'s `detail` call [draw] with the same frame-to-screen map the
- * scene uses; on the lift (or a cancel) call [clear].
+ * scene uses, right after the scene's picture and before its shade (inside the picture's clip, if it has one): the region
+ * replaces the picture where it covers it ([RegionPainter], over the loupe's backdrop); on the lift (or a cancel) call
+ * [clear].
  */
 @Stable
 class LoupeDetail internal constructor(
@@ -411,10 +416,18 @@ class LoupeDetail internal constructor(
 ) {
     private data class Request(val doc: EditDoc, val frame: ToolFrame, val rect: RectD, val scale: Double)
 
+    /** What the newest focus needs: the loupe's square around [focus] at [scale]. */
+    private class Need(val doc: EditDoc, val frame: ToolFrame, val focus: Vec2, val reach: Double, val scale: Double)
+
     private var current by mutableStateOf<RenderedRegion?>(null)
     private var currentDoc: EditDoc? = null
-    private val requests = MutableStateFlow<Request?>(null)
+    private var want: Need? = null
+    private var pending: Request? = null
+    private var running: Request? = null
     private var job: Job? = null
+    private var lastStart = Long.MIN_VALUE / 2
+    private var backdropArgb: Int = 0xFF000000.toInt()
+    private val painter = RegionPainter()
 
     /** The sharper copy now held, or null. Snapshot-backed. */
     val region: RenderedRegion? get() = current
@@ -422,10 +435,11 @@ class LoupeDetail internal constructor(
     /**
      * Asks for the detail around [focus] (frame units) of [doc]'s [frame], for a loupe of [loupe]'s size and magnification
      * over a screen that shows [frameToScreenScale] screen px per frame unit. Cheap: nothing is asked when the region held
-     * already covers the loupe at that scale, or when the host's own copy is sharp enough ([hostScale], its bitmap px per
-     * frame unit: `previewLongSide / doc.sourceSize.longSide / sourceToFrame.meanScale`; null means always ask). The scale
-     * is capped at [maxScale] (1 = the frame's own pixels: in OUTPUT the saved picture's, in TURNED the source's). Pass a
-     * document that does not change during the drag (the committed one: a crop's TURNED pixels do not depend on its crop).
+     * (or the one being rendered) already covers the loupe at that scale, or when the host's own copy is sharp enough
+     * ([hostScale], its bitmap px per frame unit: `previewLongSide / doc.sourceSize.longSide / sourceToFrame.meanScale`;
+     * null means always ask). The scale is capped at [maxScale] (1 = the frame's own pixels: in OUTPUT the saved picture's,
+     * in TURNED the source's). Pass a document that does not change during the drag (the committed one: a crop's TURNED
+     * pixels do not depend on its crop).
      */
     fun request(
         doc: EditDoc,
@@ -437,54 +451,106 @@ class LoupeDetail internal constructor(
         maxScale: Double = 1.0,
     ) {
         if (!(frameToScreenScale > 0.0) || !frameToScreenScale.isFinite()) return
+        backdropArgb = loupe.backdropArgb
         val scale = min(frameToScreenScale * loupe.magnification, maxScale)
         if (hostScale != null && scale <= hostScale * 1.05) return
         // Frame units the loupe shows from its centre to its edge.
         val reach = loupe.diameterPx / 2.0 / (frameToScreenScale * loupe.magnification)
+        val need = Need(doc, frame, focus, reach, scale)
+        want = need
         val held = current
-        if (held != null && !held.isReleased && currentDoc == doc && held.frame == frame && held.scale >= scale * 0.99 &&
-            held.frameRect.left <= focus.x - reach && held.frameRect.right >= focus.x + reach &&
-            held.frameRect.top <= focus.y - reach && held.frameRect.bottom >= focus.y + reach
-        ) return
+        if (held != null && covers(held.frameRect, held.scale, held.frame, currentDoc, need)) {
+            // Held already: anything asked for or being rendered is older and no longer needed.
+            pending = null
+            running?.let { r -> if (!covers(r.rect, r.scale, r.frame, r.doc, need)) cancelRunning() }
+            return
+        }
+        running?.let { r ->
+            if (covers(r.rect, r.scale, r.frame, r.doc, need)) {
+                pending = null
+                return
+            }
+            cancelRunning() // a newer request cancels an older one that would not cover it
+        }
         val m = 2.0 * reach
-        requests.value = Request(doc, frame, RectD(focus.x - m, focus.y - m, focus.x + m, focus.y + m), scale)
-        if (job == null) job = scope.launch { serve() }
+        pending = Request(doc, frame, RectD(focus.x - m, focus.y - m, focus.x + m, focus.y + m), scale)
+        pump()
     }
 
-    private suspend fun serve() {
-        requests.collect { r ->
-            if (r == null) return@collect
-            val t0 = SystemClock.uptimeMillis()
-            val made = try {
-                imaging.renderRegion(r.doc, r.frame, r.rect, r.scale)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("PB_LOUPE", "detail failed: ${e.javaClass.simpleName}")
-                null
+    private fun covers(rect: RectD, scale: Double, frame: ToolFrame, doc: EditDoc?, n: Need): Boolean =
+        doc == n.doc && frame == n.frame && scale >= n.scale * 0.99 &&
+            rect.left <= n.focus.x - n.reach && rect.right >= n.focus.x + n.reach &&
+            rect.top <= n.focus.y - n.reach && rect.bottom >= n.focus.y + n.reach
+
+    private fun cancelRunning() {
+        job?.cancel()
+        job = null
+        running = null
+    }
+
+    /** Starts the pending request when nothing renders; at most one start every [refreshMs]. */
+    private fun pump() {
+        if (running != null) return
+        val r = pending ?: return
+        pending = null
+        running = r
+        job = scope.launch {
+            try {
+                val wait = lastStart + refreshMs - SystemClock.uptimeMillis()
+                if (wait > 0) delay(wait)
+                lastStart = SystemClock.uptimeMillis()
+                val made = try {
+                    imaging.renderRegion(r.doc, r.frame, r.rect, r.scale)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("PB_LOUPE", "detail failed: ${e.javaClass.simpleName}")
+                    null
+                }
+                if (made != null) take(made, r)
+            } finally {
+                if (running === r) {
+                    running = null
+                    job = null
+                    pump()
+                }
             }
-            if (made != null) {
-                val old = current
-                current = made
-                currentDoc = r.doc
-                old?.release()
-            }
-            val wait = refreshMs - (SystemClock.uptimeMillis() - t0)
-            if (wait > 0) delay(wait)
         }
     }
 
-    /** Draws the held region under [frameToScreen] (filtered), inside [drawLoupe]'s `detail`. Nothing when none is held. */
+    /** A finished render: kept unless it misses the newest focus while the held region covers it. */
+    private fun take(made: RenderedRegion, r: Request) {
+        val n = want
+        val madeCovers = n != null && covers(made.frameRect, made.scale, made.frame, r.doc, n)
+        val held = current
+        if (n != null && !madeCovers && held != null && covers(held.frameRect, held.scale, held.frame, currentDoc, n)) {
+            made.release()
+            return
+        }
+        current = made
+        currentDoc = r.doc
+        held?.release()
+        if (n != null && !madeCovers && pending == null) {
+            val m = 2.0 * n.reach
+            pending = Request(n.doc, n.frame, RectD(n.focus.x - m, n.focus.y - m, n.focus.x + m, n.focus.y + m), n.scale)
+        }
+    }
+
+    /**
+     * Draws the held region under [frameToScreen] (filtered), inside [drawLoupe]'s `detail`, in place of the picture below it
+     * where it covers it: its rectangle filled with the backdrop of the loupe last given to [request], then the region
+     * (review finding 3). Nothing when none is held.
+     */
     fun draw(scope: DrawScope, frameToScreen: Affine) {
         val r = current ?: return
-        scope.drawIntoCanvas { r.draw(it.nativeCanvas, frameToScreen, true) }
+        scope.drawIntoCanvas { painter.draw(it.nativeCanvas, r, frameToScreen, true, backdropArgb) }
     }
 
     /** Stops asking and releases what is held (on the lift, a cancel, or leaving). */
     fun clear() {
-        job?.cancel()
-        job = null
-        requests.value = null
+        cancelRunning()
+        pending = null
+        want = null
         val old = current
         current = null
         currentDoc = null

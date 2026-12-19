@@ -80,6 +80,9 @@ object PreviewSceneProbe {
     /** A 2000 x 2000 one-pixel checker, unedited: fit is 0.54 on the phone, so 100% and 4x are zooms in. */
     fun checker(): Pair<EditDoc, Bitmap> = EditDoc.unedited(ref(IntSize(2000, 2000))) to TestPictures.checkerboard(2000)
 
+    /** Review finding 3: white at 50% opacity everywhere, so over the black backdrop it reads 50% grey, as the PNG export keeps it. */
+    fun translucent(): Pair<EditDoc, Bitmap> = EditDoc.unedited(ref(IntSize(1600, 1200))) to TestPictures.colourCard(1600, 1200, 0x80FFFFFF.toInt())
+
     /** A light picture (the close button over white). */
     fun light(): Pair<EditDoc, Bitmap> = EditDoc.unedited(ref(IntSize(1600, 1200))) to TestPictures.colourCard(1600, 1200, 0xFFF4F4F4.toInt())
 }
@@ -95,6 +98,7 @@ fun PreviewScene(extras: HostExtras) {
         val (doc, bitmap) = when (kind) {
             "checker" -> PreviewSceneProbe.checker()
             "light" -> PreviewSceneProbe.light()
+            "translucent" -> PreviewSceneProbe.translucent()
             "card" -> EditDoc.unedited(PreviewSceneProbe.ref(IntSize(4000, 3000))) to TestPictures.card(4000, 3000)
             else -> PreviewSceneProbe.edited()
         }
@@ -183,6 +187,16 @@ object LoupeSceneProbe {
     @Volatile var heavyJpeg: java.io.File? = null
     @Volatile var detailHeld: Boolean = false
 
+    /**
+     * The picture the region renderer serves for the loupe's detail: "card" (the same card as the base) or "blue50" (blue at
+     * 50% opacity: unlike the base, so a check sees whether the detail reached the screen and replaced the base, review
+     * findings 3 and 13).
+     */
+    @Volatile var detailPicture: String = "card"
+
+    /** blue50's colour. */
+    const val BLUE50: Int = 0x800000FF.toInt()
+
     /** LoupeHitchBench: "real" (drawLoupe), or only some of its draws: none, clip, clipscene, lines, ring. */
     @Volatile var variant: String = "real"
 }
@@ -249,7 +263,10 @@ fun LoupeScene() {
     val card: ImageBitmap = remember { cardBitmap.asImageBitmap() }
     // The sharper copy through the region renderer (FakeImaging: the same card, so the same colours).
     val imaging = remember {
-        val fake = FakeImaging({ cardBitmap })
+        val fake = if (LoupeSceneProbe.detailPicture == "blue50") {
+            val blue = TestPictures.colourCard(LoupeSceneProbe.CARD_W, LoupeSceneProbe.CARD_H, LoupeSceneProbe.BLUE50)
+            FakeImaging({ blue })
+        } else FakeImaging({ cardBitmap })
         val jpeg = LoupeSceneProbe.heavyJpeg
         if (LoupeSceneProbe.variant == "heavy" && jpeg != null) HeavyRegions(fake, jpeg) else fake
     }

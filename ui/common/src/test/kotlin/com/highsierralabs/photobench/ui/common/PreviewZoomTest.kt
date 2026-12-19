@@ -178,6 +178,22 @@ class PreviewZoomTest {
     }
 
     @Test
+    fun aCappedPictureSnapsEachAxisToItsOwnSavedGrid() {
+        // Review finding 4: 18000 x 6000 output capped to 13856 x 4618 (each axis by its own factor, as the export).
+        val content = IntSize(18000, 6000)
+        val z = PreviewZoom.forSaved(content, phone, IntSize(13856, 4618))
+        val gx = 18000.0 / 13856
+        val gy = 6000.0 / 4618
+        // At the maximum near the far right and bottom, where one shared grid drifts most.
+        val v = z.clamp(ZoomView(z.maxScale, Vec2(17800.0, 5800.0)))
+        val (r, _) = z.regionFor(v)!!
+        for ((name, e, g) in listOf(Triple("left", r.left, gx), Triple("right", r.right, gx), Triple("top", r.top, gy), Triple("bottom", r.bottom, gy))) {
+            val k = e / g
+            assertEquals("$name edge $e is not on the saved grid (${"%.4f".format(java.util.Locale.ROOT, k)} saved px)", Math.rint(k), k, 1e-6)
+        }
+    }
+
+    @Test
     fun doubleTapRuleNeedsTwoQuickNearTaps() {
         fun rule() = DoubleTapRule(slopPx = 20.0, doubleTapSlopPx = 275.0, timeoutMs = 300)
         val p = Vec2(500.0, 900.0)

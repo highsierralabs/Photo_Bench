@@ -71,6 +71,23 @@ class PreviewPageTest {
         abs(((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)), abs(((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)), abs((a and 0xFF) - (b and 0xFF)),
     )
 
+    /** Review finding 3: the sharp region replaces the base where it covers it, so a 50% white reads 50% over black, not 75%. */
+    @Test
+    fun aTranslucentPictureIsCompositedOnce() {
+        launch("translucent").use {
+            waitSettled("translucent")
+            val zoom = PreviewDebug.zoom!!
+            val m = zoom.contentToScreen(PreviewDebug.view!!)
+            val cx = m.mapX(800.0, 600.0).roundToInt()
+            val cy = m.mapY(800.0, 600.0).roundToInt()
+            val lumas = shot { b -> listOf(-200, 0, 200).map { d -> V12Input.luma(b.getPixel(cx + d, cy + d / 2)) } }
+            TestReport.line("T13 preview translucent: luma $lumas with a region shown (50% white over black reads about 128; twice composited about 191)")
+            for (l in lumas) assertTrue("50% white reads luma $l: the region is composited over the base", l in 110..150)
+            UiDevice.getInstance(instr).pressBack()
+            assertTrue(V12Input.waitFor { !PreviewDebug.open })
+        }
+    }
+
     @Test
     fun fitAgreesWithOutputSquaresAt4xBackCloses() {
         // (a) The edited picture at fit.
