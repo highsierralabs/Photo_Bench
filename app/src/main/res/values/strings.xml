@@ -5,6 +5,8 @@
     <string name="alias_remove_metadata">Remove metadata</string>
 
     <string name="home_tagline">Edit, join and clean pictures. Nothing leaves your phone unless you share it.</string>
+    <string name="home_open_gallery">Open gallery</string>
+    <string name="home_open_gallery_sub">The pictures in a folder you choose</string>
     <string name="home_open_one">Edit a picture</string>
     <string name="home_open_one_sub">Crop, turn, straighten, resize, mark up</string>
     <string name="home_open_several">Join pictures</string>
@@ -40,7 +42,7 @@
     <string name="about_what">Photo Bench crops, turns, flips, straightens, resizes and marks up a picture, joins two to nine pictures into one, and removes metadata. Every saved picture is a new file in Pictures/Photo Bench. Your originals are never changed.</string>
     <string name="about_privacy_heading">Privacy</string>
     <string name="about_privacy_network">Photo Bench has no network permission and cannot connect to the internet.</string>
-    <string name="about_privacy_sees">It sees only the pictures you choose in it or share to it. It asks for no storage or photo permission.</string>
+    <string name="about_privacy_sees">It sees only the pictures you choose in it or share to it, and the one folder you choose for its gallery, which it can only read. It asks for no storage or photo permission. The gallery keeps nothing of that folder but its address: its thumbnails are held in memory only.</string>
     <string name="about_privacy_copies">While you work on a picture, a copy of it is kept inside the app, so that an interrupted session can be restored. That copy is not in your gallery and is not backed up. It is deleted when you leave the picture, or after 7 days at most.</string>
     <string name="about_privacy_metadata">Every picture it saves has its metadata removed: location, camera, dates, software, author, comments, thumbnails, XMP, IPTC and Content Credentials. The colour profile is kept, so colours look the same.</string>
     <string name="about_privacy_name">The file name is kept when the picture comes with one, as when it is shared in from another app. A picture chosen in the Photo Picker comes with none, so its copy gets a dated name; in an edit or a join, the save screen lets you name it. Rename the copy if the name itself gives something away.</string>

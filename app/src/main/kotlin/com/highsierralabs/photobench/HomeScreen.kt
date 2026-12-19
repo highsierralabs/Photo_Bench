@@ -25,12 +25,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.highsierralabs.photobench.contracts.PicturePicker
 import com.highsierralabs.photobench.core.model.Limits
@@ -99,9 +101,11 @@ fun HomeScreen(app: AppViewModel) {
             }
         },
         controls = { placement ->
+            // v1.4: four ways in. A short window (phone landscape) gets compact rows, so all four fit without a scroll.
+            val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (placement == ToolPlacement.UNDER) 12.dp else 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 8.dp else if (placement == ToolPlacement.UNDER) 12.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
             ) {
                 if (busy != null) {
                     Column(Modifier.fillMaxWidth().testTag(AppTags.BUSY)) {
@@ -109,11 +113,13 @@ fun HomeScreen(app: AppViewModel) {
                         LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
                     }
                 }
-                Action(BenchIcons.Crop, R.string.home_open_one, R.string.home_open_one_sub, AppTags.OPEN_ONE, busy == null) { launch { one.launch() } }
-                Action(BenchIcons.LayoutGrid, R.string.home_open_several, R.string.home_open_several_sub, AppTags.OPEN_SEVERAL, busy == null) {
+                // v1.4 (GL-1): the gallery, above "Edit a picture"; it needs no picker of its own.
+                Action(BenchIcons.Gallery, R.string.home_open_gallery, R.string.home_open_gallery_sub, AppTags.OPEN_GALLERY, busy == null, compact) { app.openGallery() }
+                Action(BenchIcons.Crop, R.string.home_open_one, R.string.home_open_one_sub, AppTags.OPEN_ONE, busy == null, compact) { launch { one.launch() } }
+                Action(BenchIcons.LayoutGrid, R.string.home_open_several, R.string.home_open_several_sub, AppTags.OPEN_SEVERAL, busy == null, compact) {
                     launch { several.launch() }
                 }
-                Action(BenchIcons.Clean, R.string.home_remove_metadata, R.string.home_remove_metadata_sub, AppTags.REMOVE_METADATA, busy == null) {
+                Action(BenchIcons.Clean, R.string.home_remove_metadata, R.string.home_remove_metadata_sub, AppTags.REMOVE_METADATA, busy == null, compact) {
                     launch { clean.launch() }
                 }
             }
@@ -121,8 +127,11 @@ fun HomeScreen(app: AppViewModel) {
     )
 }
 
+/** Below this window height (dp) the home's rows are compact (v1.4: four rows in phone landscape). */
+private const val COMPACT_HEIGHT_DP = 480
+
 @Composable
-private fun Action(icon: Int, title: Int, subtitle: Int, tag: String, enabled: Boolean, onClick: () -> Unit) {
+private fun Action(icon: Int, title: Int, subtitle: Int, tag: String, enabled: Boolean, compact: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -130,9 +139,9 @@ private fun Action(icon: Int, title: Int, subtitle: Int, tag: String, enabled: B
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().testTag(tag),
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = if (compact) 6.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
+                Modifier.size(if (compact) 36.dp else 44.dp).clip(RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxSize()) {}
@@ -140,7 +149,13 @@ private fun Action(icon: Int, title: Int, subtitle: Int, tag: String, enabled: B
             }
             Column(Modifier.padding(start = 16.dp).weight(1f)) {
                 Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (compact) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

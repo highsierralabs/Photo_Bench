@@ -7,7 +7,10 @@ import com.highsierralabs.photobench.core.model.Limits
 
 /** One screen on the back stack (T10 §2, "Route"). code is what the session file's screen field holds. */
 enum class Route(val code: String) {
-    HOME("home"), JOIN("join"), EDITOR("editor"), CLEAN("clean"), ABOUT("about");
+    HOME("home"), JOIN("join"), EDITOR("editor"), CLEAN("clean"), ABOUT("about"),
+
+    /** (v1.4, GL-*) The gallery: like the home and the help screen, not part of a flow; flows opened from it sit above it. */
+    GALLERY("gallery");
 
     companion object {
         fun ofCode(code: String): Route? = entries.firstOrNull { it.code == code }
@@ -77,6 +80,9 @@ enum class BackAction {
     /** The top is the flow's first route and the flow began at the home: end the flow, show the home. */
     END_FLOW_TO_HOME,
 
+    /** (v1.4) The top is the flow's first route and the flow began in the gallery: end the flow, show the gallery. */
+    END_FLOW_TO_GALLERY,
+
     /** The top is the flow's first route of a share, or the home itself: end the flow and finish the activity. */
     FINISH,
 }
@@ -96,13 +102,20 @@ object BackStack {
     fun backAction(routes: List<Route>): BackAction {
         if (routes.size <= 1) return BackAction.FINISH
         val top = routes.last()
-        if (top == Route.ABOUT) return BackAction.POP
+        if (top == Route.ABOUT || top == Route.GALLERY) return BackAction.POP
         val below = routes[routes.size - 2]
-        return if (below == Route.HOME) BackAction.END_FLOW_TO_HOME else BackAction.POP
+        return when (below) {
+            Route.HOME -> BackAction.END_FLOW_TO_HOME
+            Route.GALLERY -> BackAction.END_FLOW_TO_GALLERY
+            else -> BackAction.POP
+        }
     }
 
-    /** The flow's routes: everything above the home. */
-    fun flowRoutes(routes: List<Route>): List<Route> = routes.filter { it != Route.HOME && it != Route.ABOUT }
+    /** The routes that are not part of a flow: the home, the help screen and (v1.4) the gallery. */
+    fun isBase(route: Route): Boolean = route == Route.HOME || route == Route.ABOUT || route == Route.GALLERY
+
+    /** The flow's routes: everything above the home (and the gallery). */
+    fun flowRoutes(routes: List<Route>): List<Route> = routes.filter { !isBase(it) }
 }
 
 /** One line of the message bar (pb.message). An error (a refusal, a failed restore) stays until dismissed; information times out. */

@@ -104,7 +104,7 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
         val savedOrigin = Origin.ofCode(handle.get<String>(K_ORIGIN)) ?: Origin.HOME
         if (id == null || BackStack.flowRoutes(items.map { it.route }).isEmpty()) {
             // No flow was open: the home (and the help screen if it was on top).
-            setStack(items.filter { it.route == Route.HOME || it.route == Route.ABOUT }.ifEmpty { listOf(newItem(Route.HOME)) }, restored)
+            setStack(items.filter { BackStack.isBase(it.route) }.ifEmpty { listOf(newItem(Route.HOME)) }, restored)
             return
         }
         busy = app.getString(R.string.restoring)
@@ -227,7 +227,31 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
         if (stack.lastOrNull()?.route == Route.HOME) push(Route.ABOUT, null)
     }
 
-    private fun base(o: Origin): List<StackItem> = if (o == Origin.HOME) stack.filter { it.route == Route.HOME }.ifEmpty { listOf(newItem(Route.HOME)) } else emptyList()
+    // ------------------------------------------------------------------ the gallery (v1.4, GL-1, GL-4, GL-5)
+
+    /** GL-1: the home's "Open gallery". */
+    fun openGallery() {
+        if (busy == null && stack.lastOrNull()?.route == Route.HOME) push(Route.GALLERY, null)
+    }
+
+    /** GL-4: the viewer's Edit; the editor opens above the gallery, through the Photo Picker's intake. */
+    fun onGalleryEdit(uri: Uri) {
+        if (stack.lastOrNull()?.route == Route.GALLERY) openPictures(listOf(uri), Origin.HOME, join = false)
+    }
+
+    /** GL-5: the selection's Join (2 to 9, in the order picked). */
+    fun onGalleryJoin(uris: List<Uri>) {
+        if (stack.lastOrNull()?.route == Route.GALLERY && uris.size >= 2) openPictures(uris.take(com.highsierralabs.photobench.core.model.Limits.JOIN_MAX_CELLS), Origin.HOME, join = true)
+    }
+
+    /** GL-4, GL-5: Remove metadata for the viewer's picture or the selection. */
+    fun onGalleryClean(uris: List<Uri>) {
+        if (stack.lastOrNull()?.route == Route.GALLERY && uris.isNotEmpty()) startClean(uris, Origin.HOME)
+    }
+
+    // v1.4: a flow begun in the gallery keeps the gallery under it, so Back returns there.
+    private fun base(o: Origin): List<StackItem> =
+        if (o == Origin.HOME) stack.filter { it.route == Route.HOME || it.route == Route.GALLERY }.ifEmpty { listOf(newItem(Route.HOME)) } else emptyList()
 
     private fun beginFlow(o: Origin, busyText: String, then: suspend (SessionId, Services) -> Unit) {
         if (busy != null) return
@@ -300,9 +324,9 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
         }
     }
 
-    /** Nothing opened: the flow ends and the home shows the messages. */
+    /** Nothing opened: the flow ends and the home (or the gallery it began in, v1.4) shows the messages. */
     private fun abortFlow() {
-        endFlow(toHome = true, finish = false)
+        endFlow(toHome = true, finish = false, keepGallery = true)
     }
 
     private fun refusal(uri: Uri, r: OpenResult): String {
@@ -471,6 +495,7 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
         when (action) {
             BackAction.POP -> pop()
             BackAction.END_FLOW_TO_HOME -> endFlow(toHome = true, finish = false)
+            BackAction.END_FLOW_TO_GALLERY -> endFlow(toHome = true, finish = false, keepGallery = true)
             BackAction.FINISH -> endFlow(toHome = false, finish = true)
         }
     }
@@ -498,8 +523,10 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
     }
 
     /** Ends the flow: its routes and view models go, its session is deleted. */
-    private fun endFlow(toHome: Boolean, finish: Boolean) {
-        val keep = if (toHome) stack.filter { it.route == Route.HOME }.ifEmpty { listOf(newItem(Route.HOME)) } else emptyList()
+    private fun endFlow(toHome: Boolean, finish: Boolean, keepGallery: Boolean = false) {
+        // v1.4: Back from a flow begun in the gallery keeps it; Home (ED-13) goes to the home screen itself.
+        val kept = setOf(Route.HOME) + (if (keepGallery) setOf(Route.GALLERY) else emptySet())
+        val keep = if (toHome) stack.filter { it.route in kept }.ifEmpty { listOf(newItem(Route.HOME)) } else emptyList()
         for (item in stack) if (keep.none { it.id == item.id }) {
             entries.remove(item.id)?.destroy()
             initials.remove(item.id)

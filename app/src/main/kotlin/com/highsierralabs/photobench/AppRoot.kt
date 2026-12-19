@@ -69,6 +69,9 @@ import kotlinx.coroutines.delay
 object AppTags {
     const val HOME_ROOT = "pb.home.root"
     const val OPEN_ONE = "pb.home.openOne"
+
+    /** (v1.4, GL-1) The home's "Open gallery", above "Edit a picture". */
+    const val OPEN_GALLERY = "pb.home.openGallery"
     const val OPEN_SEVERAL = "pb.home.openSeveral"
     const val REMOVE_METADATA = "pb.home.removeMetadata"
     const val HELP = "pb.home.help"
@@ -133,6 +136,7 @@ private fun RouteContent(app: AppViewModel, entry: RouteEntry) {
     when (entry.route) {
         Route.HOME -> HomeScreen(app)
         Route.ABOUT -> AboutScreen(onBack = { app.back() })
+        Route.GALLERY -> GalleryRoute(app)
         Route.EDITOR, Route.JOIN, Route.CLEAN -> {
             val services = app.services ?: return Busy(app.busy ?: stringResource(R.string.restoring))
             CompositionLocalProvider(LocalServices provides services) {
@@ -140,6 +144,31 @@ private fun RouteContent(app: AppViewModel, entry: RouteEntry) {
                     Route.EDITOR -> EditorRoute(app, entry)
                     Route.JOIN -> JoinRoute(app, entry)
                     else -> CleanRoute(app, entry)
+                }
+            }
+        }
+    }
+}
+
+/** (v1.4) The gallery in its own entry (its SavedStateHandle survives process death, GL-8); it hands pictures to the flows. */
+@Composable
+private fun GalleryRoute(app: AppViewModel) {
+    val vm: com.highsierralabs.photobench.feature.gallery.GalleryViewModel =
+        viewModel(key = "gallery", factory = com.highsierralabs.photobench.feature.gallery.GalleryViewModel.factory())
+    Box(Modifier.fillMaxSize()) {
+        com.highsierralabs.photobench.feature.gallery.GalleryScreen(
+            vm,
+            onBack = { app.back() },
+            onEdit = { app.onGalleryEdit(it) },
+            onJoin = { app.onGalleryJoin(it) },
+            onClean = { app.onGalleryClean(it) },
+        )
+        // Opening a picture from the gallery copies it into a session first: say so over the gallery.
+        app.busy?.let { text ->
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.align(Alignment.Center).testTag(AppTags.BUSY)) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(text, style = MaterialTheme.typography.bodyMedium)
+                    androidx.compose.material3.LinearProgressIndicator(Modifier.padding(top = 8.dp))
                 }
             }
         }

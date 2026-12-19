@@ -65,6 +65,13 @@ class BackStackTest {
         assertEquals(BackAction.FINISH, BackStack.backAction(listOf(Route.EDITOR)))
         assertEquals(BackAction.FINISH, BackStack.backAction(listOf(Route.CLEAN)))
         assertEquals(BackAction.POP, BackStack.backAction(listOf(Route.JOIN, Route.EDITOR)))
+        // v1.4: the gallery is not a flow; a flow begun in it ends back in it.
+        assertEquals(BackAction.POP, BackStack.backAction(listOf(Route.HOME, Route.GALLERY)))
+        assertEquals(BackAction.END_FLOW_TO_GALLERY, BackStack.backAction(listOf(Route.HOME, Route.GALLERY, Route.EDITOR)))
+        assertEquals(BackAction.END_FLOW_TO_GALLERY, BackStack.backAction(listOf(Route.HOME, Route.GALLERY, Route.CLEAN)))
+        assertEquals(BackAction.POP, BackStack.backAction(listOf(Route.HOME, Route.GALLERY, Route.JOIN, Route.EDITOR)))
+        assertEquals(listOf(Route.JOIN, Route.EDITOR), BackStack.flowRoutes(listOf(Route.HOME, Route.GALLERY, Route.JOIN, Route.EDITOR)))
+        assertEquals(Route.GALLERY, Route.ofCode("gallery"))
     }
 
     @Test fun editorGuard() {
