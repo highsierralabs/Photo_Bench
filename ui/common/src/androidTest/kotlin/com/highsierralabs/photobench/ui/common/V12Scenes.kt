@@ -36,6 +36,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
@@ -174,8 +177,65 @@ object LoupeSceneProbe {
     @Volatile var centre: Offset = Offset.Unspecified
     @Volatile var loupe: Loupe? = null
     @Volatile var kind: String = ""
-    @Volatile var imaging: FakeImaging? = null
+    @Volatile var imaging: com.highsierralabs.photobench.contracts.Imaging? = null
+
+    /** A large JPEG for the "heavy" bench variant (its detail decoded from it, as T04's renderer does). */
+    @Volatile var heavyJpeg: java.io.File? = null
     @Volatile var detailHeld: Boolean = false
+
+    /** LoupeHitchBench: "real" (drawLoupe), or only some of its draws: none, clip, clipscene, lines, ring. */
+    @Volatile var variant: String = "real"
+}
+
+/** Parts of drawLoupe's drawing, for LoupeHitchBench (the same native calls; vertical line). */
+private fun DrawScope.drawLoupeParts(variant: String, loupe: Loupe, finger: Offset, focus: Offset, scene: DrawScope.() -> Unit): Offset {
+    val c = LoupePlacement.centre(size.width, size.height, finger, LoupeInsets.Zero, loupe.diameterPx, loupe.offsetPx)
+    val r = loupe.diameterPx / 2f
+    val m = loupe.magnification
+    drawIntoCanvas { canvas ->
+        val nc = canvas.nativeCanvas
+        when (variant) {
+            "clip", "clipscene" -> {
+                val saved = nc.save()
+                BenchMask.path.rewind()
+                BenchMask.path.addCircle(c.x, c.y, r, android.graphics.Path.Direction.CW)
+                nc.clipPath(BenchMask.path)
+                nc.drawColor(loupe.backdropArgb)
+                if (variant == "clipscene") {
+                    nc.translate(c.x - focus.x * m, c.y - focus.y * m)
+                    nc.scale(m, m)
+                    scene()
+                }
+                nc.restoreToCount(saved)
+            }
+            "mask", "masknoring" -> {
+                val l = c.x - r; val t = c.y - r
+                val layer = nc.saveLayer(l, t, c.x + r, c.y + r, null)
+                val inner = nc.save()
+                nc.clipRect(l, t, c.x + r, c.y + r)
+                nc.drawColor(loupe.backdropArgb)
+                nc.translate(c.x - focus.x * m, c.y - focus.y * m)
+                nc.scale(m, m)
+                scene()
+                nc.restoreToCount(inner)
+                nc.drawBitmap(BenchMask.outside(loupe), l, t, BenchMask.dstOut)
+                nc.restoreToCount(layer)
+                nc.drawLine(c.x, c.y - r, c.x, c.y + r, loupe.lineDark)
+                nc.drawLine(c.x, c.y - r, c.x, c.y + r, loupe.lineLight)
+                if (variant == "mask") nc.drawBitmap(BenchMask.ring(loupe), l, t, BenchMask.filter)
+            }
+            "lines" -> {
+                nc.drawLine(c.x, c.y - r, c.x, c.y + r, loupe.lineDark)
+                nc.drawLine(c.x, c.y - r, c.x, c.y + r, loupe.lineLight)
+            }
+            "ring" -> {
+                nc.drawCircle(c.x, c.y, r - loupe.ringDark.strokeWidth / 2f, loupe.ringDark)
+                nc.drawCircle(c.x, c.y, r - loupe.ringDark.strokeWidth / 2f, loupe.ringLight)
+            }
+            else -> Unit
+        }
+    }
+    return c
 }
 
 /**
@@ -188,7 +248,11 @@ fun LoupeScene() {
     val cardBitmap = remember { LoupeSceneProbe.card() }
     val card: ImageBitmap = remember { cardBitmap.asImageBitmap() }
     // The sharper copy through the region renderer (FakeImaging: the same card, so the same colours).
-    val imaging = remember { FakeImaging({ cardBitmap }) }
+    val imaging = remember {
+        val fake = FakeImaging({ cardBitmap })
+        val jpeg = LoupeSceneProbe.heavyJpeg
+        if (LoupeSceneProbe.variant == "heavy" && jpeg != null) HeavyRegions(fake, jpeg) else fake
+    }
     val doc = remember { EditDoc.unedited(PreviewSceneProbe.ref(IntSize(LoupeSceneProbe.CARD_W, LoupeSceneProbe.CARD_H))) }
     val detail = rememberLoupeDetail(imaging)
     LoupeSceneProbe.imaging = imaging
@@ -201,7 +265,15 @@ fun LoupeScene() {
     var finger by remember { mutableStateOf<Offset?>(null) }
     var kind by remember { mutableStateOf<LoupeLine?>(null) }
 
+    val editorLike = remember {
+        if (LoupeSceneProbe.variant.startsWith("t05big") || LoupeSceneProbe.variant == "t05late" || LoupeSceneProbe.variant == "t05prime") {
+            // As T04's preview of a 12 MP photo: 2048 x 1536, mip-mapped, drawn with FILTER | ANTI_ALIAS.
+            val big = android.graphics.Bitmap.createScaledBitmap(cardBitmap, 2048, 1536, true).apply { setHasMipMap(true) }
+            EditorLikeScene(big, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG), cardBitmap.width)
+        } else EditorLikeScene(cardBitmap)
+    }
     fun DrawScope.drawCard(m: Affine) {
+        if (LoupeSceneProbe.variant.startsWith("t05")) { editorLike.draw(this, m); return }
         withTransform({ transform(m.toComposeMatrix()) }) { drawImage(card, filterQuality = FilterQuality.Low) }
     }
 
@@ -274,7 +346,10 @@ fun LoupeScene() {
                         LoupeLine.Horizontal -> Offset(f.x, sy)
                         is LoupeLine.Corner -> Offset(sx, sy)
                     }
-                    val c = drawLoupe(loupe, f, focus, k, detail = { detail.draw(this, m) }) { drawCard(m) }
+                    val c = when (LoupeSceneProbe.variant) {
+                        "real", "cold", "t05", "t05cold", "heavy", "t05big", "t05late", "t05prime" -> drawLoupe(loupe, f, focus, k, detail = { detail.draw(this, m) }) { drawCard(m) }
+                        else -> drawLoupeParts(LoupeSceneProbe.variant, loupe, f, focus) { drawCard(m) }
+                    }
                     LoupeSceneProbe.detailHeld = detail.region != null
                     LoupeSceneProbe.finger = f
                     LoupeSceneProbe.focus = focus
@@ -288,10 +363,110 @@ fun LoupeScene() {
                         ),
                     )
                 } else {
+                    if (LoupeSceneProbe.variant.endsWith("prime")) primeLoupe(loupe) { drawCard(m) }
                     LoupeSceneProbe.holding = false
                     LoupeSceneProbe.centre = Offset.Unspecified
                 }
             }
+        }
+    }
+}
+
+/** The mask variant's bitmaps (bench only). */
+private object BenchMask {
+    val path = android.graphics.Path()
+    val dstOut = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+    }
+    val filter = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    private var o: android.graphics.Bitmap? = null
+    private var g: android.graphics.Bitmap? = null
+    fun outside(l: Loupe): android.graphics.Bitmap = o ?: run {
+        val d = kotlin.math.ceil(l.diameterPx).toInt()
+        val b = android.graphics.Bitmap.createBitmap(d, d, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(b)
+        cv.drawColor(0xFF000000.toInt())
+        cv.drawCircle(l.diameterPx / 2f, l.diameterPx / 2f, l.diameterPx / 2f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+        })
+        b.prepareToDraw(); o = b; b
+    }
+    fun ring(l: Loupe): android.graphics.Bitmap = g ?: run {
+        val d = kotlin.math.ceil(l.diameterPx).toInt()
+        val b = android.graphics.Bitmap.createBitmap(d, d, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(b)
+        val r = l.diameterPx / 2f
+        cv.drawCircle(r, r, r - l.ringDark.strokeWidth / 2f, l.ringDark)
+        cv.drawCircle(r, r, r - l.ringDark.strokeWidth / 2f, l.ringLight)
+        b.prepareToDraw(); g = b; b
+    }
+}
+
+/**
+ * What T05's crop view draws (bench only): the picture clipped to its slightly straightened outline, drawn as a bitmap with
+ * a matrix, then a translucent shade over the outline outside the crop box (clipRect DIFFERENCE).
+ */
+private class EditorLikeScene(
+    private val bitmap: android.graphics.Bitmap,
+    private val paint: android.graphics.Paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+    contentWidth: Int = bitmap.width,
+) {
+    private val k = contentWidth.toFloat() / bitmap.width
+    private val outline = android.graphics.Path()
+    private val composeOutline = androidx.compose.ui.graphics.Path()
+    private val matrix = android.graphics.Matrix()
+
+    fun draw(scope: DrawScope, m: Affine) = with(scope) {
+        val w = bitmap.width * k; val h = bitmap.height * k
+        val a = Math.toRadians(1.5); val cs = kotlin.math.cos(a); val sn = kotlin.math.sin(a)
+        fun px(x: Float, y: Float): Offset {
+            val dx = x - w / 2; val dy = y - h / 2
+            val rx = w / 2 + dx * cs - dy * sn; val ry = h / 2 + dx * sn + dy * cs
+            return Offset(m.mapX(rx, ry).toFloat(), m.mapY(rx, ry).toFloat())
+        }
+        val q = listOf(px(0f, 0f), px(w, 0f), px(w, h), px(0f, h))
+        outline.rewind(); outline.moveTo(q[0].x, q[0].y); for (i in 1..3) outline.lineTo(q[i].x, q[i].y); outline.close()
+        composeOutline.rewind(); composeOutline.moveTo(q[0].x, q[0].y); for (i in 1..3) composeOutline.lineTo(q[i].x, q[i].y); composeOutline.close()
+        drawIntoCanvas { c ->
+            val nc = c.nativeCanvas
+            val saved = nc.save()
+            nc.clipPath(outline)
+            matrix.setValues(floatArrayOf(m.sx.toFloat(), m.kx.toFloat(), m.tx.toFloat(), m.ky.toFloat(), m.sy.toFloat(), m.ty.toFloat(), 0f, 0f, 1f))
+            matrix.preScale(k, k)
+            nc.drawBitmap(bitmap, matrix, paint)
+            nc.restoreToCount(saved)
+        }
+        val l = m.mapX(100.0, 80.0).toFloat(); val t = m.mapY(100.0, 80.0).toFloat()
+        val r = m.mapX(860.0, 560.0).toFloat(); val b = m.mapY(860.0, 560.0).toFloat()
+        clipRect(l, t, r, b, androidx.compose.ui.graphics.ClipOp.Difference) { drawPath(composeOutline, Color(0x8C000000)) }
+    }
+}
+
+/**
+ * A region renderer that decodes the region from a large JPEG with BitmapRegionDecoder on IO at a sample size, then
+ * scales it into the region's bitmap, as T04's does (bench only; the colours are the JPEG's, not the card's).
+ */
+private class HeavyRegions(private val fake: FakeImaging, private val jpeg: java.io.File) : com.highsierralabs.photobench.contracts.Imaging by fake {
+    override suspend fun renderRegion(
+        doc: EditDoc, frame: com.highsierralabs.photobench.contracts.ToolFrame, frameRect: RectD, scale: Double,
+    ): com.highsierralabs.photobench.contracts.RenderedRegion = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val layout = com.highsierralabs.photobench.contracts.RenderedRegion.layout(frameRect, scale)
+        val dec = android.graphics.BitmapRegionDecoder.newInstance(jpeg.path)!!
+        try {
+            val kx = dec.width.toDouble() / doc.sourceSize.width
+            val r = android.graphics.Rect(
+                (frameRect.left * kx).toInt().coerceIn(0, dec.width - 1), (frameRect.top * kx).toInt().coerceIn(0, dec.height - 1),
+                (frameRect.right * kx).toInt().coerceIn(1, dec.width), (frameRect.bottom * kx).toInt().coerceIn(1, dec.height),
+            )
+            val part = dec.decodeRegion(r, android.graphics.BitmapFactory.Options().apply { inSampleSize = 1 })
+            val out = android.graphics.Bitmap.createBitmap(layout.size.width, layout.size.height, android.graphics.Bitmap.Config.ARGB_8888)
+            val cv = android.graphics.Canvas(out)
+            cv.drawBitmap(part, null, android.graphics.RectF(0f, 0f, out.width.toFloat(), out.height.toFloat()), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            cv.setBitmap(null)
+            part.recycle()
+            com.highsierralabs.photobench.contracts.RenderedRegion(out, frame, layout.frameRect, layout.scale)
+        } finally {
+            dec.recycle()
         }
     }
 }

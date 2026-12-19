@@ -94,7 +94,8 @@ object PreviewTags {
  *   released. Past 100% it is drawn unfiltered, so the saved picture's pixels are squares.
  * - **Gestures**: pinch about the fingers, drag to pan when zoomed in, double-tap to 100% at that point and back to fit;
  *   from fit up to [PreviewDefaults.MAX_ACTUAL] screen px per saved px ([PreviewZoom]).
- * - **System bars** are hidden while it is open (a swipe from an edge shows them for a moment) and shown again when it
+ * - **System bars** are hidden while it is open (one back gesture from a side edge closes the page; a swipe from the top
+ *   or bottom shows the bars) and shown again when it
  *   leaves composition.
  * - **Accessibility**: the picture is announced by [contentDescription] (default "Preview of the picture as it will be
  *   saved"); the close button says "Close preview".
@@ -150,7 +151,9 @@ private fun SystemBarsHidden(dialogWindow: Window?) {
         }
         val behaviours = controllers.map { it.systemBarsBehavior }
         for (c in controllers) {
-            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            // BEHAVIOR_DEFAULT, not SHOW_TRANSIENT_BARS_BY_SWIPE: with the latter the first back swipe from a side edge only
+            // showed the bars and a second one went back (M10); with the default one back gesture goes back (API 31 and up).
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
             c.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose {

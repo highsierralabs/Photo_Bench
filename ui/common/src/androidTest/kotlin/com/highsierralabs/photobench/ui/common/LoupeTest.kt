@@ -55,7 +55,7 @@ class LoupeTest {
             instr.waitForIdleSync()
             Thread.sleep(600)
             assertTrue("the loupe is not showing while the finger is down", LoupeSceneProbe.holding)
-            val calls = LoupeSceneProbe.imaging!!.regionCalls
+            val calls = (LoupeSceneProbe.imaging as com.highsierralabs.photobench.testing.FakeImaging).regionCalls
             TestReport.line("T13 loupe detail: ${calls.size} region call(s), held=${LoupeSceneProbe.detailHeld}, last ${calls.lastOrNull()?.let { "${it.frameRect} scale=${it.scale}" }}")
             assertTrue("no sharper copy was asked for or shown", calls.isNotEmpty() && LoupeSceneProbe.detailHeld)
             val loupe = LoupeSceneProbe.loupe!!

@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -78,7 +79,8 @@ internal fun colourNameRes(argb: Int): Int? = when (argb) {
  * One swatch per colour (48 dp target, 36 dp disc with a hairline so white and black both show on either scheme); the
  * selected one is ringed and checked. Swatch i is tagged "<tagPrefix><i>"; each is a radio button to accessibility, announced
  * by its colour's name and place ("Red, 3 of 8", then ", selected" when it is; "Colour" for a colour with no name). Wraps
- * onto more lines when the width runs out.
+ * onto more lines when the width runs out. With [enabled] false (version 1.2, M10: the join while a cut is pending) the
+ * swatches take no tap, are disabled to accessibility and are drawn at 38% (Material's disabled alpha).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -88,6 +90,7 @@ fun ColourRow(
     onPick: (Int) -> Unit,
     modifier: Modifier = Modifier,
     tagPrefix: String = "pb.colour.",
+    enabled: Boolean = true,
 ) {
     val ring = MaterialTheme.colorScheme.onSurface
     val hairline = MaterialTheme.colorScheme.outline
@@ -108,8 +111,9 @@ fun ColourRow(
                 Box(
                     Modifier
                         .width(cell).height(48.dp)
+                        .alpha(if (enabled) 1f else DISABLED_ALPHA)
                         .clip(CircleShape)
-                        .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onPick(argb) })
+                        .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton, onClick = { onPick(argb) })
                         .semantics { contentDescription = if (isSelected) "$label, $selectedWord" else label }
                         .testTag("$tagPrefix$i"),
                     contentAlignment = Alignment.Center,
@@ -134,6 +138,8 @@ fun ColourRow(
         if (oneLine) Row(content = { swatches() }) else FlowRow(content = { swatches() })
     }
 }
+
+private const val DISABLED_ALPHA = 0.38f
 
 enum class SizePreview { STROKE, LETTER }
 

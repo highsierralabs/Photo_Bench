@@ -119,9 +119,13 @@ class PreviewPageTest {
             TestReport.line("T13 preview fit: ${w}x$h at ($left,$top), $off of $total sampled px differ by more than 64")
             assertTrue("the preview at fit is not the output: $off of $total px differ", off <= total / 100)
 
-            // (d) Back closes it: onClose, the page gone, the bars back.
-            UiDevice.getInstance(instr).pressBack()
-            assertTrue("Back did not close the page", V12Input.waitFor { !PreviewSceneProbe.open && !PreviewDebug.open })
+            // (d) One back gesture closes it (M10: with the bars hidden, the first edge swipe must not only show them):
+            // onClose, the page gone, the bars back.
+            val vh = zoom.viewport.height.toDouble()
+            val edge = V12Input.Finger(Vec2(1.0, vh * 0.55))
+            edge.moveTo(Vec2(450.0, vh * 0.55), 250, 15)
+            edge.up()
+            assertTrue("one back gesture did not close the page", V12Input.waitFor(3000) { !PreviewSceneProbe.open && !PreviewDebug.open })
             assertEquals("onClose calls", 1, PreviewSceneProbe.closed)
             assertTrue("the system bars did not come back", V12Input.waitFor { barsVisible(scenario) })
             assertEquals("the document changed", doc, PreviewSceneProbe.doc)
@@ -174,6 +178,9 @@ class PreviewPageTest {
             TestReport.line("T13 preview after rotation: open=${PreviewSceneProbe.open} viewport=${z2.viewport} view=${PreviewDebug.view}")
             assertTrue("the page closed on rotation", PreviewSceneProbe.open && PreviewDebug.open)
             assertTrue("not back at fit after rotation", z2.isFit(PreviewDebug.view!!))
+            // The back key closes it too.
+            UiDevice.getInstance(instr).pressBack()
+            assertTrue("the back key did not close the page", V12Input.waitFor { !PreviewSceneProbe.open && !PreviewDebug.open })
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
         }
     }

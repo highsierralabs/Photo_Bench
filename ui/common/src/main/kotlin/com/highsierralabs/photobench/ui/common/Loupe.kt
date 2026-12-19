@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,8 +64,13 @@ sealed interface LoupeLine {
 }
 
 /**
- * A crop magnifier's look and its drawing objects, made once by [rememberLoupe]; drawn with [drawLoupe]. Holds a path and
- * paints so a frame allocates nothing. Main thread.
+ * A crop magnifier's look and its drawing objects, made once by [rememberLoupe]; drawn with [drawLoupe]. Holds its paints
+ * and two small bitmaps (the mask outside the circle and the ring) so a frame allocates nothing. Main thread.
+ *
+ * Why bitmaps and no circular clip (M10): on the emulator the first frame that drew under a circular clipPath took 120 to
+ * 300 ms (each kind of draw under such a clip needs a new GPU program, compiled on first use), so the scene is drawn into a
+ * layer under a rectangular clip (the programs the screen already uses), the corners are cut by one mask bitmap, and the
+ * ring is a bitmap; [rememberLoupe] has the few new programs compiled ahead, off screen ([LoupeWarmUp]).
  */
 @Stable
 class Loupe(
@@ -85,7 +91,11 @@ class Loupe(
     /** The dark edge under it, in px. */
     val lineEdgePx: Float = 4f * density
 
-    internal val clip = android.graphics.Path()
+    /** Set by [primeLoupe] once the host's scene has been drawn off screen. Main thread. */
+    internal var primed: Boolean = false
+
+    /** The bitmaps' side, px. */
+    internal val side: Int = kotlin.math.ceil(diameterPx).toInt().coerceAtLeast(1)
     private fun stroke(argb: Int, width: Float) = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         style = android.graphics.Paint.Style.STROKE
         color = argb
@@ -96,6 +106,67 @@ class Loupe(
     internal val lineLight = stroke(LINE_LIGHT, lineWidthPx)
     internal val ringDark = stroke(LINE_DARK, 4f * density)
     internal val ringLight = stroke(LINE_LIGHT, 2f * density)
+    internal val bitmapPaint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    internal val cutPaint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+    }
+
+    /** Opaque outside the circle, clear inside (antialiased edge): drawn DST_OUT over the layer, it cuts the corners. */
+    internal val outside: android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+        val cv = android.graphics.Canvas(b)
+        cv.drawColor(0xFF000000.toInt())
+        cv.drawCircle(side / 2f, side / 2f, diameterPx / 2f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+        })
+        cv.setBitmap(null)
+        b.prepareToDraw()
+    }
+
+    /** The ring, light on a dark edge. */
+    internal val ring: android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+        val cv = android.graphics.Canvas(b)
+        val rr = diameterPx / 2f - ringDark.strokeWidth / 2f
+        cv.drawCircle(side / 2f, side / 2f, rr, ringDark)
+        cv.drawCircle(side / 2f, side / 2f, rr, ringLight)
+        cv.setBitmap(null)
+        b.prepareToDraw()
+    }
+
+    /**
+     * The loupe's draws on a native canvas, centred at (cx, cy), the scene scaled about (fx, fy). Shared by [drawLoupe]
+     * and the warm-up, so the warm-up compiles exactly these draws.
+     */
+    internal inline fun drawOn(nc: android.graphics.Canvas, cx: Float, cy: Float, fx: Float, fy: Float, line: LoupeLine, content: () -> Unit) {
+        val r = diameterPx / 2f
+        val l = cx - side / 2f
+        val t = cy - side / 2f
+        val layer = nc.saveLayer(l, t, l + side, t + side, null)
+        nc.clipRect(l, t, l + side, t + side)
+        nc.drawColor(backdropArgb)
+        val inner = nc.save()
+        nc.translate(cx - fx * magnification, cy - fy * magnification)
+        nc.scale(magnification, magnification)
+        content()
+        nc.restoreToCount(inner)
+        nc.drawBitmap(outside, l, t, cutPaint)
+        nc.restoreToCount(layer)
+        // The lines end under the ring.
+        val e = r - ringDark.strokeWidth / 2f
+        for (pass in 0..1) {
+            val p = if (pass == 0) lineDark else lineLight
+            when (line) {
+                LoupeLine.Horizontal -> nc.drawLine(cx - e, cy, cx + e, cy, p)
+                LoupeLine.Vertical -> nc.drawLine(cx, cy - e, cx, cy + e, p)
+                is LoupeLine.Corner -> {
+                    // Each line starts half its own width behind the corner, so the two meet square.
+                    val back = p.strokeWidth / 2f
+                    nc.drawLine(cx - line.towardX * back, cy, cx + line.towardX * e, cy, p)
+                    nc.drawLine(cx, cy - line.towardY * back, cx, cy + line.towardY * e, p)
+                }
+            }
+        }
+        nc.drawBitmap(ring, l, t, bitmapPaint)
+    }
 
     companion object {
         /** The crop line's colour: white. */
@@ -115,8 +186,162 @@ fun rememberLoupe(
 ): Loupe {
     val density = LocalDensity.current
     val backdrop = BenchColors.backdrop.toArgb()
-    return remember(density, diameter, magnification, offset, backdrop) {
+    val loupe = remember(density, diameter, magnification, offset, backdrop) {
         with(density) { Loupe(diameter.toPx(), magnification, offset.toPx(), density.density, backdrop) }
+    }
+    LaunchedEffect(loupe) { LoupeWarmUp.run(loupe) }
+    return loupe
+}
+
+/**
+ * Compiles the loupe's GPU programs before the first drag (M10, PF-3): the loupe's own draws (a layer, its fill, a bitmap
+ * drawn scaled, a translucent rectangle, the cut, the lines, the ring) recorded into a RenderNode and drawn once by a
+ * HardwareRenderer into an ImageReader nobody shows. Every HardwareRenderer of the process draws on the one RenderThread
+ * with one GPU context, so the programs it compiles are the ones the screen then finds compiled. Once per loupe size and
+ * process, off the main thread; a failure only logs (the first drag is then slower, nothing else).
+ */
+internal object LoupeWarmUp {
+    private val done = java.util.Collections.synchronizedSet(HashSet<Int>())
+
+    /** How many warm-ups ran in this process (for this module's androidTest). */
+    @Volatile var count: Int = 0
+        private set
+
+    /** False skips it (this module's bench measures the first drag without it). */
+    @Volatile var enabled: Boolean = true
+
+    suspend fun run(loupe: Loupe) {
+        if (!enabled || android.os.Build.VERSION.SDK_INT < 29 || !done.add(loupe.side)) return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            try {
+                val t0 = android.os.SystemClock.uptimeMillis()
+                draw(loupe)
+                count++
+                Log.i("PB_LOUPE", "warm-up ${android.os.SystemClock.uptimeMillis() - t0} ms")
+            } catch (e: Exception) {
+                Log.w("PB_LOUPE", "warm-up failed: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** How many host scenes were primed in this process (for this module's androidTest). */
+    @Volatile var primedCount: Int = 0
+        private set
+
+    @androidx.annotation.RequiresApi(29)
+    fun prime(loupe: Loupe, host: DrawScope, scene: DrawScope.() -> Unit) {
+        try {
+            val side = loupe.side + 2
+            val node = android.graphics.RenderNode("pb-loupe-prime")
+            node.setPosition(0, 0, side, side)
+            val rc = node.beginRecording(side, side)
+            val c = side / 2f + 0.37f
+            val fx = host.size.width / 2f
+            val fy = host.size.height / 2f
+            androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+                host, host.layoutDirection, androidx.compose.ui.graphics.Canvas(rc), host.size,
+            ) {
+                for (line in listOf(LoupeLine.Vertical, LoupeLine.Horizontal, LoupeLine.Corner(1, 1))) {
+                    loupe.drawOn(rc, c, c, fx, fy, line) { scene() }
+                }
+            }
+            node.endRecording()
+            // After the frame being drawn now, so the two renderers do not sync at once.
+            android.os.Handler(android.os.Looper.getMainLooper()).post { render(node, side) { primedCount++ } }
+        } catch (e: Exception) {
+            Log.w("PB_LOUPE", "prime failed: ${e.javaClass.simpleName}")
+        }
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private fun render(node: android.graphics.RenderNode, side: Int, done: () -> Unit) {
+        val t0 = android.os.SystemClock.uptimeMillis()
+        val reader = android.media.ImageReader.newInstance(
+            side, side, android.graphics.PixelFormat.RGBA_8888, 1,
+            android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE,
+        )
+        val renderer = android.graphics.HardwareRenderer()
+        try {
+            renderer.setSurface(reader.surface)
+            renderer.setContentRoot(node)
+            renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
+            reader.acquireLatestImage()?.close()
+            done()
+            Log.i("PB_LOUPE", "primed ${android.os.SystemClock.uptimeMillis() - t0} ms")
+        } catch (e: Exception) {
+            Log.w("PB_LOUPE", "prime failed: ${e.javaClass.simpleName}")
+        } finally {
+            renderer.destroy()
+            reader.close()
+            node.discardDisplayList()
+        }
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private fun draw(loupe: Loupe) {
+        val side = loupe.side + 2
+        val reader = android.media.ImageReader.newInstance(
+            side, side, android.graphics.PixelFormat.RGBA_8888, 1,
+            android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE,
+        )
+        val renderer = android.graphics.HardwareRenderer()
+        // What hosts draw inside the loupe (the editor's picture and shade, the join's cells, a sharper copy): bitmaps with
+        // and without mip maps, filtered, with and without antialiasing (T04's paint), straight and slightly turned, under
+        // no clip, a rectangle, a turned quadrilateral, and a rectangle cut out; translucent rectangles and paths.
+        val mip = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).apply {
+            eraseColor(0xFF808080.toInt())
+            setHasMipMap(true)
+        }
+        val plain = android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF606060.toInt()) }
+        val filterAa = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val shade = android.graphics.Paint().apply { color = 0x8C000000.toInt() }
+        val shadeAa = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x8C000000.toInt() }
+        val straight = android.graphics.Matrix().apply { setScale(1.7f, 1.7f); postTranslate(3.3f, 2.1f) }
+        val turned = android.graphics.Matrix().apply { setScale(1.7f, 1.7f); postRotate(1.5f); postTranslate(5.3f, 1.1f) }
+        val quad = android.graphics.Path().apply { moveTo(4.2f, 3.1f); lineTo(90.7f, 6.3f); lineTo(87.4f, 92.9f); lineTo(1.3f, 89.6f); close() }
+        try {
+            val node = android.graphics.RenderNode("pb-loupe-warmup")
+            node.setPosition(0, 0, side, side)
+            val nc = node.beginRecording(side, side)
+            nc.drawColor(0xFF000000.toInt())
+            val c = side / 2f + 0.37f
+            for (line in listOf(LoupeLine.Vertical, LoupeLine.Horizontal, LoupeLine.Corner(1, 1))) {
+                loupe.drawOn(nc, c, c, c + 1.3f, c - 0.7f, line) {
+                    for (m in listOf(straight, turned)) {
+                        nc.drawBitmap(mip, m, loupe.bitmapPaint)
+                        nc.drawBitmap(mip, m, filterAa)
+                        nc.drawBitmap(plain, m, loupe.bitmapPaint)
+                        nc.drawBitmap(plain, m, filterAa)
+                        for (clip in 0..2) {
+                            val k = nc.save()
+                            when (clip) {
+                                0 -> nc.clipRect(2.3f, 1.7f, 70.6f, 66.2f)
+                                1 -> nc.clipPath(quad)
+                                else -> nc.clipRect(10.4f, 9.6f, 40.2f, 44.7f, android.graphics.Region.Op.DIFFERENCE)
+                            }
+                            nc.drawBitmap(mip, m, filterAa)
+                            nc.drawBitmap(mip, m, loupe.bitmapPaint)
+                            nc.drawBitmap(plain, m, loupe.bitmapPaint)
+                            nc.drawRect(3.5f, 2.5f, 60.5f, 50.5f, shade)
+                            nc.drawPath(quad, shadeAa)
+                            nc.restoreToCount(k)
+                        }
+                    }
+                    nc.drawRect(0f, 0f, side / 3f, side.toFloat(), shade)
+                }
+            }
+            node.endRecording()
+            renderer.setSurface(reader.surface)
+            renderer.setContentRoot(node)
+            renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
+            reader.acquireLatestImage()?.close()
+            node.discardDisplayList()
+        } finally {
+            renderer.destroy()
+            reader.close()
+            mip.recycle()
+            plain.recycle()
+        }
     }
 }
 
@@ -145,38 +370,28 @@ fun DrawScope.drawLoupe(
     val r = loupe.diameterPx / 2f
     val m = loupe.magnification
     drawIntoCanvas { canvas ->
-        val nc = canvas.nativeCanvas
-        val saved = nc.save()
-        loupe.clip.rewind()
-        loupe.clip.addCircle(c.x, c.y, r, android.graphics.Path.Direction.CW)
-        nc.clipPath(loupe.clip)
-        nc.drawColor(loupe.backdropArgb)
-        nc.translate(c.x - focus.x * m, c.y - focus.y * m)
-        nc.scale(m, m)
-        scene()
-        detail?.invoke(this)
-        nc.restoreToCount(saved)
-
-        val save2 = nc.save()
-        nc.clipPath(loupe.clip)
-        for (pass in 0..1) {
-            val p = if (pass == 0) loupe.lineDark else loupe.lineLight
-            when (line) {
-                LoupeLine.Horizontal -> nc.drawLine(c.x - r, c.y, c.x + r, c.y, p)
-                LoupeLine.Vertical -> nc.drawLine(c.x, c.y - r, c.x, c.y + r, p)
-                is LoupeLine.Corner -> {
-                    // Each line starts half its own width behind the corner, so the two meet square.
-                    val back = p.strokeWidth / 2f
-                    nc.drawLine(c.x - line.towardX * back, c.y, c.x + line.towardX * r, c.y, p)
-                    nc.drawLine(c.x, c.y - line.towardY * back, c.x, c.y + line.towardY * r, p)
-                }
-            }
+        loupe.drawOn(canvas.nativeCanvas, c.x, c.y, focus.x, focus.y, line) {
+            scene()
+            detail?.invoke(this)
         }
-        nc.restoreToCount(save2)
-        nc.drawCircle(c.x, c.y, r - loupe.ringDark.strokeWidth / 2f, loupe.ringDark)
-        nc.drawCircle(c.x, c.y, r - loupe.ringDark.strokeWidth / 2f, loupe.ringLight)
     }
     return c
+}
+
+/**
+ * Compiles the GPU programs of the host's own [scene] inside the loupe before the first drag (M10, PF-3): call it from the
+ * host's draw phase while no finger is down (every frame is fine: after the first call it returns at once and allocates
+ * nothing), with the same scene lambda the host gives [drawLoupe]. The first call records the loupe over that scene into a
+ * RenderNode and has a HardwareRenderer draw it into an ImageReader nobody shows, after the current frame; the screen's
+ * RenderThread compiles the programs then (a one-time stall while the tool opens, not during a drag). [rememberLoupe]
+ * already compiles the loupe's own draws and a common set of host draws; this covers the host's exact ones (its clips,
+ * paints and bitmaps inside the loupe's layer). API 29 and up; a failure only logs.
+ */
+fun DrawScope.primeLoupe(loupe: Loupe, scene: DrawScope.() -> Unit) {
+    if (loupe.primed) return
+    loupe.primed = true
+    if (android.os.Build.VERSION.SDK_INT < 29) return
+    LoupeWarmUp.prime(loupe, this, scene)
 }
 
 /**
