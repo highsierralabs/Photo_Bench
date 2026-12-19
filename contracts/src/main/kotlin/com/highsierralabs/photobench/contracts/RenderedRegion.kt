@@ -61,6 +61,7 @@ class RenderedRegion(bitmap: android.graphics.Bitmap, val frame: ToolFrame, val 
     val bitmapToFrame: Affine = layout.bitmapToFrame
 
     private val matrix = android.graphics.Matrix()
+    private val values = FloatArray(9)   // draw's scratch; only used under the lock
     private val filtered = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
     private val unfiltered = android.graphics.Paint().apply { isFilterBitmap = false; isAntiAlias = false }
 
@@ -75,7 +76,20 @@ class RenderedRegion(bitmap: android.graphics.Bitmap, val frame: ToolFrame, val 
     fun draw(canvas: android.graphics.Canvas, frameToCanvas: Affine, filter: Boolean) {
         synchronized(this) {
             val b = bmp ?: return
-            (bitmapToFrame then frameToCanvas).copyInto(matrix)
+            // (bitmapToFrame then frameToCanvas), composed in doubles into the scratch array: no Affine is built per call.
+            val p = bitmapToFrame
+            val q = frameToCanvas
+            val v = values
+            v[android.graphics.Matrix.MSCALE_X] = (q.sx * p.sx + q.kx * p.ky).toFloat()
+            v[android.graphics.Matrix.MSKEW_X] = (q.sx * p.kx + q.kx * p.sy).toFloat()
+            v[android.graphics.Matrix.MTRANS_X] = (q.sx * p.tx + q.kx * p.ty + q.tx).toFloat()
+            v[android.graphics.Matrix.MSKEW_Y] = (q.ky * p.sx + q.sy * p.ky).toFloat()
+            v[android.graphics.Matrix.MSCALE_Y] = (q.ky * p.kx + q.sy * p.sy).toFloat()
+            v[android.graphics.Matrix.MTRANS_Y] = (q.ky * p.tx + q.sy * p.ty + q.ty).toFloat()
+            v[android.graphics.Matrix.MPERSP_0] = 0f
+            v[android.graphics.Matrix.MPERSP_1] = 0f
+            v[android.graphics.Matrix.MPERSP_2] = 1f
+            matrix.setValues(v)
             canvas.drawBitmap(b, matrix, if (filter) filtered else unfiltered)
         }
     }
@@ -128,7 +142,8 @@ class RenderedRegion(bitmap: android.graphics.Bitmap, val frame: ToolFrame, val 
  * [Imaging.renderRegion]'s default body, public so a fake or a test can name it: the region's [RenderedRegion.layout],
  * then [Imaging.loadPreview] at the long side the scale needs (capped at the source's own), then a fresh bitmap painted
  * through this instance's own [Imaging.paint] under the layout's frame-to-bitmap map, on [Dispatchers.Default]; the
- * preview is released. Its pixels are right (the same painter), but its memory is **not** bounded as
+ * preview is released. A caller cancelled after the region was finished and before it resumed gets the cancellation and
+ * the region is released here, never dropped unreleased. Its pixels are right (the same painter), but its memory is **not** bounded as
  * [Imaging.renderRegion] promises: it decodes the whole source at the needed sample. The real implementation (T04's
  * AndroidImaging) overrides it with region decodes; it exists so implementations written before version 1.2 compile
  * unchanged, and fakes may keep it.
@@ -140,20 +155,28 @@ suspend fun Imaging.renderRegionByPainting(doc: EditDoc, frame: ToolFrame, frame
     val needed = ceil(sourceLong * sourceToFrame.meanScale * layout.scale - 1e-6)
     val longSide = if (needed.isFinite()) needed.toInt().coerceIn(1, max(1, sourceLong)) else max(1, sourceLong)
     val preview = loadPreview(doc.source, longSide)
+    // Set inside the block the moment the region exists, cleared when the caller has it. withContext drops its result when
+    // the caller is cancelled after the block finished and before the caller resumed; whatever is still here then is ours.
+    var undelivered: RenderedRegion? = null
     try {
-        return withContext(Dispatchers.Default) {
+        val region = withContext(Dispatchers.Default) {
             val bitmap = android.graphics.Bitmap.createBitmap(layout.size.width, layout.size.height, android.graphics.Bitmap.Config.ARGB_8888)
             try {
                 val canvas = android.graphics.Canvas(bitmap)
                 paint(canvas, doc, preview, frame, layout.frameToBitmap)
                 canvas.setBitmap(null)
                 ensureActive()
-                RenderedRegion(bitmap, frame, layout.frameRect, layout.scale)
+                RenderedRegion(bitmap, frame, layout.frameRect, layout.scale).also { undelivered = it }
             } catch (t: Throwable) {
                 bitmap.recycle()
                 throw t
             }
         }
+        undelivered = null
+        return region
+    } catch (t: Throwable) {
+        undelivered?.release()
+        throw t
     } finally {
         preview.release()
     }

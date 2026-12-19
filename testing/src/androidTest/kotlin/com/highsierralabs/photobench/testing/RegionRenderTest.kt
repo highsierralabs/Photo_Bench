@@ -17,8 +17,13 @@ import com.highsierralabs.photobench.core.model.Mark
 import com.highsierralabs.photobench.core.model.PictureFormat
 import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.SourceRef
+import android.os.Debug
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -28,6 +33,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -222,6 +230,93 @@ class RegionRenderTest {
         assertEquals(1, imaging.cancelledRegions.size)
         assertEquals(2, imaging.regionCalls.size)
         newer.release()
+    }
+
+    /** A dispatcher the test drives by hand: what is dispatched waits in a queue until the test runs it. */
+    private class ManualDispatcher : CoroutineDispatcher() {
+        private val queue = LinkedBlockingQueue<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            queue.add(block)
+        }
+        fun awaitQueued(timeoutMs: Long): Boolean {
+            val end = System.nanoTime() + timeoutMs * 1_000_000
+            while (queue.isEmpty() && System.nanoTime() < end) Thread.sleep(2)
+            return queue.isNotEmpty()
+        }
+        fun runNext(timeoutMs: Long): Boolean = (queue.poll(timeoutMs, TimeUnit.MILLISECONDS) ?: return false).run().let { true }
+    }
+
+    /**
+     * v1.2 review, finding 11: the default body made its region on Dispatchers.Default and handed it back to the caller's
+     * dispatcher. A caller cancelled after the region was finished and before it resumed lost the result (withContext
+     * throws CancellationException and drops the value), so nobody released the bitmap. The caller here runs on a
+     * dispatcher the test steps by hand, so the cancel falls exactly in that gap.
+     */
+    @Test
+    fun aRegionFinishedAsItsCallerIsCancelledIsReleased() {
+        val manual = ManualDispatcher()
+        val scope = CoroutineScope(manual + Job())
+        val rect = RectD(0.0, 0.0, 150.0, 200.0)   // at scale 10: 1500 x 2000 px, 12 MB of native memory
+        val bitmapBytes = 1500L * 2000 * 4
+        val before = Debug.getNativeHeapAllocatedSize()
+        val call = scope.async { imaging.renderRegion(doc, ToolFrame.OUTPUT, rect, 10.0) }
+
+        assertTrue("the call started", manual.runNext(5_000))
+        // The region is finished on Default; its delivery to the caller is queued and not yet run.
+        assertTrue("the region was finished and queued for delivery", manual.awaitQueued(15_000))
+        val held = Debug.getNativeHeapAllocatedSize() - before
+        TestReport.line("REGION cancel: held $held bytes with the region finished and undelivered")
+        assertTrue("the probe sees the region's bitmap ($held of $bitmapBytes bytes)", held >= bitmapBytes * 9 / 10)
+
+        call.cancel()
+        var steps = 0
+        while (!call.isCompleted && steps++ < 20) manual.runNext(1_000)
+        assertTrue("the caller ended", call.isCompleted)
+        assertTrue("the caller was cancelled, it did not get the region", call.isCancelled)
+
+        val left = Debug.getNativeHeapAllocatedSize() - before
+        TestReport.line("REGION cancel: $left bytes still held after the cancelled caller ended")
+        assertTrue("the finished region was not released: $left of $held bytes still held", left <= held / 2)
+        scope.cancel()
+    }
+
+    /**
+     * v1.2 review, finding 12: RenderedRegion.draw promises no allocation per call, and built an Affine through `then` on
+     * every one. Counts the calling thread's allocations over 1,000 draws, filtered and not, after a calibration that the
+     * probe does count (a loop that allocates one Affine a turn).
+     */
+    @Test
+    fun drawAllocatesNothingPerCall() = runBlocking {
+        val region = imaging.renderRegion(doc, ToolFrame.OUTPUT, RectD(30.0, 40.0, 90.0, 120.0), 1.0)
+        val canvas = Canvas(Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888))
+        val f = Affine.scale(2.0) then Affine.translate(7.0, 9.0)
+
+        val known = allocationsDuring { repeat(1_000) { sink = f then f } }
+        TestReport.line("REGION alloc probe: $known allocations over 1,000 Affine.then calls")
+        assertTrue("the probe counts allocations ($known for 1,000 known ones)", known >= 1_000)
+
+        repeat(20) { region.draw(canvas, f, true); region.draw(canvas, f, false) }   // warm up
+        val seen = allocationsDuring {
+            repeat(500) { region.draw(canvas, f, true); region.draw(canvas, f, false) }
+        }
+        TestReport.line("REGION draw: $seen allocations over 1,000 draws")
+        assertTrue("1,000 draws allocated $seen objects", seen <= 20)
+        region.release()
+    }
+
+    @Volatile
+    private var sink: Affine? = null
+
+    @Suppress("DEPRECATION")
+    private fun allocationsDuring(block: () -> Unit): Int {
+        Debug.startAllocCounting()
+        try {
+            val before = Debug.getThreadAllocCount()
+            block()
+            return Debug.getThreadAllocCount() - before
+        } finally {
+            Debug.stopAllocCounting()
+        }
     }
 
     private companion object {

@@ -1120,6 +1120,13 @@ Acceptance (M10):
 - The whole tree compiles: `./gradlew assembleDebug assembleDebugAndroidTest` (JAVA_HOME set) in an isolated build root, so no implementer outside T00's paths broke.
 - `node scripts/plans-check.mjs --unowned`: OK.
 
+**M11. Version 1.2 review repairs (2026-12-18).** Codex's review of the 1.2 change (`triage-7.md`, findings 11 and 12) names two defects in `RenderedRegion.kt`. Additive: no name, signature or other module's view changes (one new private field). Both found first as a failing device case in `RegionRenderTest`, then repaired.
+
+1. **Finding 11, the default body.** `renderRegionByPainting` made the region inside `withContext(Dispatchers.Default)`. A caller cancelled after the block finished and before it resumed gets `CancellationException` and `withContext` drops the value, so nobody released the bitmap. Repair: the block records the region in a local the moment it exists, the caller clears it when it holds the region, and a `catch` releases whatever is still recorded. T04 repairs `AndroidImaging.renderBands` itself.
+2. **Finding 12, `draw`.** `(bitmapToFrame then frameToCanvas)` built an `Affine` per call, against the KDoc's "no allocation per call". Repair: the same composition, in doubles, written straight into a scratch `FloatArray(9)` held under `draw`'s own lock, then `Matrix.setValues`. The pixels are the same (the existing `draw` case, unchanged, still passes).
+
+Acceptance (M11): `node scripts/check-task.mjs T00` passes; `--device --on phone2` passes with two new cases in `RegionRenderTest`, each seen to fail on the code as it was.
+
 ## 6. Validation and acceptance
 
 Commands, each must exit 0:
@@ -1280,6 +1287,16 @@ Failed repairs (M9): none.
 
 Failed repairs (M10): none.
 
+### Version 1.2 review repairs, M11 (2026-12-18)
+
+- [x] Both findings reproduced as device cases first, seen to fail, repaired, seen to pass (plan status `in-progress` for the repairs, back to `done`). Files: `contracts/src/main/.../RenderedRegion.kt` (`draw`, `renderRegionByPainting`, one KDoc sentence), `testing/src/androidTest/.../RegionRenderTest.kt` (two cases and a hand-stepped dispatcher). No other file.
+  - **Finding 11** `RegionRenderTest#aRegionFinishedAsItsCallerIsCancelledIsReleased`: the caller runs on a dispatcher the test steps by hand (`ManualDispatcher`), so the cancel lands between the block's end and the caller's resume; the probe is `Debug.getNativeHeapAllocatedSize()` (a 1500 x 2000 region is 12 MB of native memory). Before the repair: `AssertionError: the finished region was not released: 11993264 of 11993072 bytes still held`, `CHECK FAIL T00`. After: `held 12007008 bytes with the region finished and undelivered`, `7,408 bytes still held after the cancelled caller ended` (second run 5,696), pass. The test also asserts the probe sees the bitmap (at least 90 % of its bytes) before the cancel.
+  - **Finding 12** `RegionRenderTest#drawAllocatesNothingPerCall`: `Debug.getThreadAllocCount()` over 1,000 draws (500 filtered, 500 not), after a calibration that the probe counts a loop of 1,000 `Affine.then` calls (`1000 allocations`). Before: `AssertionError: 1,000 draws allocated 1000 objects`. After: `0 allocations over 1,000 draws`, pass.
+  - `node scripts/check-task.mjs T00`: `core/model: JVM 72/72 passed`, `scripts: 82/82 script tests passed`, `CHECK PASS T00`. `--device --on phone2 --class ...RegionRenderTest`: `testing: device 6/6 passed`, `CHECK PASS T00`; the whole `--device --on phone2`: `testing: device 14/14 passed, two-phase 1 class(es)`, `CHECK PASS T00`; `no lease held` afterwards.
+  - Outside T00's paths: nothing edited. A JVM test of either finding cannot be written (`Bitmap`, `Matrix` and `Debug` are stubs under `testDebugUnitTest`).
+
+Failed repairs (M11): none.
+
 ## 9. Surprises and discoveries
 
 All `[O]`, 2026-12-17.
@@ -1377,6 +1394,7 @@ During execution, 2026-12-17:
 - **D-T00-56** (M10) The bitmap covers at least the request, from its top-left corner (sides `ceil(side * scale)`), and is not clipped to the frame: what lies outside the picture is transparent, so the caller's request and the result agree simply and the loupe at a picture's edge shows what the screen shows there. The only bound is `MAX_SIDE = 4096` a side (64 MiB ARGB_8888, under GPU texture limits), met by lowering the scale (never raising it); a screen-sized request never meets it.
 - **D-T00-57** (M10) `renderRegion` has a default body, `renderRegionByPainting` (preview at the needed long side, then the instance's own `paint`), rather than none or one that throws: with no body, five implementers outside T00's paths (Progress, M10) stop compiling; a throwing body would compile but make every fake and, until T04 lands, the real `AndroidImaging` fail at run time for T13's and T07's work in the same wave. The default's pixels are right by construction (the same `paint`); its memory is not bounded, which the KDoc says, and T04's override is what meets §12.1. `FakeImaging` uses the default, which is how the default is tested.
 - **D-T00-58** (M10) No new constants in `core/model`: every starting value §12.1 names has one owner (T13's Preview and loupe, T07's targets). If both hosts end up throttling the loupe's region refresh themselves, the 100 ms belongs in `ui/common` (T13), which both already use.
+- **D-T00-59** (2026-12-18, M11) `draw` composes `bitmapToFrame then frameToCanvas` by hand into a per-instance `FloatArray(9)` rather than through `copyInto` and `Matrix.preConcat`: composing in doubles keeps the pixels the same as before the repair (a float concat of a large translation would not), and the scratch is safe because the whole draw runs under the instance's lock. The default body keeps the undelivered region in a captured local, not a `NonCancellable` hand-over, so a caller that is cancelled is not held up by it and the region is released on the spot.
 - **D-T00-45** (follow-up) `device-suite --avd` accepts only `tablet` and `api29` (it refused `phone` before; the new phones likewise). `--smoke` builds only modules with `@Smoke` sources: a sibling's half-written module without smoke cases no longer stops the release smoke pass.
 
 ## 11. Contract change requests
@@ -1559,6 +1577,10 @@ Not verified: that the KDoc's group mapping covers every tag a real camera write
 Done: `Imaging.renderRegion` with its KDoc and a default body, `RenderedRegion` and `RegionLayout` with `layout`, `draw`, `release` and `MAX_SIDE`, `renderRegionByPainting`, `FakeImaging` and `FakePreview` in `testing`, `RegionRenderTest` (4 device cases, each seen to fail on a planted fault), version 1.2.0 (versionCode 3). Acceptance as listed in §5 M10, evidence under Progress. What T04 must do: override `renderRegion` in `AndroidImaging` with region decodes (a `BitmapRegionDecoder` region at a sample size, per cell for a join), filling a bitmap of `RenderedRegion.layout(frameRect, scale)`'s size through `paintDoc` under `layout.frameToBitmap`, returning `RenderedRegion(bitmap, frame, layout.frameRect, layout.scale)`. T13, T05, T07: `FakeImaging({ bitmap }, painter)` in device tests; `regionCalls`, `cancelledRegions` and `regionGate` to test that a newer request replaces an older.
 
 Not verified: the default body against the real `AndroidImaging` (not run on it; `FakeImaging` exercises the same code with an in-memory preview); a join source through `FakeImaging` (it treats a `SourceRef.Join` like any source; no case); `MAX_SIDE` lowering inside a render (only `layout` is tested; no 4096 px bitmap was rendered); `draw` on a hardware-accelerated canvas (the cases draw into software bitmaps; Compose draws through a hardware canvas, where an unfiltered draw is expected but not seen to give squares); `release` racing a draw on another thread (serialised by a lock, not tested); the JVM unit tests of the modules whose fakes gained the default (compiled, not run); api29 and the tablet; the gate (the orchestrator's). `tools/release-check.mjs` (T12's) still lists releases up to 1.1.0 only.
+
+### Version 1.2 review repairs, M11 (2026-12-18)
+
+Done: findings 11 and 12 (Progress, M11). Not verified: the real renderer's own cancellation gap (T04's `AndroidImaging.renderBands`, not this contract); `draw` on a hardware-accelerated canvas still not seen (the cases draw into software bitmaps); the native-heap probe on the tablet or api29 (phone2 only); the allocation count of the whole Compose draw that calls `draw` (only `draw` itself is counted).
 
 ### Retrospective
 
