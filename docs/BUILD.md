@@ -44,14 +44,14 @@ Every Gradle command needs `JAVA_HOME` set to Android Studio's `jbr` folder firs
 node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rules, its JVM tests (and device cases); 5 to 75 s
 node scripts/gate.mjs                   # the whole gate, below; 7 to 10 min with two phone emulators
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
-node tools/release-check.mjs docs/release/photo-bench-1.3.2.apk --on phone4 --task T12   # the release file's four checks; about 10 s
-node tools/release-check.mjs docs/release/photo-bench-1.3.1.apk --on phone4 --task T12   # the same for 1.3.1 (the release is read from the file name), 1.3.0, 1.2.0, 1.1.0 and 1.0.0
+node tools/release-check.mjs docs/release/photo-bench-1.3.3.apk --on phone4 --task T12   # the release file's four checks; about 10 s
+node tools/release-check.mjs docs/release/photo-bench-1.3.2.apk --on phone4 --task T12   # the same for 1.3.2 (the release is read from the file name), 1.3.1, 1.3.0, 1.2.0, 1.1.0 and 1.0.0
 node tools/release-check.mjs --selftest # the check's own parsing and judging against recorded and edited tool output
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
 
-**The release files.** All six are package `com.highsierralabs.photobench`, signed with
+**The release files.** All seven are package `com.highsierralabs.photobench`, signed with
 the same key, and each arrived in the repository in a commit after the one it was built from (a
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
@@ -59,14 +59,15 @@ byte for byte the same.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
-| [`docs/release/photo-bench-1.3.2.apk`](release/photo-bench-1.3.2.apk) (the current release) | 1.3.2, versionCode 6 | 3,282,795 bytes | `d40ca13884c81469382d0b3c9f4d112b02c4cfa93e5f38d4bef3c92bb5ab4296` | `7135795`, by the gate's own release build |
+| [`docs/release/photo-bench-1.3.3.apk`](release/photo-bench-1.3.3.apk) (the current release) | 1.3.3, versionCode 7 | 3,282,799 bytes | `2679ba487f770ab6953ba19ef475b9668cee8be8759e8c121e60733494d25c66` | `608f648`, by the gate's own release build |
+| [`docs/release/photo-bench-1.3.2.apk`](release/photo-bench-1.3.2.apk) | 1.3.2, versionCode 6 | 3,282,795 bytes | `d40ca13884c81469382d0b3c9f4d112b02c4cfa93e5f38d4bef3c92bb5ab4296` | `7135795`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.1.apk`](release/photo-bench-1.3.1.apk) | 1.3.1, versionCode 5 | 3,282,803 bytes | `10363d9efad14c3e38fda1cf3be67de017c57693ab6b8c60abb32176198ac440` | `3c6f996`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.0.apk`](release/photo-bench-1.3.0.apk) | 1.3.0, versionCode 4 | 3,282,795 bytes | `23de32f977aa09b66976a8147a955dad30e079d60a020e96943e5930b9c5c2ad` | `2c63043d08dee4904c0d7a147988d47c416d67de`, by the gate's own release build (gate run 3) |
 | [`docs/release/photo-bench-1.2.0.apk`](release/photo-bench-1.2.0.apk) | 1.2.0, versionCode 3 | 3,248,631 bytes | `0aff118f6f2fbb4048c1679e8e75a70116db597d7198e9ed1c54ed9477fda777` | `b6975534c767ad2a499185183ed34e70af569644`, by the gate's own release build (gate run 4) |
 | [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
 | [`docs/release/photo-bench-1.0.0.apk`](release/photo-bench-1.0.0.apk) | 1.0.0, versionCode 1 | 3,040,047 bytes | `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b` | `6dee13999945175e84bfbb676d984289a594f3eb`, by `:app:assembleRelease` with a clean working tree (a second build in the same folder, every task up to date, gave the same bytes) |
 
-Each installs over the ones before it as an update (1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
+Each installs over the ones before it as an update (1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
 1.2.0 over 1.1.0 or 1.0.0; 1.1.0 over 1.0.0): same package, same key, a higher
 versionCode. For 1.2.0 the release task showed both on a phone emulator: 1.0.0's release
 check, then 1.2.0's over it, and 1.1.0's, then 1.2.0's over it, four PASS lines each, the
@@ -80,6 +81,9 @@ install time kept (06:26:32) and a later update time (06:26:39). 1.3.1 was not i
 the older releases or on the tablet or Android 10 emulators. For 1.3.2: 1.3.1's release
 check, then 1.3.2's over it, four PASS lines each; versionCode 6 with the first install time
 kept (08:30:26) and a later update time (08:30:33). Not installed over the older releases.
+For 1.3.3: 1.3.2's release check, then 1.3.3's over it, four PASS lines each; versionCode 7
+with the first install time kept (10:47:20) and a later update time (10:47:27). Not installed
+over the older releases.
 
 **Signing.** The release key is outside the repository, in a `.keystores/photo-bench`
 folder in the user's home folder (`keystore.properties` there names the keystore and its
@@ -92,7 +96,7 @@ accepts an update only when it is signed with the same key, so a new key means u
 first, and the app's sessions and settings go with it.
 
 **Installing it.** Open the APK on the phone or tablet and allow the install, or
-`adb install -r docs/release/photo-bench-1.3.2.apk`. There is no Play Store listing.
+`adb install -r docs/release/photo-bench-1.3.3.apk`. There is no Play Store listing.
 
 ## What was checked, and what was not
 
@@ -913,6 +917,28 @@ JVM and on the device, portrait, landscape and RTL; screenshots of both screens,
 taps on a note's X and on the checkmark's half over the picture. The whole gate passed over
 `7135795` (12 min 38 s; the first run, over 0e6a3f0, failed one app case written for 1.3's rule, since rewritten); the release checks above. Not done: a review round, a stranger's
 pass, a smoke pass on the tablet or Android 10, new stills, TalkBack, a real device.
+
+## Version 1.3.3
+
+One change, asked for by the operator after 1.3.2: with more than one picture open, Remove
+metadata lets the user leave a picture out. Each JPEG, PNG and WebP card shows a "Clean this
+picture" box under its report once the picture is read; a card left out reads dimmed, and
+the Clean button counts only ticked pictures. Then, at the operator's word, a picture with
+nothing to remove (its card says "Carries no metadata" or "Carries nothing to remove", the
+second when only a kept orientation is there) starts unticked. The user's own ticks and
+unticks win over that, and are kept across rotation and process death, following their
+picture when the restored list is shorter. A HEIC card has no second box: its "Make a JPEG
+copy" box, off by default, already chooses. Skipped and saved cards have none, and a single
+picture has none and is cleaned as before. The Ultra HDR and file-name notes count only
+ticked pictures.
+
+Checked: the clean module's JVM cases (five new) and device cases (two new, one changed: the
+plain JPEG among four starts unticked and is ticked before Clean), each new kind failing once
+on a planted fault (the choice ignored by Clean; the box's tap always ticking; the default
+ignored), and screenshots of the debug host in portrait and landscape with a real tap on a box.
+The whole gate passed over `608f648` (14 min 06 s, 819 JVM tests, every module's device cases,
+both restore checks); the release checks above. Not done: a review round, a
+stranger's pass, a smoke pass on the tablet or Android 10, new stills, TalkBack, a real device.
 
 ## Pictures in the screenshots
 

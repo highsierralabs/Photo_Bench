@@ -1,7 +1,7 @@
 // release-check 1.3: proves an APK is one of Photo Bench's signed releases (plans/T12-release.md §4, M1, M7, M8, M9).
 //
 // USAGE
-//   node tools/release-check.mjs <apk> [--release 1.0.0|1.1.0|1.2.0|1.3.0|1.3.1|1.3.2] [--on phone|phone2|phone3|phone4|tablet|api29]
+//   node tools/release-check.mjs <apk> [--release 1.0.0|1.1.0|1.2.0|1.3.0|1.3.1|1.3.2|1.3.3] [--on phone|phone2|phone3|phone4|tablet|api29]
 //                                      [--task <id>] [--keystore-properties <file>]
 //   node tools/release-check.mjs --selftest [--recorded <dir>]
 //
@@ -41,6 +41,7 @@
 //   1.3 (2026-12-19, T12 M9) release 1.3.0 (versionCode 4), the latest; the self-test gains its cases.
 //   1.4 (2026-12-19) release 1.3.1 (versionCode 5), the latest; the self-test gains its cases.
 //   1.5 (2026-12-19) release 1.3.2 (versionCode 6), the latest; the self-test gains its cases.
+//   1.6 (2026-12-19) release 1.3.3 (versionCode 7), the latest; the self-test gains its cases.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -52,7 +53,7 @@ import { checkReleaseManifest } from '../scripts/lib/manifest-check.mjs';
 
 export const PACKAGE = 'com.highsierralabs.photobench';
 /** Every release: versionName -> versionCode. The last is the latest. */
-export const RELEASES = { '1.0.0': '1', '1.1.0': '2', '1.2.0': '3', '1.3.0': '4', '1.3.1': '5', '1.3.2': '6' };
+export const RELEASES = { '1.0.0': '1', '1.1.0': '2', '1.2.0': '3', '1.3.0': '4', '1.3.1': '5', '1.3.2': '6', '1.3.3': '7' };
 export const LATEST = Object.keys(RELEASES).at(-1);
 /** The certificate 1.0.0 was signed with (public). Every later release must carry the same one. */
 export const RELEASE_CERT_SHA256 = 'f474626d0fcb12b0079d0c9e685c5408d29953e38b13c97c7f5183efc1cd596b';
@@ -323,13 +324,14 @@ export function selftest(dir, log = console.log) {
   const real = parseApksignerDigest(as);
   const other = real ? (real[0] === '0' ? '1' : '0') + real.slice(1) : null;
   const otherColons = other ? other.match(/../g).join(':').toUpperCase() : '';
-  // The recorded badging is 1.0.0's (versionCode 1); edited copies stand for 1.1.0, 1.2.0, 1.3.0, 1.3.1 and 1.3.2.
+  // The recorded badging is 1.0.0's (versionCode 1); edited copies stand for 1.1.0, 1.2.0, 1.3.0, 1.3.1, 1.3.2 and 1.3.3.
   const r100 = expectedRelease('docs/release/photo-bench-1.0.0.apk');
   const r110 = expectedRelease('docs/release/photo-bench-1.1.0.apk');
   const r120 = expectedRelease('docs/release/photo-bench-1.2.0.apk');
   const r130 = expectedRelease('docs/release/photo-bench-1.3.0.apk');
   const r131 = expectedRelease('docs/release/photo-bench-1.3.1.apk');
   const r132 = expectedRelease('docs/release/photo-bench-1.3.2.apk');
+  const r133 = expectedRelease('docs/release/photo-bench-1.3.3.apk');
   const recordedName = parseBadging(bd).versionName;
   const recordedRelease = expectedRelease(null, recordedName) ?? r100;
   const as1 = (name, code) => bd.replace(/versionName='[^']*'/, `versionName='${name}'`).replace(/versionCode='[^']*'/, `versionCode='${code}'`);
@@ -339,6 +341,7 @@ export function selftest(dir, log = console.log) {
   const bd130 = as1('1.3.0', '4');
   const bd131 = as1('1.3.1', '5');
   const bd132 = as1('1.3.2', '6');
+  const bd133 = as1('1.3.3', '7');
   const both = (a, k) => judgeSigned({ code: 0, out: a }, k).line;
   const cases = [
     ['recorded outputs: check 1 passes', judgeSigned({ code: 0, out: as }, kt).line, /^PASS signed/],
@@ -361,13 +364,17 @@ export function selftest(dir, log = console.log) {
     ['1.3.2 badging (versionCode 6) passes for 1.3.2', judgeVersion(bd132, r132).line, /^PASS version \(\S+ 1\.3\.2, versionCode 6\)/],
     ['1.3.1 badging fails for 1.3.2', judgeVersion(bd131, r132).line, /^FAIL version: versionName is 1\.3\.1, not 1\.3\.2; versionCode is 5, not 6/],
     ['1.3.2 with versionCode 5 fails for 1.3.2', judgeVersion(as1('1.3.2', '5'), r132).line, /^FAIL version: versionCode is 5, not 6$/],
-    ['a release picked by file name: 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.3.1, 1.3.2, none (latest), unknown, override', [
+    ['1.3.3 badging (versionCode 7) passes for 1.3.3', judgeVersion(bd133, r133).line, /^PASS version \(\S+ 1\.3\.3, versionCode 7\)/],
+    ['1.3.2 badging fails for 1.3.3', judgeVersion(bd132, r133).line, /^FAIL version: versionName is 1\.3\.2, not 1\.3\.3; versionCode is 6, not 7/],
+    ['1.3.3 with versionCode 6 fails for 1.3.3', judgeVersion(as1('1.3.3', '6'), r133).line, /^FAIL version: versionCode is 6, not 7$/],
+    ['a release picked by file name: 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.3.1, 1.3.2, 1.3.3, none (latest), unknown, override', [
       expectedRelease('x/photo-bench-1.0.0.apk')?.code, expectedRelease('x/photo-bench-1.1.0.apk')?.code,
       expectedRelease('x/photo-bench-1.2.0.apk')?.code, expectedRelease('x/photo-bench-1.3.0.apk')?.code,
       expectedRelease('x/photo-bench-1.3.1.apk')?.code,
       expectedRelease('x/photo-bench-1.3.2.apk')?.code,
+      expectedRelease('x/photo-bench-1.3.3.apk')?.code,
       expectedRelease('x/app-release.apk')?.name, String(expectedRelease('x/photo-bench-9.9.9.apk')),
-      expectedRelease('x/app-release.apk', '1.0.0')?.code].join(' '), /^1 2 3 4 5 6 1\.3\.2 null 1$/],
+      expectedRelease('x/app-release.apk', '1.0.0')?.code].join(' '), /^1 2 3 4 5 6 7 1\.3\.3 null 1$/],
     ['installed versionCode read from dumpsys', [parseInstalledVersionCode('  Packages:\n    versionCode=4 minSdk=29 targetSdk=36\n'), String(parseInstalledVersionCode('Unable to find package'))].join(' '), /^4 null$/],
     ['keystore and signer agree but are not 1.0.0\'s certificate', both(as.replace(/(Signer #1 certificate SHA-256 digest:\s*)\S+/, `$1${other}`), kt.replace(/(SHA-?256:\s*)\S+/, `$1${otherColons}`)), /^FAIL signed: signer SHA-256 \S+ is the keystore's but not the certificate 1\.0\.0 was signed with/],
     ['a signer digest that differs from the keystore\'s', judgeSigned({ code: 0, out: as.replace(/(Signer #1 certificate SHA-256 digest:\s*)\S+/, `$1${other}`) }, kt).line, /^FAIL signed: signer SHA-256 /],

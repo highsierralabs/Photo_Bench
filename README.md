@@ -1,6 +1,6 @@
 # Photo Bench
 
-**Install: open [`docs/release/photo-bench-1.3.2.apk`](docs/release/photo-bench-1.3.2.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
+**Install: open [`docs/release/photo-bench-1.3.3.apk`](docs/release/photo-bench-1.3.3.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
 A small, private picture editor for Android. Crop, turn, straighten and resize a photo,
 write on it with text you can turn to any angle, arrows, lines, circles and a pen, or join
@@ -68,7 +68,8 @@ permission, and never changes your original.
 - **See and remove metadata:** shows in plain words what each picture carries (location,
   camera model and settings, dates, and more), and the (i) beside a picture's name opens
   every value it holds, grouped by kind. Then it writes clean copies whose picture data is
-  not re-encoded. Several pictures at once.
+  not re-encoded. Several pictures at once, each with a box to leave it out; a picture
+  with nothing to remove starts unticked.
 - **Big photos, phone and tablet:** works on 50-megapixel photos; on a wide screen the
   tools sit beside the picture; light and dark follow your system setting; turning the
   device loses nothing.
@@ -204,6 +205,15 @@ row of two pictures shows about 15% wider at fit than in 1.3.1.
 [1.3.2](docs/release/photo-bench-1.3.2.apk) installs over 1.3.1 and every earlier version.
 The join stills below were taken on 1.3.0 and show its bar (Undo to Home on the right) and
 its buttons beside the picture; the Remove metadata still shows its notes without an X.
+
+**1.3.3** changes one thing, on Remove metadata with more than one picture open: each JPEG,
+PNG and WebP card has a "Clean this picture" box, so you can leave a picture out, and a
+picture with nothing to remove (it carries no metadata, or only the orientation the copy
+keeps) starts unticked. Your own ticks win, and turning the phone or the app being closed in
+the background keeps them. A HEIC card keeps its "Make a JPEG copy" box, which already
+chooses whether a copy is made. One picture alone has no box and is cleaned as before.
+[1.3.3](docs/release/photo-bench-1.3.3.apk) installs over 1.3.2 and every earlier version.
+The Remove metadata still below is from 1.1.0, a single picture, so it shows no box.
 
 | | | | |
 |---|---|---|---|

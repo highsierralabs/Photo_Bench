@@ -576,6 +576,10 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   gains 1.3.2 (versionCode 6), the self-test three cases (32 of 32). `docs/release/photo-bench-1.3.2.apk` is the gate's
   release build over `7135795` (3,282,795 bytes). 1.3.1's check, then 1.3.2's over it: four PASS lines each, first
   install time kept. README and BUILD.md name 1.3.2. No new stills.
+- [x] 2026-12-19, release 1.3.3 (T09's per-picture "Clean this picture" box, empty pictures unticked), at the
+  operator's word: `RELEASES` gains 1.3.3 (versionCode 7), the self-test three cases (35 of 35).
+  `docs/release/photo-bench-1.3.3.apk` is the gate's release build over `608f648` (3,282,799 bytes). 1.3.2's check,
+  then 1.3.3's over it: four PASS lines each, first install time kept. README and BUILD.md name 1.3.3. No new stills.
 
 Failed repairs: none
 
