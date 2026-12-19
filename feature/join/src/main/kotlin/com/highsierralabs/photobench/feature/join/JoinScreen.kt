@@ -83,6 +83,8 @@ internal object JoinTags {
     const val REDO = "join.redo"
     /** The top bar's Reset (ED-9): the whole join back to how it started. Not [RESET], the cell bar's "Reset crop". */
     const val RESET_ALL = "join.reset"
+    /** The top bar's Home (ED-13), right of Reset. */
+    const val HOME = "join.home"
     const val NEXT = "join.next"
     const val ADD = "join.add"
     const val ADD_NOTE = "join.add.note"
@@ -137,7 +139,14 @@ private fun displayName(context: Context, uri: Uri): String? = runCatching {
  * SourceRef.Join(doc, layout(doc)) of it for the editor (JN-5).
  */
 @Composable
-fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun JoinScreen(
+    viewModel: JoinViewModel,
+    onNext: (JoinDoc) -> Unit,
+    onBack: () -> Unit,
+    /** Home (ED-13): the app asks about unsaved changes and ends the flow at its home screen; not called while a cut waits. */
+    onHome: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val vm = viewModel
     val context = LocalContext.current.applicationContext
     val doc = vm.shown
@@ -177,6 +186,8 @@ fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -
                 onUndo = vm::undo,
                 onRedo = vm::redo,
                 onReset = vm::reset,
+                canHome = vm.canHome,
+                onHome = { vm.home(onHome) },
                 onPreview = vm::openPreview,
                 onNext = { vm.next(onNext) },
                 canNext = vm.canNext,
@@ -244,6 +255,8 @@ private fun TopBar(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onReset: () -> Unit,
+    canHome: Boolean,
+    onHome: () -> Unit,
     onPreview: () -> Unit,
     onNext: () -> Unit,
 ) {
@@ -258,6 +271,10 @@ private fun TopBar(
         IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag(JoinTags.UNDO)) { Icon(painterResource(BenchIcons.Undo), "Undo") }
         IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag(JoinTags.REDO)) { Icon(painterResource(BenchIcons.Redo), "Redo") }
         IconButton(onClick = onReset, enabled = canReset, modifier = Modifier.testTag(JoinTags.RESET_ALL)) { Icon(painterResource(BenchIcons.ResetAll), "Reset") }
+        // ED-13 (v1.3): Home right of Reset.
+        IconButton(onClick = onHome, enabled = canHome, modifier = Modifier.testTag(JoinTags.HOME)) {
+            Icon(painterResource(BenchIcons.Home), stringResource(UiR.string.pb_home))
+        }
         // ED-10: Preview beside Next (look at the result, then go on with it).
         IconButton(onClick = onPreview, enabled = canPreview, modifier = Modifier.testTag(JoinTags.PREVIEW)) {
             Icon(painterResource(BenchIcons.Preview), stringResource(UiR.string.pb_preview))

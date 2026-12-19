@@ -356,6 +356,17 @@ class JoinViewModel internal constructor(internal val services: Services, initia
         onNext(history.value.present)
     }
 
+    /**
+     * Home (ED-13, v1.3) is offered when this is true: as Next, not while a cut is pending or being dragged (JN-9) nor while
+     * "Trim empty space" measures. The unsaved-changes question is the app's (T10); the screen only calls onHome.
+     */
+    internal val canHome: Boolean get() = !applying && !locked
+
+    internal fun home(onHome: () -> Unit) {
+        if (!canHome) return
+        onHome()
+    }
+
     /** Ends a gesture in progress: a proposal, a fill drag, a lift, and a cut's drag (back to the cut before it). */
     internal fun cancelGesture() {
         proposal = null

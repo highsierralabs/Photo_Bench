@@ -10,6 +10,7 @@ import com.highsierralabs.photobench.core.join.Edge
 import com.highsierralabs.photobench.core.join.layout
 import com.highsierralabs.photobench.core.model.Argb
 import com.highsierralabs.photobench.core.model.IntRect
+import com.highsierralabs.photobench.core.model.JoinGrid
 import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.Vec2
 import com.highsierralabs.photobench.testing.PixelProbe
@@ -125,20 +126,24 @@ class JoinCutTest {
             assertColour("the loupe is gone from the screen after the lift", after, at0)
             TestReport.line("ED-11: $loupeReport; gone after the lift")
 
-            // 2. After the lift: the X and the checkmark above the handle; the doc still unchanged.
+            // 2. After the lift: the X and the checkmark above the picture (v1.3: a vertical cut line), side by side, centred
+            // on the line, over no picture; the cells where they were; the doc still unchanged.
             assertTrue("the cut waits", host.onMain { vm.cutWaiting })
             assertEquals(doc0, host.onMain { vm.committed })
+            val lifted = screenRects(host)
+            for (i in rects0.indices) assertRectNear("cell $i on screen after the lift", rects0[i], lifted[i])
             val ph = host.pendingHandle()
             val x = host.bounds(JoinTags.CUT_CANCEL)
             val ok = host.bounds(JoinTags.CUT_APPLY)
-            val min = 48f * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density - 1f
+            val pictureTop = rects0.minOf { it.top }
             for ((what, b) in listOf("X" to x, "checkmark" to ok)) {
-                assertTrue("$what is at least 48 dp: $b", b.width >= min && b.height >= min)
-                assertTrue("$what is above the handle at ${ph.y}: $b", b.bottom <= ph.y)
+                assertTargetSize(what, b)
+                assertTrue("$what is above the picture's top at $pictureTop: $b", b.bottom <= pictureTop + 0.5)
+                assertOverNoPicture(what, b, rects0)
             }
             assertTrue("side by side, X first", x.right <= ok.left && abs(x.center.y - ok.center.y) < 1f)
-            assertEquals("the pair centred over the handle", ph.x, ((x.left + ok.right) / 2.0), 2.0)
-            TestReport.line("JN-9: during a held drag of ${c!!.amount} px the two cells kept their screen rectangles and the part to cut went from %08x to %08x; after the lift X at (%.0f, %.0f) and the checkmark at (%.0f, %.0f), above the handle at (%.0f, %.0f)".format(before[0], during[0], x.center.x, x.center.y, ok.center.x, ok.center.y, ph.x, ph.y))
+            assertEquals("the pair centred on the cut line", ph.x, ((x.left + ok.right) / 2.0), 2.0)
+            TestReport.line("JN-9: during a held drag of ${c!!.amount} px the two cells kept their screen rectangles and the part to cut went from %08x to %08x; after the lift X at (%.0f, %.0f) and the checkmark at (%.0f, %.0f), above the picture's top at %.0f, centred on the line at x %.0f".format(before[0], during[0], x.center.x, x.center.y, ok.center.x, ok.center.y, pictureTop, ph.x))
 
             // 3. The X: nothing changes.
             host.tapNode(JoinTags.CUT_CANCEL)
@@ -175,6 +180,55 @@ class JoinCutTest {
             host.waitFor("the untrimmed join") { vm.committed == doc0 }
             assertEquals(l0, host.layoutNow())
             TestReport.line("JN-9: the X left the doc and history unchanged; a cut of $amount px and the checkmark gave the trim of that amount, canvas ${l0.canvas.width} -> ${l.canvas.width}, the left card's right band gone from the export; Undo gave the untrimmed join")
+
+            // 6. v1.3, a horizontal cut line (the seam of a column of the same two cards): the X over the checkmark at the
+            // picture's right, centred on the line, over no picture; the cells where they were before, during and after.
+            host.onMain { vm.setLayout(JoinGrid(2, 1)) }
+            host.waitFor("a column of two") { vm.committed.grid == JoinGrid(2, 1) }
+            host.settle(600)
+            val col0 = screenRects(host)
+            val hc = host.handle(HandleKind.SEAM, 0, Edge.BOTTOM)
+            val f2 = Touch.down(hc)
+            try {
+                f2.moveTo(Vec2(hc.x, hc.y - canvasDelta(host, 90.0)), 700)
+                host.settle(600)
+                assertNotNull("a cut is being made on the column's seam", host.onMain { vm.cut })
+                val held = screenRects(host)
+                for (i in col0.indices) assertRectNear("column cell $i on screen during the held drag", col0[i], held[i])
+            } finally {
+                f2.up()
+            }
+            host.settle()
+            assertTrue("the column's cut waits", host.onMain { vm.cutWaiting })
+            val colLifted = screenRects(host)
+            for (i in col0.indices) assertRectNear("column cell $i on screen after the lift", col0[i], colLifted[i])
+            val ph2 = host.pendingHandle()
+            val x2 = host.bounds(JoinTags.CUT_CANCEL)
+            val ok2 = host.bounds(JoinTags.CUT_APPLY)
+            val pictureRight = col0.maxOf { it.right }
+            for ((what, b) in listOf("X" to x2, "checkmark" to ok2)) {
+                assertTargetSize(what, b)
+                assertTrue("$what is right of the picture's right at $pictureRight: $b", b.left >= pictureRight - 0.5)
+                assertOverNoPicture(what, b, col0)
+            }
+            assertTrue("X above the checkmark", x2.bottom <= ok2.top && abs(x2.center.x - ok2.center.x) < 1f)
+            assertEquals("the pair centred on the cut line", ph2.y, ((x2.top + ok2.bottom) / 2.0), 2.0)
+            host.tapNode(JoinTags.CUT_CANCEL)
+            assertNull("the X drops the column's cut", host.onMain { vm.cut })
+            TestReport.line("JN-9 (v1.3): on the column's seam X at (%.0f, %.0f) above the checkmark at (%.0f, %.0f), right of the picture's right at %.0f, centred on the line at y %.0f; the cells unmoved before, during and after the drag".format(x2.center.x, x2.center.y, ok2.center.x, ok2.center.y, pictureRight, ph2.y))
+        }
+    }
+
+    private fun assertTargetSize(what: String, b: androidx.compose.ui.geometry.Rect) {
+        val min = 48f * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density - 1f
+        assertTrue("$what is at least 48 dp: $b", b.width >= min && b.height >= min)
+    }
+
+    /** JN-9 (v1.3): a button's target overlaps no picture on screen. */
+    private fun assertOverNoPicture(what: String, b: androidx.compose.ui.geometry.Rect, pictures: List<RectD>) {
+        for ((i, r) in pictures.withIndex()) {
+            val over = b.left < r.right - 0.5 && r.left + 0.5 < b.right && b.top < r.bottom - 0.5 && r.top + 0.5 < b.bottom
+            assertTrue("$what $b is over picture $i at $r", !over)
         }
     }
 

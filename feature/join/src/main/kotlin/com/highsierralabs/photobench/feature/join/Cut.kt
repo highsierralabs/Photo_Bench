@@ -337,19 +337,40 @@ internal object CutGeometry {
         return min(1.0, previewLongSide.toDouble() / sourceLongSide) / s
     }
 
-    /**
-     * The top-left corner of the X and checkmark pair (two [button] px squares, [gap] px apart), in viewport px: centred on
-     * the handle, its bottom [extent] px above the handle's centre; below the handle (its top [extent] px under the centre)
-     * when above would pass the viewport's top; then moved sideways, and up or down, so the pair stays [margin] px inside a
-     * viewport of width x height (centred when the viewport is narrower than the pair).
-     */
-    fun buttons(handle: Vec2, extent: Double, width: Double, height: Double, button: Double, gap: Double, margin: Double): Vec2 {
-        val w = 2 * button + gap
-        var left = handle.x - w / 2
-        var top = handle.y - extent - button
-        if (top < margin) top = handle.y + extent
-        left = if (width - 2 * margin < w) (width - w) / 2 else left.coerceIn(margin, width - margin - w)
-        top = if (height - 2 * margin < button) (height - button) / 2 else top.coerceIn(margin, height - margin - button)
-        return Vec2(left, top)
+}
+
+/**
+ * Where a pending cut's X and checkmark go (JN-9, v1.3 note; `architecture.md` §13.1): never over the joined picture, in
+ * the strips the join's area keeps free at all times, one along its top and one along its end (right).
+ *
+ * The area is [areaWidth] x [areaHeight] px (origin at its top-left); the viewport, which clips the picture, is the area
+ * less a [strip] px strip at the top and a [strip] px strip at the right, so the picture never reaches a strip at any zoom.
+ * Each button is a [button] px square target, the two [gap] px apart.
+ * - A vertical cut line (a LEFT or RIGHT edge), at area x = [line]: X then checkmark side by side in the top strip,
+ *   centred on the line, moved sideways to stay inside the area (centred in it when the area is narrower than the pair).
+ * - A horizontal one (TOP or BOTTOM), at area y = [line]: X over the checkmark in the right strip, centred on the line,
+ *   moved up or down to stay inside the area.
+ * Across its strip a button is centred in it (flush with the area's edge when the strip is narrower than the button).
+ */
+internal object CutButtonPlacement {
+    /** The two targets, area px. */
+    data class Pair(val cancel: RectD, val apply: RectD)
+
+    fun place(vertical: Boolean, line: Double, areaWidth: Double, areaHeight: Double, strip: Double, button: Double, gap: Double): Pair {
+        val span = 2 * button + gap
+        val inStrip = max(0.0, (strip - button) / 2)
+        return if (vertical) {
+            val left = along(line, span, areaWidth)
+            val top = inStrip
+            Pair(RectD(left, top, left + button, top + button), RectD(left + button + gap, top, left + span, top + button))
+        } else {
+            val left = areaWidth - strip + inStrip
+            val top = along(line, span, areaHeight)
+            Pair(RectD(left, top, left + button, top + button), RectD(left, top + button + gap, left + button, top + span))
+        }
     }
+
+    /** The start of a [span] centred on [line], kept inside [0, extent] (centred in it when it is shorter). */
+    private fun along(line: Double, span: Double, extent: Double): Double =
+        if (extent < span) (extent - span) / 2 else (line - span / 2).coerceIn(0.0, extent - span)
 }

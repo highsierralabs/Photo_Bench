@@ -383,6 +383,39 @@ Rules: `.tmp/RUN/v12-repair-common.md`. Role `phone4`. Each finding: a test that
 Acceptance (M11): the new JVM tests fail on the old code and pass; `node scripts/check-task.mjs T07 --device --on phone4`
 passes; the new device case fails once with `LoupeDetail.draw` skipped in the join (planted), then passes.
 
+**M13. Version 1.3 (DC-04): the X and the checkmark off the picture (JN-9 v1.3 note, `architecture.md` §13.1), then
+Home (ED-13).** Written 2026-12-18 before any code. Role `phone3`. Rules: `.tmp/RUN/v13-common.md`.
+
+Part 1, the X and the checkmark:
+- **Always reserved strips.** `JoinViewport` becomes an area (a Box on the viewport's backdrop colour) holding the
+  `ZoomableViewport` padded by a strip at the top and one at the end (`CUT_STRIP_DP`, starting value 48 dp: the buttons'
+  touch target; with the viewport's own 24 dp fit margin the free space above and right of the picture at fit is 72 dp,
+  more than §13.1's 56). The strips are outside the viewport, which clips the picture, so the picture never enters them
+  at any zoom or pan, and nothing moves when a cut starts (they are there with or without one).
+- **Plain glyphs.** `IconButton` (48 dp target, no container, no shadow, no ring) around a 28 dp `Icon`: `BenchIcons.Drop`
+  tinted red, `BenchIcons.Accept` tinted green, by theme (light backdrop E4E4E4: red C62828, green 2E7D32; dark backdrop
+  0C0C0C: red EF5350, green 66BB6A; every pair above 4:1 contrast against its backdrop, computed). Tags and TalkBack
+  labels kept (`join.cut.cancel`, `join.cut.apply`, `pb_cancel_cut`, `pb_apply_cut`).
+- **Placement** (pure, `CutButtonPlacement.place`): a vertical cut line (LEFT or RIGHT edge): X then checkmark side by
+  side in the top strip, centred on the line's x, clamped inside the area; a horizontal line (TOP or BOTTOM): X over the
+  checkmark in the right strip, centred on the line's y, clamped. In area px; the line from the pending handle
+  (`CutGeometry.handle`, on the line) plus the viewport's offset in the area. The handles do not move.
+- **Checks.** JVM `CutButtonPlacementTest` (vertical, horizontal, near both ends of each axis, landscape, an area
+  narrower than the pair, a sweep that never overlaps the viewport); `CutTest`'s old `buttons` case removed with
+  `CutGeometry.buttons`. Device: `JoinCutTest.cutThenConfirm` extended (no new case): on the row's seam the pair lies above
+  every picture's top, side by side, X first, centred on the line; then a column of the same two cards, a held drag on the
+  seam (cell 0 BOTTOM): the pair at the right of every picture, X above, centred on the line; neither overlaps a picture;
+  the cells' screen rectangles equal before, during and after the drag, in both. Planted fault: the pair drawn by the v1.2
+  rule (above the handle, inside the viewport).
+
+Part 2, Home (after T13's `BenchIcons.Home`): a Home button right of Reset in the top bar (`BenchIcons.Home`,
+`R.string.pb_home`, tag `join.home`), `JoinScreen(..., onBack, onHome: () -> Unit = {}, modifier)`; enabled when
+`!vm.locked` and no gesture holds the screen (as Next and Reset); it calls `onHome` only (the question is T10's).
+
+Acceptance (M13): the JVM cases pass; `node scripts/check-task.mjs T07 --device --on phone3` passes; the extended device
+case seen to fail once on the planted fault; screenshots on phone3 of a pending cut on a vertical and a horizontal seam,
+portrait and landscape, light and dark, opened and described.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T07` exits 0 (compile and JVM tests).
@@ -804,6 +837,42 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   right: 709.7 of 800, 11.3% lost; (a): 0.8%; (b): 0.0% across, but its far edge moves 1.45 px (rounding).
 - `node scripts/check-task.mjs T07 --device --on phone4`: JVM 82/82, device 12/13 and the bench skipped, CHECK PASS T07.
 
+### Version 1.3 (DC-04), M13 (2026-12-18)
+
+- [x] M13 written into §5 before code. Built: `Cut.kt` (`CutButtonPlacement.place`, pure; `CutGeometry.buttons` gone),
+  `JoinCanvas.kt` (`JoinViewport` is an area on the backdrop holding the viewport padded by `CUT_STRIP_DP` at the top and
+  end; `CutButtons` composed in the area, outside the viewport: two `IconButton`s, 48 dp, 28 dp glyphs, red Drop and green
+  Accept by theme; the controller hoisted out of the overlay), `JoinViewModel.kt` (`canHome`, `home`), `JoinScreen.kt`
+  (`onHome: () -> Unit = {}` after `onBack`, before `modifier`; Home right of Reset, `BenchIcons.Home`, `pb_home`, tag
+  `join.home`). Tests: `CutButtonPlacementTest` (new, 5), `JoinHomeTest` (new, 1), `CutTest`'s buttons case removed; device
+  `JoinCutTest.cutThenConfirm` extended (vertical and horizontal seams), `JoinTrimTest.seamHandleTrimsFacingEdgeOnly`
+  updated (made stale by the smaller fit: Surprises).
+- [x] `node scripts/check-task.mjs T07 --device --on phone3` (final code): "feature/join: JVM 87/87 passed", "feature/join:
+  device 12/13 passed" and the bench skipped by its assumption, "CHECK PASS T07" (107 s). Report lines: "JN-9: ... after
+  the lift X at (321, 378) and the checkmark at (468, 378), above the picture's top at 738, centred on the line at x 394";
+  "JN-9 (v1.3): on the column's seam X at (1017, 719) above the checkmark at (1017, 866), right of the picture's right at
+  756, centred on the line at y 792; the cells unmoved before, during and after the drag".
+- [x] **Planted faults** (copies in `.tmp/T07/v13/orig/`, restored with `cmp` equal; `grep PLANTED feature/join/src` finds
+  nothing): the pair drawn by the v1.2 rule (above the handle, inside the viewport) in `CutButtons`: `cutThenConfirm`
+  "X is above the picture's top at 738.0: Rect.fromLTRB(258.0, 687.0, 384.0, 813.0)"; `canHome` ignoring the cut:
+  `JoinHomeTest` failed at line 51 ("off during the drag").
+- [x] **Looked at on phone3** (`.tmp/T07/v13/`, all opened), the ruled scene: `p-start.png` (portrait light: the row at fit
+  ends at x 892 with backdrop to its right and above; Home right of Reset; the title cut to "2 pict..."); `p-vert.png` (a
+  pending seam cut: a plain red X and green checkmark side by side in the top strip, centred on the line at x about 396,
+  about 360 px above the picture; the picture where it was; Home, Reset, Next and Preview greyed); `p-col.png` (column at
+  fit, centred in the viewport, so 63 px left of the screen's centre); `p-horiz.png` (its seam cut: X over the checkmark at
+  the far right, centred on the line); `l-start.png`, `l-vert.png`, `l-col.png`, `l-horiz.png` (landscape dark, tools
+  beside: the lighter red and green read on the near-black backdrop; the vertical pair above the picture, the horizontal
+  pair at the right of the viewport beside the side panel; the column is smaller than before, height-limited).
+- [x] **Gesture cases** (landscape dark, `device.mjs input`): slow (each cut above, 0.8 to 1 s); reversed (the row's right
+  end handle in 147 px and back 70: the shade came back to the smaller cut, the pair above the picture on its line,
+  `g-rev-right.png`); from the edge (x = 40 on the left end handle: it took the stroke, the host stayed open, the pair
+  centred on the line at x 183, `g-edge-left.png`); short: no change of code on the press path (a tap still selects, run by
+  `JoinTrimTest.cellFourEdgeCrop` and `JoinArrangeTest`). The top and right end handles are inside the picture, at least
+  the viewport's 24 dp margin from either strip, so no button can cover or be mistaken for one (and while a cut waits only
+  its own handle shows).
+- Failed repairs (M13): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. `device.mjs input tap` does nothing on this screen: adb's `input tap` sends DOWN and UP in the same
@@ -867,6 +936,10 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   Emulator state, not the code; a fresh emulator meets it again.
 - 2026-12-18 (M11): several files under `feature/join/src` were CRLF in the working tree (HEAD has LF); M11 wrote them LF.
   `git status` lists Drags.kt, DragToTrimTest.kt, EndHandlesTest.kt and HandlePlacementTest.kt as modified with no content diff.
+- 2026-12-18 (v1.3). **The smaller fit made a v1.2 device drag fall under touch slop.** `JoinTrimTest`'s zoomed drag of 20
+  canvas px came to about 19 screen px at the new fit (the touch slop is 21 px here), so it was a tap and no cut waited;
+  now 40 canvas px, with the pinch's second finger kept inside the viewport and the zoom asserted. A scripted drag sized in
+  canvas px depends on the fit: size it past slop. `[O]`
 
 ## 10. Decision log
 
@@ -1039,6 +1112,21 @@ All numbers are starting values the executor may move with an entry here.
   `LoupeDetail.draw`, which since T13's `1228e84` fills the region's rectangle with the loupe's backdrop and then draws the
   region, so the region replaces the base.
 
+- 2026-12-18 (v1.3, JN-9). **The free strips are outside the viewport, 48 dp each** (§13.1's starting value was 56 dp of
+  free strip). The viewport clips the picture, so a strip outside it stays free at every zoom and pan, which a strip inside
+  the viewport's own fit margin would not (zoomed in, the picture fills the margin, and a cut can be made zoomed in). 48 dp
+  holds the targets exactly; with the viewport's 24 dp fit margin the picture at fit has 72 dp free above and at its right
+  (56 dp of strip would have made 80). The strips are painted the viewport's backdrop, so the area reads as one. Lost: the
+  picture at fit is smaller (a row of two in portrait about 13% narrower; a column in landscape about 22% shorter) and sits
+  off the screen's centre by half a strip.
+- 2026-12-18 (v1.3, JN-9). **Red and green by theme**, on the backdrop the buttons now sit on (E4E4E4 light, 0C0C0C dark):
+  light C62828 and 2E7D32 (contrast 4.4:1 and 4.0:1), dark EF5350 and 66BB6A (5.6:1, 8.3:1), computed from WCAG relative
+  luminance. A plain `IconButton` (no container, only its press ripple), 48 dp, glyph 28 dp, the two 8 dp apart.
+- 2026-12-18 (v1.3, JN-9). **The line comes from the pending handle** (`CutGeometry.handle`, centred on the cut line), so
+  the pair follows a zoom or pan while it waits; clamped inside the area at its ends (a row's end, a column's end).
+- 2026-12-18 (v1.3, ED-13). **Home is enabled as Next is** (`!applying && !locked`); it only calls `onHome`, default `{}`
+  so `app/` compiles until T10 wires it. Placed right of Reset, before Preview and Next.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each request's fate is at its start. None open.
@@ -1065,6 +1153,15 @@ Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each 
   operator's.
 
 ## 12. Outcomes and retrospective
+
+Version 1.3 (M13, JN-9 v1.3 note and ED-13 on the join, 2026-12-18): a pending cut's X and checkmark are a plain red X and
+green checkmark in strips kept free above and at the right of the join at all times (outside the viewport, so never over
+the picture at any zoom); side by side above for a vertical line, X above at the right for a horizontal one, centred on
+the line. A Home button sits right of Reset (`onHome`, default `{}`), off while a cut holds the screen. `check-task T07
+--device --on phone3`: JVM 87/87, device 12/13 plus the bench skipped; the extended device case and the Home JVM case
+each failed on their planted faults. Not verified: a real finger; TalkBack reading the glyphs and Home; the tablet; a cut
+made zoomed in on screen (the strip is outside the clip by construction); Home through the app (T10's wiring). Left as
+known: the portrait top bar cuts the title to "2 pict..." with eight items (TalkBack hears the whole title).
 
 Version 1.2 part 2 (M10, ED-10 and ED-11 on the join, 2026-12-18): a Preview button beside Next opens T13's page on the
 committed join (never the pending cut), and Back leaves the join and history unchanged. T13's loupe shows on every trim

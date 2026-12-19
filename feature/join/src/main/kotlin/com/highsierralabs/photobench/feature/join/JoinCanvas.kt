@@ -1,16 +1,13 @@
 package com.highsierralabs.photobench.feature.join
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.ui.draw.shadow
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.res.painterResource
+import com.highsierralabs.photobench.ui.common.BenchColors
 import androidx.compose.ui.res.stringResource
 import com.highsierralabs.photobench.contracts.ToolFrame
 import com.highsierralabs.photobench.ui.common.BenchIcons
@@ -115,10 +112,16 @@ internal fun JoinViewport(
     // The screen's geometry and the cut label's text, kept between frames (v1.2 review finding 12).
     val screenFrame = remember(vm) { SceneFrame() }
     val label = remember { CutLabelText() }
+    val controller = remember(vm, state) { GestureController(vm, state) }
+    // JN-9 (v1.3): the join's area keeps a strip free above the viewport and one at its end, at all times, on the viewport's
+    // own backdrop; the viewport clips the picture, so it never reaches them, and a pending cut's X and checkmark sit there.
+    Box(modifier.background(BenchColors.backdrop)) {
     ZoomableViewport(
         state = state,
         contentSize = display.frame.canvas,
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = CUT_STRIP_DP.dp, end = CUT_STRIP_DP.dp)
             .testTag(JoinTags.VIEWPORT)
             .onGloballyPositioned { val p = it.positionInWindow(); vm.viewportOrigin = Vec2(p.x.toDouble(), p.y.toDouble()) },
         draw = { m ->
@@ -130,7 +133,6 @@ internal fun JoinViewport(
         // A commit (a gap, a trim, a swap) changes the canvas: the zoomed view stays where the user was working (T11).
         refitOnContentChange = false,
         overlay = {
-            val controller = remember(vm, state) { GestureController(vm, state) }
             controller.density = density
             controller.onAdd = { addNow() }
             controller.onLift = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
@@ -196,9 +198,10 @@ internal fun JoinViewport(
             // Handles with no room on screen are neither drawn nor active; the screen says to zoom in (v1.1 fixes, R1).
             val dropped = controller.dropped()
             SideEffect { vm.handlesDropped = dropped }
-            if (vm.cutWaiting) CutButtons(vm, controller, state)
         },
     )
+    if (vm.cutWaiting) CutButtons(vm, controller, state)
+    }
 }
 
 /**
@@ -277,46 +280,63 @@ internal class CutLoupeScene(private val vm: JoinViewModel, private val detail: 
 }
 
 /**
- * The X and the checkmark of a pending cut (JN-9), side by side above its handle and kept inside the viewport
- * ([CutGeometry.buttons]). 48 dp each, labelled for TalkBack ("Cancel cut", "Apply cut", ui/common's strings); filled, so
- * they read on any picture. Icons: the set's Drop and Accept (T13, v1.2).
+ * The X and the checkmark of a pending cut (JN-9, v1.3 note), in the join area's free strips and never over the picture
+ * ([CutButtonPlacement]): above the viewport side by side for a vertical cut line, at its right with X above for a
+ * horizontal one, centred on the line. Plain glyphs on the backdrop (no disc, ring or shadow): a red X and a green
+ * checkmark, 28 dp in 48 dp targets, labelled for TalkBack ("Cancel cut", "Apply cut", ui/common's strings). Composed in
+ * the area, outside the viewport; [state]'s map gives the line in viewport px.
  */
 @Composable
 private fun CutButtons(vm: JoinViewModel, controller: GestureController, state: ViewportState) {
     val d = LocalDensity.current
-    val h = controller.handles().firstOrNull() ?: return
+    val cut = vm.cut ?: return
+    val display = vm.display
+    val h = CutGeometry.handle(display.drawn, cut, display.drawnToFrame then state.contentToScreen, d.density) ?: return
     val vp = state.viewportSize
+    val strip = with(d) { CUT_STRIP_DP.dp.toPx() }.toDouble()
     val button = with(d) { CUT_BUTTON_DP.dp.toPx() }.toDouble()
     val gap = with(d) { CUT_BUTTON_GAP_DP.dp.toPx() }.toDouble()
-    val margin = with(d) { 4.dp.toPx() }.toDouble()
-    val half = if (h.alongVertical) h.lengthPx / 2 else HandlePlacement.PILL_THIN_DP * d.density / 2.0
-    val extent = half + with(d) { 12.dp.toPx() }
-    val tl = CutGeometry.buttons(h.centre, extent, vp.width.toDouble(), vp.height.toDouble(), button, gap, margin)
-    Row(
-        Modifier.offset { IntOffset(tl.x.roundToInt(), tl.y.roundToInt()) },
-        horizontalArrangement = Arrangement.spacedBy(CUT_BUTTON_GAP_DP.dp),
-    ) {
-        // Fixed colours with a white ring, in either theme (stranger pass 3, S3: the tonal X was dark grey on dark pictures in
-        // the dark theme): a dark fill reads on light pictures, the ring on dark ones.
-        FilledIconButton(
-            onClick = vm::dropCut,
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(CUT_DROP_FILL), contentColor = Color.White),
-            modifier = Modifier.size(CUT_BUTTON_DP.dp).shadow(3.dp, CircleShape).border(2.dp, Color.White, CircleShape).testTag(JoinTags.CUT_CANCEL),
-        ) { Icon(painterResource(BenchIcons.Drop), stringResource(UiR.string.pb_cancel_cut)) }
-        FilledIconButton(
-            onClick = controller::applyCut,
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(CUT_APPLY_FILL), contentColor = Color.White),
-            modifier = Modifier.size(CUT_BUTTON_DP.dp).shadow(3.dp, CircleShape).border(2.dp, Color.White, CircleShape).testTag(JoinTags.CUT_APPLY),
-        ) { Icon(painterResource(BenchIcons.Accept), stringResource(UiR.string.pb_apply_cut)) }
-    }
+    val vertical = CutGeometry.isVertical(cut.edge)
+    // The viewport sits at (0, strip) in the area: the line in area px.
+    val line = if (vertical) h.centre.x else h.centre.y + strip
+    val p = CutButtonPlacement.place(vertical, line, vp.width + strip, vp.height + strip, strip, button, gap)
+    val dark = BenchColors.isDark
+    val red = Color(if (dark) CUT_RED_DARK else CUT_RED_LIGHT)
+    val green = Color(if (dark) CUT_GREEN_DARK else CUT_GREEN_LIGHT)
+    CutGlyph(p.cancel, BenchIcons.Drop, stringResource(UiR.string.pb_cancel_cut), red, JoinTags.CUT_CANCEL, vm::dropCut)
+    CutGlyph(p.apply, BenchIcons.Accept, stringResource(UiR.string.pb_apply_cut), green, JoinTags.CUT_APPLY, controller::applyCut)
 }
 
-/** The X and checkmark: 48 dp targets, 16 dp apart (architecture.md §12.1: at least 48 dp). */
+/** One plain glyph in its target at [at] (area px): an [IconButton], which has no container, only its press ripple. */
+@Composable
+private fun CutGlyph(at: RectD, icon: Int, label: String, tint: Color, tag: String, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .offset { IntOffset(at.left.roundToInt(), at.top.roundToInt()) }
+            .size(CUT_BUTTON_DP.dp)
+            .testTag(tag),
+    ) { Icon(painterResource(icon), label, tint = tint, modifier = Modifier.size(CUT_GLYPH_DP.dp)) }
+}
+
+/**
+ * The strips kept free above and at the end of the join's viewport (JN-9, v1.3): the buttons' target height. With the
+ * viewport's own 24 dp fit margin the picture at fit has 72 dp free above and at its right (architecture.md §13.1's 56 dp
+ * starting value is met; plan §10, v1.3).
+ */
+internal const val CUT_STRIP_DP: Float = 48f
+/** The X and checkmark: 48 dp targets (at least 48 dp, §13.1) around 28 dp glyphs, 8 dp apart. */
 private const val CUT_BUTTON_DP: Float = 48f
-private const val CUT_BUTTON_GAP_DP: Float = 16f
-/** The X's fill (near black) and the checkmark's (a deep blue): white icons and a white ring on both, in either theme. */
-private const val CUT_DROP_FILL: Long = 0xFF202124
-private const val CUT_APPLY_FILL: Long = 0xFF1A56C4
+private const val CUT_GLYPH_DP: Float = 28f
+private const val CUT_BUTTON_GAP_DP: Float = 8f
+/**
+ * The glyphs' red and green by theme, on the viewport's backdrop (E4E4E4 light, 0C0C0C dark): light C62828 (contrast 4.4:1)
+ * and 2E7D32 (4.0:1); dark EF5350 (5.6:1) and 66BB6A (8.3:1).
+ */
+private const val CUT_RED_LIGHT: Long = 0xFFC62828
+private const val CUT_GREEN_LIGHT: Long = 0xFF2E7D32
+private const val CUT_RED_DARK: Long = 0xFFEF5350
+private const val CUT_GREEN_DARK: Long = 0xFF66BB6A
 /**
  * The back gesture takes drags that start at the left and right edges: keep it off the handles there, each handle's strip
  * from the screen edge to past its target, at most 180 dp a side (AGENTS.md; [HandlePlacement.exclusions]).

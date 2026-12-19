@@ -293,34 +293,4 @@ class CutTest {
         // A doc that changed under the cut is not cut.
         assertNull(c.applyTo(JoinReducer.applyTrims(row, mapOf(0 to Trim(right = 5)))))
     }
-
-    @Test
-    fun theButtonsSitAboveTheHandleAndInsideTheViewport() {
-        val b = 96.0
-        val g = 32.0
-        val m = 8.0
-        val pair = 2 * b + g
-        fun at(x: Double, y: Double, w: Double = 1080.0, h: Double = 1500.0) = CutGeometry.buttons(Vec2(x, y), 40.0, w, h, b, g, m)
-        // Default: centred over the handle, above it.
-        val d = at(540.0, 700.0)
-        assertEquals(540.0 - pair / 2, d.x, 1e-9)
-        assertEquals(700.0 - 40.0 - b, d.y, 1e-9)
-        // Near the left edge: moved right, still above.
-        val l = at(20.0, 700.0)
-        assertEquals(m, l.x, 1e-9)
-        assertEquals(700.0 - 40.0 - b, l.y, 1e-9)
-        // Near the right edge: moved left.
-        assertEquals(1080.0 - m - pair, at(1070.0, 700.0).x, 1e-9)
-        // Near the top: below the handle, clear of it.
-        val t = at(540.0, 60.0)
-        assertEquals(60.0 + 40.0, t.y, 1e-9)
-        // A corner: inside on both axes.
-        val c = at(1075.0, 10.0)
-        assertTrue(c.x >= m && c.x + pair <= 1080.0 - m && c.y >= m && c.y + b <= 1500.0 - m)
-        // Landscape, a short viewport, a handle low down: above, inside.
-        val s = at(300.0, 290.0, w = 1400.0, h = 300.0)
-        assertTrue(s.y >= m && s.y + b <= 300.0 - m && s.y + b <= 290.0 - 40.0 + 1e-9)
-        // Narrower than the pair: centred.
-        assertEquals((150.0 - pair) / 2, at(75.0, 700.0, w = 150.0).x, 1e-9)
-    }
 }

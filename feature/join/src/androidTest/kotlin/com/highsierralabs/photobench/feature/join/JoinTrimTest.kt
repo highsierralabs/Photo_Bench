@@ -81,8 +81,14 @@ class JoinTrimTest {
             // A second drag, then a second finger mid-drag: the trim reverts to the committed value.
             val h2 = host.handle(HandleKind.SEAM, 0, Edge.RIGHT)
             val mid = Vec2(h2.x - canvasDelta(host, 60.0), h2.y)
-            MultiTouch.dragThenSecondFinger(h2, mid, Vec2(h2.x + 200, h2.y + 300), Vec2(mid.x - 40, mid.y), Vec2(h2.x + 260, h2.y + 360), 400, 300)
+            // The second finger inside the viewport (v1.3: the viewport lost its top and right strips to the cut's buttons, and
+            // 360 px under the handle can now be below it): under the handle when there is room, else above it.
+            val vb = host.bounds(JoinTags.VIEWPORT)
+            val dy = if (h2.y + 380 < vb.bottom) 1.0 else -1.0
+            val fit = host.onMain { vm.lastContentToScreen.sx }
+            MultiTouch.dragThenSecondFinger(h2, mid, Vec2(h2.x + 200, h2.y + dy * 300), Vec2(mid.x - 40, mid.y), Vec2(h2.x + 260, h2.y + dy * 360), 400, 300)
             host.settle()
+            assertTrue("the second finger pinched the view in: $fit -> ${host.onMain { vm.lastContentToScreen.sx }}", host.onMain { vm.lastContentToScreen.sx } > fit * 1.05)
             assertEquals("the second finger left the committed trim", doc, host.onMain { vm.committed })
             assertNull("no proposal left", host.onMain { vm.proposal })
             assertNull("no cut left (JN-9: a cancelled first drag leaves none)", host.onMain { vm.cut })
@@ -90,7 +96,10 @@ class JoinTrimTest {
             // The second finger pinched: zoomed in now. A cut accepted while zoomed keeps the zoom across its commit.
             val zoomed = host.onMain { vm.lastContentToScreen.sx }
             val h3 = host.handle(HandleKind.SEAM, 0, Edge.RIGHT)
-            Touch.drag(h3, Vec2(h3.x - canvasDelta(host, 20.0), h3.y), 500)
+            val vpb = host.bounds(JoinTags.VIEWPORT)
+            assertTrue("the seam handle at $h3 is in the viewport $vpb after the pinch", h3.x > vpb.left && h3.x < vpb.right && h3.y > vpb.top && h3.y < vpb.bottom)
+            // 40 canvas px: past the touch slop at the v1.3 fit, which is smaller by the reserved strips (20 px was under it).
+            Touch.drag(h3, Vec2(h3.x - canvasDelta(host, 40.0), h3.y), 500)
             host.settle()
             host.applyCut()
             val t3 = host.onMain { vm.committed }.cells[0].trim.right
