@@ -65,6 +65,13 @@ object BenchIcons {
     /** Drop a pending change (JN-9's "Cancel cut"): the same X as [Close]. Label it, e.g. `R.string.pb_cancel_cut`. */
     @DrawableRes val Drop: Int = R.drawable.pb_ic_close
 
+    // Version 1.3 (DC-04, T13 M13).
+    /**
+     * Home (ED-13): ends the flow at the app's home screen; sits right of Reset in the editor's and the join's top bars. A house
+     * outline with a door. Label: `R.string.pb_home`.
+     */
+    @DrawableRes val Home: Int = R.drawable.pb_ic_home
+
     /** Every icon with its name, in the order above (the debug host's icons scene). */
     val all: List<Pair<String, Int>> by lazy {
         listOf(
@@ -75,7 +82,7 @@ object BenchIcons {
             "Share" to Share, "Save" to Save, "Add" to Add, "Remove" to Remove, "Replace" to Replace, "Swap" to Swap,
             "LayoutRow" to LayoutRow, "LayoutColumn" to LayoutColumn, "LayoutGrid" to LayoutGrid, "Trim" to Trim,
             "Palette" to Palette, "Clean" to Clean, "Circle" to Circle, "CircleFilled" to CircleFilled, "ResetAll" to ResetAll,
-            "Preview" to Preview, "Accept" to Accept, "Drop" to Drop,
+            "Preview" to Preview, "Accept" to Accept, "Drop" to Drop, "Home" to Home,
         )
     }
 }

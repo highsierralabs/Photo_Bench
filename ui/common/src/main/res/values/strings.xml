@@ -12,6 +12,8 @@
     <string name="pb_delete">Delete</string>
     <string name="pb_close">Close</string>
     <string name="pb_reset">Reset</string>
+    <!-- Version 1.3 (DC-04, ED-13): the Home button right of Reset. -->
+    <string name="pb_home">Home</string>
     <string name="pb_fit">Fit</string>
     <string name="pb_colour_swatch">%1$s, %2$d of %3$d</string>
     <string name="pb_colour_selected">selected</string>
