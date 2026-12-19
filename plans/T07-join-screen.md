@@ -347,6 +347,15 @@ Acceptance (M10):
 - `node scripts/check-task.mjs T07 --device --on phone3` passes. Screenshots, portrait and landscape: the top bar with
   Preview, the preview page, a held drag with the loupe (near the left edge and near the top too).
 
+M10 follow-up (2026-12-18, after T13's `39d60e3`; `JoinViewModel.kt` not touched, by the coordinator's instruction):
+- **Prime the loupe's scene** (`primeLoupe(loupe, scene)`, PF-3): `CutLoupeScene` calls it from the viewport's draw phase
+  while no cut is dragged, with its own scene lambda, once every committed picture's preview has loaded (so the programs for
+  the pictures' bitmaps are the ones compiled); nothing after the first call.
+- **`ColourRow(enabled = !locked)`** replaces the alpha dimming (the view model's refusal stays).
+- **Timing:** a bench `JoinLoupeBench` (androidTest, skipped without `pb.bench`, so check-task does not run it): the
+  shader cache files emptied, the ruled scene, a 1 s held seam drag, every frame's FrameMetrics; run before and after the
+  prime through `device.mjs instrument`; the numbers go in Progress. Acceptance: check-task with `--device` passes.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T07` exits 0 (compile and JVM tests).
@@ -698,6 +707,23 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   preview is full resolution and `hostScale` asks for nothing: the detail path compiled and was called, never drawn
   anything visible).
 - Failed repairs (M10): none.
+- [x] **M10 follow-up** (after T13's `39d60e3`; `JoinViewModel.kt` not touched). `CutLoupeScene.prime` calls
+  `primeLoupe(loupe, scene)` once, while no cut is dragged and once every preview is loaded; `ColourRow(enabled = on)`
+  replaces the alpha dimming. New `JoinLoupeBench` (androidTest, skipped without `pb.bench`; FrameMetrics over a 1 s held
+  seam drag, ruled scene, `pb.drags=2` for a second drag in the same process). Runs on phone3 through
+  `device.mjs instrument`:
+  - before the prime, worst frame during the drag: 154, 36, 23, 33 and 36 ms in five runs. Only the first run was cold;
+    no shader cache file exists in the package's `code_cache` (0 cleared), so the warmth carries between processes outside
+    the app, probably on the emulator's host GPU.
+  - after the prime: 34, 24 and 35 ms in three runs. The cold first run could not be reproduced, so the prime's effect on
+    the loupe is **not shown** on this emulator (no long loupe frame either way once warm).
+  - **the long frame is after the lift**: the first frame after the X and checkmark appear took 251, 265, 198, 222 and
+    199 ms before the prime and 219, 223 and 219 ms after. It is first-time only: the second lift in the same process took
+    52 ms. Keeping the pair composed (parked far off screen) from the start did not help (202 and 218 ms; second lift 30
+    and 35 ms), so it is not their composition; likely the GPU's first draw of the pair (two shadowed filled icon buttons).
+    The experiment was reverted. Not fixed: reported.
+- [x] `node scripts/check-task.mjs T07 --device --on phone3`: "feature/join: JVM 75/75 passed", device 11 passed and the
+  bench skipped by its assumption (QUALIFY), "CHECK PASS T07" (101 s).
 
 ## 9. Surprises and discoveries
 

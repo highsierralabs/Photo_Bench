@@ -17,6 +17,7 @@ import com.highsierralabs.photobench.ui.common.Loupe
 import com.highsierralabs.photobench.ui.common.LoupeDetail
 import com.highsierralabs.photobench.ui.common.LoupeLine
 import com.highsierralabs.photobench.ui.common.drawLoupe
+import com.highsierralabs.photobench.ui.common.primeLoupe
 import com.highsierralabs.photobench.ui.common.rememberLoupe
 import com.highsierralabs.photobench.ui.common.rememberLoupeDetail
 import com.highsierralabs.photobench.ui.common.R as UiR
@@ -216,6 +217,7 @@ internal class CutLoupeScene(private val vm: JoinViewModel, private val detail: 
     /** In the viewport's draw phase, after the join: the loupe while a cut is dragged, else nothing. Returns its centre or null. */
     fun draw(scope: DrawScope, loupe: Loupe, display: Display, frameToScreen: Affine): Offset? {
         val c = drawIfDragging(scope, loupe, display, frameToScreen)
+        if (c == null) prime(scope, loupe, display, frameToScreen)
         val was = vm.lastLoupeCentre
         if (c == null) {
             if (was != null) vm.lastLoupeCentre = null
@@ -223,6 +225,23 @@ internal class CutLoupeScene(private val vm: JoinViewModel, private val detail: 
             vm.lastLoupeCentre = Vec2(c.x.toDouble(), c.y.toDouble())
         }
         return c
+    }
+
+    private var primed = false
+
+    /**
+     * PF-3 (T13 `39d60e3`): while no cut is dragged, has T13's [primeLoupe] compile this exact scene's GPU programs inside
+     * the loupe, so the first loupe frame does not stall. Waits until every committed picture's preview has loaded (the
+     * pictures' bitmap draws are what it must compile); after that one call nothing more (not even the check) per frame.
+     */
+    private fun prime(scope: DrawScope, loupe: Loupe, display: Display, frameToScreen: Affine) {
+        if (primed) return
+        val cells = vm.committed.cells
+        if (cells.isEmpty() || cells.any { it.source.key !in vm.previews }) return
+        primed = true
+        d = display
+        toScreen = display.drawnToFrame then frameToScreen
+        scope.primeLoupe(loupe, scene)
     }
 
     private fun drawIfDragging(scope: DrawScope, loupe: Loupe, display: Display, frameToScreen: Affine): Offset? {
@@ -289,7 +308,6 @@ private fun CutButtons(vm: JoinViewModel, controller: GestureController, state: 
 /** The X and checkmark: 48 dp targets, 16 dp apart (architecture.md §12.1: at least 48 dp). */
 private const val CUT_BUTTON_DP: Float = 48f
 private const val CUT_BUTTON_GAP_DP: Float = 16f
-
 /**
  * The back gesture takes drags that start at the left and right edges: keep it off the handles there, each handle's strip
  * from the screen edge to past its target, at most 180 dp a side (AGENTS.md; [HandlePlacement.exclusions]).

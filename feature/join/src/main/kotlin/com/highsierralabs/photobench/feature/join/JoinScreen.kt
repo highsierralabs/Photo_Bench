@@ -414,11 +414,8 @@ private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement:
         Switch(checked = committed.border, onCheckedChange = vm::setBorder, enabled = on && committed.gap > 0, modifier = Modifier.testTag(JoinTags.BORDER))
     }
     Text("Background", style = MaterialTheme.typography.bodyMedium, modifier = pad.padding(top = 4.dp))
-    // ColourRow has no enabled state (ui/common): dimmed here, and the view model refuses the pick while a cut is pending.
-    ColourRow(
-        BackgroundPalette, committed.background, vm::setBackground,
-        modifier = pad.fillMaxWidth().alpha(if (on) 1f else DISABLED_ALPHA), tagPrefix = JoinTags.BACKGROUND,
-    )
+    // Off while a cut is pending (T13's enabled, 39d60e3); the view model refuses the pick then too.
+    ColourRow(BackgroundPalette, committed.background, vm::setBackground, modifier = pad.fillMaxWidth(), enabled = on, tagPrefix = JoinTags.BACKGROUND)
     Spacer(Modifier.height(8.dp))
     if (placement == ToolPlacement.BESIDE) Spacer(Modifier.height(8.dp))
 }
