@@ -89,6 +89,9 @@ object CleanTags {
     fun report(i: Int): String = "pb.clean.item.$i.report"
     fun state(i: Int): String = "pb.clean.item.$i.state"
     fun jpegCopy(i: Int): String = "pb.clean.item.$i.jpeg"
+
+    /** (v1.3.3) Card [i]'s "Clean this picture" box, shown when more than one picture is open. */
+    fun include(i: Int): String = "pb.clean.item.$i.include"
     fun details(i: Int): String = "pb.clean.item.$i.details"
 
     /** (v1.1, OUT-8) The (i) beside card [i]'s name, which opens the metadata viewer. */
@@ -196,6 +199,7 @@ private fun ItemList(state: CleanUiState, previews: Map<Int, Preview>, viewModel
             ItemCard(
                 item, previews[item.index], enabled = !state.running, onJpegCopy = { viewModel.setJpegCopy(item.index, it) },
                 onInfo = if (viewModel.viewerAvailable && item.showsInfo) ({ viewModel.openViewer(item.index) }) else null,
+                onInclude = if (state.choosing && item.choosable) ({ on: Boolean -> viewModel.setIncluded(item.index, on) }) else null,
             )
         }
     }
@@ -221,7 +225,14 @@ private fun Notice(text: String, tag: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun ItemCard(item: CleanItem, preview: Preview?, enabled: Boolean, onJpegCopy: (Boolean) -> Unit, onInfo: (() -> Unit)?) {
+private fun ItemCard(
+    item: CleanItem,
+    preview: Preview?,
+    enabled: Boolean,
+    onJpegCopy: (Boolean) -> Unit,
+    onInfo: (() -> Unit)?,
+    onInclude: ((Boolean) -> Unit)?,
+) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(12.dp),
@@ -250,7 +261,7 @@ private fun ItemCard(item: CleanItem, preview: Preview?, enabled: Boolean, onJpe
                 // After a clean the card shows one short line; the report and the full result are behind Details (C-4).
                 var details by rememberSaveable(item.index) { mutableStateOf(false) }
                 val saved = item.run is RunState.Saved
-                if (!saved || details) ReportLines(item, enabled, onJpegCopy)
+                if (!saved || details) ReportLines(item, enabled, onJpegCopy, onInclude)
                 RunLine(item, details, onDetails = { details = !details })
             }
         }
@@ -284,7 +295,7 @@ private fun Thumbnail(preview: Preview?, kind: ItemKind?) {
 }
 
 @Composable
-private fun ColumnScope.ReportLines(item: CleanItem, enabled: Boolean, onJpegCopy: (Boolean) -> Unit) {
+private fun ColumnScope.ReportLines(item: CleanItem, enabled: Boolean, onJpegCopy: (Boolean) -> Unit, onInclude: ((Boolean) -> Unit)?) {
     val info = item.info
     val body = MaterialTheme.typography.bodyMedium
     val lines: List<String> = when (info?.kind) {
@@ -296,13 +307,26 @@ private fun ColumnScope.ReportLines(item: CleanItem, enabled: Boolean, onJpegCop
         ItemKind.UNREADABLE -> listOf(MetaWording.UNREADABLE)
         ItemKind.NOT_LOSSLESS -> listOf(MetaWording.NOT_LOSSLESS)
     }
-    val skipped = info != null && info.kind != ItemKind.LOSSLESS && info.kind != ItemKind.HEIC
+    // A picture the user left out (v1.3.3) reads like a skipped one.
+    val skipped = info != null && ((info.kind != ItemKind.LOSSLESS && info.kind != ItemKind.HEIC) || (onInclude != null && !item.included))
     Text(
         lines.joinToString("\n"),
         style = body,
         color = if (skipped) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.testTag(CleanTags.report(item.index)),
     )
+    if (onInclude != null) {
+        Row(
+            Modifier
+                .toggleable(value = item.included, enabled = enabled, role = Role.Checkbox, onValueChange = onInclude)
+                .padding(vertical = 2.dp)
+                .testTag(CleanTags.include(item.index)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = item.included, onCheckedChange = null, enabled = enabled)
+            Text(MetaWording.INCLUDE_CHECKBOX, style = body, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
     if (info?.kind == ItemKind.HEIC) {
         val canToggle = enabled && item.run !is RunState.Saved
         Row(

@@ -117,6 +117,9 @@ internal object MetaWording {
         "HEIC cannot be cleaned without re-encoding. A JPEG copy at high quality (${Limits.HEIC_COPY_QUALITY}) has none of it."
     const val HEIC_CHECKBOX: String = "Make a JPEG copy"
 
+    /** (v1.3.3) The box on each cleanable card when more than one picture is open: untick to leave the picture out. */
+    const val INCLUDE_CHECKBOX: String = "Clean this picture"
+
     /**
      * The lines of a HEIC card above its checkbox (the report is built from ExifInterface). When the JPEG copy of [ref]
      * would be over the pixel cap, a last line names the size the export will save it at (R10, PF-2), from the export's

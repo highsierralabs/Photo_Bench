@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -224,14 +226,19 @@ class CleanFlowTest {
             assertTrue(lines, lines.contains(MetaWording.HEIC_OFFER))
             assertTrue(lines, lines.contains(MetaWording.HEIC_NONE_LISTED) || lines.contains(MetaWording.HEIC_MORE))
             TestReport.line("QUALIFY HEIC fixture carries no EXIF (MediaMuxer writes none): the HEIC report's kinds are not exercised on the device")
-            // Off until ticked: Clean counts only the plain JPEG.
-            assertEquals(listOf(o + 2), vm.state.value.toClean)
+            // Off until ticked. v1.3.3: the plain JPEG, which carries nothing, starts unticked too, so Clean counts none yet.
+            assertEquals(emptyList<Int>(), vm.state.value.toClean)
             compose.onNodeWithTag(CleanTags.jpegCopy(0)).performClick()
             compose.waitForIdle()
         }
         assertEquals(MetaWording.UNREADABLE, textOf(CleanTags.report(o)))
         assertEquals(MetaWording.UNSUPPORTED, textOf(CleanTags.report(o + 1)))
         assertEquals(MetaWording.NOTHING, textOf(CleanTags.report(o + 2)))
+        // v1.3.3: a picture with nothing to remove starts unticked among several; the user ticks it to have its copy.
+        compose.onNodeWithTag(CleanTags.LIST).performScrollToNode(hasTestTag(CleanTags.include(o + 2)))
+        compose.onNodeWithTag(CleanTags.include(o + 2)).assertIsOff().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CleanTags.include(o + 2)).assertIsOn()
         // The truncated JPEG carries gain-map data but is skipped: no Ultra HDR notice.
         compose.onNodeWithTag(CleanTags.HDR_NOTICE).assertDoesNotExist()
 

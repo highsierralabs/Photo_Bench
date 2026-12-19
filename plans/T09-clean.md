@@ -577,6 +577,48 @@ should be shown to the user and if the user dismisses them they do not reappear 
 - Not tried: landscape (the same list in the BESIDE placement), TalkBack, the app's own build on a device.
 - Failed repairs: none.
 
+### Leaving a picture out (2026-12-19, for a version after 1.3.2, the operator's request)
+
+The operator: "If the user selects more than one image, after the images load and their metadata information is
+displayed, the user should be able to deselect an image from the list if it doesn't contain metadata or they don't want
+to erase the metadata for that selected image."
+
+- [x] `CleanViewModel`: `CleanItem.included` (true by default) and `choosable` (read, LOSSLESS, not saved);
+  `writes` needs `included`; `CleanUiState.choosing` (more than one picture); `setIncluded` (ignored during a run),
+  kept as the left-out indices under `pb.clean.leftOut` and moved with its picture by `reindex` after process death.
+  The Ultra HDR note and the file-name note count only pictures still ticked.
+- [x] `CleanScreen`: with more than one picture each choosable card shows a "Clean this picture" box (tag
+  `pb.clean.item.<i>.include`) under its report, the same row as the HEIC card's JPEG-copy box; a card left out reads
+  dimmed like a skipped one. A HEIC card has no second box: its JPEG-copy box (off by default) already says whether a copy
+  is made. Skipped cards (unsupported, unreadable) and saved cards have none. The Clean button counts ticked pictures.
+- [x] Tests: JVM `CleanChoiceTest` (3 cases: left out, not cleaned, the HDR note follows; ticked again after a run, cleaned
+  alone; one picture, no choice; the choice survives process death and follows its picture when the restored list is
+  shorter). Device `CleanChoiceFlowTest` (2 cases: four fixtures all ticked, "Clean 4 pictures"; card 0 unticked by a tap,
+  "Clean 3 pictures", 3 copies and 3 rows, card 0 Idle, the saved cards without a box, Clean gone then back as "Clean 1
+  picture" when card 0 is ticked again; one picture shows no box).
+- [x] `check-task T09 --device --on phone`: JVM 74/74, device 8/8, CHECK PASS T09.
+- [x] Planted faults, each restored: `writes` ignoring `included` failed two JVM cases (CleanChoiceTest.kt:82, :110);
+  the box's tap always passing true failed the device case ("Failed to assert ... ToggleableState = 'Off'", device 1/2).
+- [x] **Looked at on phone** (the debug host, `.tmp/T09/choice-1.png` to `choice-3.png`, `choice-land.png`): six
+  pictures, each JPEG, PNG and WebP card with a ticked box under its report, "Clean 4 pictures"; a real tap on the first
+  card's box unticked it, dimmed its report and made the button "Clean 3 pictures"; the HEIC card shows only "Make a JPEG
+  copy", the unreadable card no box; landscape (BESIDE) shows the same cards with the bar at the side.
+- Decided: the box is not offered for a single picture. Not tried: TalkBack, the tablet, the app's own build on a device.
+- [x] **Then the operator: "Make the pictures with nothing to remove start unticked."** `CleanItem.nothingToRemove` (a
+  lossless picture whose card says "Carries no metadata" or "Carries nothing to remove": nothing but a kept orientation)
+  and `startsIncluded(choosing)`; the starting state is set when the picture is read. The user's own ticks and unticks are
+  kept (`pb.clean.ticked`, `pb.clean.leftOut`) and win over it, after process death too. A single picture with nothing
+  to remove has no box and is still cleaned, as before.
+- [x] Tests: JVM `CleanChoiceTest` gains two cases (an empty and an orientation-only JPEG start unticked beside a ticked
+  one, the user's choices survive death; one empty picture is still cleaned). Device `CleanFlowTest`'s
+  `heicUnreadableUnsupportedAndEmpty`: Clean counts nothing at first; the plain JPEG's box starts off and is ticked
+  before Clean. `check-task T09 --device --on phone`: JVM 76/76, device 8/8, CHECK PASS T09.
+- [x] Planted fault, restored: `startsIncluded` always true failed the new JVM case (75/76) and, with that case set aside
+  for the run, the device case ("expected:<[]> but was:<[3]>", device 0/1).
+- [x] **Looked at on phone** (`.tmp/T09/choice-empty.png`, scene `bad`): the plain JPEG's "Clean this picture" box is
+  off, the HEIC's JPEG-copy box off, and the button greyed as "Nothing to clean".
+- Failed repairs: none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-18 (M7). ExifInterface 1.4.2's `getAttribute("GPSTimeStamp")` logs the stamp's values when it is not three

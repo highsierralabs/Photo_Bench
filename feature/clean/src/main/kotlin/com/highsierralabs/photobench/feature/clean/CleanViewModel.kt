@@ -51,6 +51,11 @@ internal data class CleanItem(
     val run: RunState,
     /** The listing's flags for the summary's words (v1.1 fixes 1.9); null when no lister is bound or it could not read. */
     val detail: MetaDetail? = null,
+    /**
+     * (v1.3.3) Ticked for Clean. With more than one picture open the user can untick it; a picture with nothing to
+     * remove starts unticked there ([startsIncluded]).
+     */
+    val included: Boolean = true,
 ) {
     /** The name the system gave, if any. */
     private val givenName: String? get() = info?.name ?: info?.ref?.displayName
@@ -68,7 +73,19 @@ internal data class CleanItem(
     val showsInfo: Boolean get() = viewable && detail?.nothing != true
 
     /** A copy will be written for it by Clean. */
-    val writes: Boolean get() = info?.kind == ItemKind.LOSSLESS || (info?.kind == ItemKind.HEIC && jpegCopy)
+    val writes: Boolean get() = included && (info?.kind == ItemKind.LOSSLESS || (info?.kind == ItemKind.HEIC && jpegCopy))
+
+    /**
+     * (v1.3.3) The card offers its "Clean this picture" box: read, cleanable without a choice of its own (a HEIC has its
+     * JPEG-copy box, which already says whether a copy is made) and not yet saved.
+     */
+    val choosable: Boolean get() = info?.kind == ItemKind.LOSSLESS && run !is RunState.Saved
+
+    /** (v1.3.3) Its card says "Carries no metadata" or "Carries nothing to remove": the copy would lose nothing. */
+    val nothingToRemove: Boolean get() = info?.kind == ItemKind.LOSSLESS && info.report?.let { (it.kinds - it.kept).isEmpty() } == true
+
+    /** (v1.3.3) Where a card starts when the user has not chosen: unticked when it has nothing to remove and there is a box. */
+    fun startsIncluded(choosing: Boolean): Boolean = !(choosing && nothingToRemove)
 }
 
 /**
@@ -93,19 +110,22 @@ internal data class CleanUiState(
 ) {
     val reading: Boolean get() = items.any { it.info == null }
 
+    /** (v1.3.3) More than one picture is open, so each cleanable card can be left out of Clean. */
+    val choosing: Boolean get() = items.size > 1
+
     /** What Clean would write: readable items not yet saved. */
     val toClean: List<Int> get() = items.filter { it.writes && it.run !is RunState.Saved }.map { it.index }
 
     val copies: List<CopyRecord> get() = items.mapNotNull { (it.run as? RunState.Saved)?.copy }
 
     /** An item that will be cleaned losslessly carries a gain map (a skipped one does not count). */
-    val anyGainMap: Boolean get() = items.any { it.info?.kind == ItemKind.LOSSLESS && it.info.report?.kinds?.contains(MetaKind.HDR_GAIN_MAP) == true }
+    val anyGainMap: Boolean get() = items.any { it.included && it.info?.kind == ItemKind.LOSSLESS && it.info.report?.kinds?.contains(MetaKind.HDR_GAIN_MAP) == true }
 
     /** A picture that can be copied has a real name, which the copy keeps (C-3: the notice says so). */
-    val anyRealName: Boolean get() = items.any { (it.info?.kind == ItemKind.LOSSLESS || it.info?.kind == ItemKind.HEIC) && it.hasRealName }
+    val anyRealName: Boolean get() = items.any { it.included && (it.info?.kind == ItemKind.LOSSLESS || it.info?.kind == ItemKind.HEIC) && it.hasRealName }
 
     /** A picture that can be copied came with no real name (the Photo Picker's), so its copy gets a dated name. */
-    val anyBareName: Boolean get() = items.any { (it.info?.kind == ItemKind.LOSSLESS || it.info?.kind == ItemKind.HEIC) && !it.hasRealName }
+    val anyBareName: Boolean get() = items.any { it.included && (it.info?.kind == ItemKind.LOSSLESS || it.info?.kind == ItemKind.HEIC) && !it.hasRealName }
 
     /** The file-name notice for these pictures, or null (v1.1 fixes 1.6, 1.7). */
     val nameNotice: String? get() = MetaWording.nameNotice(anyRealName, anyBareName)
@@ -184,6 +204,8 @@ class CleanViewModel internal constructor(
             handle[KEY_COPIES] = ArrayList<String>()
             handle[KEY_FAILED] = ArrayList<String>()
             handle[KEY_JPEG] = IntArray(0)
+            handle[KEY_LEFT_OUT] = IntArray(0)
+            handle[KEY_TICKED] = IntArray(0)
             handle[KEY_VIEWER] = -1
             return
         }
@@ -227,6 +249,8 @@ class CleanViewModel internal constructor(
             newOf[old]?.let { "$it\n$reason" }
         })
         handle[KEY_JPEG] = handle.get<IntArray>(KEY_JPEG)?.toList().orEmpty().mapNotNull { newOf[it] }.toIntArray()
+        handle[KEY_LEFT_OUT] = handle.get<IntArray>(KEY_LEFT_OUT)?.toList().orEmpty().mapNotNull { newOf[it] }.toIntArray()
+        handle[KEY_TICKED] = handle.get<IntArray>(KEY_TICKED)?.toList().orEmpty().mapNotNull { newOf[it] }.toIntArray()
         handle[KEY_VIEWER] = handle.get<Int>(KEY_VIEWER)?.let { newOf[it] } ?: -1
     }
 
@@ -250,7 +274,14 @@ class CleanViewModel internal constructor(
                 _refs.update { it + ref }
             }
             val detail = detailOf(info)
-            _state.update { s -> s.copy(items = s.items.map { if (it.index == i) it.copy(info = info, detail = detail) else it }) }
+            _state.update { s ->
+                s.copy(items = s.items.map { item ->
+                    if (item.index != i) return@map item
+                    val read = item.copy(info = info, detail = detail)
+                    // The user's own choice (kept across process death) wins over where the card starts.
+                    read.copy(included = choiceOf(i) ?: read.startsIncluded(s.choosing))
+                })
+            }
             if (info.kind == ItemKind.LOSSLESS || info.kind == ItemKind.HEIC) loadPreview(i, info.ref!!)
             // A recreate or a restore with the viewer open: open it again once its picture is read.
             if (handle.get<Int>(KEY_VIEWER) == i && _viewer.value == null) openViewer(i)
@@ -335,6 +366,24 @@ class CleanViewModel internal constructor(
         if (_state.value.running) return
         _state.update { s -> s.copy(items = s.items.map { if (it.index == index) it.copy(jpegCopy = on) else it }) }
         handle[KEY_JPEG] = _state.value.items.filter { it.jpegCopy }.map { it.index }.toIntArray()
+    }
+
+    /** (v1.3.3) Ticks or unticks card [index] for Clean; kept across rotation and process death. Ignored during a run. */
+    internal fun setIncluded(index: Int, on: Boolean) {
+        if (_state.value.running) return
+        _state.update { s -> s.copy(items = s.items.map { if (it.index == index) it.copy(included = on) else it }) }
+        val leftOut = handle.get<IntArray>(KEY_LEFT_OUT)?.toMutableSet() ?: mutableSetOf()
+        val ticked = handle.get<IntArray>(KEY_TICKED)?.toMutableSet() ?: mutableSetOf()
+        if (on) { leftOut -= index; ticked += index } else { ticked -= index; leftOut += index }
+        handle[KEY_LEFT_OUT] = leftOut.sorted().toIntArray()
+        handle[KEY_TICKED] = ticked.sorted().toIntArray()
+    }
+
+    /** What the user chose for card [index], or null when they have not touched its box. */
+    private fun choiceOf(index: Int): Boolean? = when {
+        handle.get<IntArray>(KEY_TICKED)?.contains(index) == true -> true
+        handle.get<IntArray>(KEY_LEFT_OUT)?.contains(index) == true -> false
+        else -> null
     }
 
     internal fun clean() {
@@ -425,6 +474,8 @@ class CleanViewModel internal constructor(
         internal const val KEY_FAILED = "pb.clean.failed"
         internal const val KEY_JPEG = "pb.clean.jpeg"
         internal const val KEY_VIEWER = "pb.clean.viewer"
+        internal const val KEY_LEFT_OUT = "pb.clean.leftOut"
+        internal const val KEY_TICKED = "pb.clean.ticked"
 
         /** Thumbnail decode size: 96 dp at up to 3x. */
         internal const val THUMB_PX = 288
