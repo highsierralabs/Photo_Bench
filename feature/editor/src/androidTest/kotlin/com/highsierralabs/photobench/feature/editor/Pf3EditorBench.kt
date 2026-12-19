@@ -94,6 +94,33 @@ class Pf3EditorBench {
         listOf(br, br + inward, br + inward + out, br + inward)
     }
 
+    /**
+     * (v1.2, M10 follow-up) Not a PF-3 case and no PF3 line: the frames of opening Crop & turn the first time, where the
+     * loupe's warm-up (T13's rememberLoupe and primeLoupe) has its one-time stall. One `T05 OPEN` line, judged by no one.
+     */
+    @Test
+    fun openGeometryTool() {
+        val pic = picture()
+        EditorRig("pb.picture" to "file:${pic.file.path}").use { rig ->
+            val pkg = instr.targetContext.packageName
+            rig.settle(800)
+            FrameStats.reset(pkg)
+            val t0 = SystemClock.uptimeMillis()
+            rig.find(EditorTags.tool(GeometryTool.ID)).click()
+            instr.waitForIdleSync()
+            val idle = SystemClock.uptimeMillis() - t0
+            SystemClock.sleep(1500)
+            instr.waitForIdleSync()
+            val s = FrameStats.read(pkg)
+            fun f(v: Double) = String.format(Locale.ROOT, "%.2f", v)
+            TestReport.line(
+                "T05 OPEN case=openGeometryTool photo=${pic.name} size=${pic.size.width}x${pic.size.height} frames=${s.frames} " +
+                    "median=${f(s.medianMs)} p95=${f(s.p95Ms)} max=${f(s.maxMs)} idleAfterTapMs=$idle",
+            )
+            assertEquals("the tool did not open", GeometryTool.ID, rig.main { it.toolId })
+        }
+    }
+
     /** The dial from 0 to about +20 degrees and back to about -10, over 2 s. */
     @Test
     fun straightenDrag() = run("straightenDrag") { rig ->

@@ -15,6 +15,7 @@ import com.highsierralabs.photobench.ui.common.Loupe
 import com.highsierralabs.photobench.ui.common.LoupeDetail
 import com.highsierralabs.photobench.ui.common.LoupeLine
 import com.highsierralabs.photobench.ui.common.drawLoupe
+import com.highsierralabs.photobench.ui.common.primeLoupe
 import com.highsierralabs.photobench.ui.common.rememberLoupe
 import com.highsierralabs.photobench.ui.common.rememberLoupeDetail
 import androidx.compose.foundation.layout.Box
@@ -181,7 +182,7 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
     private var dragInverse: com.highsierralabs.photobench.core.model.Affine? = null
 
     /** Set from the overlay's composition. */
-    internal var loupe: Loupe? = null
+    internal var loupe: Loupe? by mutableStateOf(null)
     internal var detail: LoupeDetail? = null
 
     /** The straightened picture's outline on screen, rebuilt in each draw (no allocation). */
@@ -239,6 +240,13 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
         val l = loupe
         if (h == null || l == null || pictures?.preview == null || box.isEmpty) {
             CropLoupeProbe.showing = false
+            // No finger down: have the GPU programs of this exact scene compiled off screen once, before the first drag
+            // (T13's primeLoupe: the first call does it, every later one returns at once). Only with a picture and a box, so
+            // the scene it records draws what a drag will draw (picture, shade).
+            if (h == null && l != null && pictures?.preview != null && !box.isEmpty) {
+                frameBox = box
+                primeLoupe(l, loupeScene)
+            }
             return
         }
         val fx = fingerX.floatValue
