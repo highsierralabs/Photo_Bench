@@ -95,7 +95,7 @@ class GalleryPickerTest {
         waitTag(GalleryTags.CHOOSE)
         assertTrue("the picker did not open", shown)
         assertTrue("the picker did not open at DCIM", dcim)
-        assertEquals(emptyList<String>(), GalleryDevice.persistedReadTrees())
+        assertEquals(emptyList<String>(), GalleryDevice.persistedAnyTrees())
         assertNull(GalleryDevice.storedTree())
     }
 
@@ -114,6 +114,7 @@ class GalleryPickerTest {
         compose.onNodeWithTag(GalleryTags.tile("pbtest_pa2.jpg")).assertExists()
         val treeA = GalleryDevice.storedTree()!!
         assertEquals("the grant is persisted, read only", listOf(treeA), GalleryDevice.persistedReadTrees())
+        assertEquals("no other grant (write) is held", listOf(treeA), GalleryDevice.persistedAnyTrees())
         assertTrue(treeA.contains(a.name))
         val prefs = GalleryDevice.context.getSharedPreferences(PrefsFolderStore.FILE, android.content.Context.MODE_PRIVATE).all
         assertEquals("the folder's address is the one thing stored", setOf(PrefsFolderStore.KEY), prefs.keys)
@@ -126,7 +127,8 @@ class GalleryPickerTest {
         compose.onNodeWithTag(GalleryTags.tile("pbtest_pa1.jpg")).assertDoesNotExist()
         val treeB = GalleryDevice.storedTree()!!
         assertEquals(listOf(treeB), GalleryDevice.persistedReadTrees())
-        TestReport.line("GL2 change folder: grants before=1 (${a.name}) after=${GalleryDevice.persistedReadTrees().size} (${b.name}); first released=${treeA !in GalleryDevice.persistedReadTrees()}")
+        assertEquals("a grant of any kind is left on the first folder, or a write grant is held", listOf(treeB), GalleryDevice.persistedAnyTrees())
+        TestReport.line("GL2 change folder: grants before=1 (${a.name}) after=${GalleryDevice.persistedAnyTrees().size} (${b.name}), read-only=${GalleryDevice.persistedReadTrees().size}; first released=${treeA !in GalleryDevice.persistedAnyTrees()}")
 
         // The grant released from outside: the next visit explains again, saying why.
         val cr = GalleryDevice.context.contentResolver

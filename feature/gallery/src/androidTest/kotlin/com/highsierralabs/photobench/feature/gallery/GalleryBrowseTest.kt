@@ -7,7 +7,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -81,6 +83,15 @@ class GalleryBrowseTest {
         compose.onNodeWithTag(GalleryTags.GRID).performScrollToNode(hasTestTag(tag))
     }
 
+    /** Pure red pixels (the card's top-left patch) in what the node draws. */
+    private fun redPixels(tag: String): Int {
+        var b = compose.onNodeWithTag(tag).captureToImage().asAndroidBitmap()
+        if (b.config == android.graphics.Bitmap.Config.HARDWARE) b = b.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        val px = IntArray(b.width * b.height)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return px.count { val r = (it shr 16) and 0xFF; val g = (it shr 8) and 0xFF; val bl = it and 0xFF; r > 200 && g < 60 && bl < 60 }
+    }
+
     @Test
     fun a_filterOrderFoldersAndBack() {
         val expected = listOf("Many", "Trip") + ordered
@@ -95,10 +106,16 @@ class GalleryBrowseTest {
         TestReport.line("GL3 order on screen: ${placed.joinToString()}")
         assertEquals(expected, placed)
         assertEquals(folder.name, text(GalleryTags.TITLE))
+        // Stranger's pass B: the counts, of folders too, at the chosen folder and in a subfolder.
+        val rootSub = text(GalleryTags.SUBTITLE)
+        assertEquals("${ordered.size} pictures · 2 folders", rootSub)
 
         compose.onNodeWithTag(GalleryTags.folder("Trip")).performClick()
         waitTag(GalleryTags.tile("pbtest_t1.jpg"))
         assertEquals("Trip", text(GalleryTags.TITLE))
+        val tripSub = text(GalleryTags.SUBTITLE)
+        TestReport.line("GL3 subtitles: chosen folder \"$rootSub\"; Trip \"$tripSub\"")
+        assertEquals("${folder.name} / Trip · 2 pictures", tripSub)
         compose.onNodeWithTag(GalleryTags.tile("pbtest_t2.jpg")).assertExists()
         compose.onNodeWithTag(GalleryTags.tile("pbtest_a.jpg")).assertDoesNotExist()
         back()
@@ -135,14 +152,33 @@ class GalleryBrowseTest {
         compose.onNodeWithTag(GalleryTags.VIEWER).performTouchInput { swipeLeft() }
         compose.waitUntil(5_000) { text(GalleryTags.VIEWER_TITLE) == "pbtest_c.webp" }
         // Pinch zooms too.
+        val pageC = GalleryTags.page("pbtest_c.webp")
         compose.waitUntil(5_000) { GalleryProbe.viewerDecodes.containsKey("pbtest_c.webp") }
-        compose.onNodeWithTag(GalleryTags.page("pbtest_c.webp")).performTouchInput {
+        compose.waitForIdle()
+        // Review 13 C4: the drawn picture is scaled, not only the paging stopped. The card's red corner patch is on the
+        // page at fit and leaves it when the picture is zoomed about its centre.
+        val redFit = redPixels(pageC)
+        compose.onNodeWithTag(pageC).performTouchInput {
             pinch(center - Offset(40f, 0f), center - Offset(250f, 0f), center + Offset(40f, 0f), center + Offset(250f, 0f))
         }
         compose.waitForIdle()
+        val redPinched = redPixels(pageC)
         compose.onNodeWithTag(GalleryTags.VIEWER).performTouchInput { swipeLeft() }
         compose.waitForIdle()
         assertEquals("pinched in, a swipe pans", "pbtest_c.webp", text(GalleryTags.VIEWER_TITLE))
+        compose.onNodeWithTag(pageC).performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        val redBack = redPixels(pageC)
+        compose.onNodeWithTag(pageC).performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        val redDouble = redPixels(pageC)
+        compose.onNodeWithTag(pageC).performTouchInput { doubleClick(center) }
+        compose.waitForIdle()
+        TestReport.line("GL4 zoom drawn: red corner pixels at fit $redFit, pinched $redPinched, double-tap back to fit $redBack, double-tap in $redDouble")
+        assertTrue("the card's red corner is not drawn at fit ($redFit)", redFit > 500)
+        assertEquals("pinch did not scale the drawn picture", 0, redPinched)
+        assertTrue("double-tap did not return to fit ($redBack)", redBack > 500)
+        assertEquals("double-tap did not scale the drawn picture", 0, redDouble)
 
         // Edit and Remove metadata hand out the file the viewer shows, readable through the grant, byte for byte.
         compose.onNodeWithTag(GalleryTags.EDIT).performClick()

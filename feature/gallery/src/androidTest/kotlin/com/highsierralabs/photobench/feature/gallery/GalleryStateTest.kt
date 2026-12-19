@@ -41,7 +41,7 @@ class GalleryStateTest {
     private fun launch(): ActivityScenario<DebugHostActivity> = ActivityScenario.launch(DebugHostActivity::class.java)
 
     /** A process death: the saved state through a Parcel, the activity gone, the memory empty, a new activity. */
-    private fun killAndRestore(sc: ActivityScenario<DebugHostActivity>): ActivityScenario<DebugHostActivity> {
+    private fun killAndRestore(sc: ActivityScenario<DebugHostActivity>, whileDead: () -> Unit = {}): ActivityScenario<DebugHostActivity> {
         var saved: Bundle? = null
         sc.onActivity { a ->
             val b = Bundle()
@@ -58,8 +58,36 @@ class GalleryStateTest {
         }
         sc.close()
         GalleryDevice.clearMemory()
+        whileDead()
         HostRestore.pending = restored
         return launch()
+    }
+
+    /**
+     * Review 13 #1: B open in a folder ordered A, B, C; the process dies; a newer picture X arrives; the restore reopens B
+     * (now the third), not whatever is now at B's old page.
+     */
+    @Test
+    fun aRestoredViewerReopensTheSamePictureAfterTheFolderChanged() {
+        val sc = launch()
+        waitTag(GalleryTags.GRID)
+        compose.onNodeWithTag(GalleryTags.folder("Order")).performClick()
+        waitTag(GalleryTags.tile("pbtest_o_b.jpg"))
+        compose.onNodeWithTag(GalleryTags.tile("pbtest_o_b.jpg")).performClick()
+        waitTag(GalleryTags.VIEWER)
+        assertEquals("pbtest_o_b.jpg", text(GalleryTags.VIEWER_TITLE))
+        val sc2 = killAndRestore(sc) {
+            folder.add("o_x.jpg", GalleryDevice.jpeg(GalleryDevice.numbered(89)), "image/jpeg", "Order")
+            folder.touch("pbtest_o_x.jpg", "202601041000.00", "Order")
+        }
+        waitTag(GalleryTags.VIEWER)
+        compose.waitForIdle()
+        val shown = text(GalleryTags.VIEWER_TITLE)
+        TestReport.line("GL8 reorder across a killed process: B open in A,B,C, X added, viewer came back on $shown")
+        assertEquals("the viewer came back on another picture", "pbtest_o_b.jpg", shown)
+        compose.onNodeWithTag(GalleryTags.VIEWER_BACK).performClick()
+        waitTag(GalleryTags.tile("pbtest_o_x.jpg"))
+        sc2.close()
     }
 
     @Test
@@ -128,6 +156,11 @@ class GalleryStateTest {
             folder = f
             for (i in 1..4) f.add("s$i.jpg", GalleryDevice.jpeg(GalleryDevice.numbered(60 + i)), "image/jpeg")
             for (i in 1..3) f.add("u$i.jpg", GalleryDevice.jpeg(GalleryDevice.numbered(70 + i)), "image/jpeg", "Sub")
+            // A, B, C newest first by modified time.
+            for ((n, stamp) in listOf("a" to "202601031000.00", "b" to "202601021000.00", "c" to "202601011000.00")) {
+                f.add("o_$n.jpg", GalleryDevice.jpeg(GalleryDevice.numbered(n[0].code)), "image/jpeg", "Order")
+                f.touch("pbtest_o_$n.jpg", stamp, "Order")
+            }
             GalleryDevice.grantByPicker(f)
         }
 

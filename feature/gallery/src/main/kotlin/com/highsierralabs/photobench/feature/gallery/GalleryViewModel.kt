@@ -80,7 +80,11 @@ class GalleryViewModel internal constructor(
     internal val pickerStart: String? get() = source.pickerStart
 
     /** The document URI of a child of the chosen folder (the URI handed to the flows). */
-    internal fun documentUri(id: String): String = source.documentUri(_state.value.tree ?: error("no folder"), id)
+    internal fun documentUri(id: String): String? {
+        // Review 13 #8: an Edit or Remove metadata raised in the frame before the folder was lost arrives with no folder.
+        val tree = _state.value.tree ?: return null
+        return source.documentUri(tree, id)
+    }
 
     // ---- the folder (GL-2) ----
 
@@ -273,7 +277,7 @@ class GalleryViewModel internal constructor(
     }
 
     /** The selection's document URIs in the order picked, for Join (2 to 9) and Remove metadata. */
-    internal fun selectedUris(): List<String> = _state.value.selection.ids.map { documentUri(it) }
+    internal fun selectedUris(): List<String> = _state.value.selection.ids.mapNotNull { documentUri(it) }
 
     private fun save() {
         val s = _state.value
@@ -281,7 +285,8 @@ class GalleryViewModel internal constructor(
         handle[K_PATH_IDS] = s.path.ids()
         handle[K_PATH_NAMES] = s.path.names()
         handle[K_VIEWER] = s.viewer
-        handle[K_SELECTION] = ArrayList(s.selection.ids)
+        // Review 13 #5: a selection of thousands would push the activity's saved state toward the binder's 1 MB limit.
+        handle[K_SELECTION] = if (s.selection.size <= GalleryRules.SAVED_SELECTION_MAX) ArrayList(s.selection.ids) else ArrayList()
     }
 
     companion object {

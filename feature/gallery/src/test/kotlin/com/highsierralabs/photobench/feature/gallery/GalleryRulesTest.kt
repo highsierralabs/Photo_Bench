@@ -122,6 +122,21 @@ class GalleryRulesTest {
         assertEquals(32L * 1024 * 1024, GalleryRules.THUMB_CACHE_BYTES)
     }
 
+    /** Review 13 #7: the thumbnail fallback's cover decode of an extreme aspect ratio stays within 4x the tile's area. */
+    @Test
+    fun theThumbnailFallbackIsBoundedInPixels() {
+        val bound = 4L * 512 * 512
+        for ((w, h) in listOf(512 to 60_000, 60_000 to 512, 300 to 20_000, 1 to 1_000_000)) {
+            val (tw, th) = GalleryRules.decodeTarget(w, h, 512, 512, cover = true) ?: (w to h)
+            assertTrue("${w}x$h decoded at ${tw}x$th", tw.toLong() * th <= bound)
+            assertTrue("aspect kept for ${w}x$h", kotlin.math.abs(tw.toDouble() / th - w.toDouble() / h) <= 0.02 * w / h + 1.0 / th)
+        }
+        // An ordinary photo: covering the tile, as before.
+        assertEquals(683 to 512, GalleryRules.decodeTarget(4000, 3000, 512, 512, cover = true))
+        assertEquals(512 to 384, GalleryRules.decodeTarget(4000, 3000, 512, 512, cover = false))
+        assertNull(GalleryRules.decodeTarget(300, 200, 512, 512, cover = true))
+    }
+
     @Test
     fun aLostFolderIsNamedFromItsDocumentId() {
         assertEquals("Holiday", GalleryRules.nameFromTreeDocumentId("primary:Pictures/Holiday"))

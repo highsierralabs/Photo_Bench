@@ -262,6 +262,44 @@ class GalleryViewModelTest {
         assertTrue(back2.state.value.path.atRoot)
     }
 
+    /** Review 13 #5: at most 500 selected ids go into saved state; a bigger selection is not restored after process death. */
+    @Test
+    fun theSavedSelectionIsCappedAt500() {
+        val src = world()
+        src.folders["primary:Pictures/A"] = (1..501).map { pic("A", it) }
+        val store = FakeStore()
+        val h = SavedStateHandle()
+        val v = vm(src, store, h)
+        v.onFolderPicked(a)
+        v.longPressPicture("A/p1.jpg")
+        for (i in 2..500) v.tapPicture("A/p$i.jpg")
+        assertEquals(500, vm(src, store, afterDeath(h), cache = ListingCache()).state.value.selection.size)
+        v.tapPicture("A/p501.jpg")
+        assertEquals("the live selection is not capped", 501, v.state.value.selection.size)
+        val back = vm(src, store, afterDeath(h), cache = ListingCache())
+        assertFalse("a selection over 500 is not restored", back.state.value.selection.active)
+        assertEquals(0, h.get<ArrayList<String>>(GalleryViewModel.K_SELECTION)!!.size)
+    }
+
+    /** Review 13 #8: an Edit, Remove metadata or Join that arrives after the folder was lost is ignored, not a crash. */
+    @Test
+    fun aStaleActionAfterTheFolderIsLostIsIgnored() {
+        val src = world()
+        val v = vm(src, FakeStore())
+        v.onFolderPicked(a)
+        v.tapPicture("A/p2.jpg")
+        v.longPressPicture("A/p3.jpg")
+        src.folders.remove("primary:Pictures/A")
+        v.recheck() // the quiet re-read fails: the explanation replaces the gallery
+        assertEquals(GalleryMode.NEEDS_FOLDER, v.state.value.mode)
+        val one = runCatching { v.documentUri("A/p2.jpg") }
+        assertTrue("documentUri threw ${one.exceptionOrNull()}", one.isSuccess)
+        assertNull(one.getOrNull())
+        val many = runCatching { v.selectedUris() }
+        assertTrue("selectedUris threw ${many.exceptionOrNull()}", many.isSuccess)
+        assertEquals(emptyList<String>(), many.getOrNull())
+    }
+
     @Test
     fun aRestoreReopensOnlyWhatStillExists() {
         val src = world()

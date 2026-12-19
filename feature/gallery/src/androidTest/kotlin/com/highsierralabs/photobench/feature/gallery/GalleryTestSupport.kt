@@ -43,7 +43,11 @@ internal object GalleryDevice {
     /** No grant, no stored folder, nothing in memory. */
     fun reset() {
         val cr = context.contentResolver
-        for (p in cr.persistedUriPermissions) runCatching { cr.releasePersistableUriPermission(p.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        // Read and write each on their own: a planted read-and-write grant must not survive a read-only release.
+        for (p in cr.persistedUriPermissions) {
+            runCatching { cr.releasePersistableUriPermission(p.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            runCatching { cr.releasePersistableUriPermission(p.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        }
         context.getSharedPreferences(PrefsFolderStore.FILE, Context.MODE_PRIVATE).edit().clear().commit()
         clearMemory()
         HostCalls.clear()
@@ -66,7 +70,12 @@ internal object GalleryDevice {
         for (n in names) DeviceShell.run("rm -r /sdcard/Pictures/$n")
     }
 
-    fun persistedReadTrees(): List<String> = context.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri.toString() }
+    /** The persisted grants that are read-only (review 13 C1: a read and write grant does not count). */
+    fun persistedReadTrees(): List<String> =
+        context.contentResolver.persistedUriPermissions.filter { it.isReadPermission && !it.isWritePermission }.map { it.uri.toString() }
+
+    /** Every persisted grant this package holds, of any kind (a write-only grant left on an old folder shows here). */
+    fun persistedAnyTrees(): List<String> = context.contentResolver.persistedUriPermissions.map { it.uri.toString() }
 
     fun storedTree(): String? = PrefsFolderStore(context).read()
 

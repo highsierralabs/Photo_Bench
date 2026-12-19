@@ -62,6 +62,7 @@ class GalleryRestartTest {
         waitTag(GalleryTags.tile("pbtest_r1.jpg"))
         val tree = GalleryDevice.storedTree()!!
         assertEquals(listOf(tree), GalleryDevice.persistedReadTrees())
+        assertEquals(listOf(tree), GalleryDevice.persistedAnyTrees())
         marker.writeText("${android.os.Process.myPid()}\n${f.name}")
         TestReport.line("GL2 restart phase1: chose ${f.name}, pid=${android.os.Process.myPid()}, grants=${GalleryDevice.persistedReadTrees().size}")
         cleanUp = false
@@ -84,6 +85,7 @@ class GalleryRestartTest {
         for (i in 1..3) compose.onNodeWithTag(GalleryTags.tile("pbtest_r$i.jpg")).assertExists()
         compose.onNodeWithTag(GalleryTags.TITLE).assertIsDisplayed()
         assertEquals(1, grants.size)
+        assertEquals(grants, GalleryDevice.persistedAnyTrees())
         TestReport.line("GL2 restart phase2: the gallery opened on ${name} without asking")
     }
 }

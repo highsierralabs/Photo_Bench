@@ -122,6 +122,35 @@ release every grant they took, in `@After`; none depends on files left by an ear
 - Failed repairs to one behaviour: 0. Device cases that failed on their first run and were fixed in the test: the DCIM
   case (one Back only climbed the picker's folders), the selection-number lookups (merged tree), the 2,000-file grant
   (see Surprises).
+- [x] 2026-12-19 R13 (committed state 0e8c490): review 13 (1.4 round 1) findings 1, 2, 3, 5, 7, 8, 9, 11, 13 and checks
+  C1, C4, and the stranger's pass A, B, C repaired (§8.1). Each new or strengthened case was run once against the old
+  behaviour and seen to fail, then the fix; nothing planted is left (`grep PLANTED` empty) and the APK was rebuilt.
+  Failed repairs: 0.
+
+### 8.1 Review 13 and the stranger's pass (2026-12-19)
+
+| # | Fix | Case | On the old behaviour |
+|---|---|---|---|
+| 1 | The viewer's `PagerState` is not saveable (`remember { PagerState(...) }`); its first page is the view model's open id | GalleryStateTest#aRestoredViewerReopensTheSamePictureAfterTheFolderChanged (B open in A,B,C; emulated kill; X added; restore) | FAIL: came back on A |
+| 2 | The page's decode is keyed on the entry's modified time and MIME type too | GalleryReviewTest#a (file overwritten with 360x480 pixels while open, quiet re-read) | FAIL: decode stayed 480x360 |
+| 3 | After a new listing the pager goes to the open id's index; its page count, keys and pages read the latest list | GalleryReviewTest#z (200 newer files while p12 open) | FAIL: crash, ArrayIndexOutOfBounds (length 12, index 12) in the pager's key lookup, worse than the reviewer's page switch |
+| 5 | At most 500 selected ids (`SAVED_SELECTION_MAX`) go into saved state; more saves none | JVM theSavedSelectionIsCappedAt500 | FAIL |
+| 7 | A cover decode is held to 4x the box's area (`COVER_MAX_AREA`), a thin strip for extreme aspect ratios | JVM theThumbnailFallbackIsBoundedInPixels; device GalleryReviewTest#d (300x20000 PNG for 256 px: 62x4180, 1,012 KB) | FAIL (JVM); device 256x17067, 17,067 KB |
+| 8 | `documentUri` returns null with no folder; Edit, Remove metadata and the selection's buttons hand out nothing then | JVM aStaleActionAfterTheFolderIsLostIsIgnored | FAIL (IllegalStateException) |
+| 9 | The CancellationSignal is cancelled by an Unconfined watcher child the moment the tile's coroutine is cancelled | GalleryReviewTest#e (a provider call blocked up to 10 s) | FAIL: not cancelled within 2 s; now 0 ms |
+| 11 | A pointer node over the whole viewer, so no touch reaches the grid under it | GalleryReviewTest#b (tap at Change folder's place with the viewer open) | FAIL: the picker opened |
+| 13 | The number badge grows with its text (min 28 dp, pill shape, one line) | GalleryReviewTest#c (font scale 2, badge "10") | FAIL: 2 lines, needs 79.5 px, got 68; now 1 line, 80 px |
+| C1 | Grant checks require read without write (`persistedReadTrees`) and no grant of any kind beyond the chosen folder (`persistedAnyTrees`) | GalleryPickerTest, GalleryRestartTest | Planted: grant taken read+write: FAIL "persisted, read only expected [tree] but was []" |
+| C4 | The zoom case counts the card's red corner pixels in what the page draws: 7,055 at fit, 0 pinched, 7,055 back, 0 double-tapped | GalleryBrowseTest#b | Planted: layer scale fixed at 1: FAIL "pinch did not scale the drawn picture" (7,055) |
+| A | The quiet re-read now runs on every ON_RESUME (it ran on ON_START) | GalleryReviewTest#f (files added while the activity is stopped; grid, and an open viewer kept on its picture) | Passed before the change (ON_START already did it); planted: no re-read on return: FAIL |
+| B | The explanation says subfolders "appear as folders you can open"; the subtitle gives pictures and folders, in a subfolder after its path ("<folder> / Trip · 2 pictures") | GalleryBrowseTest#a | Old subtitle: FAIL "6 pictures" for "6 pictures · 2 folders" |
+| C | A selected tile is dimmed (32% black), framed white with a dark edge, and badged white with a dark number, the same in both themes | GalleryReviewTest#g (dark and light: white frame 0.00 -> 1.00 of the edge, centre luminance 181 -> 122) | Old marks: FAIL "no white frame" in dark |
+
+`node scripts/check-task.mjs T14 --device --on phone` after the repairs: CHECK PASS in 159 s; JVM 21/21; device 18/18;
+two-phase PASS. GL-7 in that run: first listing 3,898 ms, first thumbnail 4,032 ms (budget 6,000), second open 74 ms
+(budget 300). Not re-run on Android 10 (api29 stopped): the strengthened grant assertions in GalleryPickerTest and
+GalleryRestartTest. Looked at: the explanation's new wording (light), three selected tiles in dark and in light (dimmed,
+white frames, white numbered badges, readable on light and dark pictures), ten selected with a "10" badge.
 
 ### Acceptance evidence (2026-12-19, final code)
 
@@ -238,6 +267,26 @@ with it most of "Change folder" (its bounds, 363 x 126 px, read from a UI dump).
   was). T10 may clear it if the operator wants otherwise: `GalleryViewModel` has no public method for it yet.
 - **D-T14-10** GL-7's timings are asserted against the starting budgets (6 s, 300 ms) in the device case, with the numbers
   reported each run; they passed with margin on the phone AVD, so the case keeps the budgets as limits.
+
+- **D-T14-11** (R13 #1, #3) The viewer's page is the view model's: a plain `PagerState`, not the saveable one, starts
+  at the open id's index, and every new listing sends it back to that index. GL-8 keeps the document, not a page number.
+- **D-T14-12** (R13 #2) A page's decode restarts when the file's modified time or type changes; the old picture stays on
+  screen until the new decode lands (no spinner flash on rotation or refresh).
+- **D-T14-13** (R13 #5) Limit: a selection of more than 500 pictures is kept while the app runs but not restored after
+  process death (the saved state would approach the binder's 1 MB). Starting value; the clean flow's own references for
+  very large batches are T09's design (orchestrator's triage).
+- **D-T14-14** (R13 #7) A cover decode (the thumbnail fallback) is held to 4x the tile's area: 4 MB at 512 px.
+- **D-T14-15** (R13 #8) A stale action (the folder lost in the frame before) is dropped silently: the explanation that
+  replaces the gallery already says why.
+- **D-T14-16** (R13 #13, stranger C) Selection marks are drawn over the picture in fixed white and near-black, not the
+  theme's greys, so they read the same on any picture in light and dark; the badge grows with its text.
+- **D-T14-17** (stranger A) The quiet re-read runs on ON_RESUME. Limit: files added while the gallery stays in front (no
+  lifecycle event: a file pushed from a computer, an app beside it in split screen) appear only at the next return or
+  folder change. Seeing them live would need a ContentObserver on a children cursor kept open, which the storage
+  provider supports only while that cursor lives (a second listing walk per folder, 2 to 4 s per 2,000 files on Android
+  16) and which was not tried: the operator's choice whether it is worth it.
+- **D-T14-18** (stranger B) The subtitle counts folders too ("0 pictures · 1 folder" for a camera folder that holds
+  only a subfolder), so an empty-looking chosen folder says where its pictures are.
 
 ## 11. Contract change requests
 

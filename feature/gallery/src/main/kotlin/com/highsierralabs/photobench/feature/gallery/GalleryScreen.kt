@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,7 +44,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,7 +104,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.highsierralabs.photobench.ui.common.BenchIcons
 import com.highsierralabs.photobench.ui.common.PhotoBenchTheme
@@ -178,9 +179,11 @@ fun GalleryScreen(
     val pick = { launcher.launch(viewModel.pickerStart?.let(Uri::parse)) }
     val back = { if (!viewModel.back()) onBack() }
     BackHandler { back() }
-    LifecycleStartEffect(viewModel) {
+    // Every return to the screen (ON_RESUME, so also a return from a dialog or another app in front): the grant is checked
+    // and the open folder read again quietly (stranger's pass A).
+    LifecycleResumeEffect(viewModel) {
         viewModel.recheck()
-        onStopOrDispose { }
+        onPauseOrDispose { }
     }
 
     Surface(
@@ -298,11 +301,15 @@ private fun Browsing(
             trailing = if (wide) ({ SelectionButtons(selection, viewModel, onJoin, onClean) }) else null,
         )
     } else {
-        val subtitle = when {
-            !state.path.atRoot -> (listOf(state.rootName) + state.path.crumbs.map { it.name }).joinToString(" / ")
-            state.listing != null -> pluralStringResource(R.plurals.pb_gallery_count, state.listing.pictures.size, state.listing.pictures.size)
-            else -> null
+        // Stranger's pass B: the count of pictures, and of folders when there are any, in a subfolder as at the top; a
+        // subfolder also shows its path.
+        val listing = state.listing
+        val counts = listing?.let { l ->
+            val pictures = pluralStringResource(R.plurals.pb_gallery_count, l.pictures.size, l.pictures.size)
+            if (l.folders.isEmpty()) pictures else pictures + " · " + pluralStringResource(R.plurals.pb_gallery_folders, l.folders.size, l.folders.size)
         }
+        val path = if (state.path.atRoot) null else (listOf(state.rootName) + state.path.crumbs.map { it.name }).joinToString(" / ")
+        val subtitle = listOfNotNull(path, counts).joinToString(" · ").ifEmpty { null }
         PlainTopBar(state.folderName, subtitle, back) {
             TextButton(onClick = pick, modifier = Modifier.heightIn(min = 48.dp).testTag(GalleryTags.CHANGE_FOLDER)) {
                 Icon(painterResource(BenchIcons.Folder), contentDescription = null, modifier = Modifier.size(20.dp))
@@ -372,7 +379,7 @@ private fun SelectionTopBar(selection: Selection, onCancel: () -> Unit, trailing
 @Composable
 private fun SelectionButtons(selection: Selection, viewModel: GalleryViewModel, onJoin: (List<Uri>) -> Unit, onClean: (List<Uri>) -> Unit) {
     Button(
-        onClick = { onJoin(viewModel.selectedUris().map(Uri::parse)) },
+        onClick = { viewModel.selectedUris().takeIf { it.size in GalleryRules.JOIN_MIN..GalleryRules.JOIN_MAX }?.let { u -> onJoin(u.map(Uri::parse)) } },
         enabled = selection.canJoin,
         modifier = Modifier.heightIn(min = 48.dp).testTag(GalleryTags.JOIN),
     ) {
@@ -381,7 +388,7 @@ private fun SelectionButtons(selection: Selection, viewModel: GalleryViewModel, 
         Text(stringResource(R.string.pb_gallery_join))
     }
     FilledTonalButton(
-        onClick = { onClean(viewModel.selectedUris().map(Uri::parse)) },
+        onClick = { viewModel.selectedUris().takeIf { it.isNotEmpty() }?.let { u -> onClean(u.map(Uri::parse)) } },
         enabled = selection.canClean,
         modifier = Modifier.heightIn(min = 48.dp).testTag(GalleryTags.CLEAN),
     ) {
@@ -437,7 +444,7 @@ private fun Grid(listing: FolderListing, selection: Selection, viewModel: Galler
             items(listing.pictures, key = { "p:" + it.id }) { p ->
                 PictureTile(
                     entry = p,
-                    uri = remember(p.id) { Uri.parse(viewModel.documentUri(p.id)) },
+                    uri = remember(p.id) { viewModel.documentUri(p.id)?.let(Uri::parse) ?: Uri.EMPTY },
                     px = px,
                     number = selection.numberOf(p.id),
                     selecting = selection.active,
@@ -508,7 +515,6 @@ private fun PictureTile(
     }
     val label = if (number != null) stringResource(R.string.pb_gallery_picture_selected, entry.name, number) else stringResource(R.string.pb_gallery_picture_label, entry.name)
     val selectLabel = stringResource(R.string.pb_gallery_select_action)
-    val primary = MaterialTheme.colorScheme.primary
     Box(
         Modifier
             .aspectRatio(1f)
@@ -547,28 +553,43 @@ private fun PictureTile(
             )
         }
         if (number != null) {
-            Box(Modifier.matchParentSizeBorder(primary))
+            // Stranger's pass C: a selected tile is marked over the picture itself, the same in light and dark (the theme's
+            // greys were low contrast in dark): the picture dimmed, a thick white frame with a dark edge, a white badge.
+            Box(Modifier.fillMaxSize().background(SELECTED_SCRIM))
+            Box(Modifier.fillMaxSize().border(6.dp, SELECTED_EDGE, RoundedCornerShape(4.dp)))
+            Box(Modifier.fillMaxSize().padding(1.dp).border(4.dp, Color.White, RoundedCornerShape(3.dp)))
         }
         if (selecting) {
-            val badge = Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp)
+            val corner = Modifier.align(Alignment.TopEnd).padding(8.dp)
             if (number != null) {
-                Box(badge.background(primary, CircleShape), contentAlignment = Alignment.Center) {
+                // Review 13 #13: the badge grows with its number (two digits, large fonts) and stays one line: a circle for
+                // one digit at the normal size, a pill beyond.
+                Box(
+                    corner.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp)
+                        .background(Color.White, RoundedCornerShape(percent = 50))
+                        .border(2.dp, SELECTED_EDGE, RoundedCornerShape(percent = 50)),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         number.toString(),
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = SELECTED_EDGE,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.testTag(GalleryTags.number(entry.name)),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 6.dp).testTag(GalleryTags.number(entry.name)),
                     )
                 }
             } else {
-                Box(badge.background(Color.Black.copy(alpha = 0.25f), CircleShape).border(2.dp, Color.White, CircleShape))
+                Box(corner.size(28.dp).background(Color.Black.copy(alpha = 0.25f), CircleShape).border(2.dp, Color.White, CircleShape))
             }
         }
     }
 }
 
-private fun Modifier.matchParentSizeBorder(colour: Color): Modifier = this.fillMaxSize().border(3.dp, colour, RoundedCornerShape(4.dp))
+/** Selection marks drawn over pictures: the same in both themes, readable on light and dark pictures. */
+private val SELECTED_SCRIM = Color.Black.copy(alpha = 0.32f)
+private val SELECTED_EDGE = Color(0xFF1D242B)
 
 private fun typeLabel(entry: GalleryEntry): String = when (entry.mime.lowercase()) {
     "image/jpeg" -> "JPEG"
@@ -582,24 +603,34 @@ private fun typeLabel(entry: GalleryEntry): String = when (entry.mime.lowercase(
 
 @Composable
 private fun Viewer(pictures: List<GalleryEntry>, openId: String, viewModel: GalleryViewModel, onEdit: (Uri) -> Unit, onClean: (List<Uri>) -> Unit) {
-    val start = remember { pictures.indexOfFirst { it.id == openId }.coerceAtLeast(0) }
-    val pager = rememberPagerState(initialPage = start) { pictures.size }
     val currentPictures by rememberUpdatedState(pictures)
+    val currentOpen by rememberUpdatedState(openId)
+    // Review 13 #1: the page comes from the view model's open document, never from a saved page number: the pager's own
+    // saveable state would restore page n after a process death even when the folder's order changed meanwhile. Its
+    // page count and keys read the latest listing (a stale list once crashed the key lookup after a big refresh).
+    val pager = remember { PagerState(currentPage = pictures.indexOfFirst { it.id == openId }.coerceAtLeast(0)) { currentPictures.size } }
+    // Review 13 #3: after a new listing, back to the open document's page; the pager's own key lookup searches only a
+    // window around the old page and otherwise keeps the old number (another picture).
+    LaunchedEffect(pictures) {
+        val i = pictures.indexOfFirst { it.id == currentOpen }
+        if (i >= 0 && i != pager.currentPage) pager.scrollToPage(i)
+    }
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect { i -> currentPictures.getOrNull(i)?.let { viewModel.showInViewer(it.id) } }
     }
     LightStatusBars(false)
     var zoomed by remember { mutableStateOf(false) }
     val current = pictures.getOrNull(pager.currentPage) ?: pictures.first()
-    val uriOf = { e: GalleryEntry -> Uri.parse(viewModel.documentUri(e.id)) }
+    val uriOf = { e: GalleryEntry -> viewModel.documentUri(e.id)?.let(Uri::parse) }
     val frame = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val actions: @Composable () -> Unit = {
-        Button(onClick = { onEdit(uriOf(current)) }, modifier = Modifier.heightIn(min = 48.dp).testTag(GalleryTags.EDIT)) {
+        // Review 13 #8: a press that arrives after the folder was lost hands out nothing.
+        Button(onClick = { uriOf(current)?.let(onEdit) }, modifier = Modifier.heightIn(min = 48.dp).testTag(GalleryTags.EDIT)) {
             Icon(painterResource(BenchIcons.Markup), contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.size(8.dp))
             Text(stringResource(R.string.pb_gallery_edit))
         }
-        FilledTonalButton(onClick = { onClean(listOf(uriOf(current))) }, modifier = Modifier.heightIn(min = 48.dp).testTag(GalleryTags.CLEAN)) {
+        FilledTonalButton(onClick = { uriOf(current)?.let { onClean(listOf(it)) } }, modifier = Modifier.heightIn(min = 48.dp).testTag(GalleryTags.CLEAN)) {
             Icon(painterResource(BenchIcons.Clean), contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.size(8.dp))
             Text(stringResource(R.string.pb_gallery_remove_metadata))
@@ -607,7 +638,16 @@ private fun Viewer(pictures: List<GalleryEntry>, openId: String, viewModel: Gall
     }
     // The picture sits between the bars, so neither covers it. On a wide window (landscape) the two buttons join the top
     // bar and the picture gets the rest of the height.
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(frame).testTag(GalleryTags.VIEWER)) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            // Review 13 #11: a pointer node over the whole viewer, so a touch anywhere on it (its bars included) is a hit
+            // here and never reaches the grid composed underneath.
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+            .background(Color.Black)
+            .windowInsetsPadding(frame)
+            .testTag(GalleryTags.VIEWER),
+    ) {
         val wide = maxWidth > maxHeight && maxWidth >= 600.dp
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -624,12 +664,12 @@ private fun Viewer(pictures: List<GalleryEntry>, openId: String, viewModel: Gall
             }
             HorizontalPager(
                 state = pager,
-                key = { pictures[it].id },
+                key = { i -> currentPictures.getOrNull(i)?.id ?: "#$i" },
                 beyondViewportPageCount = 1,
                 userScrollEnabled = !zoomed,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             ) { i ->
-                val e = pictures[i]
+                val e = currentPictures.getOrNull(i) ?: return@HorizontalPager
                 ViewerPage(e, remember(e.id) { uriOf(e) }, onZoomed = { z -> if (i == pager.currentPage) zoomed = z })
             }
             if (!wide) {
@@ -649,13 +689,15 @@ private sealed interface PageImage {
 }
 
 @Composable
-private fun ViewerPage(entry: GalleryEntry, uri: Uri, onZoomed: (Boolean) -> Unit) {
+private fun ViewerPage(entry: GalleryEntry, uri: Uri?, onZoomed: (Boolean) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().testTag(GalleryTags.page(entry.name)), contentAlignment = Alignment.Center) {
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val context = LocalContext.current
-        val image by produceState<PageImage>(PageImage.Loading, uri, w, h) {
-            val b = GalleryImages.forScreen(context.contentResolver, uri, w, h)
+        // Review 13 #2: keyed on what changes with the file (its modified time, and its type), so a file replaced while
+        // it is open is decoded again instead of keeping the old pixels under the new date.
+        val image by produceState<PageImage>(PageImage.Loading, uri, w, h, entry.modified, entry.mime) {
+            val b = uri?.let { GalleryImages.forScreen(context.contentResolver, it, w, h) }
             if (b != null) GalleryProbe.viewerDecoded(entry.name, b.width, b.height)
             value = if (b != null) PageImage.Ready(b) else PageImage.Failed
         }

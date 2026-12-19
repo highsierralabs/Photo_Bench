@@ -3,7 +3,7 @@
     <!-- T14, the gallery (GL-2 to GL-8). -->
     <string name="pb_gallery_title">Gallery</string>
     <string name="pb_gallery_explain_title">Your gallery</string>
-    <string name="pb_gallery_explain_body">Choose one folder of pictures, such as your camera folder. The gallery shows the JPEG, PNG, WebP and HEIC pictures in it and in its subfolders.</string>
+    <string name="pb_gallery_explain_body">Choose one folder of pictures, such as your camera folder. The gallery shows the JPEG, PNG, WebP and HEIC pictures in it; its subfolders appear as folders you can open.</string>
     <string name="pb_gallery_explain_private">Photo Bench can only read the folder you choose. It never changes, moves or deletes anything in it, and it keeps nothing of it but the folder\'s address.</string>
     <string name="pb_gallery_choose">Choose a folder</string>
     <string name="pb_gallery_reason_grant">Photo Bench can no longer read “%1$s”: its access to the folder was removed. Choose the folder again.</string>
@@ -18,6 +18,10 @@
     <plurals name="pb_gallery_count">
         <item quantity="one">%1$d picture</item>
         <item quantity="other">%1$d pictures</item>
+    </plurals>
+    <plurals name="pb_gallery_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
     </plurals>
     <string name="pb_gallery_folder_label">Folder %1$s</string>
     <string name="pb_gallery_picture_label">%1$s</string>

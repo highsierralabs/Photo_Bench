@@ -10,15 +10,14 @@ import android.os.CancellationSignal
 import android.os.OperationCanceledException
 import android.provider.DocumentsContract
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * Pictures for the screen (GL-4, GL-7): thumbnails from the documents provider, held in a byte-bounded memory cache for the
@@ -37,24 +36,44 @@ internal object GalleryImages {
      * The tile's picture at about px by px: the provider's thumbnail where it offers one, else a sampled decode of the file
      * in memory. Null when neither works. Cancelling the caller (the tile left the screen) cancels the provider's call.
      */
-    suspend fun thumbnail(cr: ContentResolver, uri: Uri, entry: GalleryEntry, px: Int): Bitmap? = withContext(thumbDispatcher) {
-        val signal = CancellationSignal()
-        val hook = coroutineContext[Job]?.invokeOnCompletion { if (it != null) signal.cancel() }
-        try {
-            val fromProvider = if (entry.supportsThumbnail) {
-                try {
-                    DocumentsContract.getDocumentThumbnail(cr, uri, Point(px, px), signal)
-                } catch (e: OperationCanceledException) {
-                    throw CancellationException("tile left the screen")
-                } catch (e: Exception) {
-                    null
+    suspend fun thumbnail(cr: ContentResolver, uri: Uri, entry: GalleryEntry, px: Int): Bitmap? = thumbnailWith(
+        useProvider = entry.supportsThumbnail,
+        fetch = { signal -> DocumentsContract.getDocumentThumbnail(cr, uri, Point(px, px), signal) },
+        fallback = { decodeFitting(cr, uri, px, px, cover = true) },
+    )
+
+    /** [thumbnail] with the provider call and the fallback given (device cases hand in a slow provider). */
+    internal suspend fun thumbnailWith(useProvider: Boolean, fetch: (CancellationSignal) -> Bitmap?, fallback: () -> Bitmap?): Bitmap? =
+        withContext(thumbDispatcher) {
+            val signal = CancellationSignal()
+            coroutineScope {
+                // Review 13 #9: the provider call blocks this thread, so the signal is cancelled from a watcher that runs
+                // where the cancellation happens (Unconfined), the moment the tile's coroutine is cancelled; a completion
+                // handler would only run after the blocked call returned.
+                val watcher = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        signal.cancel()
+                    }
                 }
-            } else null
-            coroutineContext.ensureActive()
-            (fromProvider ?: decodeFitting(cr, uri, px, px, cover = true))?.also { dropGainmap(it) }        } finally {
-            hook?.dispose()
+                try {
+                    val fromProvider = if (useProvider) {
+                        try {
+                            fetch(signal)
+                        } catch (e: OperationCanceledException) {
+                            throw CancellationException("tile left the screen")
+                        } catch (e: Exception) {
+                            null
+                        }
+                    } else null
+                    ensureActive()
+                    (fromProvider ?: fallback())?.also { dropGainmap(it) }
+                } finally {
+                    watcher.cancel()
+                }
+            }
         }
-    }
 
     /**
      * The picture decoded to fit inside maxW x maxH (never enlarged), EXIF orientation applied by ImageDecoder, any gain map
@@ -63,14 +82,7 @@ internal object GalleryImages {
     fun decodeFitting(cr: ContentResolver, uri: Uri, maxW: Int, maxH: Int, cover: Boolean = false): Bitmap? = try {
         val source = ImageDecoder.createSource(cr, uri)
         ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-            val w = info.size.width
-            val h = info.size.height
-            if (w > 0 && h > 0) {
-                val sx = maxW.toDouble() / w
-                val sy = maxH.toDouble() / h
-                val s = min(1.0, if (cover) max(sx, sy) else min(sx, sy))
-                if (s < 1.0) decoder.setTargetSize(max(1, (w * s).roundToInt()), max(1, (h * s).roundToInt()))
-            }
+            GalleryRules.decodeTarget(info.size.width, info.size.height, maxW, maxH, cover)?.let { (tw, th) -> decoder.setTargetSize(tw, th) }
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }.also { dropGainmap(it) }
     } catch (e: CancellationException) {

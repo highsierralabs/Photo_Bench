@@ -46,6 +46,32 @@ internal object GalleryRules {
     /** The viewer's zoom limit, as a multiple of fit (§14.2, starting value). */
     const val MAX_ZOOM: Float = 3f
 
+    /**
+     * The size to decode a w x h picture at for a maxW x maxH box (never enlarged): fitting inside it, or with cover
+     * covering it (a square tile). Null when the picture is decoded as it is. A cover decode is also held to at most
+     * [COVER_MAX_AREA] times the box's area (review 13 #7: a 512 x 60,000 picture would otherwise be decoded whole for a
+     * 512 px tile), so an extreme aspect ratio gives a thin, bounded strip.
+     */
+    fun decodeTarget(w: Int, h: Int, maxW: Int, maxH: Int, cover: Boolean): Pair<Int, Int>? {
+        if (w <= 0 || h <= 0) return null
+        val sx = maxW.toDouble() / w
+        val sy = maxH.toDouble() / h
+        val s = kotlin.math.min(1.0, if (cover) kotlin.math.max(sx, sy) else kotlin.math.min(sx, sy))
+        val cap = COVER_MAX_AREA * maxW.toDouble() * maxH
+        if (cover && w * s * (h * s) > cap) {
+            val b = kotlin.math.sqrt(cap / (w.toDouble() * h))
+            return kotlin.math.max(1, kotlin.math.floor(w * b).toInt()) to kotlin.math.max(1, kotlin.math.floor(h * b).toInt())
+        }
+        if (s >= 1.0) return null
+        return kotlin.math.max(1, kotlin.math.round(w * s).toInt()) to kotlin.math.max(1, kotlin.math.round(h * s).toInt())
+    }
+
+    /** A cover decode holds at most this many times the box's pixels (4 MB for a 512 px tile). */
+    const val COVER_MAX_AREA: Double = 4.0
+
+    /** Review 13 #5: at most this many selected ids go into saved state; a bigger selection is not restored. */
+    const val SAVED_SELECTION_MAX: Int = 500
+
     fun isPicture(mime: String?): Boolean {
         val m = mime?.substringBefore(';')?.trim()?.lowercase() ?: return false
         return m in PICTURE_TYPES
