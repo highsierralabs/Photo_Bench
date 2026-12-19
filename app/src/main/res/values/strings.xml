@@ -39,7 +39,7 @@
 
     <string name="about_title">About Photo Bench</string>
     <string name="about_what_heading">What it does</string>
-    <string name="about_what">Photo Bench crops, turns, flips, straightens, resizes and marks up a picture, joins two to nine pictures into one, and removes metadata. Every saved picture is a new file in Pictures/Photo Bench. Your originals are never changed.</string>
+    <string name="about_what">Photo Bench shows the pictures of a folder you choose in its gallery, crops, turns, flips, straightens, resizes and marks up a picture, joins two to nine pictures into one, and removes metadata. Every saved picture is a new file in Pictures/Photo Bench. Your originals are never changed.</string>
     <string name="about_privacy_heading">Privacy</string>
     <string name="about_privacy_network">Photo Bench has no network permission and cannot connect to the internet.</string>
     <string name="about_privacy_sees">It sees only the pictures you choose in it or share to it, and the one folder you choose for its gallery, which it can only read. It asks for no storage or photo permission. The gallery keeps nothing of that folder but its address: its thumbnails are held in memory only.</string>
