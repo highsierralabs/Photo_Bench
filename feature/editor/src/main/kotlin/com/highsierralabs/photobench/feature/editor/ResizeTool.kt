@@ -35,6 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import com.highsierralabs.photobench.ui.common.toolPlacement
+import com.highsierralabs.photobench.ui.common.ToolPlacement
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
@@ -106,15 +109,19 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
         val doc = host.committed
         val base = doc.geometry.outputSize(doc.sourceSize)
         // The lock as the user last set it: a new form keeps it (E-4).
-        var lockChoice by rememberSaveable { mutableStateOf(doc.scaleX == doc.scaleY) }
+        // The stranger's pass on 1.4: the panel sits under the picture in portrait and beside it in landscape, a different
+        // place in the composition, so a rotation lost what was chosen and not applied. Explicit keys keep it (PL-4).
+        var lockChoice by rememberSaveable(key = "pb.resize.lockChoice") { mutableStateOf(doc.scaleX == doc.scaleY) }
         // A new crop or an applied scale starts the form again from the document.
-        var form by rememberSaveable(base, doc.scaleX, doc.scaleY, stateSaver = FormSaver) { mutableStateOf(ResizeForm.from(doc, lockChoice)) }
+        var form by rememberSaveable(base, doc.scaleX, doc.scaleY, stateSaver = FormSaver, key = "pb.resize.form") { mutableStateOf(ResizeForm.from(doc, lockChoice)) }
         // After Apply the picture looks the same (the fit hides a uniform scale): say what happened until the next typing (report 2.6).
         // It is the document Apply made, so the line shows only while that is the committed document, and goes for good when the
         // document becomes anything else: Reset, Undo, Redo or another commit (review round 1, number 10). Dropping it, not just
         // hiding it, keeps a Redo back to that document from bringing the line back.
         var applied by remember { mutableStateOf<EditDoc?>(null) }
         LaunchedEffect(doc) { if (applied != doc) applied = null }
+        val config = LocalConfiguration.current
+        val beside = toolPlacement(config.screenWidthDp.toFloat(), config.screenHeightDp.toFloat()) == ToolPlacement.BESIDE
         fun edit(next: ResizeForm) {
             form = next
             applied = null
@@ -150,14 +157,7 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
                     modifier = Modifier.testTag("pb.resize.apply"),
                 ) { Text(stringResource(CommonR.string.pb_apply)) }
             }
-            form.capNotice?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("pb.resize.capNotice"),
-                )
-            }
+            if (!beside) CapNotice(form)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberField(form.widthText, stringResource(R.string.pb_resize_width), "pb.resize.width", Modifier.weight(1f)) { edit(form.typeWidth(it)) }
                 Text("x", style = MaterialTheme.typography.bodyLarge)
@@ -205,6 +205,21 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
                     }
                 }
             }
+            // The stranger's pass on 1.4: beside the picture the panel grows downward, so a notice above the presets moved them
+            // under the finger; there it goes below them. Under the picture the panel grows upward, so above them it moves nothing.
+            if (beside) CapNotice(form)
+        }
+    }
+
+    @Composable
+    private fun CapNotice(form: ResizeForm) {
+        form.capNotice?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("pb.resize.capNotice"),
+            )
         }
     }
 

@@ -66,4 +66,57 @@ class ResizeEnlargePresetsTest {
             TestReport.line("T05 v1.4 second Apply: off after 150% on 1,001 x 2,000 (${d.outputPixelSize()})")
         }
     }
+
+    /** The stranger's pass on 1.4 (finding 3): a chosen preset not yet applied survives a rotation (PL-4). */
+    @Test
+    fun aChosenPresetSurvivesARotation() {
+        val d = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
+        try {
+            d.setOrientationNatural()
+            EditorRig("pb.tool" to "resize", "pb.size" to "1200x800").use { rig ->
+                rig.click("pb.resize.percent.50")
+                rig.settle(300)
+                assertEquals("Result: 600 x 400 px", rig.find("pb.resize.result").text)
+                d.setOrientationLeft()
+                rig.settle(1500)
+                TestReport.line("T05 v1.4 after rotation: ${rig.find("pb.resize.result").text}, % ${rig.find("pb.resize.percent").text}")
+                assertEquals("the chosen preset after a rotation", "Result: 600 x 400 px", rig.find("pb.resize.result").text)
+                assertEquals("50", rig.find("pb.resize.percent").text)
+                d.setOrientationNatural()
+                rig.settle(1500)
+                assertEquals("and back", "Result: 600 x 400 px", rig.find("pb.resize.result").text)
+            }
+        } finally {
+            d.setOrientationNatural()
+            d.unfreezeRotation()
+        }
+    }
+
+    /** The stranger's pass on 1.4 (finding 2): the cap notice appearing does not move the presets, under or beside the picture. */
+    @Test
+    fun theCapNoticeDoesNotMoveThePresets() {
+        val d = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
+        try {
+            for (turned in listOf(false, true)) {
+                EditorRig("pb.tool" to "resize", "pb.size" to "7000x7000", "pb.orientation" to if (turned) "landscape" else "portrait").use { rig ->
+                    val w = rig.device.displayWidth; val h = rig.device.displayHeight
+                    assertEquals("the host is not in the orientation asked", turned, w > h)
+                    rig.settle(800)
+                    val before = listOf(25, 100, 150, 200).map { rig.find("pb.resize.percent.$it").visibleBounds }
+                    rig.click("pb.resize.percent.125")
+                    rig.settle(500)
+                    val after = listOf(25, 100, 150, 200).map { rig.find("pb.resize.percent.$it").visibleBounds }
+                    // The notice is there (125% of 7,000 x 7,000 passes the 64 MP cap): beside the picture it is below the presets,
+                    // a short scroll of the side panel away.
+                    if (turned) { val p = after.last(); rig.device.swipe(p.centerX(), p.top, p.centerX(), p.top - 300, 20); rig.settle(500) }
+                    rig.find("pb.resize.capNotice")
+                    TestReport.line("T05 v1.4 cap notice ${if (turned) "beside" else "under"}: presets ${before.map { it.top }} -> ${after.map { it.top }}")
+                    assertEquals("the presets moved when the notice came (${if (turned) "landscape" else "portrait"})", before, after)
+                }
+            }
+        } finally {
+            d.setOrientationNatural()
+            d.unfreezeRotation()
+        }
+    }
 }
