@@ -72,6 +72,10 @@ class BackStackTest {
         assertEquals(BackAction.POP, BackStack.backAction(listOf(Route.HOME, Route.GALLERY, Route.JOIN, Route.EDITOR)))
         assertEquals(listOf(Route.JOIN, Route.EDITOR), BackStack.flowRoutes(listOf(Route.HOME, Route.GALLERY, Route.JOIN, Route.EDITOR)))
         assertEquals(Route.GALLERY, Route.ofCode("gallery"))
+        // Review round 1, number 4: a flow that cannot be restored leaves the home and the gallery under it.
+        assertEquals(listOf(Route.HOME, Route.GALLERY), BackStack.keepBase(listOf(Route.HOME, Route.GALLERY, Route.CLEAN)) { it })
+        assertEquals(listOf(Route.HOME), BackStack.keepBase(listOf(Route.HOME, Route.EDITOR, Route.CLEAN)) { it })
+        assertEquals(emptyList<Route>(), BackStack.keepBase(listOf(Route.EDITOR)) { it })
     }
 
     @Test fun editorGuard() {

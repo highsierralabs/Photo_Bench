@@ -36,6 +36,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -72,6 +74,9 @@ object AppTags {
 
     /** (v1.4, GL-1) The home's "Open gallery", above "Edit a picture". */
     const val OPEN_GALLERY = "pb.home.openGallery"
+
+    /** (v1.4) The cover over the gallery while a picture from it is copied in. */
+    const val GALLERY_BUSY = "pb.gallery.busyCover"
     const val OPEN_SEVERAL = "pb.home.openSeveral"
     const val REMOVE_METADATA = "pb.home.removeMetadata"
     const val HELP = "pb.home.help"
@@ -163,8 +168,15 @@ private fun GalleryRoute(app: AppViewModel) {
             onJoin = { app.onGalleryJoin(it) },
             onClean = { app.onGalleryClean(it) },
         )
-        // Opening a picture from the gallery copies it into a session first: say so over the gallery.
+        // Opening a picture from the gallery copies it into a session first: say so over the gallery. Review round 1, number
+        // 10: meanwhile the gallery takes no touch and no Back, so the selection or the viewer it opened from stays as it was.
         app.busy?.let { text ->
+            BackHandler(enabled = true) {}
+            Box(
+                Modifier.fillMaxSize().testTag(AppTags.GALLERY_BUSY).pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+                },
+            )
             Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.align(Alignment.Center).testTag(AppTags.BUSY)) {
                 Column(Modifier.padding(20.dp)) {
                     Text(text, style = MaterialTheme.typography.bodyMedium)

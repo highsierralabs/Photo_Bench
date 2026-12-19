@@ -103,11 +103,10 @@ class GalleryThroughTheAppTest {
         assertEquals("Back from the editor's first screen", listOf(Route.HOME, Route.GALLERY), routes())
         assertNull("the flow ended", E2E.app().sessionForTest)
 
-        // The viewer is still open where the user left it; Back closes it inside the gallery.
-        if (E2E.has(GalleryTags.VIEWER, 2000)) {
-            E2E.device.pressBack()
-            E2E.settle(600)
-        }
+        // The viewer is still open where the user left it (review round 1, C2: required); Back closes it inside the gallery.
+        assertTrue("the viewer did not come back after the editor", E2E.has(GalleryTags.VIEWER, 3000))
+        E2E.device.pressBack()
+        E2E.settle(600)
         assertEquals(Route.GALLERY, E2E.top())
 
         // GL-5: a selection of three, in the order picked, opens a join in that order.
@@ -129,6 +128,12 @@ class GalleryThroughTheAppTest {
         E2E.tap(GalleryTags.CLEAN)
         E2E.waitForRoute(Route.CLEAN, 60_000)
         assertEquals(listOf(Route.HOME, Route.GALLERY, Route.CLEAN), routes())
+        // Review round 1, C3: the real clean flow took in the three pictures (the session holds them).
+        val until = android.os.SystemClock.uptimeMillis() + 30_000
+        while (android.os.SystemClock.uptimeMillis() < until && (E2E.app().flowForTest?.clean?.size ?: 0) < 3) E2E.settle(300)
+        val taken = E2E.app().flowForTest!!.clean.map { it.displayName }
+        TestReport.line("T10 v1.4: clean flow took $taken")
+        assertEquals("the clean flow's pictures", listOf("pbtest_g3.png", "pbtest_g1.png", "pbtest_g2.png"), taken)
         E2E.device.pressBack()
         E2E.waitForRoute(Route.GALLERY)
 

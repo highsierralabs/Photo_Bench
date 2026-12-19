@@ -114,6 +114,12 @@ object BackStack {
     /** The routes that are not part of a flow: the home, the help screen and (v1.4) the gallery. */
     fun isBase(route: Route): Boolean = route == Route.HOME || route == Route.ABOUT || route == Route.GALLERY
 
+    /**
+     * (v1.4, review round 1, number 4) What a stack keeps when its flow cannot be restored: its routes that are not part of a
+     * flow (the home, and the gallery a flow was opened from, with their saved state), or the home alone.
+     */
+    fun <T> keepBase(items: List<T>, route: (T) -> Route): List<T> = items.filter { isBase(route(it)) && route(it) != Route.ABOUT }
+
     /** The flow's routes: everything above the home (and the gallery). */
     fun flowRoutes(routes: List<Route>): List<Route> = routes.filter { !isBase(it) }
 }

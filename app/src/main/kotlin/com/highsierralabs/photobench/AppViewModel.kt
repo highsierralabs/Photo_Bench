@@ -122,7 +122,8 @@ class AppViewModel(private val handle: SavedStateHandle, private val app: PhotoB
                 app.writer.delete(id)
                 clearFlowState()
                 origin = Origin.HOME
-                setStack(listOf(newItem(Route.HOME)), null)
+                // Review round 1, number 4: the gallery a flow was opened from survives a flow that cannot be restored.
+                setStack(BackStack.keepBase(items) { it.route }.ifEmpty { listOf(newItem(Route.HOME)) }, restored)
                 messages += AppMessage.error(app.getString(R.string.msg_not_restored))
             } else {
                 session = id
