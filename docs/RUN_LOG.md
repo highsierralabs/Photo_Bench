@@ -1442,3 +1442,28 @@ Asked whether to release both as 1.3.2 and push: "Yes".
 - Not done: review, stranger's pass, tablet and Android 10 smoke, new stills, a real device.
 - Released as `docs/release/photo-bench-1.3.2.apk` (3,282,795 bytes, SHA-256
   `d40ca13884c81469382d0b3c9f4d112b02c4cfa93e5f38d4bef3c92bb5ab4296`), tag `photo-bench-v1.3.2`, pushed at the operator's word.
+
+### Version 1.3.3 (2026-12-19)
+
+The operator, after 1.3.2: "One more small fix to the metadata page. If the user selects
+more than one image, after the images load and their metadata information is displayed, the
+user should be able to deselect an image from the list if it doesn't contain metadata or
+they don't want to erase the metadata for that selected image."
+
+Shown the change, with every picture starting ticked as a decision made for them, the
+operator answered: "Make the pictures with nothing to remove start unticked." Asked whether
+to release both as 1.3.3 and push: "Yes".
+
+- The box (T09, `7a23c2a`): "Clean this picture" on each JPEG, PNG and WebP card once read,
+  when more than one picture is open; a picture with nothing to remove ("Carries no
+  metadata" or "Carries nothing to remove") starts unticked; the user's choices win and are
+  kept across process death. Decisions made for the operator: a HEIC card gets no second box
+  (its "Make a JPEG copy" box, off by default, already chooses); a single picture has no
+  box and is cleaned as before; the notes count only ticked pictures.
+- Version 1.3.3, versionCode 7 (`608f648`). Gate over it: PASS (14 min 06 s, 819 JVM tests,
+  every module's device cases, both restore checks). Release checks for 1.3.2 then 1.3.3
+  over it, four PASS lines each, first install time kept; `release-check --selftest` 35 of 35.
+- Not done: review, stranger's pass, tablet and Android 10 smoke, new stills, TalkBack, a
+  real device.
+- Released as `docs/release/photo-bench-1.3.3.apk` (3,282,799 bytes, SHA-256
+  `2679ba487f770ab6953ba19ef475b9668cee8be8759e8c121e60733494d25c66`), tag `photo-bench-v1.3.3`, pushed at the operator's word.
