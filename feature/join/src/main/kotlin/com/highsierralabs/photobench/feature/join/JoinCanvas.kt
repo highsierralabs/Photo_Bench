@@ -10,7 +10,16 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.highsierralabs.photobench.contracts.ToolFrame
 import com.highsierralabs.photobench.ui.common.BenchIcons
+import com.highsierralabs.photobench.ui.common.Loupe
+import com.highsierralabs.photobench.ui.common.LoupeDetail
+import com.highsierralabs.photobench.ui.common.LoupeLine
+import com.highsierralabs.photobench.ui.common.drawLoupe
+import com.highsierralabs.photobench.ui.common.rememberLoupe
+import com.highsierralabs.photobench.ui.common.rememberLoupeDetail
+import com.highsierralabs.photobench.ui.common.R as UiR
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.fillMaxSize
@@ -96,6 +105,10 @@ internal fun JoinViewport(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val addNow by rememberUpdatedState(onAddRequested)
     val display = vm.display
+    // The crop magnifier on a dragged trim handle (ED-11): T13's loupe, drawn in this canvas's draw phase.
+    val loupe = rememberLoupe()
+    val detail = rememberLoupeDetail(vm.services.imaging)
+    val loupeScene = remember(vm, detail) { CutLoupeScene(vm, detail) }
     ZoomableViewport(
         state = state,
         contentSize = display.frame.canvas,
@@ -104,7 +117,9 @@ internal fun JoinViewport(
             .onGloballyPositioned { val p = it.positionInWindow(); vm.viewportOrigin = Vec2(p.x.toDouble(), p.y.toDouble()) },
         draw = { m ->
             vm.lastContentToScreen = m
-            drawJoin(vm, vm.display, m, density, primary, onPrimary)
+            val d = vm.display
+            drawJoin(vm, d, m, density, primary, onPrimary)
+            loupeScene.draw(this, loupe, d, m)
         },
         // A commit (a gap, a trim, a swap) changes the canvas: the zoomed view stays where the user was working (T11).
         refitOnContentChange = false,
@@ -113,6 +128,8 @@ internal fun JoinViewport(
             controller.density = density
             controller.onAdd = { addNow() }
             controller.onLift = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+            controller.onCutMove = { loupeScene.requestDetail(loupe) }
+            controller.onCutEnd = { detail.clear() }
             controller.onHint = {
                 scope.launch {
                     vm.showHint = true
@@ -173,17 +190,75 @@ internal fun JoinViewport(
             // Handles with no room on screen are neither drawn nor active; the screen says to zoom in (v1.1 fixes, R1).
             val dropped = controller.dropped()
             SideEffect { vm.handlesDropped = dropped }
-            // Part 2's seam (ED-11): the loupe goes here, over the gesture surface, while vm.cutDrag != null, at the finger
-            // vm.cutFinger, focused on CutGeometry.focus(...) with the cut edge's line kind, drawing what drawJoin draws.
             if (vm.cutWaiting) CutButtons(vm, controller, state)
         },
     )
 }
 
 /**
+ * The loupe on a dragged trim handle (ED-11, `architecture.md` §12.1), with its scene and detail lambdas made once (no
+ * allocation per frame). While a cut's drag is in progress it draws T13's loupe at the finger ([JoinViewModel.cutFinger]),
+ * focused on the cut line level with the finger ([CutGeometry.focus]), with the line kind of the cut's edge. The scene is the
+ * canvas as drawn without the screen's chrome (background and pictures; no handles, labels, selection or buttons); the detail
+ * lambda draws the sharper region of the committed join ([JoinViewModel.joinEditDoc], OUTPUT frame = canvas px) and then the
+ * shade, so the shade reads over the detail too.
+ */
+internal class CutLoupeScene(private val vm: JoinViewModel, private val detail: LoupeDetail) {
+    private var d: Display? = null
+    private var toScreen: Affine = Affine.IDENTITY
+
+    private val scene: DrawScope.() -> Unit = { d?.let { drawJoinPictures(vm, it, toScreen) } }
+    private val overScene: DrawScope.() -> Unit = {
+        detail.draw(this, toScreen)
+        d?.let { drawCutShade(vm, it, toScreen) }
+    }
+
+    /** In the viewport's draw phase, after the join: the loupe while a cut is dragged, else nothing. Returns its centre or null. */
+    fun draw(scope: DrawScope, loupe: Loupe, display: Display, frameToScreen: Affine): Offset? {
+        val c = drawIfDragging(scope, loupe, display, frameToScreen)
+        val was = vm.lastLoupeCentre
+        if (c == null) {
+            if (was != null) vm.lastLoupeCentre = null
+        } else if (was == null || was.x != c.x.toDouble() || was.y != c.y.toDouble()) {
+            vm.lastLoupeCentre = Vec2(c.x.toDouble(), c.y.toDouble())
+        }
+        return c
+    }
+
+    private fun drawIfDragging(scope: DrawScope, loupe: Loupe, display: Display, frameToScreen: Affine): Offset? {
+        val cut = vm.cut ?: return null
+        if (vm.cutDrag == null) return null
+        val f = vm.cutFinger ?: return null
+        val m = display.drawnToFrame then frameToScreen
+        val focus = CutGeometry.focus(display.drawn, cut, m, f) ?: return null
+        d = display
+        toScreen = m
+        val line = if (CutGeometry.isVertical(cut.edge)) LoupeLine.Vertical else LoupeLine.Horizontal
+        return scope.drawLoupe(loupe, Offset(f.x.toFloat(), f.y.toFloat()), Offset(focus.x.toFloat(), focus.y.toFloat()), line, detail = overScene, scene = scene)
+    }
+
+    /**
+     * On each move of a cut's drag: ask for the sharper copy around the focus, of the committed join (which does not change
+     * during the drag), unless the cell's preview is already sharp enough at the loupe's scale.
+     */
+    fun requestDetail(loupe: Loupe) {
+        val cut = vm.cut ?: return
+        val f = vm.cutFinger ?: return
+        val m = vm.lastContentToScreen
+        val inv = m.inverse() ?: return
+        val layout = vm.layoutOf(vm.committed)
+        val focus = CutGeometry.focusInCanvas(layout, cut, inv.mapPoint(f)) ?: return
+        val c = vm.committed.cells.getOrNull(cut.cell) ?: return
+        val long = max(c.source.size.width, c.source.size.height)
+        val host = CutGeometry.hostScale(layout, cut, long, vm.previewSide(vm.committed.cells.size))
+        detail.request(vm.joinEditDoc(), ToolFrame.OUTPUT, focus, m.sx, loupe, hostScale = host)
+    }
+}
+
+/**
  * The X and the checkmark of a pending cut (JN-9), side by side above its handle and kept inside the viewport
- * ([CutGeometry.buttons]). 48 dp each, labelled for TalkBack; filled, so they read on any picture. The icons are the set's
- * Close and Check until T13's accept and drop icons land (part 2).
+ * ([CutGeometry.buttons]). 48 dp each, labelled for TalkBack ("Cancel cut", "Apply cut", ui/common's strings); filled, so
+ * they read on any picture. Icons: the set's Drop and Accept (T13, v1.2).
  */
 @Composable
 private fun CutButtons(vm: JoinViewModel, controller: GestureController, state: ViewportState) {
@@ -203,11 +278,11 @@ private fun CutButtons(vm: JoinViewModel, controller: GestureController, state: 
         FilledTonalIconButton(
             onClick = vm::dropCut,
             modifier = Modifier.size(CUT_BUTTON_DP.dp).shadow(3.dp, CircleShape).testTag(JoinTags.CUT_CANCEL),
-        ) { Icon(painterResource(BenchIcons.Close), JoinWords.CUT_CANCEL) }
+        ) { Icon(painterResource(BenchIcons.Drop), stringResource(UiR.string.pb_cancel_cut)) }
         FilledIconButton(
             onClick = controller::applyCut,
             modifier = Modifier.size(CUT_BUTTON_DP.dp).shadow(3.dp, CircleShape).testTag(JoinTags.CUT_APPLY),
-        ) { Icon(painterResource(BenchIcons.Check), JoinWords.CUT_APPLY) }
+        ) { Icon(painterResource(BenchIcons.Accept), stringResource(UiR.string.pb_apply_cut)) }
     }
 }
 
@@ -261,6 +336,10 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
     var onAdd: () -> Unit = {}
     var onLift: () -> Unit = {}
     var onHint: () -> Unit = {}
+
+    /** A cut's drag moved (the loupe asks for its sharper copy); it ended or was cancelled (the loupe lets it go). */
+    var onCutMove: () -> Unit = {}
+    var onCutEnd: () -> Unit = {}
     private var kind: GestureKind? = null
     private var dragHandle: JoinHandle? = null
 
@@ -381,6 +460,7 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
                 val delta = if (h.edge == Edge.LEFT || h.edge == Edge.RIGHT) d.x / s else d.y / s
                 vm.cutFinger = at
                 vm.dragCut(delta)
+                onCutMove()
             }
             GestureKind.FILL -> vm.fillDrag?.let { vm.proposal = it.update(d.x / s, d.y / s) }
             GestureKind.REORDER -> vm.lift?.let { vm.lift = it.copy(at = at, target = cellUnder(at)) }
@@ -391,7 +471,10 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
     private fun end(at: Vec2) {
         when (kind) {
             // JN-9: the lift leaves the cut pending (X and the checkmark), or nothing when it cuts nothing.
-            GestureKind.HANDLE -> vm.endCut()
+            GestureKind.HANDLE -> {
+                vm.endCut()
+                onCutEnd()
+            }
             GestureKind.FILL -> {
                 val p = vm.proposal
                 vm.fillDrag = null
@@ -410,6 +493,7 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
     }
 
     private fun cancel() {
+        if (kind == GestureKind.HANDLE) onCutEnd()
         vm.cancelGesture()
         kind = null
         dragHandle = null
@@ -499,6 +583,29 @@ private fun contrastOn(argb: Int): Color {
     return if (l > 140) Color(0xFF5F6368) else Color(0xFFDADCE0)
 }
 
+/** The shade of a pending cut (JN-9) on the committed layout; toScreen: drawn canvas px to this scope's px. */
+internal fun DrawScope.drawCutShade(vm: JoinViewModel, d: Display, toScreen: Affine) {
+    val cut = vm.cut ?: return
+    val r = CutGeometry.shade(d.drawn, cut) ?: return
+    val s = toScreen.mapRect(r)
+    drawRect(argbColor(JoinColours.CUT_SHADE), s.offset(), s.size())
+}
+
+/**
+ * The join's pictures as the screen draws them, without any of the screen's chrome (no hairline, "+", handles, labels or
+ * selection): the background over the canvas, then each picture. The loupe's scene (ED-11); it depends on nothing but the
+ * map, not on this scope's size.
+ */
+internal fun DrawScope.drawJoinPictures(vm: JoinViewModel, d: Display, toScreen: Affine) {
+    val doc = vm.shown
+    val canvasRect = toScreen.mapRect(RectD.of(d.drawn.canvas))
+    drawRect(argbColor(doc.background), canvasRect.offset(), canvasRect.size())
+    for (p in d.drawn.cells) {
+        val cell = doc.cells.getOrNull(p.index) ?: continue
+        drawPicture(vm.previews[cell.source.key], p.src, toScreen.mapRect(p.dst.toRectD()))
+    }
+}
+
 private fun DrawScope.drawJoin(vm: JoinViewModel, d: Display, frameToScreen: Affine, density: Float, primary: Color, onPrimary: Color) {
     val doc = vm.shown
     val toScreen = d.drawnToFrame then frameToScreen
@@ -539,12 +646,7 @@ private fun DrawScope.drawJoin(vm: JoinViewModel, d: Display, frameToScreen: Aff
     }
     // The cut (JN-9): the part it would remove, shaded on the committed layout from the cell's edge to the cut line.
     val cut = vm.cut
-    if (cut != null) {
-        CutGeometry.shade(d.drawn, cut)?.let { r ->
-            val s = toScreen.mapRect(r)
-            drawRect(argbColor(JoinColours.CUT_SHADE), s.offset(), s.size())
-        }
-    }
+    drawCutShade(vm, d, toScreen)
     // The empty-space preview: hatched strips where bands were found.
     vm.panel?.let { panel -> drawBands(vm, panel, d.drawn, toScreen, density, primary) }
     // Selection, or the swap partner to choose.

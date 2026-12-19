@@ -67,7 +67,10 @@ class JoinCutTest {
             val outside = Vec2(left.left + 150.0, cy)
             val other = centreOf(l0.cells.first { it.index == 1 }.dst)
             val before = listOf(inShade, outside, other).map { host.colourOnScreen(shot0, it) }
-            shot0.recycle()
+            // Where the loupe is read (viewport px), found during the held drag.
+            var loupeX = 0.0
+            var loupeProbeY = 0.0
+            var loupeReport = ""
 
             // 1. A held drag: nothing moves or resizes, the part to cut is shaded.
             val h = host.handle(HandleKind.SEAM, 0, Edge.RIGHT)
@@ -84,17 +87,43 @@ class JoinCutTest {
                 assertEquals("the layout on screen is the committed one", l0, host.onMain { vm.layoutOf(vm.shown) })
                 val held = screenRects(host)
                 for (i in rects0.indices) assertRectNear("cell $i on screen during the held drag", rects0[i], held[i])
+                // The viewport as drawn, with the loupe in it (the loupe draws over the canvas while the finger is down).
                 val shot1 = host.viewport(rule)
                 during = listOf(inShade, outside, other).map { host.colourOnScreen(shot1, it) }
-                shot1.recycle()
                 assertTrue("the part to cut is darker: %08x -> %08x".format(before[0], during[0]), luma(during[0]) < 0.6 * luma(before[0]))
                 assertColour("the rest of the left card is as it was", during[1], before[1])
                 assertColour("the right card is as it was", during[2], before[2])
+                // ED-11: the loupe, up and left of the finger, with the cut line at its centre: its light line there, the
+                // picture that stays just left of it and the shaded part just right (magnified 3x about the line).
+                val lc = host.onMain { vm.lastLoupeCentre }
+                val f = host.onMain { vm.cutFinger }
+                assertNotNull("a loupe is drawn during the held drag", lc)
+                assertTrue("up and left of the finger $f: $lc", lc!!.x < f!!.x && lc.y < f.y)
+                val dens = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+                loupeProbeY = lc.y - 25 * dens
+                loupeX = lc.x
+                val side = 6.0 * dens
+                val onLine = at(shot1, lc.x.toInt(), loupeProbeY.toInt())
+                val leftOf = at(shot1, (lc.x - side).toInt(), loupeProbeY.toInt())
+                val rightOf = at(shot1, (lc.x + side).toInt(), loupeProbeY.toInt())
+                shot1.recycle()
+                assertTrue("the loupe's line at its centre is light: %08x".format(onLine), luma(onLine) > 230)
+                assertColour("left of the loupe's line: the picture that stays", leftOf, before[1])
+                assertColour("right of the loupe's line: the shaded part to cut", rightOf, during[0])
+                loupeReport = "the loupe at (%.0f, %.0f) up and left of the finger at (%.0f, %.0f): %08x | %08x | %08x across its line".format(lc.x, lc.y, f.x, f.y, leftOf, onLine, rightOf)
             } finally {
                 // Always lift: a pointer left down makes the next injected stream refused (seen once on phone3).
                 finger.up()
             }
             host.settle()
+            assertNull("no loupe after the lift", host.onMain { vm.lastLoupeCentre })
+            val shot2 = host.viewport(rule)
+            val after = at(shot2, loupeX.toInt(), loupeProbeY.toInt())
+            val at0 = at(shot0, loupeX.toInt(), loupeProbeY.toInt())
+            shot2.recycle()
+            shot0.recycle()
+            assertColour("the loupe is gone from the screen after the lift", after, at0)
+            TestReport.line("ED-11: $loupeReport; gone after the lift")
 
             // 2. After the lift: the X and the checkmark above the handle; the doc still unchanged.
             assertTrue("the cut waits", host.onMain { vm.cutWaiting })

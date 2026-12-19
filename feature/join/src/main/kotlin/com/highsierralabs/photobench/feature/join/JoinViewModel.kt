@@ -20,6 +20,7 @@ import com.highsierralabs.photobench.core.join.Seam
 import com.highsierralabs.photobench.core.join.layout
 import com.highsierralabs.photobench.core.join.seams
 import com.highsierralabs.photobench.core.model.Affine
+import com.highsierralabs.photobench.core.model.EditDoc
 import com.highsierralabs.photobench.core.model.GridMode
 import com.highsierralabs.photobench.core.model.History
 import com.highsierralabs.photobench.core.model.JoinDoc
@@ -129,6 +130,9 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     @Volatile internal var lastContentToScreen: Affine = Affine.IDENTITY
     @Volatile internal var viewportOrigin: Vec2 = Vec2.ZERO
 
+    /** For device tests: the loupe's centre in viewport px as last drawn (ED-11), null when no loupe is drawn. */
+    @Volatile internal var lastLoupeCentre: Vec2? = null
+
     private var grids: Map<String, Pixels> = emptyMap()
     private var panelJob: Job? = null
     private var cachedDoc: JoinDoc? = null
@@ -203,10 +207,42 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     internal val canNext: Boolean get() = !applying && !locked
 
     /**
-     * Part 2's seam: the Preview button (ED-10) is offered when this is true. It shows the join as it stands, with no
-     * pending cut (architecture.md §12.1), and is one of the controls a pending cut disables.
+     * The Preview button (ED-10) is offered when this is true: a laid-out join, no pending cut (it shows the join as it
+     * stands, architecture.md §12.1), the "Trim empty space" panel closed and nothing measuring.
      */
-    internal val canPreview: Boolean get() = !locked && panel == null && !applying
+    internal val canPreview: Boolean get() = !locked && panel == null && !applying && !layoutOf(committed).canvas.isEmpty
+
+    /**
+     * The Preview page is open (ED-10). Held here only, not in saved state: a rotation keeps it open (back at fit), process
+     * death forgets it (PL-4). Opening and closing change nothing in the join or its history.
+     */
+    internal var previewOpen by mutableStateOf(false)
+        private set
+
+    internal fun openPreview() {
+        if (canPreview) previewOpen = true
+    }
+
+    internal fun closePreview() {
+        previewOpen = false
+    }
+
+    private var editDocFor: JoinDoc? = null
+    private var editDoc: EditDoc? = null
+
+    /**
+     * The committed join as a picture source with identity geometry: what Next hands the editor (JN-5, the app's
+     * `SourceRef.Join(doc, layout(doc))`), what Preview shows and what the loupe's sharper detail is rendered from. Never the
+     * pending cut. Cached per committed doc, so a drag sees one value.
+     */
+    internal fun joinEditDoc(): EditDoc {
+        val doc = committed
+        editDoc?.let { if (editDocFor == doc) return it }
+        val e = EditDoc.unedited(SourceRef.Join(doc, layoutOf(doc)))
+        editDocFor = doc
+        editDoc = e
+        return e
+    }
 
     /** Back (the top bar's and the system's): with a cut pending it drops the cut and stays; else it leaves. */
     internal fun back(onBack: () -> Unit) {
@@ -221,7 +257,7 @@ class JoinViewModel internal constructor(internal val services: Services, initia
      * own handle can be taken (the others are hidden), and the drag starts from that cut. False when refused.
      */
     internal fun beginCut(h: JoinHandle, anchor: Vec2, keepCanvasPx: Double, density: Float): Boolean {
-        if (panel != null || cutDrag != null) return false
+        if (panel != null || cutDrag != null || previewOpen) return false
         val doc = committed
         val c = doc.cells.getOrNull(h.cell) ?: return false
         val pending = cut

@@ -137,24 +137,44 @@ internal object CutGeometry {
     }
 
     /**
-     * The pending handle on screen: on the cut line at the anchor's place, [HandlePlacement.INSET_DP] inside the part that
-     * stays, as a seam handle sits on its edge. canvasToScreen: the viewport's map (a scale and a translation).
+     * The pending handle on screen: centred on the cut line, at the anchor's place along it (v1.2 part 2: in part 1 it sat
+     * [HandlePlacement.INSET_DP] inside the part that stays, so the pill and the shade's edge did not line up; the pill is
+     * what a user lines up). canvasToScreen: the viewport's map (a scale and a translation).
      */
     fun handle(layout: JoinLayout, cut: PendingCut, canvasToScreen: Affine, density: Float): JoinHandle? {
         val p = linePoint(layout, cut) ?: return null
-        val c = canvasToScreen.mapPoint(p) + inward(cut.edge) * (HandlePlacement.INSET_DP * density).toDouble()
-        return JoinHandle(cut.kind, cut.cell, cut.edge, c, cut.edge == Edge.LEFT || cut.edge == Edge.RIGHT, cut.lengthDp * density)
+        val c = canvasToScreen.mapPoint(p)
+        return JoinHandle(cut.kind, cut.cell, cut.edge, c, isVertical(cut.edge), cut.lengthDp * density)
     }
 
+    /** Whether the edge (so the cut line and the loupe's line) runs top to bottom: LEFT and RIGHT. */
+    fun isVertical(edge: Edge): Boolean = edge == Edge.LEFT || edge == Edge.RIGHT
+
     /**
-     * For the loupe (ED-11, part 2): the point of the cut line level with the finger, in viewport px (for a LEFT or RIGHT
-     * edge the line's x at the finger's y; for TOP or BOTTOM the line's y at the finger's x). The loupe's line kind is the
-     * edge's: vertical for LEFT and RIGHT, horizontal for TOP and BOTTOM.
+     * For the loupe (ED-11): the point of the cut line level with the finger, in viewport px (for a LEFT or RIGHT edge the
+     * line's x at the finger's y; for TOP or BOTTOM the line's y at the finger's x). The loupe's line kind is the edge's:
+     * vertical for LEFT and RIGHT, horizontal for TOP and BOTTOM.
      */
     fun focus(layout: JoinLayout, cut: PendingCut, canvasToScreen: Affine, finger: Vec2): Vec2? {
         val p = linePoint(layout, cut) ?: return null
         val s = canvasToScreen.mapPoint(p)
-        return if (cut.edge == Edge.LEFT || cut.edge == Edge.RIGHT) Vec2(s.x, finger.y) else Vec2(finger.x, s.y)
+        return if (isVertical(cut.edge)) Vec2(s.x, finger.y) else Vec2(finger.x, s.y)
+    }
+
+    /** The same point in canvas px (the join's OUTPUT frame: what the loupe's sharper detail is asked for), [fingerCanvas] in canvas px. */
+    fun focusInCanvas(layout: JoinLayout, cut: PendingCut, fingerCanvas: Vec2): Vec2? {
+        val at = line(layout, cut) ?: return null
+        return if (isVertical(cut.edge)) Vec2(at, fingerCanvas.y) else Vec2(fingerCanvas.x, at)
+    }
+
+    /**
+     * The screen's own copy of the cut cell, in preview px per canvas px: the preview's px per source px (its long side,
+     * capped at the source's) over [scale]. The loupe asks for nothing sharper when its scale is within this.
+     */
+    fun hostScale(layout: JoinLayout, cut: PendingCut, sourceLongSide: Int, previewLongSide: Int): Double? {
+        val s = scale(layout, cut.cell, cut.edge)
+        if (!(s > 0.0) || sourceLongSide <= 0) return null
+        return min(1.0, previewLongSide.toDouble() / sourceLongSide) / s
     }
 
     /**

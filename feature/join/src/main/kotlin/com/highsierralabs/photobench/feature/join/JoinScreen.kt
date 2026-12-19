@@ -64,6 +64,9 @@ import com.highsierralabs.photobench.ui.common.BenchScaffold
 import com.highsierralabs.photobench.ui.common.CapSubject
 import com.highsierralabs.photobench.ui.common.ColourRow
 import com.highsierralabs.photobench.ui.common.Formats
+import com.highsierralabs.photobench.ui.common.PreviewPage
+import com.highsierralabs.photobench.ui.common.R as UiR
+import androidx.compose.ui.res.stringResource
 import com.highsierralabs.photobench.ui.common.ToolPlacement
 import com.highsierralabs.photobench.ui.common.rememberViewportState
 import java.math.BigDecimal
@@ -106,6 +109,8 @@ internal object JoinTags {
     /** A pending cut's X and checkmark (JN-9). */
     const val CUT_CANCEL = "join.cut.cancel"
     const val CUT_APPLY = "join.cut.apply"
+    /** The top bar's Preview (ED-10). */
+    const val PREVIEW = "join.preview"
     fun layout(g: JoinGrid) = "join.layout.${g.rows}x${g.cols}"
     fun mode(m: GridMode) = "join.mode.${m.name.lowercase()}"
 }
@@ -115,9 +120,8 @@ internal object JoinWords {
     const val MOVE_HINT = "Press and hold a picture to move it"
     const val ZOOM_HINT = "Zoom in to reach the handles of small pictures"
     const val MAIN_HINT = "Tap a picture to crop it. Press and hold to move it."
-    /** The X and checkmark's labels (JN-9). */
-    const val CUT_CANCEL = "Cancel cut"
-    const val CUT_APPLY = "Apply cut"
+    /** What the Preview page announces for the picture (ED-10). */
+    const val PREVIEW_PICTURE = "Preview of the joined picture as it will be saved"
 }
 
 /** The display name the sender gave a URI, or null. */
@@ -152,22 +156,27 @@ fun JoinScreen(viewModel: JoinViewModel, onNext: (JoinDoc) -> Unit, onBack: () -
     val add = { if (JoinReducer.canAdd(vm.committed) && !vm.locked) addLauncher.launch() }
     // JN-9: with a cut pending, Back drops the cut and stays (the app's own Back handler, composed before, leaves).
     BackHandler(enabled = vm.locked) { vm.dropCut() }
+    // ED-10: the join as it stands (committed, never a pending cut), full screen; Back or its close button closes it.
+    if (vm.previewOpen) {
+        PreviewPage(vm.joinEditDoc(), vm.services.imaging, contentDescription = JoinWords.PREVIEW_PICTURE, onClose = vm::closePreview)
+    }
     BenchScaffold(
         modifier = modifier,
         // The join's states (a cell selected, the trim panel) reach the controls' whole share: take it from the start, so
         // the preview does not move when one opens (T11).
         reserveControls = true,
         topBar = {
-            // Part 2's seam (ED-10): the Preview button goes in this bar, enabled by vm.canPreview.
             TopBar(
                 count = doc.cells.size,
                 canUndo = vm.canUndo,
                 canRedo = vm.canRedo,
                 canReset = vm.canReset,
+                canPreview = vm.canPreview,
                 onBack = { vm.back(onBack) },
                 onUndo = vm::undo,
                 onRedo = vm::redo,
                 onReset = vm::reset,
+                onPreview = vm::openPreview,
                 onNext = { vm.next(onNext) },
                 canNext = vm.canNext,
             )
@@ -228,19 +237,30 @@ private fun TopBar(
     canUndo: Boolean,
     canRedo: Boolean,
     canReset: Boolean,
+    canPreview: Boolean,
     canNext: Boolean,
     onBack: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onReset: () -> Unit,
+    onPreview: () -> Unit,
     onNext: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, modifier = Modifier.testTag(JoinTags.BACK)) { Icon(painterResource(BenchIcons.Back), "Back") }
-        Text("Join $count pictures", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        // v1.2: "4 pictures" (was "Join 4 pictures", cut to "Join 4 pictur..." beside six buttons on a phone in portrait);
+        // TalkBack still hears the whole title.
+        Text(
+            "$count pictures", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).semantics { contentDescription = "Join $count pictures" },
+        )
         IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag(JoinTags.UNDO)) { Icon(painterResource(BenchIcons.Undo), "Undo") }
         IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag(JoinTags.REDO)) { Icon(painterResource(BenchIcons.Redo), "Redo") }
         IconButton(onClick = onReset, enabled = canReset, modifier = Modifier.testTag(JoinTags.RESET_ALL)) { Icon(painterResource(BenchIcons.ResetAll), "Reset") }
+        // ED-10: Preview beside Next (look at the result, then go on with it).
+        IconButton(onClick = onPreview, enabled = canPreview, modifier = Modifier.testTag(JoinTags.PREVIEW)) {
+            Icon(painterResource(BenchIcons.Preview), stringResource(UiR.string.pb_preview))
+        }
         TextButton(onClick = onNext, enabled = canNext, modifier = Modifier.testTag(JoinTags.NEXT)) { Text("Next") }
     }
 }

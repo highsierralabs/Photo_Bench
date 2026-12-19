@@ -1,6 +1,14 @@
 package com.highsierralabs.photobench.feature.join
 
+import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.test.platform.app.InstrumentationRegistry
+import com.highsierralabs.photobench.ui.common.PreviewTags
+import kotlin.math.min
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -82,6 +90,38 @@ class JoinLayoutExportTest {
             assertColour("letterbox of card ${boxed.index}", PixelProbe.colourAt(b, gapPx.first, gapPx.second), bg)
             b.recycle()
             TestReport.line("JN-1/3/4: chooser = layoutsFor(4); 2x2 fit, gap 40, border, background ${"%08x".format(bg)}: ${l.canvas} exported, every colour in its rectangle")
+
+            // ED-10: Preview shows the joined picture (gap, border, colours) full screen; Back closes it, nothing changed.
+            val h0 = host.onMain { host.vm.historyState }
+            rule.onNodeWithTag(JoinTags.PREVIEW).assertIsEnabled().performClick()
+            host.waitFor("the preview page") { host.vm.previewOpen }
+            rule.waitUntil(10_000) { rule.onAllNodesWithTagCount(PreviewTags.PAGE) > 0 }
+            SystemClock.sleep(2500) // the page loads its own preview of the join, then a region after it settles
+            // The page as drawn (its node, not the screen: the system's one-time "Viewing full screen" note dims the
+            // screen over it the first time a package goes immersive on a device).
+            val shot = rule.onNodeWithTag(PreviewTags.PAGE).captureToImage().asAndroidBitmap()
+            try {
+                // At fit, centred, no margin (PreviewZoom): output px -> screen px.
+                val k = min(shot.width.toDouble() / l.canvas.width, shot.height.toDouble() / l.canvas.height)
+                val ox = (shot.width - l.canvas.width * k) / 2
+                val oy = (shot.height - l.canvas.height * k) / 2
+                fun page(x: Double, y: Double) = PixelProbe.colourAt(shot, (ox + x * k).toInt().coerceIn(0, shot.width - 1), (oy + y * k).toInt().coerceIn(0, shot.height - 1))
+                for (p in l.cells) {
+                    val c = centreOf(p.dst)
+                    assertColour("Preview: card ${p.index} at its centre", page(c.x, c.y), HostPictures.COLOURS[p.index])
+                }
+                assertColour("Preview: the gap between columns", page(s0.right + 20.0, (s0.top + s0.bottom) / 2.0), bg)
+                assertColour("Preview: the border", page(20.0, (s0.top + s0.bottom) / 2.0), bg)
+                TestReport.line("ED-10: the join's Preview at fit (%.3f screen px per px) showed the four cards in their places, the gap and the border in %08x".format(k, bg))
+            } finally {
+                shot.recycle()
+            }
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            host.waitFor("the preview closed") { !host.vm.previewOpen }
+            rule.waitUntil(10_000) { rule.onAllNodesWithTagCount(PreviewTags.PAGE) == 0 }
+            assertEquals("Back from Preview leaves the join", doc, host.onMain { host.vm.committed })
+            assertEquals("and its history", h0, host.onMain { host.vm.historyState })
+            assertTrue("the join screen is still there", rule.onAllNodesWithTagCount(JoinTags.VIEWPORT) > 0)
         }
     }
 }

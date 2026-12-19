@@ -308,6 +308,45 @@ Acceptance (M9):
   drag with its shade (held pointer through `device.mjs input`), the X and checkmark after lift, near an edge and the top.
   Gesture cases: short, slow, reversed (back to the edge: nothing pending), from the edge.
 
+**M10. Version 1.2 (DC-02), part 2: Preview and the loupe (ED-10, ED-11).** Written 2026-12-18 before code, after T13's
+M9 (`4bf904e`; its host API in `plans/T13-ui-common.md` "Version 1.2 (M9) ... for their hosts"). Role `phone3`. Brief:
+`.tmp/RUN/v12-wave3.md` "T07 part 2".
+
+- **Preview (ED-10).** `JoinViewModel.previewOpen` (view model only: a rotation keeps it open at fit, process death forgets
+  it), `openPreview`, `closePreview`, `joinEditDoc()` = `EditDoc.unedited(SourceRef.Join(committed, layoutOf(committed)))`
+  (what JN-5 hands the editor; cached per committed doc; never the pending cut). `canPreview` (from M9) also needs a
+  laid-out canvas. A Preview button (`BenchIcons.Preview`, `pb_preview`, tag `join.preview`) in the top bar; the page is
+  T13's `PreviewPage(joinEditDoc(), imaging, preview = null)` (a join has no single screen preview; the page loads and
+  releases its own). The top bar's layout on a phone in portrait: looked at, decided, logged.
+- **The loupe (ED-11)** on every trim handle while it is dragged (`vm.cutDrag != null`): drawn in the viewport's draw
+  phase after the join, `drawLoupe(loupe, finger = vm.cutFinger, focus = CutGeometry.focus(...), line = Vertical for LEFT
+  and RIGHT, Horizontal for TOP and BOTTOM)`; the scene is the canvas as drawn without the screen's chrome (background
+  and pictures, no handles, labels, selection or buttons); the detail lambda draws the sharper region and then the shade,
+  so the shade shows over the detail too. Detail: `rememberLoupeDetail(imaging)`, `request(joinEditDoc(), OUTPUT,
+  focus in canvas px, screen px per canvas px, loupe, hostScale)` on each move, `hostScale` = the cell's preview px per
+  canvas px (`min(1, previewSide / source long side) / CutGeometry.scale`), so nothing is asked when the preview is sharp
+  enough; `clear()` on the lift and on a cancel.
+- **The pending handle on the line it cuts** (brief item 3): in M9 the pending pill sat `INSET_DP` (6 dp, 16 px on the
+  phone) inside the part that stays, so the pill and the shade's edge did not line up. Decision: the pending handle's
+  centre is on the cut line (no inset); the committed handles keep their inset (they sit on a picture's edge, by its
+  border or seam). The drag's delta is unchanged (the cut follows the finger's travel).
+- **Icons**: the X and checkmark use `BenchIcons.Drop` and `BenchIcons.Accept` with `pb_cancel_cut` and `pb_apply_cut`.
+
+Acceptance (M10):
+
+- JVM: `CutTest` updated (the pending handle on the line); `PreviewStateTest` (new): Preview off while a cut is pending,
+  the panel is open or Apply measures; open and close leave doc and history unchanged; `joinEditDoc` is the committed
+  join's source with identity geometry, never the pending cut; `CutGeometry.focusInCanvas` (the loupe's focus in canvas
+  px) and the loupe line kind.
+- Device, merged: `JoinLayoutExportTest` also opens Preview after Next: the page shows the joined picture (each card's
+  colour at its centre, the background in the column gap and the border, the fit computed from the page's size) and Back
+  (the key) closes it with the doc and history unchanged; `JoinCutTest`'s held drag also reads the loupe: up and left of
+  the finger, its light line at the loupe's centre, the unshaded picture just left of it and the shaded part just right
+  (the cut line at its centre), gone after the lift. Planted faults: Preview showing the source of the first cell instead
+  of the join; the loupe's focus off by its line's width.
+- `node scripts/check-task.mjs T07 --device --on phone3` passes. Screenshots, portrait and landscape: the top bar with
+  Preview, the preview page, a held drag with the loupe (near the left edge and near the top too).
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T07` exits 0 (compile and JVM tests).
@@ -625,6 +664,41 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   the host stayed (`g-sysback.png`); a pending cut survived the host's Recreate (`g-recreate.png`).
 - Failed repairs (M9): none.
 
+### Version 1.2 (DC-02), M10 part 2 (2026-12-18)
+
+- [x] M10 written into §5 before code. Built: `Cut.kt` (the pending handle centred on its cut line; `isVertical`,
+  `focusInCanvas`, `hostScale`), `JoinViewModel.kt` (`previewOpen`, `openPreview`, `closePreview`, `joinEditDoc`,
+  `canPreview` also needs a laid-out canvas, `beginCut` refused while Preview is open, `lastLoupeCentre` for tests),
+  `JoinCanvas.kt` (`CutLoupeScene`: the loupe in the viewport's draw phase, scene and detail lambdas made once;
+  `drawJoinPictures`, `drawCutShade` factored out of `drawJoin`; detail requested on each move, cleared on the lift and a
+  cancel; the X and checkmark on `BenchIcons.Drop` / `Accept` with `pb_cancel_cut` / `pb_apply_cut`), `JoinScreen.kt`
+  (Preview button `join.preview` beside Next, `PreviewPage` while `previewOpen`, title "N pictures"). Tests: `CutTest`
+  (the handle on the line, focus in canvas px, host scale), `PreviewStateTest` (new, 2); device `JoinCutTest` (the loupe
+  during the held drag and gone after) and `JoinLayoutExportTest` (Preview after Next) extended.
+- [x] `node scripts/check-task.mjs T07 --device --on phone3` (final code): "feature/join: JVM 75/75 passed",
+  "feature/join: device 11/11 passed", "CHECK PASS T07" (99 s). Report lines: "ED-11: the loupe at (261, 331) up and left
+  of the finger at (428, 498): ff808080 | ffffffff | ff3a3a3a across its line; gone after the lift"; "ED-10: the join's
+  Preview at fit (0.429 screen px per px) showed the four cards in their places, the gap and the border in ff808080"; JN-9
+  now "X at (360, 682) and the checkmark at (528, 682), above the handle at (444, 813)" (the handle 16 px right of part 1's,
+  on the line).
+- [x] **Planted faults** (copies in `.tmp/T07/v12/orig10/`, restored; `grep PLANTED feature/join/src` finds nothing), one
+  run, device 9/11: Preview of the first cell's source instead of the join: `coloredCardsExportInTheirRectangles`
+  "Preview: card 1 at its centre: ffff0000, expected ff00ff00"; the loupe's focus off by its line's dark width
+  (`loupe.lineEdgePx`): `cutThenConfirm` "left of the loupe's line: the picture that stays: ff3a3a3a, expected ff808080".
+- [x] **Looked at on phone3** (`.tmp/T07/v12/`, opened): `pv-bar.png` (portrait top bar with the eye: the old title cut to
+  "Join 4 pictur..."; after the change "2 pictures" whole, `lp-held.png`); `pv-page.png` (the first Preview of this package:
+  Android's "Viewing full screen" note over the page, dimming it to half, see Surprises), `pv-page2.png` (the page at fit,
+  four cards centred on black, close button top end); `lp-held.png` (held seam drag: the loupe up and left of the finger,
+  grey | white line | shade, the pill on the shade's edge, the eye greyed); `lp-lifted.png` (after the lift: pill on the
+  edge, X and checkmark above); `lp-left.png` (the left end handle: the loupe moved to the right of the finger);
+  `lp-top.png` (a column's top end handle: the loupe below the finger, a horizontal line on the cut's edge);
+  `lp-land.png` (landscape seam drag, the loupe up and left, kept inside the viewport); `pv-land.png` (landscape page at
+  fit); `pv-land-back.png` (a back swipe from the page's edge only brought the system bars back; see Surprises).
+- Not looked at: the dark theme; the loupe's sharper detail on a large picture (the ruled cards are 600 x 400, so the
+  preview is full resolution and `hostScale` asks for nothing: the detail path compiled and was called, never drawn
+  anything visible).
+- Failed repairs (M10): none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-17. `device.mjs input tap` does nothing on this screen: adb's `input tap` sends DOWN and UP in the same
@@ -667,6 +741,12 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   window reflows as before). `[I]`, fill mode not looked at on screen.
 - 2026-12-18 (v1.2). A background `device.mjs input path` and a `device.mjs shot` under the same task id run side by side
   (the lease is per task): that is how the held-pointer screenshots were taken. `[O]`
+- 2026-12-18 (v1.2 part 2). **The first immersive page of a package shows Android's "Viewing full screen" note**, which
+  dims the whole screen to half until "Got it" (a `uiAutomation` screenshot of the Preview read ff7f0000 for ff0000). A
+  device case reads the page node (`captureToImage`) instead. It will show to a user once, on first Preview. `[O]`
+- 2026-12-18 (v1.2 part 2). On the Preview page (immersive, transient bars by swipe) the first back swipe from an edge
+  only brings the system bars back; Back then needs a second swipe (the key Back closes it at once). T13's page, as the
+  platform does it; for the human check. `[O]`
 
 ## 10. Decision log
 
@@ -807,6 +887,20 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-18 (v1.2). `ColourRow` (ui/common) has no enabled state: the screen dims it with alpha 0.38 and the view model
   refuses the pick; TalkBack does not hear it as disabled. Not a blocker; noted for T13 (an `enabled` parameter).
 - 2026-12-18 (v1.2). `liveToStart` is no longer used by the screen; kept with its JVM test (Drags.kt KDoc says so).
+- 2026-12-18 (v1.2 part 2, brief item 3). **The pending handle sits on the line it cuts** (no inset; in part 1 it sat 6 dp,
+  16 px on the phone, inside the part that stays, so the pill and the shade's edge disagreed). The committed handles keep
+  their inset (on a picture's edge, by a seam or the border). The drag's delta is unchanged: the cut follows the finger's
+  travel, the pill and the shade's edge move together, and the finger sits about 6 dp inside the line, which the loupe shows.
+  At the drag's start the pill steps 6 dp out onto the edge.
+- 2026-12-18 (v1.2 part 2). **Preview in the top bar beside Next; the title is "N pictures"** (it was "Join N pictures",
+  cut to "Join 4 pictur..." once seven items share a phone's portrait bar). TalkBack still reads "Join N pictures". The eye
+  is off while a cut is pending, the panel is open, Apply measures, or nothing is laid out.
+- 2026-12-18 (v1.2 part 2). **Preview gets no preview of the screen's**: a join has one per picture, not one of the whole;
+  the page loads its own of the `SourceRef.Join` and releases it.
+- 2026-12-18 (v1.2 part 2). **The loupe's scene is the background and pictures only**; the shade is drawn in its detail
+  lambda after the sharper region, so the shade shows over the detail too. It is drawn in the viewport's draw phase after
+  the join, so it covers the "N px" label when they meet (seen in `lp-held.png`); the label is chrome and the loupe shows
+  the cut, so left as is.
 
 ## 11. Contract change requests
 
@@ -827,6 +921,17 @@ Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each 
 10. [folded (T00 §4.1): main `:core:join`, `:ui:common`, lifecycle-viewmodel-compose; androidTest `:imaging` and `:testing-ui`] **Build (T00, `feature/join/build.gradle.kts`):** `core/join`, `lifecycle-viewmodel-compose`, and `imaging` for the androidTest source set and debug host only. Why: T03's maths, the ViewModel, and real services in device cases.
 
 ## 12. Outcomes and retrospective
+
+Version 1.2 part 2 (M10, ED-10 and ED-11 on the join, 2026-12-18): a Preview button beside Next opens T13's page on the
+committed join (never the pending cut), and Back leaves the join and history unchanged. T13's loupe shows on every trim
+handle while it is dragged, with the cut line at its centre, and moves right near the left edge and below near the top.
+The pending handle now sits on the line it cuts. `check-task T07 --device --on phone3`: JVM 75/75, device 11/11; both new
+checks failed on their planted faults. Not verified:
+- the loupe's sharper detail on a large picture (not drawn on the small test cards);
+- the dark theme;
+- a real finger;
+- TalkBack on the eye and the page;
+- the tablet.
 
 Version 1.2 part 1 (M9, JN-9, 2026-12-18): cut, then confirm. A trim handle's drag (seam, end, or the selected picture's
 four) now leaves the committed layout on screen, shades the part to cut and lifts into an X and a checkmark above the

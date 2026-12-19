@@ -269,13 +269,24 @@ class CutTest {
         assertEquals("90 canvas px, to the source px", 90.0, c.amount * s, s)
         val shade = CutGeometry.shade(l, c)!!
         assertEquals(RectD(line, dst.top.toDouble(), dst.right.toDouble(), dst.bottom.toDouble()), shade)
-        // On a zoomed, panned screen: the pending handle on the line, inset into the part that stays, at the anchor's height.
+        // On a zoomed, panned screen: the pending handle centred on the line it cuts (v1.2 part 2: no inset, so the pill and
+        // the shade's edge line up), at the anchor's height.
         val m = Affine(2.0, 0.0, 30.0, 0.0, 2.0, -12.0)
         val ph = CutGeometry.handle(l, c, m, density)!!
-        assertEquals(m.mapPoint(Vec2(line, 0.0)).x - HandlePlacement.INSET_DP * density, ph.centre.x, 1e-9)
+        assertEquals("the pill on the line", m.mapPoint(Vec2(line, 0.0)).x, ph.centre.x, 1e-9)
+        assertEquals(m.mapRect(shade).left, ph.centre.x, 1e-9)
         assertEquals(m.mapPoint(anchorOf(h)).y, ph.centre.y, 1e-9)
         val f = CutGeometry.focus(l, c, m, Vec2(10.0, 345.0))!!
         assertEquals("the loupe's focus: the line, level with the finger", Vec2(m.mapPoint(Vec2(line, 0.0)).x, 345.0), f)
+        // The same point in canvas px (what the loupe's sharper detail is asked for).
+        val inv = m.inverse()!!
+        assertEquals(inv.mapPoint(f).x, CutGeometry.focusInCanvas(l, c, inv.mapPoint(Vec2(10.0, 345.0)))!!.x, 1e-9)
+        assertEquals(inv.mapPoint(f).y, CutGeometry.focusInCanvas(l, c, inv.mapPoint(Vec2(10.0, 345.0)))!!.y, 1e-9)
+        assertTrue(CutGeometry.isVertical(Edge.RIGHT) && CutGeometry.isVertical(Edge.LEFT))
+        assertFalse(CutGeometry.isVertical(Edge.TOP) || CutGeometry.isVertical(Edge.BOTTOM))
+        // The screen's own copy: a 1200 px picture at a 1536 px preview is full resolution, so its px per canvas px is 1/scale.
+        assertEquals(1.0 / s, CutGeometry.hostScale(l, c, 1200, 1536)!!, 1e-9)
+        assertEquals(0.5 / s, CutGeometry.hostScale(l, c, 3072, 1536)!!, 1e-9)
         // Nothing cut: no shade.
         assertNull(CutGeometry.shade(l, c.copy(trim = c.base)))
         // A doc that changed under the cut is not cut.
