@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -73,8 +75,6 @@ import com.highsierralabs.photobench.ui.common.ViewportState
 import com.highsierralabs.photobench.ui.common.ZoomableViewport
 import com.highsierralabs.photobench.ui.common.argbColor
 import com.highsierralabs.photobench.ui.common.isSyntheticCancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -102,7 +102,6 @@ internal fun JoinViewport(
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val haptics = LocalHapticFeedback.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val addNow by rememberUpdatedState(onAddRequested)
     val display = vm.display
     // The crop magnifier on a dragged trim handle (ED-11): T13's loupe, drawn in this canvas's draw phase.
@@ -115,6 +114,9 @@ internal fun JoinViewport(
     val controller = remember(vm, state) { GestureController(vm, state) }
     // JN-9 (v1.3): the join's area keeps a strip free above the viewport and one at its end, at all times, on the viewport's
     // own backdrop; the viewport clips the picture, so it never reaches them, and a pending cut's X and checkmark sit there.
+    // The area is laid out left to right in every language (v1.3 review, finding 5): the picture has no reading direction,
+    // and the strips, the buttons' and the edge exclusions' offsets are physical coordinates (the strip at the right).
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Box(modifier.background(BenchColors.backdrop)) {
     ZoomableViewport(
         state = state,
@@ -138,13 +140,6 @@ internal fun JoinViewport(
             controller.onLift = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
             controller.onCutMove = { loupeScene.requestDetail(loupe) }
             controller.onCutEnd = { detail.clear() }
-            controller.onHint = {
-                scope.launch {
-                    vm.showHint = true
-                    delay(2500)
-                    vm.showHint = false
-                }
-            }
             // Runs after the viewport's own SideEffect, which refits when the canvas changes at a trim's commit.
             val frameSize = display.frame.canvas
             SideEffect { controller.keepZoom(frameSize) }
@@ -201,6 +196,7 @@ internal fun JoinViewport(
         },
     )
     if (vm.cutWaiting) CutButtons(vm, controller, state)
+    }
     }
 }
 
@@ -391,7 +387,6 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
     var density: Float = 1f
     var onAdd: () -> Unit = {}
     var onLift: () -> Unit = {}
-    var onHint: () -> Unit = {}
 
     /** A cut's drag moved (the loupe asks for its sharper copy); it ended or was cancelled (the loupe lets it go). */
     var onCutMove: () -> Unit = {}
@@ -470,10 +465,8 @@ internal class GestureController(private val vm: JoinViewModel, private val stat
             is ArbiterEvent.End -> end(e.at)
             ArbiterEvent.Cancel -> cancel()
             is ArbiterEvent.Tap -> tap(e.at)
-            is ArbiterEvent.Pan -> if (e.onCell && !state.isZoomed && !vm.hintShown && !vm.locked) {
-                vm.hintShown = true
-                onHint()
-            }
+            // The move hint, once; its timer is the view model's (v1.3 review, finding 4).
+            is ArbiterEvent.Pan -> if (e.onCell && !state.isZoomed) vm.flashMoveHint()
         }
     }
 

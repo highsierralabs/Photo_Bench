@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,10 +49,24 @@ object JoinHostProbe {
     /** The 12 MP JPEG for the large scene, made by the test before it starts the host. Kept by reset(). */
     @Volatile var largeFile: java.io.File? = null
 
+    /**
+     * Switches a case sets on the main thread (v1.3 review repairs, M14): [away] composes a placeholder instead of the join
+     * screen while the view model stays (the editor in front of the join); [rtl] lays the screen out right to left;
+     * [widthDp] narrows it; [fontScale] scales its text as the system font setting does.
+     */
+    var away by androidx.compose.runtime.mutableStateOf(false)
+    var rtl by androidx.compose.runtime.mutableStateOf(false)
+    var widthDp by androidx.compose.runtime.mutableStateOf<Float?>(null)
+    var fontScale by androidx.compose.runtime.mutableStateOf<Float?>(null)
+
     fun reset() {
         vm = null
         nextDoc = null
         picker = null
+        away = false
+        rtl = false
+        widthDp = null
+        fontScale = null
     }
 }
 
@@ -186,7 +201,8 @@ internal object HostPictures {
 
 /**
  * T07's debug host: `node scripts/device.mjs host T07 --on phone3 [--extra pb.count=5] [--extra pb.kind=colour]
- * [--extra pb.scene=ruled|margins|large|tall|narrow|lines] [--extra pb.detail=marked] [--extra pb.picker=system] [--extra pb.theme=dark] [--extra pb.orientation=landscape]`.
+ * [--extra pb.scene=ruled|margins|large|tall|narrow|lines] [--extra pb.detail=marked] [--extra pb.picker=system] [--extra pb.theme=dark] [--extra pb.orientation=landscape]
+ * [--extra pb.rtl=1] [--extra pb.width=320] [--extra pb.fontScale=1.3]`.
  * The join screen over generated pictures, with real Services from T04's factory and a FakePicturePicker queued with three more.
  */
 class DebugHostActivity : HostActivity() {
@@ -200,6 +216,13 @@ class DebugHostActivity : HostActivity() {
         val scene = extras.string("pb.scene") ?: "cards"
         val count = extras.string("pb.count")?.toIntOrNull() ?: 4
         val kind = extras.string("pb.kind") ?: "card"
+        // By hand (M14): --extra pb.rtl=1, pb.width=320, pb.fontScale=1.3 set the probe's switches once.
+        remember {
+            extras.string("pb.rtl")?.let { JoinHostProbe.rtl = it == "1" }
+            extras.string("pb.width")?.toFloatOrNull()?.let { JoinHostProbe.widthDp = it }
+            extras.string("pb.fontScale")?.toFloatOrNull()?.let { JoinHostProbe.fontScale = it }
+            true
+        }
         LaunchedEffect(Unit) {
             val session = parts.sessions.create()
             val (extra, uris) = withContext(Dispatchers.IO) {
@@ -238,8 +261,22 @@ class DebugHostActivity : HostActivity() {
             CompositionLocalProvider(LocalServices provides s) {
                 val vm: JoinViewModel = viewModel(factory = JoinViewModel.factory(s, h))
                 JoinHostProbe.vm = vm
-                // The host's Recreate button sits in the top end corner: keep the screen's top bar below it.
-                JoinScreen(vm, onNext = { JoinHostProbe.nextDoc = it }, onBack = { finish() }, modifier = Modifier.padding(top = 48.dp))
+                if (JoinHostProbe.away) {
+                    Box(Modifier.fillMaxSize().padding(48.dp)) { Text("Away from the join") }
+                } else {
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                val scale = JoinHostProbe.fontScale
+                val dir = if (JoinHostProbe.rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.platform.LocalLayoutDirection.current
+                CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides if (scale != null) androidx.compose.ui.unit.Density(d.density, scale) else d,
+                    androidx.compose.ui.platform.LocalLayoutDirection provides dir,
+                ) {
+                    val w = JoinHostProbe.widthDp
+                    // The host's Recreate button sits in the top end corner: keep the screen's top bar below it.
+                    val m = Modifier.padding(top = 48.dp).let { if (w != null) it.width(w.dp) else it }
+                    JoinScreen(vm, onNext = { JoinHostProbe.nextDoc = it }, onBack = { finish() }, modifier = m)
+                }
+                }
             }
         }
     }

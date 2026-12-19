@@ -32,6 +32,7 @@ import com.highsierralabs.photobench.core.model.SourceRef
 import com.highsierralabs.photobench.core.model.Vec2
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +55,9 @@ internal data class EmptyPanel(
     val progress: String? = null,
     val summary: String = "Looking for blank margins...",
 )
+
+/** How long the move hint shows (v1.1 fixes, R1). */
+internal const val MOVE_HINT_MS: Long = 2500L
 
 /**
  * The join screen's state (plan §4). [history] changes only on a commit (finger up, slider released, a button), never per
@@ -81,6 +85,30 @@ class JoinViewModel internal constructor(internal val services: Services, initia
     internal var panel by mutableStateOf<EmptyPanel?>(null)
     internal var hintShown by mutableStateOf(false)
     internal var showHint by mutableStateOf(false)
+        private set
+    private var hintJob: Job? = null
+
+    /**
+     * The move hint, once per screen (v1.1 fixes, R1): shown for [MOVE_HINT_MS]. The timer runs in this view model's scope,
+     * not the screen's, so leaving the screen meanwhile (Next to the editor) cannot leave it on (v1.3 review, finding 4).
+     */
+    internal fun flashMoveHint() {
+        if (hintShown || locked) return
+        hintShown = true
+        showHint = true
+        hintJob?.cancel()
+        hintJob = viewModelScope.launch {
+            delay(MOVE_HINT_MS)
+            showHint = false
+        }
+    }
+
+    /** The hint goes the moment a cut starts: it would cover the cut's X and checkmark (finding 4). */
+    private fun clearHint() {
+        hintJob?.cancel()
+        hintJob = null
+        showHint = false
+    }
 
     /** How many handles have no room on screen (R1): above 0 the screen says to zoom in. */
     internal var handlesDropped by mutableIntStateOf(0)
@@ -270,6 +298,7 @@ class JoinViewModel internal constructor(internal val services: Services, initia
         val c = doc.cells.getOrNull(h.cell) ?: return false
         val pending = cut
         if (pending != null && (pending.cellId != c.id || pending.edge != h.edge)) return false
+        clearHint()
         cutBefore = pending
         cutDrag = CutDrag(doc, h.cell, h.edge, layoutOf(doc), keepCanvasPx, startTrim = pending?.trim)
         cut = pending ?: PendingCut(

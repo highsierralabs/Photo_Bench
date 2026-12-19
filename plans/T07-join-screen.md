@@ -20,7 +20,7 @@ reads:
   - plans/T13-ui-common.md
   - plans/T03-join-layout.md
   - plans/T04-imaging.md
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # T07: The join screen
@@ -430,6 +430,28 @@ portrait and landscape, light and dark, opened and described.
   for the row's seam, right for the column's), seen to fail once on the M13 placement before the change.
 - **The portrait title.** "2 pict..." looks broken. Decision: the title shows only when "N pictures" fits whole in its slot
   (measured with the bar's text style); otherwise the slot stays empty. TalkBack still hears "Join N pictures" either way.
+
+**M14. Version 1.3 review repairs (findings 4, 5, 6 of `triage-10.md`).** Written 2026-12-18 before any code. Role
+`phone2`. Rules: `.tmp/RUN/v13-repair-common.md`. Each finding first reproduced by a case that fails on the code as it is.
+- **4, the move hint outlives its timer.** Its clearing coroutine ran in the viewport's composition scope, so leaving the
+  screen within 2.5 s cancelled it and the retained view model kept `showHint` true. Repair: the timer moves into the view
+  model (`flashMoveHint`, `viewModelScope`), so leaving the screen cannot cancel it; `beginCut` clears the hint; the screen
+  draws it only while no cut holds the screen (`showHint && !locked`).
+- **5, RTL.** The area's strip used `padding(end)` and the buttons a direction-aware `offset` with physical coordinates
+  (as do the edge exclusions inside the viewport). Repair: the join's area (viewport, strips, buttons, exclusions) is laid
+  out LTR whatever the screen's direction: the picture has no reading direction, and the placement maths is physical.
+- **6, PL-1, the join's top bar at 320 dp or a large font.** Six 48 dp icon buttons leave 24 dp for Next at 320 dp. Seven
+  48 dp targets cannot fit 312 dp at all, so the bar adapts by measurement: when the labelled Next (Material's text button,
+  as now) does not fit beside six 48 dp icons, Next becomes a compact text button (its label measured, 4 dp padding, at
+  least 48 dp) and the icon buttons share what is left, down to a 40 dp floor; below that Next is an arrow icon labelled
+  "Next" for TalkBack. At the normal 411 dp the bar is as before.
+- **Checks.** Device, one new class `JoinRepairTest` (two cases, the host gains `JoinHostProbe` switches: away, RTL,
+  width, font scale): `hintNeverOutlivesItsTimerAndRtlCut` (the hint gone after leaving within 2.5 s and coming back; gone
+  as soon as a cut starts; then in RTL the viewport's strip at the physical right and the pair placed as in LTR for a
+  row's and a column's seam) and `topBarFitsNarrowWidths` (320 dp, 411 dp at font scale 1.3, normal width: every target
+  inside the bar, at least 40 dp, Next at least 48 dp with its label whole or labelled for TalkBack; at the normal width
+  the same sizes as the old code). JVM: `HintTimerTest` (the hint clears after its time with no screen; a cut clears it),
+  `TopBarFitTest` (the pure rule).
 
 ## 6. Validation and acceptance
 
@@ -905,7 +927,51 @@ test rule, so the host's LaunchedEffect never ran; see Surprises.)
   column: X over the checkmark just right of its right edge, centred on the line); `l-vert.png`, `l-horiz.png` (landscape
   dark: the same, next to the picture; the title "2 pictures" whole).
 
+### Version 1.3 review repairs, M14 (2026-12-18 to 19)
+
+- [x] M14 written into §5 before code. Built: `JoinViewModel.kt` (`flashMoveHint` with its timer in `viewModelScope`,
+  `MOVE_HINT_MS`, `showHint` set only here, cleared by `beginCut`), `JoinCanvas.kt` (the composition-scope timer and
+  `GestureController.onHint` gone; the area under `LocalLayoutDirection provides Ltr`), `JoinScreen.kt` (the hint drawn only
+  while `!locked`; the top bar measured through the new pure `TopBarFit.kt`). Tests: JVM `HintTimerTest` (2),
+  `TopBarFitTest` (5); device `JoinRepairTest` (2 cases); the host gains `JoinHostProbe.away`, `rtl`, `widthDp`,
+  `fontScale` (and `pb.rtl`, `pb.width`, `pb.fontScale` extras for screenshots).
+- [x] **Failing first**, the new device cases on the code as it stood (`.tmp/T07/m14-fail2.txt`, `m14-fail4.txt`):
+  4: "the move hint is still there after leaving the screen and coming back 3865 ms later (showHint true)"; "the move hint
+  shows while the cut is made (837 ms after the hint)" and "... over the X and checkmark" (in that run the flag left over
+  from the first step was still true, so these two do not show the in-timer case on its own). 5: "the viewport in RTL is at
+  Rect.fromLTRB(126.0, 441.0, 1080.0, 1311.0), in LTR at Rect.fromLTRB(0.0, 441.0, 954.0, 1311.0) (the strip moved)"; "RTL
+  row: X ... is not left of the checkmark"; "the pair 676.0..655.0 is not centred on the line at x 540.9"; "RTL column: X
+  Rect.fromLTRB(177.0, 656.0, 303.0, 782.0) is not just right of the picture's right at 882.0". 6: "320 dp: join.next is
+  23.6 dp wide; 320 dp: Next's label does not fit: 0 px of 77 px in a 62 px button, 4 lines". At 411 dp and at 411 dp with
+  font 1.3 the old bar passed (Next 57.9 and 64.4 dp, labels whole): only 320 dp failed on the join.
+- [x] **Passing** (`.tmp/T07/m14-pass1.txt`): "JN-9 hint (M14): after leaving and coming back 3883 ms later shown false;
+  during a cut made at once shown false, while it waits shown false (867 ms after the hint)"; "JN-9 RTL (M14): the viewport
+  where it is in LTR (Rect.fromLTRB(0.0, 441.0, 954.0, 1311.0)); row: X at (341, 654), checkmark at (488, 654), line at x
+  415; column: X at (840, 719), checkmark at (840, 866), right of the picture's right at 756"; "PL-1 join top bar (M14):
+  411 dp: buttons at 8.4/113.5/161.5/209.5/257.5/305.5/349.3 dp, Next 57.9 dp wide (label 29.3 dp); 320 dp: buttons at
+  6.1/50.7/94.5/138.3/182.1/225.9/267.8 dp, Next 48.0 dp wide (label 29.3 dp); 411 dp at font 1.3: buttons at
+  8.4/107.0/155.0/203.0/251.0/299.0/342.9 dp, Next 64.4 dp wide (label 40.0 dp)": at 411 dp, with and without 1.3, every
+  position equals the old code's.
+- [x] `node scripts/check-task.mjs T07 --device --on phone2`: "feature/join: JVM 98/98 passed", "feature/join: device
+  14/15 passed" and the bench skipped by its assumption (QUALIFY), "CHECK PASS T07".
+- [x] **Looked at on phone2** (`.tmp/T07/m14/`, all opened): `p-320.png` (320 dp: Back, Undo, Redo, Reset, Home, Preview
+  and "Next" whole in one row, nothing cut); `p-font13.png` (411 dp, font 1.3: the bar as before, "Next" larger, the
+  title slot empty); `p-rtl.png` (RTL: the bar mirrored, Next at the left; the picture area as in LTR, the free strip at the
+  right); `p-rtl-cut.png` (RTL, a seam cut: the shade, red X then green checkmark just above the picture, centred on the
+  line); `l-start.png`, `l-hint.png`, `l-cut.png` (landscape dark: the move hint pill at the top of the viewport after a
+  swipe, then a seam cut made at once: the hint gone, the pair above the picture where the pill had been).
+- Not tried for M14: the short, slow, reversed and from-the-edge gesture cases (no gesture code changed; the swipe that
+  shows the hint and the seam drag were run as above).
+- Failed repairs (M14): none.
+
 ## 9. Surprises and discoveries
+
+- 2026-12-18 (M14). Material 3 1.4's `IconButton` reports 40 dp semantics bounds inside its 48 dp layout slot (the
+  minimum interactive size is padding outside the node): measure a bar's slots by the buttons' spacing, not their bounds.
+  A `Text`'s `GetTextLayoutResult` reported `hasVisualOverflow` true for a label that fitted whole; compare its width with
+  `multiParagraph.intrinsics.maxIntrinsicWidth` instead.
+- 2026-12-18 (M14). A swipe for the move hint that starts within a handle's reach begins a cut instead: `JoinRepairTest`
+  swipes 20 dp up and down through a cell's middle.
 
 - 2026-12-17. `device.mjs input tap` does nothing on this screen: adb's `input tap` sends DOWN and UP in the same
   millisecond at the same place, which is exactly what `ui/common`'s `isSyntheticCancel()` takes for a system cancel
@@ -1167,6 +1233,20 @@ All numbers are starting values the executor may move with an entry here.
   portrait, with eight items). Chosen over a shorter form: "2" alone says nothing, and the count is on the screen anyway.
   TalkBack hears "Join N pictures" in both cases (`clearAndSetSemantics` on the slot).
 
+- 2026-12-18 (M14, finding 4). **The hint's timer lives in the view model**, not the screen: it ends after 2.5 s whether
+  or not the screen is composed, so coming back never finds a stale hint; a cut clears it, and the screen does not draw it
+  while a cut holds the screen. Chosen over clearing it on leave (a `DisposableEffect`), which would also work but leaves
+  the timer's lifetime tied to the composition.
+- 2026-12-18 (M14, finding 5). **The join's area is laid out LTR in every language** (the reviewer's third option): the
+  picture has no reading direction, the placement maths, the strips and the edge exclusions are physical, and one provider
+  fixes all three. The top bar and the controls stay in the screen's direction.
+- 2026-12-18 (M14, finding 6). **Seven 48 dp targets cannot fit 312 dp**, so at 320 dp the icon buttons share the room
+  (44 dp slots around their 40 dp buttons, through `LocalMinimumInteractiveComponentSize`) and Next becomes a compact text
+  button (label plus 4 dp a side, at least 48 dp), label shown. Floor 40 dp (the buttons themselves); below it Next is the
+  Back arrow mirrored, labelled "Next" (not reached at 320 dp below about a 2.5x font). At 411 dp, with the normal or the
+  1.3x font, the bar is exactly as before. Chosen over an overflow menu or a second row, which would move Home off its
+  place right of Reset or change the bar's height.
+
 ## 11. Contract change requests
 
 Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each request's fate is at its start. None open.
@@ -1193,6 +1273,15 @@ Filed at planning; T00's plan and T13's plan settled all ten (2026-12-17). Each 
   operator's.
 
 ## 12. Outcomes and retrospective
+
+M14 (v1.3 review repairs, findings 4, 5, 6, 2026-12-18 to 19): the move hint ends on its own timer even when the screen is
+left, and never shows while a cut holds the screen; the join's area is laid out LTR, so in an RTL language the strip is at
+the right and the X and checkmark sit as in LTR; the top bar fits 320 dp (44 dp slots, a compact labelled Next) and is
+unchanged at 411 dp with the normal and the 1.3x font. Each repair's device check failed on the code before M14 (the
+in-timer half of 4 only together with the stale flag). `check-task T07 --device --on phone2`: JVM 98/98, device 14/15 plus
+the bench skipped. Not verified: a real RTL locale (the host forces the direction; English strings then read with RTL
+punctuation, outside the join's area and not this task's); TalkBack on the compact and icon Next; the icon mode on screen
+(JVM only); the tablet; the editor's bar (T05's).
 
 Version 1.3 (M13, JN-9 v1.3 note and ED-13 on the join, 2026-12-18): a pending cut's X and checkmark are a plain red X and
 green checkmark in strips kept free above and at the right of the join at all times (outside the viewport, so never over

@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -202,7 +207,8 @@ fun JoinScreen(
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     JoinViewport(vm, viewport, onAddRequested = add, modifier = Modifier.fillMaxSize())
-                    if (vm.showHint) {
+                    // Never while a cut holds the screen: it would cover the X and checkmark (v1.3 review, finding 4).
+                    if (vm.showHint && !vm.locked) {
                         Surface(
                             color = MaterialTheme.colorScheme.inverseSurface,
                             shape = RoundedCornerShape(16.dp),
@@ -265,8 +271,26 @@ private fun TopBar(
     onPreview: () -> Unit,
     onNext: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, modifier = Modifier.testTag(JoinTags.BACK)) { Icon(painterResource(BenchIcons.Back), "Back") }
+    // PL-1 (v1.3 review, finding 6): measured. At 320 dp six 48 dp icon buttons left Next 24 dp; below the width where the
+    // labelled Next fits beside them, Next becomes compact and the icon buttons share the rest ([TopBarFit]).
+    BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp)) {
+    val measurer = rememberTextMeasurer()
+    val nextStyle = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    val labelDp = remember(nextStyle, measurer, density) {
+        with(density) { measurer.measure("Next", nextStyle, maxLines = 1, softWrap = false).size.width.toDp().value }
+    }
+    val fit = TopBarFit.of(maxWidth.value, labelDp)
+    val slot = fit.slotDp.dp
+    val slotted: @Composable (@Composable () -> Unit) -> Unit = { button ->
+        if (fit.mode == TopBarFit.Mode.FULL) button() else {
+            Box(Modifier.width(slot), contentAlignment = Alignment.Center) {
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides slot) { button() }
+            }
+        }
+    }
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        slotted { IconButton(onClick = onBack, modifier = Modifier.testTag(JoinTags.BACK)) { Icon(painterResource(BenchIcons.Back), "Back") } }
         // v1.2: "4 pictures" (was "Join 4 pictures", cut to "Join 4 pictur..." beside six buttons on a phone in portrait).
         // v1.3: with Home there are eight items and it read "2 pict...": the title shows only when it fits whole, else the
         // slot stays empty. TalkBack hears "Join N pictures" either way.
@@ -280,18 +304,35 @@ private fun TopBar(
             val need = remember(title, style, measurer) { measurer.measure(title, style, maxLines = 1, softWrap = false).size.width }
             if (need <= constraints.maxWidth) Text(title, style = style, maxLines = 1, softWrap = false, modifier = Modifier.testTag(JoinTags.TITLE))
         }
-        IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag(JoinTags.UNDO)) { Icon(painterResource(BenchIcons.Undo), "Undo") }
-        IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag(JoinTags.REDO)) { Icon(painterResource(BenchIcons.Redo), "Redo") }
-        IconButton(onClick = onReset, enabled = canReset, modifier = Modifier.testTag(JoinTags.RESET_ALL)) { Icon(painterResource(BenchIcons.ResetAll), "Reset") }
+        slotted { IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag(JoinTags.UNDO)) { Icon(painterResource(BenchIcons.Undo), "Undo") } }
+        slotted { IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag(JoinTags.REDO)) { Icon(painterResource(BenchIcons.Redo), "Redo") } }
+        slotted { IconButton(onClick = onReset, enabled = canReset, modifier = Modifier.testTag(JoinTags.RESET_ALL)) { Icon(painterResource(BenchIcons.ResetAll), "Reset") } }
         // ED-13 (v1.3): Home right of Reset.
-        IconButton(onClick = onHome, enabled = canHome, modifier = Modifier.testTag(JoinTags.HOME)) {
-            Icon(painterResource(BenchIcons.Home), stringResource(UiR.string.pb_home))
+        slotted {
+            IconButton(onClick = onHome, enabled = canHome, modifier = Modifier.testTag(JoinTags.HOME)) {
+                Icon(painterResource(BenchIcons.Home), stringResource(UiR.string.pb_home))
+            }
         }
         // ED-10: Preview beside Next (look at the result, then go on with it).
-        IconButton(onClick = onPreview, enabled = canPreview, modifier = Modifier.testTag(JoinTags.PREVIEW)) {
-            Icon(painterResource(BenchIcons.Preview), stringResource(UiR.string.pb_preview))
+        slotted {
+            IconButton(onClick = onPreview, enabled = canPreview, modifier = Modifier.testTag(JoinTags.PREVIEW)) {
+                Icon(painterResource(BenchIcons.Preview), stringResource(UiR.string.pb_preview))
+            }
         }
-        TextButton(onClick = onNext, enabled = canNext, modifier = Modifier.testTag(JoinTags.NEXT)) { Text("Next") }
+        when (fit.mode) {
+            TopBarFit.Mode.FULL -> TextButton(onClick = onNext, enabled = canNext, modifier = Modifier.testTag(JoinTags.NEXT)) { Text("Next") }
+            TopBarFit.Mode.COMPACT -> TextButton(
+                onClick = onNext,
+                enabled = canNext,
+                contentPadding = PaddingValues(horizontal = TopBarFit.COMPACT_PAD_DP.dp),
+                modifier = Modifier.width(fit.nextDp.dp).testTag(JoinTags.NEXT),
+            ) { Text("Next", maxLines = 1, softWrap = false) }
+            // The Back arrow turned to point forward, labelled for TalkBack.
+            TopBarFit.Mode.ICON -> IconButton(onClick = onNext, enabled = canNext, modifier = Modifier.width(fit.nextDp.dp).testTag(JoinTags.NEXT)) {
+                Icon(painterResource(BenchIcons.Back), "Next", Modifier.graphicsLayer { scaleX = -1f })
+            }
+        }
+    }
     }
 }
 
