@@ -24,6 +24,12 @@ data class ResizeForm(
     val percentText: String,
     val lastTyped: ResizeField = ResizeField.WIDTH,
     val locked: Boolean = true,
+    /**
+     * (v1.4, review round 1, number 6) The document's own output size while the form is as [from] built it, untouched; null
+     * once anything is typed or chosen. An untouched form says the document's size and offers no Apply: re-deriving a scale
+     * from the rounded width (1,502 for 1,001 at 150%) would otherwise give the other side one pixel more on a second Apply.
+     */
+    val shown: IntSize? = null,
 ) {
     /** What the fields ask for, or null when a field it needs does not hold a valid number. */
     val request: ResizeRequest?
@@ -40,7 +46,7 @@ data class ResizeForm(
 
     val result: ResizeResult? get() = request?.let { Resize.compute(base, it) }
 
-    val canApply: Boolean get() = request != null
+    val canApply: Boolean get() = shown == null && request != null
 
     /** The largest width and height a locked request may ask without the cap reducing it. */
     val maxAtAspect: IntSize get() = Resize.maxAtAspect(base)
@@ -59,7 +65,7 @@ data class ResizeForm(
         }
 
     /** "Result: 1,000 x 667 px", or null when the request is not valid. */
-    val resultLine: String? get() = result?.let { "Result: ${Formats.dimensions(it.width, it.height)} px" }
+    val resultLine: String? get() = shown?.let { "Result: ${Formats.dimensions(it.width, it.height)} px" } ?: result?.let { "Result: ${Formats.dimensions(it.width, it.height)} px" }
 
     /** "From 3,000 x 2,000". */
     val fromLine: String get() = "From ${Formats.dimensions(base)}"
@@ -67,22 +73,23 @@ data class ResizeForm(
     /** ui/common's shared cap wording when the request passes the pixel cap, else null. */
     val capNotice: String?
         get() {
+            if (shown != null) return null
             val r = result ?: return null
             if (!r.capped) return null
             return Formats.capNotice(IntSize(r.requestedWidth, r.requestedHeight), IntSize(r.width, r.height), CapSubject.PICTURE)
         }
 
-    fun typeWidth(text: String): ResizeForm = derive(copy(widthText = clean(text), lastTyped = ResizeField.WIDTH))
+    fun typeWidth(text: String): ResizeForm = derive(copy(widthText = clean(text), lastTyped = ResizeField.WIDTH, shown = null))
 
-    fun typeHeight(text: String): ResizeForm = derive(copy(heightText = clean(text), lastTyped = ResizeField.HEIGHT))
+    fun typeHeight(text: String): ResizeForm = derive(copy(heightText = clean(text), lastTyped = ResizeField.HEIGHT, shown = null))
 
-    fun typePercent(text: String): ResizeForm = derive(copy(percentText = cleanPercent(text), lastTyped = ResizeField.PERCENT))
+    fun typePercent(text: String): ResizeForm = derive(copy(percentText = cleanPercent(text), lastTyped = ResizeField.PERCENT, shown = null))
 
     fun choosePercent(p: Int): ResizeForm = typePercent(p.toString())
 
     fun withLock(on: Boolean): ResizeForm {
         if (on == locked) return this
-        val next = copy(locked = on)
+        val next = copy(locked = on, shown = null)
         // Unlocking keeps both numbers as they stand; locking derives the other side from the one typed last.
         return if (on) derive(next) else next.copy(lastTyped = if (lastTyped == ResizeField.PERCENT) ResizeField.WIDTH else lastTyped, percentText = "")
     }
@@ -129,6 +136,7 @@ data class ResizeForm(
                 percentText = if (uniform) percentText(doc.scaleX * 100.0) else "",
                 lastTyped = ResizeField.WIDTH,
                 locked = uniform && keepLock,
+                shown = out,
             )
         }
 

@@ -50,4 +50,20 @@ class ResizeEnlargePresetsTest {
             }
         }
     }
+
+    /** Review round 1, number 6: after Apply of 150% on 1,001 x 2,000, Apply is off and the line says 1,502 x 3,000. */
+    @Test
+    fun anAppliedPresetOffersNoSecondApply() {
+        EditorRig("pb.tool" to "resize", "pb.size" to "1001x2000").use { rig ->
+            rig.click("pb.resize.percent.150")
+            rig.settle(250)
+            rig.click("pb.resize.apply")
+            rig.settle(400)
+            val d = rig.committed()
+            assertEquals(1.5, d.scaleX, 1e-9)
+            assertEquals("Resized to 1,502 x 3,000 px", rig.find("pb.resize.result").text)
+            assertTrue("Apply is still offered after Apply", !rig.find("pb.resize.apply").isEnabled)
+            TestReport.line("T05 v1.4 second Apply: off after 150% on 1,001 x 2,000 (${d.outputPixelSize()})")
+        }
+    }
 }

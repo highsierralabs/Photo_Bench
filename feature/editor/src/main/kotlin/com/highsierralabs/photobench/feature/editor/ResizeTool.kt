@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +41,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import com.highsierralabs.photobench.contracts.EditorTool
 import com.highsierralabs.photobench.contracts.ToolFrame
 import com.highsierralabs.photobench.contracts.ToolHost
@@ -74,11 +79,12 @@ private val PERCENT_FIELD_WIDTH = 72.dp
 private val PRESET_TOUCH_HEIGHT = 40.dp
 
 private val FormSaver = listSaver<ResizeForm, Any>(
-    save = { listOf(it.base.width, it.base.height, it.widthText, it.heightText, it.percentText, it.lastTyped.name, it.locked) },
+    save = { listOf(it.base.width, it.base.height, it.widthText, it.heightText, it.percentText, it.lastTyped.name, it.locked, it.shown?.width ?: -1, it.shown?.height ?: -1) },
     restore = {
         ResizeForm(
             IntSize(it[0] as Int, it[1] as Int), it[2] as String, it[3] as String, it[4] as String,
             ResizeField.valueOf(it[5] as String), it[6] as Boolean,
+            (it[7] as Int).takeIf { w -> w > 0 }?.let { w -> IntSize(w, it[8] as Int) },
         )
     },
 )
@@ -176,11 +182,12 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
             // the panel must stay short for phone landscape). A result over the pixel cap is capped at the save, with the cap
             // notice above (as when typed).
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // Labelled "%" (a 72 dp field broke "Percent" over two lines); TalkBack still hears "Percent".
+                // Labelled "%" (a 72 dp field broke "Percent" over two lines); TalkBack still hears "Percent". It widens with a
+                // larger font (up to 1.6 times), so "100" is whole at a font scale of 2.
                 val percentName = stringResource(R.string.pb_resize_percent)
                 NumberField(
                     form.percentText, "%", "pb.resize.percent",
-                    Modifier.width(PERCENT_FIELD_WIDTH).semantics { contentDescription = percentName }, decimal = true,
+                    Modifier.width(PERCENT_FIELD_WIDTH * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)).semantics { contentDescription = percentName }, decimal = true,
                 ) {
                     edit(form.typePercent(it))
                 }
@@ -218,7 +225,15 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
             modifier = modifier,
         ) {
             Box(Modifier.height(32.dp).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
-                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                // Review round 1, number 13: at a large font scale "200%" is wider than the chip; the label steps down to fit.
+                val style = MaterialTheme.typography.labelLarge
+                BasicText(
+                    label,
+                    style = style.copy(color = LocalContentColor.current),
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+                )
             }
         }
     }

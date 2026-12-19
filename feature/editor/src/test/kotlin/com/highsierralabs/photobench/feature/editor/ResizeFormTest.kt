@@ -128,4 +128,19 @@ class ResizeFormTest {
         // Letters are dropped as typed.
         assertEquals("120", form.typeWidth("1a2b0").widthText)
     }
+
+    /** v1.4, review round 1, number 6: a second Apply of an applied 150% on 1,001 x 2,000 changed nothing on screen yet made 1,502 x 3,001. */
+    @Test
+    fun anAppliedPresetIsNotAppliedAgainWithAPixelMore() {
+        val doc0 = com.highsierralabs.photobench.core.model.EditDoc.unedited(com.highsierralabs.photobench.core.model.SourceRef.File("s/x.jpg", com.highsierralabs.photobench.core.model.PictureFormat.JPEG, IntSize(1001, 2000), 1, "x.jpg", "image/jpeg"))
+        val first = ResizeForm.from(doc0).choosePercent(150)
+        assertEquals("Result: 1,502 x 3,000 px", first.resultLine)
+        val doc1 = first.applyTo(doc0)!!
+        assertEquals(IntSize(1502, 3000), doc1.outputPixelSize())
+        val again = ResizeForm.from(doc1)
+        assertFalse("an untouched form offers Apply", again.canApply)
+        assertEquals("the untouched form says the document's size", "Result: 1,502 x 3,000 px", again.resultLine)
+        // Touching it again works as before.
+        assertTrue(again.choosePercent(100).canApply)
+    }
 }
