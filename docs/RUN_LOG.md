@@ -1062,6 +1062,7 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
+| I-16 | 2026-12-20, about 13:27 | The second gate over the colours change (version 1.5) failed on `OpenTest#heicOpensPreviewsAndExports` (imaging, which the change does not touch): "expected Encoded, got Failed(message=The picture could not be written (IOException).)". The `phone` emulator had 6% of its data partition free (388 MB of 5.8 GB), and its log held "DeviceStorageMonitorService: Failed to free 622811544 on storage device at /data" at that minute. This build's own 13 packages (the debug app and the modules' test packages) had been installed over themselves for three days and kept their data: uninstalling them freed 1.3 GB on `phone` and 1.8 GB on `phone2`. The case passed alone before the clean-up (2/2) | One gate run of 16 minutes. The first gate of that change had failed for another reason, the app's device run reaching its 8-minute limit (`plans/T00-foundation.md`, D-T00-60) | Closed: both emulators cleaned, the third gate passed (14m55s). The link between the low storage and the one failed write is by time and by the message, not shown by a repeat. `AGENTS.md` says to uninstall this build's packages from an emulator when its free space is low |
 | I-15 | 2026-12-19, 15:33 | The third 1.4 gate failed once with a process crash in `GalleryScaleTest#twoThousandFiles` on phone2 (a Compose pausable-composition error while the 2,000-file grid reused a tile). It passed alone right after; the orchestrator had cleared phone2's log before that rerun, so the exception's root cause was lost | A crash in the test process: handled as a blocker (the reserve repair round). T14 reproduced it under load with a full chain ("calling recordModificationsOf and applyChanges concurrently is not supported"): a thumbnail and viewer decode resumed the composition's coroutine on a worker, and under compose-ui-test the Recomposer then ran there | Closed: `onWorker` hands results back on the main thread; off-main resumptions in the stress case 1,522 of 3,193 before, 0 after; 0 failures in 14 loaded runs after against 2 in 15 before. That the released app was unaffected is inferred (its dispatcher posts to the main thread), not tested |
 | I-14 | 2026-12-19, 15:15 | The second 1.4 gate failed on `MarkupPlaceTest#eachKindPlacedThroughTheUi` on phone2 ("nothing tagged pb.markup.done"), in a module 1.4 did not touch. It failed again alone on phone2 and passed on phone; after a cold restart of phone2 it passed. The stranger's session had just used phone2 (keyboard input, rotation, dark mode, all put back); what state it left is not known | One gate run (15 min 37 s) and three short runs | Closed: phone2 restarted; the next gate passed the case. A stranger's emulator is restarted before the next gate |
 | I-13 | 2026-12-19, 01:04 | The tablet smoke failed before its first case: the 1.2.0 release build installed for 1.2's stills (2026-12-18 21:14) was still on the tablet, and the debug build cannot install over it (signatures differ) | One rerun, about 8 minutes | Closed: the package uninstalled; T12 told to leave no release build installed after its stills |
@@ -1611,6 +1612,37 @@ release it as 1.4.2 and push: "Yes".
 - Not done: a review round, real fingers, the tablet, Android 10, TalkBack, a large font, a real device; no new stills.
 - Released as `docs/release/photo-bench-1.4.2.apk` (3,501,879 bytes, SHA-256
   `970b5c576c99fc21c4a1ecdf362614be7e6a14eccd31b6bb44462c4ee704e256`), tag `photo-bench-v1.4.2`, pushed at the operator's word.
+
+### Version 1.5.0 (2026-12-20)
+
+The operator, after 1.4.3: "The X and checkmark are much easier to see now. I was thinking about the theme. I works fine in
+dark mode but it's a little too monochromatic. I'd like to try a built in optional color theme for the app. Not a ui redesign,
+but a pair of light and dark themes that use pastels for the current design." Built, shown on the emulator, and asked whether
+to release; the operator first asked for a signed test build ("Build a signed 1.5.0 APK locally for me to test out."), then:
+"The pastels look good. Let's update the readme and its screenshots. Several features have been added along with the themes
+since the screenshots were taken. Then go ahead and make 1.5.0 public."
+
+- T13 `8e6c95d` (the orchestrator): `BenchRoles`, the two pastel palettes beside the two neutral ones, `ColourStyle`, the
+  theme's `style` parameter; `ThemeContrastTest` over all four. T14 `cc68938`: the gallery's debug host takes `pb.style`. T10
+  `5445cd1`: the palette button and menu on the home, the choice kept; `ThemeTest#thePastelChoiceColoursTheAppAndIsKept`,
+  `ColourStylesTest`. Three planted faults each failed a case. T00 `c2989e6`: one module's device run may take 12 minutes;
+  `684f7c1`: version 1.5.0, versionCode 13. `architecture.md` D-40.
+- Gates: four runs. Over the working tree: FAIL (the app's device run cut off at its 8-minute limit; T00's fix), FAIL
+  (I-16, an emulator's storage), PASS (14 min 55 s). Over `684f7c1`: PASS (16 min 30 s, 867 JVM tests, every module's device
+  cases, both restore checks). Release checks for 1.4.3 then 1.5.0 over it, four PASS lines each, first install time kept;
+  `release-check --selftest` 53 of 53.
+- The test build: `:app:assembleRelease` from the working tree, signed with the release key, checked as 1.5.0 over 1.4.3 on
+  `phone4`, sent to the operator; not the shipped file byte for byte (same size, another hash).
+- The pictures: 22 stills and the moving picture retaken on the shipped file, two stills kept, two new; the README gains
+  "A look around" and "What's new in 1.5" (`plans/T12-release.md`).
+- Decisions made for the operator: the grey behind a picture and the error red are the same in both styles; three hues by
+  role (lavender, mint, peach), so mint shows most and peach nowhere yet; the choice is a palette button on the home, not
+  in the editor; no "always dark"; the dark scheme's fills lightened after a first look; the window's first-moment
+  background left neutral; the README's pictures gathered in one section and the walkthrough let run to 31.6 s.
+- Not done: a review round, the tablet and Android 10 smoke passes, TalkBack on the menu, a real tablet. The operator's
+  look at the test build was by hand; which device was not said.
+- Released as `docs/release/photo-bench-1.5.0.apk` (3,536,703 bytes, SHA-256
+  `b637709837f6f39907c7ea17f6727245274027ece463ad54758fb460304e19a3`), tag `photo-bench-v1.5.0`, pushed at the operator's word.
 
 ### Version 1.4.3 (2026-12-20)
 

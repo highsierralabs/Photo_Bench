@@ -148,8 +148,9 @@ Remove metadata, T09; the cut's X and checkmark on the picture's edge with 1.3's
 screen's "Made by" section and MIT License, T10) when the repository went public under the MIT License (DC-05). **Version 1.4**
 (DC-06, `architecture.md` §14, the gallery) was built the same way at the operator's approval of design 5 the same day and
 released as 1.4.0; that request ended with that release; **1.4.1** (pinch to change the gallery's columns, T14) and
-**1.4.2** (a grid over the picture in the editor, T05) and **1.4.3** (the join's cut buttons and gap steps, T07)
-followed at the operator's word. What follows is how the
+**1.4.2** (a grid over the picture in the editor, T05), **1.4.3** (the join's cut buttons and gap steps, T07) and
+**1.5.0** (an optional Pastel colour style beside the neutral one, T13, chosen on the home screen, T10; D-40) followed
+at the operator's word. What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The
@@ -493,6 +494,13 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - Under a compose test rule a hold's `delay` loop runs on the rule's clock, which stands still while the test thread sleeps:
   advance `rule.mainClock` during the hold. A press-and-repeat button that worked by hand stepped once in a test that
   slept 1.5 s `[O: T07, 1.4.3]`.
+- **An emulator fills up with this build's own test data.** Test packages are installed over themselves and keep their
+  data: after three days the 13 packages held 1.3 GB on `phone` (6% free) and a gate case failed with "The picture could not
+  be written (IOException)". Before a gate, read `adb -s <emulator> shell df -h /data`; when it is low, uninstall this
+  build's packages (`pm list packages | grep photobench`) from that emulator: the scripts install them again `[O: v1.5, I-16]`.
+- One module's device run is cut off after 12 minutes (`scripts/lib/instrument.mjs`); a cut-off run reads "no result for
+  <the next case> (crash?)" and "timed out", which looks like a crash in that case and is not. The app's run takes about
+  8 minutes `[O: v1.5]`.
 - `rememberSaveable` state is keyed by its place in the composition: a panel that moves between "under" and "beside" on a
   rotation loses it unless given an explicit `key` `[O: T05]`.
 - Material's `FilterChip` keeps 8 dp inside its edges; four columns of "200%" did not fit the editor's side panel in
