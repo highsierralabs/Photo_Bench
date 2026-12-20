@@ -2,10 +2,7 @@ package com.highsierralabs.photobench.feature.editor
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,10 +41,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.text.BasicText
 import com.highsierralabs.photobench.contracts.EditorTool
 import com.highsierralabs.photobench.contracts.ToolFrame
 import com.highsierralabs.photobench.contracts.ToolHost
@@ -196,7 +189,7 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
                         for (row in listOf(REDUCE_PRESETS, ENLARGE_PRESETS)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 for (p in row) {
-                                    PresetChip("$p%", form.percentText == p.toString(), Modifier.weight(1f).testTag("pb.resize.percent.$p")) {
+                                    CompactChip("$p%", form.percentText == p.toString(), Modifier.weight(1f).testTag("pb.resize.percent.$p")) {
                                         edit(form.choosePercent(p))
                                     }
                                 }
@@ -220,36 +213,6 @@ internal class ResizeSession(private val host: ToolHost) : ToolSession {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("pb.resize.capNotice"),
             )
-        }
-    }
-
-    /**
-     * (v1.4) A preset: a filter chip's look (outline, the secondary container when chosen) with 2 dp inside its edges
-     * instead of the chip's 8 dp, so four columns of "200%" fit the side panel in phone landscape. Selectable for TalkBack.
-     */
-    @Composable
-    private fun PresetChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-        val scheme = MaterialTheme.colorScheme
-        Surface(
-            selected = selected,
-            onClick = onClick,
-            shape = RoundedCornerShape(8.dp),
-            color = if (selected) scheme.secondaryContainer else scheme.surface.copy(alpha = 0f),
-            contentColor = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
-            border = if (selected) null else BorderStroke(1.dp, scheme.outline),
-            modifier = modifier,
-        ) {
-            Box(Modifier.height(32.dp).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
-                // Review round 1, number 13: at a large font scale "200%" is wider than the chip; the label steps down to fit.
-                val style = MaterialTheme.typography.labelLarge
-                BasicText(
-                    label,
-                    style = style.copy(color = LocalContentColor.current),
-                    maxLines = 1,
-                    softWrap = false,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
-                )
-            }
         }
     }
 

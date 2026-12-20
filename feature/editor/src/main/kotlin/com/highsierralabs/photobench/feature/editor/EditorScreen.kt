@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalContext
+import com.highsierralabs.photobench.core.model.RectD
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -140,8 +142,11 @@ fun EditorScreen(
     val contentSize by remember(frame) { derivedStateOf { ViewMatrices.frameSize(vm.committed, frame) } }
     val loading = vm.preview == null
     val cleanable by remember { derivedStateOf { vm.removeMetadataSource } }
+    // v1.4.2: the grid setting, kept in the app's preferences; read in the draw phase.
+    val context = LocalContext.current
+    val grid = remember { EditorGrid(PrefsGridStore(context)) }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalEditorProbe provides probe) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalEditorProbe provides probe, LocalEditorGrid provides grid) {
         BenchScaffold(
             modifier = modifier.testTag(EditorTags.ROOT),
             // A tool's controls keep one height across its states (T11): only a change of tool may move the picture.
@@ -192,6 +197,13 @@ fun EditorScreen(
                                 vm.imaging.paint(canvas, doc, preview, frame, m)
                             }
                         }
+                        // v1.4.2: the grid over the picture while it is on. The crop view (TURNED) draws its own, in the box.
+                        // Never part of the document: the Preview and the saved file have none.
+                        if (preview != null && frame == ToolFrame.OUTPUT && grid.shown) {
+                            val s = ViewMatrices.frameSize(vm.shown, frame)
+                            val r = m.mapRect(RectD(0.0, 0.0, s.width.toDouble(), s.height.toDouble()))
+                            drawGridLines(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat(), grid.pattern)
+                        }
                     },
                 ) {
                     if (preview != null) session?.Overlay(Modifier.fillMaxSize())
@@ -227,6 +239,8 @@ fun EditorScreen(
                 } else {
                     NoToolControls(cleanable, placement) { onEvent(EditorEvent.RemoveMetadata(it)) }
                 }
+                // v1.4.2: under every tool's controls and the no-tool panel.
+                GridChooser(grid, placement)
             },
         )
         if (vm.previewOpen) EditorPreview(vm)

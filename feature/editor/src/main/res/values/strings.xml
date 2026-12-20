@@ -24,4 +24,13 @@
     <string name="pb_resize_percent">Percent</string>
     <string name="pb_resize_lock">Keep aspect ratio</string>
     <string name="pb_resize_reset">Original size</string>
+    <string name="pb_grid">Grid</string>
+    <string name="pb_grid_none">None</string>
+    <string name="pb_grid_thirds">3 × 3</string>
+    <string name="pb_grid_quarters">4 × 4</string>
+    <string name="pb_grid_golden">Golden</string>
+    <string name="pb_grid_none_description">No grid</string>
+    <string name="pb_grid_thirds_description">3 by 3 grid</string>
+    <string name="pb_grid_quarters_description">4 by 4 grid</string>
+    <string name="pb_grid_golden_description">Golden ratio grid</string>
 </resources>

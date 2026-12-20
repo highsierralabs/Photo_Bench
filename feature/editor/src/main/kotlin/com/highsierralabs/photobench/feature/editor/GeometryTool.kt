@@ -147,7 +147,7 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
         get() = AspectPreset.valueOf(presetName.value)
         set(v) { presetName.value = v.name }
 
-    /** A crop drag is live: the thirds grid shows. */
+    /** A crop drag is live: the chosen grid shows (v1.4.2; the thirds before), whether or not the grid is on. */
     var dragging by mutableStateOf(false)
         private set
 
@@ -465,6 +465,7 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                 detail = d
             }
         }
+        val grid = LocalEditorGrid.current
         LaunchedEffect(nudgesDone) {
             if (nudgesDone == 0) return@LaunchedEffect
             gridLingers = true
@@ -497,7 +498,9 @@ internal class GeometrySession(private val host: ToolHost, private val presetNam
                 outline.lineTo(m.mapX(0.0, h).toFloat(), m.mapY(0.0, h).toFloat())
                 outline.close()
                 val box = boxOnScreen()
-                drawCropOverlay(box, outline, dragging, straightening || gridLingers)
+                // v1.4.2: the chosen grid in the box while it is dragged, and all the time while the grid is on; the fine
+                // grid while the angle is turned, in its place.
+                drawCropOverlay(box, outline, if (dragging || grid.shown) grid.pattern else null, straightening || gridLingers)
                 // ED-11: the loupe over everything while a handle is dragged.
                 drawCropLoupe(box)
             }
@@ -773,8 +776,11 @@ internal fun DrawScope.drawCropShade(b: RectD, picture: Path) {
     clipRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), ClipOp.Difference) { drawPath(picture, Scrim) }
 }
 
-/** The dimmed outside, the box, the corner marks and edge bars, and the thirds or fine grid. */
-internal fun DrawScope.drawCropOverlay(b: RectD, picture: Path, thirds: Boolean, fine: Boolean) {
+/**
+ * The dimmed outside, the box, the corner marks and edge bars, and a grid: the fine grid when [fine], else [pattern]'s
+ * (v1.4.2; null draws none).
+ */
+internal fun DrawScope.drawCropOverlay(b: RectD, picture: Path, pattern: GridPattern?, fine: Boolean) {
     if (b.isEmpty) return
     val l = b.left.toFloat()
     val t = b.top.toFloat()
@@ -783,25 +789,23 @@ internal fun DrawScope.drawCropOverlay(b: RectD, picture: Path, thirds: Boolean,
     drawCropShade(b, picture)
 
     val hair = 1.dp.toPx()
-    if (thirds || fine) {
-        val lines = if (fine) {
-            // Every 1/8 of the shorter side, upright.
-            val step = minOf(r - l, btm - t) / 8f
-            val xs = generateSequence(l + step) { it + step }.takeWhile { it < r - 0.5f }.toList()
-            val ys = generateSequence(t + step) { it + step }.takeWhile { it < btm - 0.5f }.toList()
-            xs to ys
-        } else {
-            listOf(l + (r - l) / 3f, l + 2f * (r - l) / 3f) to listOf(t + (btm - t) / 3f, t + 2f * (btm - t) / 3f)
+    if (fine) {
+        // Every 1/8 of the shorter side, upright.
+        val step = minOf(r - l, btm - t) / 8f
+        if (step > 0.5f) {
+            var x = l + step
+            while (x < r - 0.5f) {
+                gridLine(Offset(x, t), Offset(x, btm), vertical = true, alpha = 0.55f)
+                x += step
+            }
+            var y = t + step
+            while (y < btm - 0.5f) {
+                gridLine(Offset(l, y), Offset(r, y), vertical = false, alpha = 0.55f)
+                y += step
+            }
         }
-        val gridColour = Light.copy(alpha = if (fine) 0.55f else 0.7f)
-        for (x in lines.first) {
-            drawLine(Shade.copy(alpha = 0.35f), Offset(x + hair, t), Offset(x + hair, btm), hair)
-            drawLine(gridColour, Offset(x, t), Offset(x, btm), hair)
-        }
-        for (y in lines.second) {
-            drawLine(Shade.copy(alpha = 0.35f), Offset(l, y + hair), Offset(r, y + hair), hair)
-            drawLine(gridColour, Offset(l, y), Offset(r, y), hair)
-        }
+    } else if (pattern != null) {
+        drawGridLines(l, t, r, btm, pattern)
     }
 
     // The box: 2 dp white with a 1 dp dark outline on each side.
