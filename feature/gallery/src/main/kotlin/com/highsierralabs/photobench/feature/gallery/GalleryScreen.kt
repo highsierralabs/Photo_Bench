@@ -40,9 +40,15 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
@@ -63,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -82,6 +89,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
@@ -110,7 +119,6 @@ import com.highsierralabs.photobench.ui.common.BenchIcons
 import com.highsierralabs.photobench.ui.common.PhotoBenchTheme
 import java.text.DateFormat
 import java.util.Date
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import com.highsierralabs.photobench.ui.common.R as CommonR
@@ -417,39 +425,238 @@ private fun SelectionNote(selection: Selection) {
     }
 }
 
-private val TILE_MIN: Dp = 104.dp
 private val TILE_GAP: Dp = 4.dp
 
+/** What the grid remembers between frames: the layout last composed, and where a pinch wants the next one to be. */
+private class GridMemo {
+    var lastFullFrame: Boolean? = null
+
+    /** A pinch's step waiting for the composition at its level: the item to keep and its scroll offset there. */
+    var pending: PendingAnchor? = null
+}
+
+private class PendingAnchor(val tileDp: Int, val index: Int, val offset: Int)
+
+/**
+ * The grid (GL-3) at the user's level (1.4.1): [GridLevels] tile widths laid out as `GridCells.Adaptive` would, square
+ * crops above three columns, whole pictures in their own aspect in a staggered grid at three or fewer. A pinch steps the
+ * level live while the fingers move ([pinchSteps]) and keeps the picture under the fingers where it was.
+ */
 @Composable
 private fun Grid(listing: FolderListing, selection: Selection, viewModel: GalleryViewModel) {
+    val tileDp by viewModel.tileDp.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
+    val staggeredState = rememberLazyStaggeredGridState()
+    val memo = remember { GridMemo() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        // The tile's size, as GridCells.Adaptive lays it out, rounded up to 64 px so a thumbnail survives a small change.
-        val inner = maxWidth - TILE_GAP * 2
-        val cols = max(1, ((inner + TILE_GAP) / (TILE_MIN + TILE_GAP)).toInt())
-        val tile = (inner - TILE_GAP * (cols - 1)) / cols
-        val px = with(density) { (ceil(tile.toPx() / 64f) * 64f).toInt() }.coerceAtLeast(64)
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(TILE_MIN),
-            state = gridState,
-            modifier = Modifier.fillMaxSize().testTag(GalleryTags.GRID),
-            contentPadding = PaddingValues(TILE_GAP),
-            horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
-            verticalArrangement = Arrangement.spacedBy(TILE_GAP),
-        ) {
-            items(listing.folders, key = { "f:" + it.id }) { f ->
-                FolderTile(f) { viewModel.openFolder(f) }
+        val gapPx = with(density) { TILE_GAP.roundToPx() }
+        val availablePx = constraints.maxWidth - 2 * gapPx
+        val columnsOf = { dp: Int -> GridLevels.columns(availablePx, with(density) { dp.dp.roundToPx() }, gapPx) }
+        val cols = columnsOf(tileDp)
+        val fullFrame = GridLevels.fullFrame(cols)
+        GalleryProbe.gridColumns = cols
+        // The tile's size, rounded up to 64 px so a thumbnail survives a small change.
+        val px = GridLevels.thumbPx(GridLevels.tileWidth(availablePx, cols, gapPx))
+
+        // Applied once the new level is composed and before it is measured: asked for earlier, the request was consumed by
+        // a measure at the old column count, which kept its own first line and lost the item (seen on the phone AVD).
+        SideEffect {
+            val last = memo.lastFullFrame
+            memo.lastFullFrame = fullFrame
+            val p = memo.pending
+            if (p != null && p.tileDp == tileDp) {
+                memo.pending = null
+                if (fullFrame) staggeredState.requestScrollToItem(p.index, p.offset) else gridState.requestScrollToItem(p.index, p.offset)
+            } else if (last != null && last != fullFrame) {
+                // A rotation that crosses three columns changes the layout without a pinch: the new one opens where the old was.
+                val from = if (last) staggeredState.firstVisibleItemIndex else gridState.firstVisibleItemIndex
+                if (fullFrame) staggeredState.requestScrollToItem(from) else gridState.requestScrollToItem(from)
             }
-            items(listing.pictures, key = { "p:" + it.id }) { p ->
-                PictureTile(
-                    entry = p,
-                    uri = remember(p.id) { viewModel.documentUri(p.id)?.let(Uri::parse) ?: Uri.EMPTY },
-                    px = px,
-                    number = selection.numberOf(p.id),
-                    selecting = selection.active,
-                    onTap = { viewModel.tapPicture(p.id) },
-                    onLongPress = { viewModel.longPressPicture(p.id) },
+        }
+
+        val currentTileDp by rememberUpdatedState(tileDp)
+        val currentColumnsOf by rememberUpdatedState(columnsOf)
+        val currentListing by rememberUpdatedState(listing)
+        val currentFullFrame by rememberUpdatedState(fullFrame)
+        val currentAvailable by rememberUpdatedState(availablePx)
+        val currentGap by rememberUpdatedState(gapPx)
+        val currentDensity by rememberUpdatedState(density.density)
+        val pinch = Modifier.pinchSteps(
+            begin = { currentTileDp },
+            next = { dp, direction -> GridLevels.next(dp, direction, currentColumnsOf) },
+            apply = { dp, focal ->
+                // Keep the item under the fingers there: its top moves so the same part of it stays under the focal point.
+                val anchor = focalItem(currentFullFrame, gridState, staggeredState, focal)
+                if (anchor != null) {
+                    val newCols = currentColumnsOf(dp)
+                    val newFull = GridLevels.fullFrame(newCols)
+                    val w = GridLevels.tileWidth(currentAvailable, newCols, currentGap)
+                    val nFolders = currentListing.folders.size
+                    val h = if (anchor.index < nFolders) {
+                        w / GridLevels.folderAspect(w / currentDensity, newFull)
+                    } else if (newFull) {
+                        val e = currentListing.pictures.getOrNull(anchor.index - nFolders)
+                        w / GridLevels.shownAspect(e?.let { GalleryMemory.aspects.get(it.id, it.modified) })
+                    } else {
+                        w
+                    }
+                    val top = anchoredTop(focal.y, anchor.top, anchor.height, h)
+                    // Item offsets count from the content's start, which lies the top padding below the grid's top.
+                    val offset = (-(top + anchor.viewportStart)).toInt()
+                    memo.pending = PendingAnchor(dp, anchor.index, offset)
+                }
+                viewModel.setTileDp(dp)
+            },
+        )
+        val folderAspect = GridLevels.folderAspect(GridLevels.tileWidth(availablePx, cols, gapPx) / density.density, fullFrame)
+        val gridModifier = Modifier.fillMaxSize().testTag(GalleryTags.GRID)
+        Box(Modifier.fillMaxSize().then(pinch)) {
+            if (fullFrame) {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(cols),
+                    state = staggeredState,
+                    modifier = gridModifier,
+                    contentPadding = PaddingValues(TILE_GAP),
+                    verticalItemSpacing = TILE_GAP,
+                    horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
+                ) {
+                    items(listing.folders, key = { "f:" + it.id }) { f ->
+                        FolderTile(f, folderAspect) { viewModel.openFolder(f) }
+                    }
+                    items(listing.pictures, key = { "p:" + it.id }) { p ->
+                        PictureTile(p, viewModel, px, fullFrame = true, selection)
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(cols),
+                    state = gridState,
+                    modifier = gridModifier,
+                    contentPadding = PaddingValues(TILE_GAP),
+                    horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
+                    verticalArrangement = Arrangement.spacedBy(TILE_GAP),
+                ) {
+                    items(listing.folders, key = { "f:" + it.id }) { f ->
+                        FolderTile(f, folderAspect) { viewModel.openFolder(f) }
+                    }
+                    items(listing.pictures, key = { "p:" + it.id }) { p ->
+                        PictureTile(p, viewModel, px, fullFrame = false, selection)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The visible item a pinch is anchored on: its index, its top and height in the grid's px, and the content's start. */
+private class Anchor(val index: Int, val top: Float, val height: Float, val viewportStart: Int)
+
+/** The visible item under [focal] (grid px), or the nearest one to it; null when nothing is laid out. */
+private fun focalItem(fullFrame: Boolean, grid: LazyGridState, staggered: LazyStaggeredGridState, focal: Offset): Anchor? {
+    data class Box(val index: Int, val left: Float, val top: Float, val w: Float, val h: Float)
+    val start: Int
+    val boxes: List<Box>
+    if (fullFrame) {
+        val info = staggered.layoutInfo
+        start = info.viewportStartOffset
+        boxes = info.visibleItemsInfo.map { Box(it.index, it.offset.x.toFloat(), (it.offset.y - start).toFloat(), it.size.width.toFloat(), it.size.height.toFloat()) }
+    } else {
+        val info = grid.layoutInfo
+        start = info.viewportStartOffset
+        boxes = info.visibleItemsInfo.map { Box(it.index, it.offset.x.toFloat(), (it.offset.y - start).toFloat(), it.size.width.toFloat(), it.size.height.toFloat()) }
+    }
+    if (boxes.isEmpty()) return null
+    fun distance(b: Box): Float {
+        val dx = max(0f, max(b.left - focal.x, focal.x - (b.left + b.w)))
+        val dy = max(0f, max(b.top - focal.y, focal.y - (b.top + b.h)))
+        return dx * dx + dy * dy
+    }
+    val b = boxes.minBy { distance(it) }
+    return Anchor(b.index, b.top, b.h, start)
+}
+
+/**
+ * Two fingers on the grid step its level (1.4.1). Watched on the Initial pass, before the grid and its tiles see the
+ * events: from the moment a second finger is down every change is consumed until all fingers are up, so the grid does
+ * not scroll and no tile takes a tap or a long press from a pinch. One finger is left alone (scroll, tap, long press).
+ * [begin] gives the level when the pinch starts; [next] the level one step on (null at the end); [apply] takes the level
+ * reached after an event's steps, with the fingers' centre.
+ */
+private fun Modifier.pinchSteps(begin: () -> Int, next: (Int, Int) -> Int?, apply: (Int, Offset) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var pinching = false
+        var ids: Set<PointerId> = emptySet()
+        var level = 0
+        val steps = PinchSteps()
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val down = event.changes.filter { it.pressed }
+            if (down.size >= 2) {
+                var cx = 0f
+                var cy = 0f
+                for (c in down) {
+                    cx += c.position.x
+                    cy += c.position.y
+                }
+                val centre = Offset(cx / down.size, cy / down.size)
+                val span = down.sumOf { (it.position - centre).getDistance().toDouble() }.toFloat() / down.size
+                if (!pinching) {
+                    pinching = true
+                    level = begin()
+                }
+                val now = down.mapTo(HashSet()) { it.id }
+                if (now != ids) {
+                    // A finger came or went: measure from here.
+                    ids = now
+                    steps.start(span)
+                } else {
+                    val n = steps.update(span) { direction ->
+                        val to = next(level, direction)
+                        if (to != null) level = to
+                        to != null
+                    }
+                    if (n != 0) apply(level, centre)
+                }
+            } else {
+                ids = emptySet()
+            }
+            if (pinching) event.changes.forEach { it.consume() }
+        } while (event.changes.any { it.pressed })
+    }
+}
+
+@Composable
+private fun FolderTile(entry: GalleryEntry, aspect: Float, onOpen: () -> Unit) {
+    val label = stringResource(R.string.pb_gallery_folder_label, entry.name)
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier
+            .aspectRatio(aspect)
+            .combinedClickable(onClick = onOpen, onClickLabel = stringResource(R.string.pb_gallery_open_action))
+            .semantics(mergeDescendants = true) { contentDescription = label }
+            .testTag(GalleryTags.folder(entry.name)),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // 1.4.1: at five and six columns a tile is under 96 dp: a smaller icon and one line, so the name still shows
+            // (with the 40 dp icon it was pushed out of a 64 dp tile).
+            val compact = maxWidth < 96.dp || maxHeight < 96.dp
+            Column(
+                Modifier.fillMaxSize().padding(if (compact) 4.dp else 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(painterResource(BenchIcons.Folder), contentDescription = null, modifier = Modifier.size(if (compact) 24.dp else 40.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text(
+                    entry.name,
+                    style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = if (compact) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = if (compact) 2.dp else 6.dp),
                 )
             }
         }
@@ -457,34 +664,17 @@ private fun Grid(listing: FolderListing, selection: Selection, viewModel: Galler
 }
 
 @Composable
-private fun FolderTile(entry: GalleryEntry, onOpen: () -> Unit) {
-    val label = stringResource(R.string.pb_gallery_folder_label, entry.name)
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier
-            .aspectRatio(1f)
-            .combinedClickable(onClick = onOpen, onClickLabel = stringResource(R.string.pb_gallery_open_action))
-            .semantics(mergeDescendants = true) { contentDescription = label }
-            .testTag(GalleryTags.folder(entry.name)),
-    ) {
-        Column(
-            Modifier.fillMaxSize().padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(painterResource(BenchIcons.Folder), contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            Text(
-                entry.name,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
-    }
+private fun PictureTile(entry: GalleryEntry, viewModel: GalleryViewModel, px: Int, fullFrame: Boolean, selection: Selection) {
+    PictureTile(
+        entry = entry,
+        uri = remember(entry.id) { viewModel.documentUri(entry.id)?.let(Uri::parse) ?: Uri.EMPTY },
+        px = px,
+        fullFrame = fullFrame,
+        number = selection.numberOf(entry.id),
+        selecting = selection.active,
+        onTap = { viewModel.tapPicture(entry.id) },
+        onLongPress = { viewModel.longPressPicture(entry.id) },
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -493,32 +683,51 @@ private fun PictureTile(
     entry: GalleryEntry,
     uri: Uri,
     px: Int,
+    fullFrame: Boolean,
     number: Int?,
     selecting: Boolean,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
 ) {
     val context = LocalContext.current
-    val key = GalleryImages.thumbKey(uri, px, entry.modified)
-    var bitmap by remember(key) { mutableStateOf(GalleryImages.thumbs[key]) }
-    var failed by remember(key) { mutableStateOf(false) }
-    if (bitmap == null && !failed) {
-        LaunchedEffect(key) {
-            val b = GalleryImages.thumbnail(context.contentResolver, uri, entry, px)
+    val key = GalleryImages.thumbKey(uri, entry.modified)
+    // 1.4.1: the thumbnail held for this picture is shown at once, whatever tile width it was asked for; a sharper one is
+    // loaded when the tile is now wider than that, and replaces it when it lands (no flash to an empty tile).
+    var thumb by remember(key) { mutableStateOf(GalleryImages.thumbs[key]) }
+    var failedAt by remember(key) { mutableStateOf(0) }
+    val held = thumb
+    if (GridLevels.thumbNeedsLoad(held?.px, px, fullFrame, held?.fullFrame ?: false, held?.bitmap?.width ?: 0) && failedAt < px) {
+        LaunchedEffect(key, px, fullFrame) {
+            val known = GalleryMemory.aspects.get(entry.id, entry.modified)
+            val b = GalleryImages.thumbnail(context.contentResolver, uri, entry, px, fullFrame, known)
             GalleryProbe.effectResumed()
             if (b != null) {
-                GalleryImages.thumbs.put(key, b)
-                bitmap = b
+                val t = GalleryImages.Thumb(b, px, fullFrame)
+                GalleryImages.thumbs.put(key, t)
+                GalleryMemory.aspects.put(entry.id, entry.modified, b.width, b.height)
+                GalleryProbe.thumbLoaded(entry.name, b.width, b.height, px)
+                thumb = t
             } else {
-                failed = true
+                failedAt = px
             }
         }
     }
+    val bitmap = thumb?.bitmap
+    // Full frame: the picture's own aspect once a thumbnail of it was seen (kept in memory by id and modified time), a
+    // square until then.
+    val aspect = if (fullFrame) {
+        val known = GalleryMemory.aspects.get(entry.id, entry.modified)
+            ?: bitmap?.let { b -> GalleryMemory.aspects.put(entry.id, entry.modified, b.width, b.height); b.width.toFloat() / b.height }
+        GridLevels.shownAspect(known)
+    } else {
+        1f
+    }
+    val failed = bitmap == null && failedAt > 0
     val label = if (number != null) stringResource(R.string.pb_gallery_picture_selected, entry.name, number) else stringResource(R.string.pb_gallery_picture_label, entry.name)
     val selectLabel = stringResource(R.string.pb_gallery_select_action)
     Box(
         Modifier
-            .aspectRatio(1f)
+            .aspectRatio(aspect)
             .clip(RoundedCornerShape(4.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .combinedClickable(onClick = onTap, onLongClick = onLongPress, onLongClickLabel = selectLabel)
@@ -539,7 +748,8 @@ private fun PictureTile(
             Image(
                 image,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                // Full frame: the whole picture (its tile has its aspect; a panorama beyond 3:1 is letterboxed in it).
+                contentScale = if (fullFrame) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().drawWithContent {
                     drawContent()
                     GalleryProbe.thumbDrawn()

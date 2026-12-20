@@ -63,6 +63,39 @@ internal class PrefsFolderStore(context: Context) : FolderStore {
     }
 }
 
+/**
+ * The grid's level (1.4.1): the tile width in dp the user last pinched to. Kept apart from [FolderStore] so the folder's
+ * address stays the one thing in `pb_gallery` (GL-7); this is a view setting, not something about the folder's pictures.
+ */
+internal interface ViewStore {
+    fun readTileDp(): Int?
+    fun writeTileDp(dp: Int)
+
+    /** For JVM tests: remembered while the object lives. */
+    class InMemory(private var dp: Int? = null) : ViewStore {
+        override fun readTileDp(): Int? = dp
+        override fun writeTileDp(dp: Int) {
+            this.dp = dp
+        }
+    }
+}
+
+/** The module's second private preferences file, one int (backup is off for the app, D-22). */
+internal class PrefsViewStore(context: Context) : ViewStore {
+    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    override fun readTileDp(): Int? = if (prefs.contains(KEY)) prefs.getInt(KEY, 0) else null
+
+    override fun writeTileDp(dp: Int) {
+        prefs.edit().putInt(KEY, dp).apply()
+    }
+
+    companion object {
+        const val FILE: String = "pb_gallery_view"
+        const val KEY: String = "tile_dp"
+    }
+}
+
 internal class AndroidGallerySource(context: Context) : GallerySource {
     private val cr: ContentResolver = context.applicationContext.contentResolver
 

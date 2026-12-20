@@ -23,13 +23,23 @@ import kotlinx.coroutines.launch
  * life of the process, and screen-size decodes for the viewer. Nothing is written to disk.
  */
 internal object GalleryImages {
-    /** GL-7: thumbnails in memory only, bounded in bytes (§14.2: 32 MB to start). */
-    val thumbs: ByteLru<String, Bitmap> = ByteLru(GalleryRules.THUMB_CACHE_BYTES) { it.allocationByteCount.toLong() }
+    /**
+     * GL-7: thumbnails in memory only, bounded in bytes (§14.2: 32 MB to start). One entry a picture (1.4.1): the
+     * thumbnail last loaded for it with the tile width it was asked for, so a level change shows the one held (sharp
+     * enough when it was asked for a bigger tile, a smaller one until the sharper one arrives) instead of an empty tile.
+     */
+    val thumbs: ByteLru<String, Thumb> = ByteLru(GalleryRules.THUMB_CACHE_BYTES) { it.bitmap.allocationByteCount.toLong() }
+
+    /**
+     * A thumbnail, the tile width in px it was asked for and whether for a full-frame tile (what it was asked for, not its
+     * size: no reload loop).
+     */
+    class Thumb(val bitmap: Bitmap, val px: Int, val fullFrame: Boolean = false)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val thumbDispatcher = Dispatchers.IO.limitedParallelism(4)
 
-    fun thumbKey(uri: Uri, px: Int, modified: Long): String = "$uri@$px@$modified"
+    fun thumbKey(uri: Uri, modified: Long): String = "$uri@$modified"
 
     /**
      * The tile's picture at about px by px: the provider's thumbnail where it offers one, else a sampled decode of the file
@@ -37,11 +47,26 @@ internal object GalleryImages {
      * work runs on the thumbnail workers and the result comes back on the main thread ([onWorker]): the caller is a tile's
      * effect, which must not be resumed from a worker.
      */
-    suspend fun thumbnail(cr: ContentResolver, uri: Uri, entry: GalleryEntry, px: Int): Bitmap? = thumbnailWith(
+    suspend fun thumbnail(cr: ContentResolver, uri: Uri, entry: GalleryEntry, px: Int, fullFrame: Boolean = false, aspect: Float? = null): Bitmap? = thumbnailWith(
         useProvider = entry.supportsThumbnail,
-        fetch = { signal -> DocumentsContract.getDocumentThumbnail(cr, uri, Point(px, px), signal) },
+        fetch = { signal ->
+            // 1.4.1: a full-frame tile wants the picture's width at the tile's (GridLevels.thumbRequest, thumbRetry).
+            val asked = GridLevels.thumbRequest(px, fullFrame, aspect)
+            val b = DocumentsContract.getDocumentThumbnail(cr, uri, Point(asked, asked), signal)
+            val again = b?.let { GridLevels.thumbRetry(px, fullFrame, asked, it.width, it.height) }
+            val got = if (again == null) b else (DocumentsContract.getDocumentThumbnail(cr, uri, Point(again, again), signal) ?: b)
+            got?.let { shrunk(it, px, fullFrame) }
+        },
         fallback = { decodeFitting(cr, uri, px, px, cover = true) },
     )
+
+    /** The thumbnail scaled down to what its tile shows (GridLevels.thumbShrink), or itself. */
+    private fun shrunk(b: Bitmap, px: Int, fullFrame: Boolean): Bitmap {
+        val (w, h) = GridLevels.thumbShrink(px, fullFrame, b.width, b.height) ?: return b
+        val s = Bitmap.createScaledBitmap(b, w, h, true)
+        if (s !== b) b.recycle()
+        return s
+    }
 
     /** [thumbnail] with the provider call and the fallback given (device cases hand in a slow provider). */
     internal suspend fun thumbnailWith(useProvider: Boolean, fetch: (CancellationSignal) -> Bitmap?, fallback: () -> Bitmap?): Bitmap? =

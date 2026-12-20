@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
  * - `pb.pickerStart=<path under the primary volume>` (for example `Pictures/pbtest_gal_look`): the folder picker opens
  *   there instead of DCIM, so it can be driven with a few taps.
  * - `pb.theme=light|dark`, `pb.orientation=portrait|landscape` (the base applies the orientation).
+ * - `pb.tileDp=<dp>` (look only, 1.4.1): the grid's level, stored before the gallery opens (62, 74, 92, 104, 120, 160, 240).
  * The callbacks are logged under PB_HOST and recorded in [HostCalls] for the device cases.
  */
 class DebugHostActivity : HostActivity() {
@@ -49,6 +50,9 @@ class DebugHostActivity : HostActivity() {
             }
             return
         }
+        // 1.4.1, looking only: `pb.tileDp=<dp>` stores the grid's level before the view model reads it (a pinch is the
+        // user's way; the shell cannot inject one).
+        extras.string("pb.tileDp")?.toIntOrNull()?.let { dp -> remember(dp) { PrefsViewStore(context).writeTileDp(dp); dp } }
         val start = extras.string("pb.pickerStart")
         val vm: GalleryViewModel = viewModel(
             factory = if (start == null) GalleryViewModel.factory() else GalleryViewModel.factoryWith({ c -> StartAt(c, start) }),

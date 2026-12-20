@@ -66,9 +66,23 @@ class GalleryViewModel internal constructor(
     private val store: FolderStore,
     private val cache: ListingCache = GalleryMemory.listings,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val view: ViewStore = ViewStore.InMemory(),
 ) : ViewModel() {
     private val _state = MutableStateFlow(GalleryUiState())
     internal val state: StateFlow<GalleryUiState> = _state.asStateFlow()
+
+    // 1.4.1: the grid's level, a tile width in dp, remembered across restarts in its own preferences file. Not in the
+    // saved state: the preferences already outlive a process death.
+    private val _tileDp = MutableStateFlow(GridLevels.nearest(view.readTileDp()))
+    internal val tileDp: StateFlow<Int> = _tileDp.asStateFlow()
+
+    /** A pinch's step: the new level, stored at once. */
+    internal fun setTileDp(dp: Int) {
+        val v = GridLevels.nearest(dp)
+        if (v == _tileDp.value) return
+        _tileDp.value = v
+        view.writeTileDp(v)
+    }
 
     private var listJob: Job? = null
 
@@ -300,7 +314,7 @@ class GalleryViewModel internal constructor(
         fun factory(): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] ?: error("GalleryViewModel needs the application in its CreationExtras")
-                GalleryViewModel(createSavedStateHandle(), AndroidGallerySource(app), PrefsFolderStore(app))
+                GalleryViewModel(createSavedStateHandle(), AndroidGallerySource(app), PrefsFolderStore(app), view = PrefsViewStore(app))
             }
         }
 
@@ -309,7 +323,7 @@ class GalleryViewModel internal constructor(
             viewModelFactory {
                 initializer {
                     val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] ?: error("no application")
-                    GalleryViewModel(createSavedStateHandle(), source(app), store?.invoke(app) ?: PrefsFolderStore(app))
+                    GalleryViewModel(createSavedStateHandle(), source(app), store?.invoke(app) ?: PrefsFolderStore(app), view = PrefsViewStore(app))
                 }
             }
     }
@@ -318,6 +332,9 @@ class GalleryViewModel internal constructor(
 /** What the gallery keeps in memory for the life of the process (GL-7). */
 internal object GalleryMemory {
     val listings: ListingCache = ListingCache()
+
+    /** 1.4.1: each picture's aspect once its thumbnail was seen (full-frame tiles keep their shape). */
+    val aspects: AspectMemory = AspectMemory()
 }
 
 /** Timings the device cases read (GL-7). Written on the main thread or under @Volatile; read after idle. */
@@ -358,7 +375,18 @@ internal object GalleryProbe {
         viewerDecodes[name] = w to h
     }
 
+    /** 1.4.1: the grid's column count as last composed (reports only; the cases count columns from the tiles' bounds). */
+    @Volatile var gridColumns: Int = 0
+
+    /** 1.4.1: each thumbnail loaded, by name: its width, height and the tile width in px it was asked for. */
+    val thumbLoads: MutableMap<String, Triple<Int, Int, Int>> = java.util.concurrent.ConcurrentHashMap()
+
+    fun thumbLoaded(name: String, w: Int, h: Int, px: Int) {
+        thumbLoads[name] = Triple(w, h, px)
+    }
+
     fun reset() {
+        thumbLoads.clear()
         viewerDecodes.clear()
         effectResumes.set(0)
         effectResumesOffMain.set(0)

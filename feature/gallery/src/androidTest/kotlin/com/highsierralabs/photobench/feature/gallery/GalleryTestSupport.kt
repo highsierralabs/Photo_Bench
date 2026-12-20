@@ -49,6 +49,7 @@ internal object GalleryDevice {
             runCatching { cr.releasePersistableUriPermission(p.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
         }
         context.getSharedPreferences(PrefsFolderStore.FILE, Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences(PrefsViewStore.FILE, Context.MODE_PRIVATE).edit().clear().commit()
         clearMemory()
         HostCalls.clear()
     }
@@ -57,8 +58,18 @@ internal object GalleryDevice {
     fun clearMemory() {
         GalleryMemory.listings.clear()
         GalleryImages.thumbs.clear()
+        GalleryMemory.aspects.clear()
         GalleryProbe.reset()
     }
+
+    /** 1.4.1: the grid's stored level (a tile width in dp), as a new view model reads it; null forgets it. */
+    fun storeTileDp(dp: Int?) {
+        val prefs = context.getSharedPreferences(PrefsViewStore.FILE, Context.MODE_PRIVATE)
+        if (dp == null) prefs.edit().clear().commit() else prefs.edit().putInt(PrefsViewStore.KEY, dp).commit()
+    }
+
+    /** Everything in a private preferences file, as text (the cases check what each file holds). */
+    fun prefsContent(file: String): Map<String, Any?> = context.getSharedPreferences(file, Context.MODE_PRIVATE).all.toSortedMap()
 
     /** Folders left by a run that died: this package's rows under them, then the folders themselves. */
     fun removeStale() {

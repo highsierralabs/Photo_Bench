@@ -82,6 +82,9 @@ object GalleryTags {   // ROOT, CHOOSE, CHANGE_FOLDER, GRID, tile(name), folder(
 - Inside the module: `GallerySource` (strings in, so the view model is JVM-tested with a fake; the real one is
   `AndroidGallerySource`), `FolderStore` (`PrefsFolderStore`, file `pb_gallery`, one key `tree`), `GalleryModel.kt`
   (the pure rules), `GalleryImages` (thumbnails and screen-size decodes), `GalleryProbe` (timings the device cases read).
+- Since 1.4.1 (§13): `GalleryZoom.kt` (the levels, the pinch step rule, the full-frame switch, `AspectMemory`), `ViewStore`
+  (`PrefsViewStore`, a second file `pb_gallery_view`, one int key `tile_dp`), `GalleryViewModel.tileDp` / `setTileDp`. The
+  public interface above is unchanged.
 
 ## 5. Plan of work
 
@@ -93,6 +96,7 @@ object GalleryTags {   // ROOT, CHOOSE, CHANGE_FOLDER, GRID, tile(name), folder(
 - **M4** The selection.
 - **M5** Saved state (GL-8), the planted faults of §14.4, screenshots in portrait and landscape
   on phone and tablet, light and dark.
+- **M6** (1.4.1) Pinch to change the grid's columns, the level remembered, full frame at three columns or fewer (§13).
 
 ## 6. Validation and acceptance
 
@@ -346,3 +350,189 @@ Not verified:
   are set, but no screen-reader pass was made); gestures under a real finger (scripted swipe, double-tap and pinch only;
   no slow, reversed or from-the-edge drags were tried in the viewer); the speed on the operator's phone (closeout list).
 - The reason screens (grant gone, folder gone) were checked by their text in the device cases, not in a screenshot.
+
+## 13. Pinch to change columns (1.4.1)
+
+### 13.1 Request and scope
+
+The operator, 2026-12-19, after 1.4.0: "The gallery thumbnails are a bit small for my preference. I would like to be able to
+pinch zoom in the gallery to adjust how many columns the pictures use. A bonus would be if the thumbnails were full frame
+and in portrait or landscape when zoomed in to three or fewer columns." The orchestrator fixed the shape (pinch steps the
+column count live, levels as tile widths, the level stored in its own preferences file, full frame at three columns or
+fewer in a staggered grid, an in-memory aspect map, sharp thumbnails at big tiles under the same 32 MB bound, TalkBack
+noted as a limit with no new controls). Paths: `feature/gallery/src/**` and this plan only. No dependency, no contract
+change, no other module touched.
+
+**M6** (this section): `GalleryZoom.kt` (new: levels, step rule, full-frame switch, aspect memory, thumbnail sizing),
+`GallerySource.kt` (`ViewStore`, `PrefsViewStore`), `GalleryViewModel.kt` (`tileDp`, `setTileDp`, `GalleryMemory.aspects`,
+probe fields), `GalleryImages.kt` (one cache entry a picture, full-frame requests, the shrink), `GalleryScreen.kt` (the grid,
+the pinch, the anchor, tiles, folder tiles); tests `GalleryZoomTest` (new), `GalleryViewModelTest` (+1), `GalleryPinchTest`
+(new, 7 cases), `GalleryBrowseTest`, `GalleryScaleTest`, `GalleryTestSupport`, `DebugHostActivity` (`pb.tileDp`).
+
+### 13.2 As built
+
+- **Levels** (`GridLevels.TILE_DP`): minimum tile widths 62, 74, 92, 104, 120, 160, 240 dp, laid out with 1.4.0's own
+  formula (`GridCells.Adaptive`: (available + gap) / (tile + gap) columns, 4 dp gaps and padding), as `GridCells.Fixed(n)`
+  or `StaggeredGridCells.Fixed(n)`. 104 dp is the starting level, so an unstored level is exactly the 1.4.0 grid. A step
+  goes to the next level whose column count at the current width differs (so no step is dead): on the phone AVD in
+  portrait (411 dp) 6, 5, 4, 3, 2, 1 columns; on a 448 dp phone the same six; on a 360 dp phone 5 to 1; in the AVD's
+  landscape (2,400 px across the grid) the same levels give 13, 11, 9, 8, 7, 5 and 3 columns (computed from the formula;
+  8 and 3 seen in screenshots).
+- **Pinch**: a `pointerInput` on a box around the grid, on the Initial pass. From the moment a second finger is down,
+  every change is consumed until all fingers are up: the grid does not scroll and no tile sees a tap or long press. A step
+  each time the fingers' mean distance from their centre crosses 1.25x (spread: bigger tiles) or 0.8x (pinch in) of where
+  the last step happened; several thresholds in one event give several steps; at an end the reference follows the span, so
+  turning back responds at once; a finger coming or going re-measures. One finger is never touched.
+- **Anchor**: the visible item under the fingers' centre (else the nearest) keeps the same fraction of its height under the
+  centre at its new size (`anchoredTop`); the scroll request is made in a `SideEffect` of the composition at the new level,
+  before it is measured. A rotation that crosses three columns opens the new layout at the old first visible item.
+- **Full frame** (three columns or fewer): `LazyVerticalStaggeredGrid`; a tile's aspect is the picture's (width / height of
+  its upright thumbnail), 1:1 until a thumbnail was seen, held to 1:3 .. 3:1 with the whole picture drawn (`ContentScale.Fit`)
+  inside. The aspect is kept in `GalleryMemory.aspects` (document id + modified time, 20,000 entries, memory only). Above
+  three columns: `LazyVerticalGrid` with square crops as in 1.4.0.
+- **Folder tiles**: square in the square grid; in full frame square up to 140 dp tall, a 140 dp band beyond (one column, and
+  three columns in landscape). Under 96 dp (five and six columns) a 24 dp icon and one line of `labelMedium`.
+- **Thumbnails**: one cache entry a picture (`uri@modified`) holding the bitmap, the tile width it was asked for and whether
+  for full frame; the one held is shown at once at any level and replaced when a sharper one lands. A full-frame tile asks the
+  provider for the long side at the tile's width when the aspect is known, else the tile width, and asks once more when the
+  answer is narrower than 90% of the tile and was sampled down. A thumbnail whose shown side (full frame: width; crop: short
+  side) is over 1.25x the tile is scaled to the tile before it is kept. The 32 MB bound and `onWorker` are unchanged.
+- **Stored**: `pb_gallery_view`, one int `tile_dp`, written at every step; read when the view model is made (a stored value
+  off the list maps to the nearest level). Not in the saved state. `pb_gallery` still holds only `tree`.
+
+### 13.3 Progress
+
+- [x] 2026-12-19: pure rules and the view model's level, JVM 35/35 (GalleryZoomTest 13, GalleryViewModelTest 14, GalleryRulesTest 8).
+- [x] 2026-12-19: the grid, pinch and full frame; first device run of GalleryPinchTest 1/5. Two were test errors (columns
+  counted from tiles cut by the grid's edge; tiles off screen after an anchored step clicked without scrolling), one was
+  the code: the anchor was lost (see 13.5). Fixed: whole tiles only; scroll before click; the anchor applied after the new
+  level composes.
+- [x] 2026-12-19: screenshots showed two defects, both fixed and given checks: a folder's name squeezed to 5 px at six
+  columns; folder squares of 300 dp filling the window in landscape at the biggest level. Then the shrink of oversized
+  thumbnails (case g).
+- [x] 2026-12-19: planted faults (13.6), each restored and the APK rebuilt and the case rerun before looking further
+  (`grep PLANTED` empty).
+- [x] 2026-12-19: final code: `node scripts/check-task.mjs T14` CHECK PASS (JVM 35/35, 4 s); `--device --on phone` CHECK PASS
+  (13.6). Lease released.
+- Failed repairs to one behaviour: 0.
+
+### 13.4 Decision log
+
+- **D-T14-19** Levels are minimum tile widths with 1.4.0's Adaptive formula, 104 dp the start, seven levels so that both a
+  411 dp and a 448 dp phone get 1 to 6 columns; a step skips a level that keeps the count. Stored as the dp value, not an
+  index, so a later list keeps the user's choice near where it was.
+- **D-T14-20** (for the operator) On the phone AVD (411 dp) the 1.4.0 grid is three columns, so the starting level is already
+  full frame there: the brief's two rules (start at the 1.4.0 grid; full frame at three or fewer) meet at the default, and the
+  rule as written was followed (columns decide). On a phone about 448 dp wide the start is four square columns and the first
+  spread gives three, full frame, as the operator described ("when zoomed in to three or fewer"). The Pixel 9 Pro XL's width
+  in dp at its default display size is not known here `[M: about 448]`; if the operator wants the default to stay square
+  everywhere, full frame can be tied to levels above the start instead (one line in `GridLevels.fullFrame`'s caller).
+- **D-T14-21** Step thresholds 1.25 / 0.8 of the span at the last step, several steps per event, the reference following the
+  span at an end. A two-finger drag (span unchanged) neither steps nor scrolls: a limit, accepted for a clean pinch.
+- **D-T14-22** The pinch watches the Initial pass and consumes from the second finger on, rather than sharing events with
+  the lazy grid's scroll and the tiles' gesture detectors (both cancel on consumed changes): no scroll, tap or long press
+  can leak from a pinch, and one finger is left exactly as in 1.4.0.
+- **D-T14-23** Two lazy layouts (a square grid above three columns, a staggered one at three or fewer) with their own
+  states, rather than one staggered grid for all: the square levels keep 1.4.0's rows (and the order case's reading order).
+- **D-T14-24** A full-frame tile is the picture's aspect within 1:3 .. 3:1 (a long screenshot or panorama would otherwise
+  make a tile many screens tall); beyond that the whole picture is letterboxed in the tile. 1:1 until known; a known
+  aspect is remembered for the life of the process.
+- **D-T14-25** Folder tiles: square in the square grid (rows), at most 140 dp tall in full frame; compact under 96 dp.
+- **D-T14-26** Thumbnail requests: provider thumbnails come with the long side at about the size asked, sampled in whole
+  steps (266x400 for 384 from an 800x1200, 400x600 for 576, 1024x1360 for 1088 from a 3072x4080), so a full-frame portrait
+  asks for its long side, or asks again once; square crops ask as 1.4.0 did (their short side can be under the tile, as in
+  1.4.0). Oversized results (over 1.25x on the shown side) are scaled down before they are kept: a 3072x4080 portrait at
+  one column with its aspect known came 1536x2040 (12 MB) and is kept at 1088x1445 (6 MB).
+- **D-T14-27** The level is not in the saved state: the preferences outlive a process death, and a restored screen reading
+  them gets the same level.
+- **D-T14-28** TalkBack cannot pinch, and no control was added (the brief): a TalkBack user stays at the stored level.
+- **D-T14-29** Tests: `GalleryBrowseTest#a` (the order on screen, rows then columns) runs at four columns, since the
+  staggered layout does not place tiles in rows; each case of that class starts from the starting level. `GalleryDevice.reset`
+  forgets `pb_gallery_view`, `clearMemory` the aspects. `GalleryScaleTest` runs at the starting level and at one column.
+
+### 13.5 Surprises
+
+- **`requestScrollToItem` asked before the new level is composed is lost.** It made the grid remeasure at once at the old
+  column count, which took the request, normalised it to that layout's first line, and the next measure at the new count kept
+  that line: the item under the fingers ended where it would have without an anchor (seen: off screen). Asking in a
+  `SideEffect` of the composition at the new level, before its measure, holds it (now 1801..2057 for a pinch at y 1811 on
+  an item that was 1743..1946) `[O]`.
+- **A lazy item cut by the grid's top edge reports `boundsInWindow` clipped, with its left edge moved** (left 0 instead of 11
+  for a tile in the first column): a case that counts columns from left edges must take whole tiles only `[O]`.
+- **Provider thumbnails** keep the long side at about the size asked and sample by whole steps (D-T14-26) `[O]`.
+- The `pointerInput(Unit)` gesture kept running across the recompositions its own steps caused (two steps live in one
+  gesture, then two back) `[O]`.
+
+### 13.6 Validation evidence (2026-12-19, phone AVD, portrait unless said)
+
+`node scripts/check-task.mjs T14 --device --on phone` on the final code: CHECK PASS in 203 s; JVM 35/35; device 26/29 (the
+three opt-in cases skipped); two-phase GalleryRestartTest PASS. Two earlier full runs on the code before the shrink (case g
+not yet written): CHECK PASS in 198 s and 200 s, device 25/28. `node scripts/check-task.mjs T14` (no device): see 13.3.
+Report lines of the new cases (final run, or the run before it where the final run printed the same):
+
+```
+PINCH start (nothing stored): 3 columns, stored {}
+PINCH one step at a time: in [3, 4, 5, 6, 6]; out [5, 4, 3, 2, 1, 1]
+PINCH one long pinch in from 1 column: 6 columns; stored {tile_dp=62}
+PINCH focal: ...p07.jpg under the fingers at y=1811 (its box 1743..1946), 5 -> 4 columns: now 1801..2057
+PINCH full frame: 1 col (240 dp): portrait tile 0.666, landscape tile 1.500
+PINCH full frame: 2 col (160 dp): portrait tile 0.667, landscape tile 1.501
+PINCH full frame: 3 col (104 dp): portrait tile 0.667, landscape tile 1.507
+PINCH full frame: 4 col (92 dp): portrait tile 1.000, landscape tile 1.000
+PINCH full frame: 6 col (62 dp): portrait tile 1.000, landscape tile 1.000; folder tile 168x168, its name 97..139 inside
+PINCH full frame: 1 col: folder tile 1059x368; 2 col: 524x368; 3 col: 346x346
+PINCH after level changes: viewer opened on pbtest_portrait.jpg at 2 columns and on p01 at 5; long press and taps selected in order (1, 2, then 3 after a pinch); Sub opened
+PINCH level after recreate 1 columns, after a new activity and empty memory 1; pb_gallery_view={tile_dp=240}; pb_gallery keys [tree]
+PINCH live and reversed: 3 columns, 1 with the fingers still down after spreading 1.6x, 3 after turning back in the same gesture, 3 lifted; slow 3 s spread 2; short 1.1x out 2, in 2; held still 1.5 s: selection=false
+PINCH big portrait at 1 column: first 1024x1360 for 1088 px; aspect known 1088x1445 for 1088 px
+```
+
+GL-7 (2,000 files, budgets 6,000 ms and 300 ms), three runs each (the third on the final code):
+
+| Level | First listing | First thumbnail, first open | Second open, first thumbnail | Cache after browsing |
+|---|---|---|---|---|
+| Start (3 columns, full frame) | 3,499 / 3,290 / 3,448 ms | 3,608 / 3,405 / 3,572 ms | 66 / 62 / 90 ms | 109 thumbnails, 32,700 KB |
+| One column | 3,424 / 3,608 / 3,408 ms | 3,523 / 3,706 / 3,493 ms | 43 / 75 / 60 ms | 23 thumbnails, 6,900 KB |
+
+(1.4.0, square, three runs: first thumbnail 4,305 / 4,424 / 3,340 ms, second open 97 / 100 / 79 ms.) The 2,000 seeded files
+are 320x240, so their thumbnails cannot grow past that at one column: the case shows the budgets hold, not the cache's
+behaviour with camera photos at big tiles (case g covers one such picture). Stress case (`--arg pb.stress=1`, now on the
+staggered default): PASS, 30 rounds, 1,807 effect resumptions, 0 off the main thread.
+
+Planted faults, each run against its case, then restored, rebuilt and the case run again:
+
+| Fault | Caught by |
+|---|---|
+| Pinch ignored (steps counted, never applied) | GalleryPinchTest a (`[3, 3, 3, 3]` for `[4, 5, 6, 6]`), b, d, e, f |
+| Full frame never applied | c: "1 columns: the portrait picture's tile (2:3) expected 0.667 but was 1.0" |
+| Level not stored (`writeTileDp` a no-op) | e: "restart expected 1 but was 3", `pb_gallery_view={}` |
+| Anchor never requested | b: "the picture under the fingers left the screen" |
+| Folder label not compact | c: "6 columns: the folder's name is not inside its tile" (5 px tall) |
+| Folder tiles always square | c: "1 columns: folder tile 1059.0 px, over 368.5" (the JVM case caught it first when planted in `GalleryZoom.kt`) |
+| No shrink of oversized thumbnails | g: "kept bigger than its tile shows: 1536x2040 for 1088" |
+
+Looked at (debug host, generated pictures in `Pictures/pbtest_gal_look`, `.tmp/T14/v141-*.png`, `pb.tileDp` to set the
+level since the shell cannot pinch): the start in light portrait (three staggered columns: square folder tiles, the HEIC
+and cards in their own shapes with all four corner marks, the numbered photos 3:4 and 4:3); one column (folder bands, whole
+pictures full width); two columns light, and dark with three selected (white frames, badges 1, 2, 3 on portrait and
+landscape tiles, Join and Remove metadata under the grid); six columns (square crops, folder icons with "Screens..." and
+"Trip"); dark at the start; landscape at the start (eight square columns, as 1.4.0) and at the biggest level (three
+full-frame columns, 140 dp folder bands). The host's Recreate button still covers Change folder (§8).
+
+### 13.7 Outcomes
+
+Done: pinch steps 1 to 6 columns live on a phone in portrait, the level survives a recreate and a new process in its own
+file, full frame at three columns or fewer, the item under the fingers stays there, taps, long press, selection, viewer and
+folders work at every level tried, GL-7 within its budgets at the start and at one column, seven planted faults caught.
+
+Not verified / limits:
+- **The default on a 411 dp screen is full frame** (D-T14-20): the operator's choice whether to keep it.
+- **Not on the operator's phone**: neither the column counts at its width nor the feel of the pinch under real fingers
+  (all pinches here were injected, straight and horizontal; no rotation of the fingers, no pinch starting on an edge where
+  the back gesture lies).
+- **TalkBack cannot pinch** (D-T14-28); no screen-reader pass was made.
+- Not run: Android 10 (no case of this change was run there), tablet size, the opt-in race and resume-thread cases.
+- A two-finger drag does not scroll (D-T14-21). A picture's tile changes height once when its first thumbnail lands in full
+  frame (1:1 placeholder), as the brief allowed; scrolling back keeps the learned shape.
+- Square crops keep 1.4.0's sizing (a portrait's short side can be under the tile and is upscaled in the crop).
+- For AGENTS.md: the two `[O]` items of 13.5 about lazy layouts (`requestScrollToItem` timing, clipped `boundsInWindow`).

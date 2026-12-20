@@ -35,8 +35,16 @@ class GalleryScaleTest {
 
     private fun exists(tag: String) = runCatching { compose.onNodeWithTag(tag).assertExists() }.isSuccess
 
+    /** At the starting level (on the phone AVD three columns, full frame since 1.4.1). */
     @Test
-    fun twoThousandFiles() {
+    fun twoThousandFiles() = twoThousandFilesAt(null, "default")
+
+    /** 1.4.1: at the biggest level (one column in portrait), whose thumbnails are the largest asked for. */
+    @Test
+    fun twoThousandFilesAtOneColumn() = twoThousandFilesAt(240, "one column")
+
+    private fun twoThousandFilesAt(tileDp: Int?, level: String) {
+        GalleryDevice.storeTileDp(tileDp)
         GalleryDevice.clearMemory()
         HostCalls.clear()
         var visit by mutableIntStateOf(0)
@@ -81,15 +89,16 @@ class GalleryScaleTest {
         val list2 = GalleryProbe.lastListMs
 
         val files = GalleryDevice.imageFilesInAppStorage()
+        TestReport.line("GL7 level $level: ${GalleryProbe.gridColumns} columns")
         TestReport.line("GL7 screen effects resumed off the main thread (since the second open): ${GalleryProbe.effectResumesOffMain.get()} of ${GalleryProbe.effectResumes.get()}")
         TestReport.line("GL7 seeded $seeded files in $seedMs ms")
         TestReport.line("GL7 first open: listing $count children in $list1 ms; first thumbnail drawn ${firstThumb1} ms after the screen was set (budget 6000 ms); progress line shown, Back during the read left=${leftWhileReading}")
         TestReport.line("GL7 second open, same process: first tile ${firstTile2} ms, first thumbnail ${firstThumb2} ms (budget 300 ms), progress line=${progress2}; quiet re-read ${list2} ms")
         TestReport.line("GL7 thumbnail cache ${GalleryImages.thumbs.size()} thumbnails, ${GalleryImages.thumbs.bytes / 1024} KB of ${GalleryRules.THUMB_CACHE_BYTES / 1024} KB")
         TestReport.line("GL7 picture files in the package's storage after browsing: ${files.size}${if (files.isEmpty()) "" else " " + files.take(5)}")
-        TestReport.metric("gl7_first_list_ms", list1.toDouble(), "ms")
-        TestReport.metric("gl7_first_thumb_ms", firstThumb1.toDouble(), "ms")
-        TestReport.metric("gl7_second_thumb_ms", firstThumb2.toDouble(), "ms")
+        TestReport.metric("gl7_first_list_ms" + (if (tileDp == null) "" else "_$tileDp"), list1.toDouble(), "ms")
+        TestReport.metric("gl7_first_thumb_ms" + (if (tileDp == null) "" else "_$tileDp"), firstThumb1.toDouble(), "ms")
+        TestReport.metric("gl7_second_thumb_ms" + (if (tileDp == null) "" else "_$tileDp"), firstThumb2.toDouble(), "ms")
 
         assertEquals(seeded, count)
         assertTrue("progress line or Back while reading", leftWhileReading)

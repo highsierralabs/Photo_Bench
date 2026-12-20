@@ -334,4 +334,24 @@ class GalleryViewModelTest {
         assertNull(back3.state.value.viewer)
         assertEquals("B", back3.state.value.rootName)
     }
+
+    /** 1.4.1: the level starts at 1.4.0's grid, is stored on every step, comes back in a new view model, and stays apart from the folder. */
+    @Test
+    fun theGridLevelIsStoredApartFromTheFolder() {
+        val src = world()
+        val store = FakeStore(a).also { src.grants += a }
+        val view = ViewStore.InMemory()
+        val first = GalleryViewModel(SavedStateHandle(), src, store, ListingCache(), main, view)
+        assertEquals(GridLevels.DEFAULT_TILE_DP, first.tileDp.value)
+        assertNull(view.readTileDp())
+        first.setTileDp(240)
+        assertEquals(240, first.tileDp.value)
+        assertEquals(240, view.readTileDp())
+        first.setTileDp(61) // not a level: the nearest one
+        assertEquals(62, view.readTileDp())
+        val again = GalleryViewModel(SavedStateHandle(), src, store, ListingCache(), main, view)
+        assertEquals(62, again.tileDp.value)
+        assertEquals(a, store.tree)
+        assertEquals(GalleryMode.BROWSING, again.state.value.mode)
+    }
 }

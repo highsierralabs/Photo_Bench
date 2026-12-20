@@ -50,11 +50,16 @@ import org.junit.runners.MethodSorters
 class GalleryBrowseTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    private var vm: GalleryViewModel? = null
+
     @Before
     fun setUp() {
         HostCalls.clear()
+        // 1.4.1: each case starts at the starting level (on the phone AVD, three columns: full frame).
+        GalleryDevice.storeTileDp(null)
         compose.setContent {
             val vm: GalleryViewModel = viewModel(factory = GalleryViewModel.factory())
+            this.vm = vm
             PhotoBenchTheme {
                 GalleryScreen(
                     vm,
@@ -94,6 +99,10 @@ class GalleryBrowseTest {
 
     @Test
     fun a_filterOrderFoldersAndBack() {
+        // The order is read from the tiles' places row by row, which holds for square tiles: four columns (1.4.1; at three
+        // or fewer the grid is staggered by each picture's aspect and its places are not rows).
+        compose.runOnUiThread { vm!!.setTileDp(92) }
+        compose.waitForIdle()
         val expected = listOf("Many", "Trip") + ordered
         val tags = listOf(GalleryTags.folder("Many"), GalleryTags.folder("Trip")) + ordered.map { GalleryTags.tile(it) }
         for (t in tags) compose.onNodeWithTag(t).assertExists()
