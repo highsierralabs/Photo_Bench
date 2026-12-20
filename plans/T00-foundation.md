@@ -37,7 +37,7 @@ reads:
   - plans/*.md
   - .gitignore
   - .gitattributes
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # T00: Foundation: the build, the contracts, the tooling
@@ -1308,6 +1308,8 @@ Failed repairs (M11): none.
 
 - [x] **2026-12-19, version 1.4 (DC-06, architecture.md §14.3 step 1):** the `feature/gallery` module for T14 (`settings.gradle.kts`, `feature/gallery/build.gradle.kts` on the feature rules: `:ui:common`, lifecycle view model and saved state; `imaging` and `testing-ui` in device tests only), `:app` depends on it, version 1.4.0 (versionCode 9). `scripts/test/modules.test.mjs` counts sixteen modules; `device-queues.mjs` gives the module a starting weight. `deps-check`: "16 modules follow R1 to R8"; the scripts' tests 82/82; `:feature:gallery:assembleDebug :app:assembleDebug` built.
 
+- [x] **2026-12-20, version 1.5 (the colours choice, T13 M15 and T10):** `scripts/lib/instrument.mjs`: `TIMEOUT_MS`, the limit on one module's device run, 8 to 12 minutes (D-T00-60). Found by the gate: with T10's new colours case the app's run printed 23 passes and then "FAIL no result for ...WysiwygTest#screenAgreesWithTheSavedFile (crash?)", "FAIL timed out"; the case passes alone (`check-task T10 --device --on phone --class ...WysiwygTest`: 1/1, 56 s). With the new limit the app's whole run passed, `app: device 24/24 passed`, in about 484 s for install and run (`check-task T10 --device --on phone`: 903 s, less the two external checks' 172 s and 236 s and an 11 s build): the old limit was 480 s. `node --test "scripts/test/*.test.mjs"`: 82/82.
+
 ## 9. Surprises and discoveries
 
 All `[O]`, 2026-12-17.
@@ -1407,6 +1409,8 @@ During execution, 2026-12-17:
 - **D-T00-58** (M10) No new constants in `core/model`: every starting value §12.1 names has one owner (T13's Preview and loupe, T07's targets). If both hosts end up throttling the loupe's region refresh themselves, the 100 ms belongs in `ui/common` (T13), which both already use.
 - **D-T00-59** (2026-12-18, M11) `draw` composes `bitmapToFrame then frameToCanvas` by hand into a per-instance `FloatArray(9)` rather than through `copyInto` and `Matrix.preConcat`: composing in doubles keeps the pixels the same as before the repair (a float concat of a large translation would not), and the scratch is safe because the whole draw runs under the instance's lock. The default body keeps the undelivered region in a captured local, not a `NonCancellable` hand-over, so a caller that is cancelled is not held up by it and the region is released on the spot.
 - **D-T00-45** (follow-up) `device-suite --avd` accepts only `tablet` and `api29` (it refused `phone` before; the new phones likewise). `--smoke` builds only modules with `@Smoke` sources: a sibling's half-written module without smoke cases no longer stops the release smoke pass.
+
+- **D-T00-60** (2026-12-20, v1.5) One module's device run may take 12 minutes, not 8. The limit guards against a hung `am instrument`; it is not a budget (the gate's budget line is separate and already reads "over budget"). The app's suite grew with every version to 24 cases and reached the 8 minutes on the emulator: the run was cut off before its last case reported. Splitting the app's suite over two runs was the other way; it would double the install and start-up for the same cases. Lost: a hung run is noticed four minutes later.
 
 ## 11. Contract change requests
 

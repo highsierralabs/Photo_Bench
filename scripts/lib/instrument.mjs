@@ -10,7 +10,9 @@ export const ANN = {
   TwoPhase: 'com.highsierralabs.photobench.testing.TwoPhase',
   Smoke: 'com.highsierralabs.photobench.testing.Smoke',
 };
-export const TIMEOUT_MS = 8 * 60 * 1000;
+// One module's whole device run. A guard against a hung run, not a budget: the app's 24 cases take about 8 minutes on the
+// emulator since version 1.5 (8 minutes was the limit until then, and the run reached it).
+export const TIMEOUT_MS = 12 * 60 * 1000;
 const STATUS = { 1: 'start', 0: 'pass', '-1': 'error', '-2': 'failure', '-3': 'ignored', '-4': 'assumption' };
 
 /** The `am instrument` argument list. */
