@@ -43,8 +43,8 @@ android {
     defaultConfig {
         applicationId = "com.highsierralabs.photobench"
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.4.0"
+        versionCode = 10
+        versionName = "1.4.1"
     }
 
     signingConfigs {
