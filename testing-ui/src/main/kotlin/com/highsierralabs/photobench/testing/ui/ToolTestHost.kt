@@ -38,12 +38,13 @@ import com.highsierralabs.photobench.core.model.IntSize
 import com.highsierralabs.photobench.testing.host.HostExtras
 import com.highsierralabs.photobench.ui.common.BenchIcons
 import com.highsierralabs.photobench.ui.common.BenchScaffold
+import com.highsierralabs.photobench.ui.common.ColourStyle
 import com.highsierralabs.photobench.ui.common.PhotoBenchTheme
 import com.highsierralabs.photobench.ui.common.R as CommonR
 import com.highsierralabs.photobench.ui.common.ViewportState
 import com.highsierralabs.photobench.ui.common.ZoomableViewport
 
-/** PhotoBenchTheme with darkTheme from extras.theme (light, dark, or the system's). */
+/** PhotoBenchTheme with darkTheme from extras.theme (light, dark, or the system's) and, since v1.5, the style from pb.style (pastel, else neutral). */
 @Composable
 fun HostTheme(extras: HostExtras, content: @Composable () -> Unit) {
     val dark = when (extras.theme) {
@@ -51,8 +52,11 @@ fun HostTheme(extras: HostExtras, content: @Composable () -> Unit) {
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    PhotoBenchTheme(darkTheme = dark, content = content)
+    PhotoBenchTheme(darkTheme = dark, style = hostStyle(extras), content = content)
 }
+
+/** (v1.5) The colours a debug host was asked for: pb.style=pastel, else the neutral style. */
+fun hostStyle(extras: HostExtras): ColourStyle = if (extras.string("pb.style") == "pastel") ColourStyle.PASTEL else ColourStyle.NEUTRAL
 
 object ToolTestTags {
     const val VIEWPORT: String = "pb.test.viewport"
