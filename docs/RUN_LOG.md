@@ -1611,3 +1611,25 @@ release it as 1.4.2 and push: "Yes".
 - Not done: a review round, real fingers, the tablet, Android 10, TalkBack, a large font, a real device; no new stills.
 - Released as `docs/release/photo-bench-1.4.2.apk` (3,501,879 bytes, SHA-256
   `970b5c576c99fc21c4a1ecdf362614be7e6a14eccd31b6bb44462c4ee704e256`), tag `photo-bench-v1.4.2`, pushed at the operator's word.
+
+### Version 1.4.3 (2026-12-20)
+
+The operator, after 1.4.2, in three messages: "When joining pictures in a n x n grid the X and checkmark sit on the outer
+edge of the joined image. They should appear along the edge of image in the grid being edited."; then "Looking at the
+screenshots the X and checkmark may get lost in a busy image. They are a bit thin. Let's try making them
+bolder/thicker."; then "The gap adjustment on the join screen is a bit fiddley. It needs fine adjustment controls like
+straighten in the crop panel. Also the n.n% (nnpx) goes from one line to using two lines when the gap is 10px+." Shown
+each change, and asked whether to release the three as 1.4.3 and push: "Yes".
+
+- T07 `d7c1e25` (the orchestrator): the cut buttons placed on the cut cell's picture, not the whole join; the glyphs drawn
+  in `feature/join` at 3.5 units (about 4.1 dp); the gap's value on the Gap line and `GapNudge` (-1 px, +1 px) beside the
+  slider. New device cases `JoinCutTest#inAGridTheButtonsSitOnTheCutPicturesEdge` and `JoinGapNudgeTest`; three planted
+  faults each failed one, after a fourth (the old 96 dp box at the default font) passed and the test was widened to the
+  1.3 font. Version 1.4.3, versionCode 12 (`f05c97e`). Gate over it: PASS (19 min 22 s, 862 JVM tests). Release checks
+  for 1.4.2 then 1.4.3 over it, four PASS lines each, first install time kept; `release-check --selftest` 50 of 50.
+- Decisions made for the operator: the cut picture's edge in every layout, not only grids; the bolder glyphs only on the
+  cut buttons (the shared Close and Check unchanged), still no outline or backing; one output px a gap step, no speeding
+  up while held; the value above the slider.
+- Not done: a review round, real fingers, the tablet, Android 10, TalkBack, the dark theme, a real device; no new stills.
+- Released as `docs/release/photo-bench-1.4.3.apk` (3,518,263 bytes, SHA-256
+  `18bb07a14276894bdc1e5e7a41cc8789c46b1c22d1e4cca4e22a68578d88ba62`), tag `photo-bench-v1.4.3`, pushed at the operator's word.
