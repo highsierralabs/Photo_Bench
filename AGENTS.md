@@ -147,8 +147,8 @@ Remove metadata, T09; the cut's X and checkmark on the picture's edge with 1.3's
 (a "Clean this picture" box per picture on Remove metadata, empty ones unticked, T09), and **1.3.4** (the help
 screen's "Made by" section and MIT License, T10) when the repository went public under the MIT License (DC-05). **Version 1.4**
 (DC-06, `architecture.md` §14, the gallery) was built the same way at the operator's approval of design 5 the same day and
-released as 1.4.0; that request ended with that release; **1.4.1** (pinch to change the gallery's columns, T14) followed
-at the operator's word. What follows is how the
+released as 1.4.0; that request ended with that release; **1.4.1** (pinch to change the gallery's columns, T14) and
+**1.4.2** (a grid over the picture in the editor, T05) followed at the operator's word. What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The

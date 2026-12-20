@@ -1590,3 +1590,24 @@ release it as 1.4.1 and push: "Yes".
 - Not done: a review round, real fingers, the tablet, Android 10, TalkBack, a real device; no new stills.
 - Released as `docs/release/photo-bench-1.4.1.apk` (3,498,223 bytes, SHA-256
   `4a7cd022a16ba556d82ff3ed3a53dbb05ef9a8ce01f06f44d4d8e448921c6f67`), tag `photo-bench-v1.4.1`, pushed at the operator's word.
+
+### Version 1.4.2 (2026-12-19)
+
+The operator, after 1.4.1: "In the edit a picture add an option to have a grid overlay enabled that would show a 3 x 3,
+4 x 4, Golden ratio, or no grid over the image. Always apply the grid when positioning inside a crop (the current
+behavior, but with the users chosen grid) the user gets the option to enable/disable it in the editing pane. The grid
+should not be visible in the full screen preview." Shown the change, with its decisions named, and asked whether to
+release it as 1.4.2 and push: "Yes".
+
+- T05 `1e3c522` (the orchestrator): `EditorGrid.kt` (the patterns, the setting in `pb_editor_view`, the Grid row), the
+  grid over the picture in the editor's viewport for the output frame, the crop box in the chosen pattern; `GridOverlayTest`
+  and `EditorGridTest`; two planted faults each failed the device case. Version 1.4.2, versionCode 11 (`e3d3ef4`). Gate
+  over it: PASS (17 min 02 s, 862 JVM tests). Release checks for 1.4.1 then 1.4.2 over it, four PASS lines each, first
+  install time kept; `release-check --selftest` 47 of 47.
+- Decisions made for the operator: the Grid row under every panel, not a top-bar button (an eighth control would likely
+  push Save to its icon form; inferred, not built); off at first; None keeps the last pattern for crop drags (3 x 3 at
+  first); straightening keeps its fine grid; Golden is the phi grid, not a spiral; in phone landscape the row is a short
+  scroll down the side panel.
+- Not done: a review round, real fingers, the tablet, Android 10, TalkBack, a large font, a real device; no new stills.
+- Released as `docs/release/photo-bench-1.4.2.apk` (3,501,879 bytes, SHA-256
+  `970b5c576c99fc21c4a1ecdf362614be7e6a14eccd31b6bb44462c4ee704e256`), tag `photo-bench-v1.4.2`, pushed at the operator's word.
