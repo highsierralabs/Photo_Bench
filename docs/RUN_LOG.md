@@ -983,6 +983,10 @@ testing.
 | v1.3 round 1 of 2 (defect-seeking) | 2026-12-18 23:36 to 23:45 | Packet 10: `git archive` of `a29c6b8` without docs, plans and hooks, plus `V13.diff` since `photo-bench-v1.2.0` (131,419 bytes; scanned for home paths, the account and the machine name: none); request `review-10.md` (the four changes and what they may break) | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-10.out`) | 10: 6 COMMITMENT (ED-13 x2, ED-12, JN-9 x2, PL-1), 4 LESSER (Home enabled during a gesture, the stem off the outline during a move, no case presses the join's Home, no case sees the turn while held). It built nothing and ran no test | 9 to repair, 1 a decision (7; `triage-10.md`) | The v1.3 repair batch |
 | v1.3 round 2 of 2 (confirmation) | 2026-12-19 00:30 to 00:37 | Packet 11: `git archive` of `0218fb7` without docs, plans and hooks, plus `REPAIRS.diff` since `a29c6b8` (127,861 bytes) and its round-1 findings as `FINDINGS.md`; scanned, clean; request `review-11.md` names each repair and the stranger's short-turn fix | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-11.out`) | 7 FIXED (1, 4, 5, 7 by decision, 8, 9, 10), 4 PARTLY (2, 3, 6, 11); one regression (a short wobble across the left knob's 180-degree line commits an invisible edit) | One blocker: 3 with the regression; 11 and, if simple, 2 ride with it in the reserve repair (T06); 6 a limit (`triage-11.md`) | The reserve repair (T06) |
 | v1.3 reserve (its confirmation) | 2026-12-19 00:47 to 00:52 | Packet 12: `git archive` of `2c63043` without docs, plans and hooks, plus `RESERVE.diff` since `0218fb7` (18,694 bytes) and the confirmation's text as `CONFIRMATION.md`; scanned, clean; request `review-12.md` asks about 3 (with the regression), 11 and 2 only | Codex CLI, `codex exec -m gpt-6.3-astra -s read-only` | gpt-6.3-astra (header of `review-12.out`) | 3, 11 and 2 FIXED. Three new: the clamped fallback knob, once turned at a high zoom, stays near the text's centre at Fit, so after shrinking the text a drag on its body turns it instead of moving it (COMMITMENT ED-5 as marked; 8x zoom, a pan that hides every knob line, a turn, Fit, a smaller size); the fallback knob can sit on the centre (a 2 dp move turns 180 degrees; LESSER); the new device case assumes the phone's viewport | Not blocking, by the orchestrator's call: each needs the fallback, which needs a zoom and pan that hides all four knob lines; zooming in again or Undo gets out of it. Written down as limits | None: after the last round the product does not change; final at `2c63043` |
+| Testing, not a round: the stranger's pass (v1.4) | 2026-12-19 14:18 to about 14:45 | The signed 1.4.0 release APK (built by the gate from `3634563`) on phone2, with ten generated pictures in `DCIM/StrangerTrip`; told what 1.4 adds | An Opus 5.5 subagent, as a first-time user | (Claude, testing) | 3 defects (subfolder ends a selection; the cap notice moved the presets in landscape; rotation dropped a chosen preset), 9 confusions, 4 looks | 2 of the 3 defects (the first is the design) and 4 confusions taken | `786af33`, `57bac5c`, `79bc540` |
+| v1.4 round 1 of 2 (defect-seeking) | 2026-12-19 14:17 to 14:55 | Packet 13: `git archive` of `3634563` without docs and plans, plus `V14.diff` since `photo-bench-v1.3.4`; request `review-13.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | 13 findings (6 COMMITMENT) and 5 weak checks | 11 fixed or partly, 2 recorded as limits (`triage-13.md`) | `92b5fa7`, `7a3ff28`, `79bc540` |
+| v1.4 round 2 of 2 (confirmation) | 2026-12-19 15:00 to about 15:20 | Packet 14: `git archive` of `c2b2b64`, plus `REPAIRS.diff` since `3634563` and the round-1 findings as `FINDINGS.md`; request `review-14.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | 6 FIXED, 5 PARTLY, 2 limits honest; 5 regressions (3 COMMITMENT by a rare path, 2 LESSER) | None judged to block the release: recorded as known limits in `docs/BUILD.md` | (not repaired) |
+| v1.4 reserve (the blocker's confirmation) | 2026-12-19 16:40 to about 16:55 | Packet 15: `git archive` of `117ee4e`, plus `BLOCKER.diff` since `c2b2b64` (the gate crash, I-15); request `review-15.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | FIXED; no remaining path; no regression; one LESSER in an opt-in test; the released app judged unaffected | Accepted | `18cc726` |
 
 ## Planted faults
 
@@ -1545,3 +1549,26 @@ to release both as 1.3.3 and push: "Yes".
 - Released as `docs/release/photo-bench-1.3.4.apk` (3,286,143 bytes, SHA-256
   `d0b47c2607ecea31120577de88bee4e11e90b5be8f59ebbc7879efdb4c0788ab`), tag `photo-bench-v1.3.4`, pushed; the repository
   made public at the operator's word.
+
+### Version 1.4.0, the gallery (2026-12-19, DC-06)
+
+- Design 5 approved 12:51 (tag `photo-bench-design-5`); the prototype's numbers are in architecture.md §14.1.
+- Built: T00 `89c490e` (the module, 1.4.0); T13 `60e860c` (icons); T14 `0e8c490` (by an executor, Opus 5.5); T10
+  `132be63`; T05 `4a641cc`, `60b3bf9` (the presets the operator added, and the layout from their screenshot note).
+- Gate 1 over `3634563`: PASS. Review round 1 and the stranger's pass in parallel (the design had the stranger first;
+  the repairs of both went to one confirmation). Repairs: T05 `92b5fa7`, `786af33`; T10 `7a3ff28`, `57bac5c`; T14
+  `79bc540`. Gate 2 over `c2b2b64`: FAIL on an untouched markup case (I-14); gate 3: FAIL, a crash (I-15); the crash
+  fixed in `18cc726` and confirmed in the reserve round; gate 4 over `117ee4e`: PASS (15 min 40 s, 843 JVM tests).
+- Decisions made for the operator: subfolders are folder tiles; newest first by the file's modified time; no Share of an
+  original; the viewer zooms to 3x of a screen-size picture; the listing in memory only; the selection kept after a flow
+  and ended by opening a subfolder; a saved selection capped at 500; the presets' touch height 40 dp so the rows sit snug;
+  in phone landscape the cap notice below the presets; on a short window (phone landscape) the home's rows compact, the
+  last sub-line ending in an ellipsis; the confirmation round's partial fixes and regressions not repaired (none blocks;
+  listed in docs/BUILD.md's Known limits) rather than changed without review.
+- Design drift since design 4 (`git diff photo-bench-design-4 -- architecture.md`): DC-05 (A10: public, MIT) and DC-06
+  (§14, GL-1 to GL-8, A1, A2e, A3, A10, A11). No starting value moved except as §14 states.
+- Not done: the tablet emulator, the Android 10 smoke pass through the app (the gallery's picker and restart cases ran on
+  Android 10), TalkBack, a real device.
+- Released as `docs/release/photo-bench-1.4.0.apk` (3,449,083 bytes, SHA-256
+  `30b0d7c3d02ac17768b98bd033ab19f7bba6c52457f0e0bc7a5675f94d7e083e`), tag `photo-bench-v1.4.0`, pushed at the release, as
+  approved. The standing request to commit and push for 1.4 ends here.
