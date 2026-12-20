@@ -81,6 +81,7 @@ class GalleryScaleTest {
         val list2 = GalleryProbe.lastListMs
 
         val files = GalleryDevice.imageFilesInAppStorage()
+        TestReport.line("GL7 screen effects resumed off the main thread (since the second open): ${GalleryProbe.effectResumesOffMain.get()} of ${GalleryProbe.effectResumes.get()}")
         TestReport.line("GL7 seeded $seeded files in $seedMs ms")
         TestReport.line("GL7 first open: listing $count children in $list1 ms; first thumbnail drawn ${firstThumb1} ms after the screen was set (budget 6000 ms); progress line shown, Back during the read left=${leftWhileReading}")
         TestReport.line("GL7 second open, same process: first tile ${firstTile2} ms, first thumbnail ${firstThumb2} ms (budget 300 ms), progress line=${progress2}; quiet re-read ${list2} ms")

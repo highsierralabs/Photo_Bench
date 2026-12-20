@@ -206,7 +206,46 @@ the top bar and the picture between the bars, ten selected with Join greyed and 
 a subfolder's subtitle "pbtest_gal_look / Screenshots". The host's own Recreate button covers the top-end corner, and
 with it most of "Change folder" (its bounds, 363 x 126 px, read from a UI dump).
 
+### 8.2 The gate's crash on phone2 (2026-12-19, after 79bc540)
+
+The gate failed once in GalleryScaleTest on phone2 with `ComposePausableCompositionException: Failed to execute op number 1`
+(a grid tile's LayoutNode being reused), "Process crashed"; its Caused-by was lost.
+
+- **Reproduced from a full trace.** A loaded run of the opt-in GalleryGridStressTest on phone failed with
+  `ComposeRuntimeError: ... calling recordModificationsOf and applyChanges concurrently is not supported`. The stack is on a
+  `LimitedDispatcher$Worker` thread, our thumbnail dispatcher: `DispatchedCoroutine.afterResume` -> compose-ui-test's
+  `FrameDeferringContinuationInterceptor` / `ApplyingContinuationInterceptor` -> `Snapshot.sendApplyNotifications` ->
+  the Recomposer's `recordComposerModifications`, on the worker, while the main thread applied changes. A loaded module run
+  also failed once with `Detected multithreaded access to SnapshotStateObserver` (main thread drawing, another thread
+  observing). Both, and the gate's crash, are one cause: a composition's coroutine (a tile's thumbnail effect, a viewer
+  page's decode) resumed from a worker thread by `withContext(worker)`; under compose-ui-test that resumption sends the
+  snapshot apply notifications and can run the Recomposer on the worker. In the app the composition's dispatcher posts every
+  resumption to the main thread (not observed failing there; inferred).
+- **Not the cause:** the test thread's off-main semantics reads (`GalleryThreadRaceTest`, `pb.race=offmain`, 5 runs under
+  load, 138 to 217 reads a run: 0 failures), so the test reads were left as they are.
+- **Mechanism shown without the gallery** (`GalleryResumeThreadTest`, opt-in `pb.resume=direct|hop`, phone2): `direct`
+  (`withContext(worker)`): 279 effect resumptions off the main thread in 20 s, FAIL; `hop` ([onWorker]): 0, PASS.
+- **Fix:** `onWorker(dispatcher) { }` (`Threads.kt`) runs the work on the worker and returns the result on the main thread;
+  the thumbnail load and the viewer's decode use it. `GalleryProbe.effectResumed()` counts the screen's effect resumptions
+  and those off the main thread.
+- **Counts.** Gallery stress case (`pb.stress=1`, phone2), effect resumptions off the main thread: before the fix 1,522 of
+  3,193 and 1,615 of 3,230 (FAIL on its new assertion, 2 of 2); after 0 of 1,121 and 0 of 1,120 (PASS, 2 of 2). Failures
+  before the fix: gate 1 crash; plain module runs on phone2 0 of 6; module runs with both emulators busy 1 of 4; stress
+  runs under load 1 of 11. After the fix, both emulators busy: module runs on phone2 4 of 4 passed, stress runs on phone
+  10 of 10 passed (each asserting 0 off-main resumptions). `check-task T14 --device --on phone2`: CHECK PASS in 172 s,
+  JVM 21/21, device 18/21 (3 opt-in cases skipped), two-phase PASS; GL-7 first thumbnail 3,705 ms, second open 70 ms.
+- Opt-in, kept in the tree: GalleryGridStressTest (`--arg pb.stress=1`), GalleryThreadRaceTest (`pb.race`),
+  GalleryResumeThreadTest (`pb.resume`). The scripts used are in `.tmp/T14/crash/` (ignored).
+
 ## 9. Surprises and discoveries
+
+- **Under compose-ui-test a composition coroutine resumed from a worker runs Compose on that worker.** `withContext(worker)`
+  in a LaunchedEffect or produceState finishes on the worker, and the test's continuation interceptors then send the snapshot
+  apply notifications and can resume the Recomposer there, racing the main thread: intermittent
+  `recordModificationsOf and applyChanges concurrently`, `multithreaded access to SnapshotStateObserver` and
+  `ComposePausableCompositionException` failures under load. Return to the main thread before resuming a composition's
+  coroutine (`onWorker`). The Compose test framework's own lookups run on the UI thread; off-main semantics reads did not
+  reproduce it `[O: T14]`.
 
 - **Back in the system folder picker climbs its folders first** (the picker opened at DCIM needed two Backs to close
   on Android 16). A case that backs out of the picker presses Back until the documents UI is gone. `[O]`

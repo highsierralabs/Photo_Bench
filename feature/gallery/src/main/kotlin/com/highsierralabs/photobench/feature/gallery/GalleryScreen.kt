@@ -505,6 +505,7 @@ private fun PictureTile(
     if (bitmap == null && !failed) {
         LaunchedEffect(key) {
             val b = GalleryImages.thumbnail(context.contentResolver, uri, entry, px)
+            GalleryProbe.effectResumed()
             if (b != null) {
                 GalleryImages.thumbs.put(key, b)
                 bitmap = b
@@ -698,6 +699,7 @@ private fun ViewerPage(entry: GalleryEntry, uri: Uri?, onZoomed: (Boolean) -> Un
         // it is open is decoded again instead of keeping the old pixels under the new date.
         val image by produceState<PageImage>(PageImage.Loading, uri, w, h, entry.modified, entry.mime) {
             val b = uri?.let { GalleryImages.forScreen(context.contentResolver, it, w, h) }
+            GalleryProbe.effectResumed()
             if (b != null) GalleryProbe.viewerDecoded(entry.name, b.width, b.height)
             value = if (b != null) PageImage.Ready(b) else PageImage.Failed
         }

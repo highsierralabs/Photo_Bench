@@ -338,6 +338,15 @@ internal object GalleryProbe {
         if (firstTileDrawnNanos == 0L) firstTileDrawnNanos = System.nanoTime()
     }
 
+    /** The screen's effects resumed after their background work, and how many of those resumptions were off the main thread. */
+    val effectResumes = java.util.concurrent.atomic.AtomicInteger()
+    val effectResumesOffMain = java.util.concurrent.atomic.AtomicInteger()
+
+    fun effectResumed() {
+        effectResumes.incrementAndGet()
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) effectResumesOffMain.incrementAndGet()
+    }
+
     fun thumbDrawn() {
         if (firstThumbDrawnNanos == 0L) firstThumbDrawnNanos = System.nanoTime()
     }
@@ -351,6 +360,8 @@ internal object GalleryProbe {
 
     fun reset() {
         viewerDecodes.clear()
+        effectResumes.set(0)
+        effectResumesOffMain.set(0)
         lastListMs = -1
         lastListCount = -1
         lastListWasRefresh = false

@@ -17,7 +17,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Pictures for the screen (GL-4, GL-7): thumbnails from the documents provider, held in a byte-bounded memory cache for the
@@ -34,7 +33,9 @@ internal object GalleryImages {
 
     /**
      * The tile's picture at about px by px: the provider's thumbnail where it offers one, else a sampled decode of the file
-     * in memory. Null when neither works. Cancelling the caller (the tile left the screen) cancels the provider's call.
+     * in memory. Null when neither works. Cancelling the caller (the tile left the screen) cancels the provider's call. The
+     * work runs on the thumbnail workers and the result comes back on the main thread ([onWorker]): the caller is a tile's
+     * effect, which must not be resumed from a worker.
      */
     suspend fun thumbnail(cr: ContentResolver, uri: Uri, entry: GalleryEntry, px: Int): Bitmap? = thumbnailWith(
         useProvider = entry.supportsThumbnail,
@@ -44,7 +45,7 @@ internal object GalleryImages {
 
     /** [thumbnail] with the provider call and the fallback given (device cases hand in a slow provider). */
     internal suspend fun thumbnailWith(useProvider: Boolean, fetch: (CancellationSignal) -> Bitmap?, fallback: () -> Bitmap?): Bitmap? =
-        withContext(thumbDispatcher) {
+        onWorker(thumbDispatcher) {
             val signal = CancellationSignal()
             coroutineScope {
                 // Review 13 #9: the provider call blocks this thread, so the signal is cancelled from a watcher that runs
@@ -94,7 +95,7 @@ internal object GalleryImages {
     }
 
     /** The viewer's page: decoded off the main thread at screen size. */
-    suspend fun forScreen(cr: ContentResolver, uri: Uri, w: Int, h: Int): Bitmap? = withContext(Dispatchers.IO) { decodeFitting(cr, uri, w, h) }
+    suspend fun forScreen(cr: ContentResolver, uri: Uri, w: Int, h: Int): Bitmap? = onWorker(Dispatchers.IO) { decodeFitting(cr, uri, w, h) }
 
     /** As imaging does (AGENTS.md: a decoded Pixel photo carries a gain map). */
     fun dropGainmap(b: Bitmap) {
