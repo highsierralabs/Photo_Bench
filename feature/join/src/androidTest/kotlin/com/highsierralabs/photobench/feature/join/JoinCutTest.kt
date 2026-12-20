@@ -270,6 +270,74 @@ class JoinCutTest {
         }
     }
 
+    /**
+     * JN-9 in a grid (1.4.3, the operator: "They should appear along the edge of image in the grid being edited"): four cards
+     * in a 2 x 2 grid. A cut on a bottom-row picture's vertical seam puts the X and the checkmark on that picture's top edge
+     * (the grid's inner seam), not the join's top; a cut on a left-column picture's horizontal seam puts them on that
+     * picture's right edge, not the join's right. Planted fault: the pair placed on the whole join's edge (1.4.2).
+     */
+    @Test
+    fun inAGridTheButtonsSitOnTheCutPicturesEdge() {
+        JoinHost(rule, mapOf("pb.count" to "4")).use { host ->
+            val vm = host.ready()
+            host.onMain { vm.setLayout(JoinGrid(2, 2)) }
+            host.waitFor("a 2 x 2 grid") { vm.committed.grid == JoinGrid(2, 2) }
+            host.settle(600)
+            val rects = screenRects(host)
+            val join = RectD(rects.minOf { it.left }, rects.minOf { it.top }, rects.maxOf { it.right }, rects.maxOf { it.bottom })
+            val midX = (join.left + join.right) / 2
+            val midY = (join.top + join.bottom) / 2
+            val seams = host.onMain {
+                val dens = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+                HandlePlacement.place(vm.shown, vm.display.drawn, vm.display.drawnToFrame then vm.lastContentToScreen, dens, vm.selectedIndex)
+                    .filter { it.kind == HandleKind.SEAM }
+            }
+            val reports = mutableListOf<String>()
+            for (vertical in listOf(true, false)) {
+                // A vertical seam of the bottom row, or a horizontal seam of the left column.
+                val s = seams.firstOrNull {
+                    val r = rects[it.cell]
+                    if (vertical) CutGeometry.isVertical(it.edge) && r.top > midY - 1 else !CutGeometry.isVertical(it.edge) && r.right < midX + 1
+                } ?: throw AssertionError("no ${if (vertical) "bottom-row vertical" else "left-column horizontal"} seam handle in $seams")
+                val h = s.centre + host.onMain { vm.viewportOrigin }
+                val toward = inward(s.edge)
+                Touch.drag(h, Vec2(h.x + toward.x * canvasDelta(host, 60.0), h.y + toward.y * canvasDelta(host, 60.0)), 700)
+                host.settle()
+                val cut = host.onMain { vm.cut }
+                assertNotNull("a cut waits after the drag on cell ${s.cell} ${s.edge}", cut)
+                val cell = rects[cut!!.cell]
+                val ph = host.pendingHandle()
+                val x = host.bounds(JoinTags.CUT_CANCEL)
+                val ok = host.bounds(JoinTags.CUT_APPLY)
+                for ((what, b) in listOf("X" to x, "checkmark" to ok)) {
+                    assertTargetSize(what, b)
+                    if (vertical) {
+                        assertTrue("the cut picture's top ${cell.top} is inside the grid, below the join's ${join.top}", cell.top - join.top > 48 * dp())
+                        assertEquals("$what centred on the cut picture's top at ${cell.top}, not the join's ${join.top}: $b", cell.top, b.center.y.toDouble(), 1.0 * dp())
+                    } else {
+                        assertTrue("the cut picture's right ${cell.right} is inside the grid, left of the join's ${join.right}", join.right - cell.right > 48 * dp())
+                        assertEquals("$what centred on the cut picture's right at ${cell.right}, not the join's ${join.right}: $b", cell.right, b.center.x.toDouble(), 1.0 * dp())
+                    }
+                }
+                if (vertical) {
+                    assertTrue("side by side, X first", x.right <= ok.left && abs(x.center.y - ok.center.y) < 1f)
+                    assertEquals("the pair centred on the cut line", ph.x, ((x.left + ok.right) / 2.0), 2.0)
+                } else {
+                    assertTrue("X above the checkmark", x.bottom <= ok.top && abs(x.center.x - ok.center.x) < 1f)
+                    assertEquals("the pair centred on the cut line", ph.y, ((x.top + ok.bottom) / 2.0), 2.0)
+                }
+                reports += "%s cut on cell %d %s: X at (%.0f, %.0f), checkmark at (%.0f, %.0f); the cell's %s %.0f, the join's %.0f".format(
+                    if (vertical) "vertical" else "horizontal", cut.cell, cut.edge, x.center.x, x.center.y, ok.center.x, ok.center.y,
+                    if (vertical) "top" else "right", if (vertical) cell.top else cell.right, if (vertical) join.top else join.right,
+                )
+                host.tapNode(JoinTags.CUT_CANCEL)
+                assertNull("the X drops the cut", host.onMain { vm.cut })
+                host.settle()
+            }
+            TestReport.line("JN-9 (1.4.3) in a 2 x 2 grid: ${reports.joinToString("; ")}")
+        }
+    }
+
     private fun near(a: Int, b: Int, tol: Int = 10) =
         abs(Argb.red(a) - Argb.red(b)) <= tol && abs(Argb.green(a) - Argb.green(b)) <= tol && abs(Argb.blue(a) - Argb.blue(b)) <= tol
 

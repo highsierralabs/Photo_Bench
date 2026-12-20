@@ -3,9 +3,7 @@ package com.highsierralabs.photobench.feature.join
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.ui.res.painterResource
 import com.highsierralabs.photobench.ui.common.BenchColors
 import androidx.compose.ui.res.stringResource
 import com.highsierralabs.photobench.contracts.ToolFrame
@@ -38,7 +36,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -274,8 +280,9 @@ internal class CutLoupeScene(private val vm: JoinViewModel, private val detail: 
 }
 
 /**
- * The X and the checkmark of a pending cut (JN-9; v1.3.2), centred on the picture's edge ([CutButtonPlacement]): on its
- * top edge side by side for a vertical cut line, on its right edge with X above for a horizontal one, centred on the line. Plain glyphs on the backdrop (no disc, ring or shadow): a red X and a green
+ * The X and the checkmark of a pending cut (JN-9; v1.3.2), centred on the edge of the picture being cut ([CutButtonPlacement];
+ * 1.4.3: that cell's own picture, so in a grid they sit on the cell's edge, not the join's outer edge): on its top edge
+ * side by side for a vertical cut line, on its right edge with X above for a horizontal one, centred on the line. Plain glyphs on the backdrop (no disc, ring or shadow): a red X and a green
  * checkmark, 28 dp in 48 dp targets, labelled for TalkBack ("Cancel cut", "Apply cut", ui/common's strings). Composed in
  * the area over the viewport (the same box); [state]'s map gives the line in viewport px.
  */
@@ -291,29 +298,51 @@ private fun CutButtons(vm: JoinViewModel, controller: GestureController, state: 
     val vertical = CutGeometry.isVertical(cut.edge)
     // The viewport fills the area: the line in viewport px is the line in area px.
     val line = if (vertical) h.centre.x else h.centre.y
-    // The joined picture on screen, clipped to the viewport: the pair goes on its edge.
-    val c = display.drawn.canvas
-    val onScreen = (display.drawnToFrame then state.contentToScreen).mapRect(RectD(0.0, 0.0, c.width.toDouble(), c.height.toDouble()))
+    // The cut's own picture on screen, clipped to the viewport: the pair goes on its edge (1.4.3; was the whole join's).
+    val cell = display.drawn.cells.firstOrNull { it.index == cut.cell }?.dst ?: return
+    val onScreen = (display.drawnToFrame then state.contentToScreen).mapRect(cell.toRectD())
     val picture = onScreen.intersect(RectD(0.0, 0.0, vp.width.toDouble(), vp.height.toDouble()))
     val p = CutButtonPlacement.place(vertical, line, vp.width.toDouble(), vp.height.toDouble(), button, gap, picture)
     val dark = BenchColors.isDark
     val red = Color(if (dark) CUT_RED_DARK else CUT_RED_LIGHT)
     val green = Color(if (dark) CUT_GREEN_DARK else CUT_GREEN_LIGHT)
-    CutGlyph(p.cancel, BenchIcons.Drop, stringResource(UiR.string.pb_cancel_cut), red, JoinTags.CUT_CANCEL, vm::dropCut)
-    CutGlyph(p.apply, BenchIcons.Accept, stringResource(UiR.string.pb_apply_cut), green, JoinTags.CUT_APPLY, controller::applyCut)
+    CutGlyph(p.cancel, CUT_X, stringResource(UiR.string.pb_cancel_cut), red, JoinTags.CUT_CANCEL, vm::dropCut)
+    CutGlyph(p.apply, CUT_CHECK, stringResource(UiR.string.pb_apply_cut), green, JoinTags.CUT_APPLY, controller::applyCut)
 }
 
-/** One plain glyph in its target at [at] (area px): an [IconButton], which has no container, only its press ripple. */
+/**
+ * One plain glyph in its target at [at] (area px): an [IconButton], which has no container, only its press ripple. The
+ * glyph is [BenchIcons.Drop]'s X or [BenchIcons.Accept]'s checkmark, the same strokes on the same 24-unit grid, drawn here
+ * with [CUT_STROKE] units in place of the icons' 2 (1.4.3, the operator: "They are a bit thin. Let's try making them
+ * bolder/thicker"), so they hold up over a busy picture; the shared icons elsewhere keep their weight.
+ */
 @Composable
-private fun CutGlyph(at: RectD, icon: Int, label: String, tint: Color, tag: String, onClick: () -> Unit) {
+private fun CutGlyph(at: RectD, strokes: List<FloatArray>, label: String, tint: Color, tag: String, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         modifier = Modifier
             .offset { IntOffset(at.left.roundToInt(), at.top.roundToInt()) }
             .size(CUT_BUTTON_DP.dp)
             .testTag(tag),
-    ) { Icon(painterResource(icon), label, tint = tint, modifier = Modifier.size(CUT_GLYPH_DP.dp)) }
+    ) {
+        Canvas(Modifier.size(CUT_GLYPH_DP.dp).semantics { contentDescription = label; role = Role.Image }) {
+            val u = size.minDimension / 24f
+            val path = Path()
+            for (line in strokes) {
+                path.moveTo(line[0] * u, line[1] * u)
+                var i = 2
+                while (i < line.size) { path.lineTo(line[i] * u, line[i + 1] * u); i += 2 }
+            }
+            drawPath(path, tint, style = Stroke(width = CUT_STROKE * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
 }
+
+/** The X and the checkmark on the icons' 24-unit grid (pb_ic_close, pb_ic_check): each array one polyline, x, y pairs. */
+private val CUT_X: List<FloatArray> = listOf(floatArrayOf(6f, 6f, 18f, 18f), floatArrayOf(18f, 6f, 6f, 18f))
+private val CUT_CHECK: List<FloatArray> = listOf(floatArrayOf(4.5f, 12.5f, 9.5f, 17.5f, 19.5f, 6.5f))
+/** The glyphs' stroke, in the 24-unit grid: 3.5 (about 4.1 dp at 28 dp), against the icons' 2 (2.3 dp). */
+private const val CUT_STROKE: Float = 3.5f
 
 /** The X and checkmark: 48 dp targets (at least 48 dp, §13.1) around 28 dp glyphs, 8 dp apart. */
 private const val CUT_BUTTON_DP: Float = 48f

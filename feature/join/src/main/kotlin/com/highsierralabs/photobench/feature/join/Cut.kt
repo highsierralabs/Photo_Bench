@@ -350,7 +350,8 @@ internal object CutGeometry {
  *   narrower than the pair).
  * - A horizontal one (TOP or BOTTOM), at y = [line]: X over the checkmark, their centres on the [picture]'s right edge;
  *   centred on the line, moved up or down to stay inside the area.
- * [picture] is the joined picture on screen clipped to the viewport, null when none of it shows. The pair never leaves
+ * [picture] is the picture being cut (its cell's picture; 1.4.3, was the whole joined picture, so in a grid the pair sat
+ * on the join's outer edge) on screen clipped to the viewport, null when none of it shows. The pair never leaves
  * the area: at fit the viewport's 24 dp margin holds the outer half of a 48 dp target; when the edge is closer to the
  * area's edge than half a target (zoomed in, or the edge off screen, so the clipped edge is the area's), the pair is
  * pushed inside and covers more of the picture. With no picture showing it sits at the area's top (vertical) or right.

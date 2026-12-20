@@ -53,7 +53,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -101,6 +111,9 @@ internal object JoinTags {
     const val TRIM = "join.trim"
     const val GAP = "join.gap"
     const val GAP_LABEL = "join.gap.label"
+    /** The gap's fine steps beside its slider (1.4.3): one output px a press, repeating while held. */
+    const val GAP_MINUS = "join.gap.minus"
+    const val GAP_PLUS = "join.gap.plus"
     const val BORDER = "join.border"
     const val BACKGROUND = "join.bg."
     const val CAP_NOTICE = "join.capnotice"
@@ -471,17 +484,29 @@ private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement:
     val maxGap = remember(committed.cells, committed.grid, committed.mode) { JoinReducer.maxGap(committed) }
     val shownLayout = vm.layoutOf(doc)
     val short = min(shownLayout.canvas.width, shownLayout.canvas.height)
+    // 1.4.3: the value on the title's line, one line always (in a 96 dp box beside the slider it wrapped from 10 px), and a
+    // -1 px and a +1 px either side of the slider for fine steps, as straighten's -0.1 and +0.1 are.
     Row(pad.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Gap", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(40.dp))
+        Text("Gap", style = MaterialTheme.typography.bodyMedium)
+        Text(
+            gapText(doc.gap, short),
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(start = 12.dp).testTag(JoinTags.GAP_LABEL),
+        )
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        GapNudge(vm, "-1 px", "Gap 1 px smaller", JoinTags.GAP_MINUS, -1, maxGap, enabled = on && doc.gap > 0)
         Slider(
             value = doc.gap.coerceAtMost(maxGap).toFloat(),
             onValueChange = { vm.previewGap(it.roundToInt().coerceIn(0, maxGap)) },
             onValueChangeFinished = vm::commitProposal,
             valueRange = 0f..maxGap.toFloat(),
             enabled = on,
-            modifier = Modifier.weight(1f).testTag(JoinTags.GAP),
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp).testTag(JoinTags.GAP),
         )
-        Text(gapText(doc.gap, short), style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(96.dp).padding(start = 8.dp).testTag(JoinTags.GAP_LABEL))
+        GapNudge(vm, "+1 px", "Gap 1 px larger", JoinTags.GAP_PLUS, 1, maxGap, enabled = on && doc.gap < maxGap)
     }
     Row(pad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Border", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -492,6 +517,53 @@ private fun ColumnScope.MainControls(vm: JoinViewModel, doc: JoinDoc, placement:
     ColourRow(BackgroundPalette, committed.background, vm::setBackground, modifier = pad.fillMaxWidth(), enabled = on, tagPrefix = JoinTags.BACKGROUND)
     Spacer(Modifier.height(8.dp))
     if (placement == ToolPlacement.BESIDE) Spacer(Modifier.height(8.dp))
+}
+
+/**
+ * A fine step of the gap (1.4.3): [step] output px on press, then again every 80 ms after 400 ms while held (straighten's
+ * nudges' timing), shown as it goes and committed once on release, one undo step a press or hold. Held to 0 or [maxGap] it
+ * stops there. Off while [enabled] is false (a cut pending, or at that end already).
+ */
+@Composable
+private fun GapNudge(vm: JoinViewModel, text: String, description: String, tag: String, step: Int, maxGap: Int, enabled: Boolean) {
+    val on by rememberUpdatedState(enabled)
+    val max by rememberUpdatedState(maxGap)
+    val once = { vm.previewGap((vm.shown.gap + step).coerceIn(0, max)) }
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier
+            .size(width = 56.dp, height = 40.dp)
+            .alpha(if (enabled) 1f else DISABLED_ALPHA)
+            .testTag(tag)
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+                if (!enabled) disabled()
+                onClick { if (on) { once(); vm.commitProposal() }; on }
+            }
+            .pointerInput(step) {
+                detectTapGestures(onPress = {
+                    if (!on) return@detectTapGestures
+                    once()
+                    coroutineScope {
+                        val repeat = launch {
+                            delay(400)
+                            while (true) {
+                                once()
+                                delay(80)
+                            }
+                        }
+                        tryAwaitRelease()
+                        repeat.cancel()
+                    }
+                    vm.commitProposal()
+                })
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) { Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) }
+    }
 }
 
 @Composable

@@ -20,7 +20,7 @@ reads:
   - plans/T13-ui-common.md
   - plans/T03-join-layout.md
   - plans/T04-imaging.md
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # T07: The join screen
@@ -1017,6 +1017,56 @@ halfway overlapping the edge of the image. That would give back the buffer space
   gap cannot meet); the tablet; zoomed-in placement on a device (JVM cases only).
 - Failed repairs (M16): none.
 
+- [x] 2026-12-20, version 1.4.3, **the X and checkmark on the cut picture's own edge** (the operator: "When joining
+  pictures in a n x n grid the X and checkmark sit on the outer edge of the joined image. They should appear along the
+  edge of image in the grid being edited."). `CutButtons` passes `CutButtonPlacement` the cut cell's picture on screen,
+  clipped to the viewport, in place of the whole join; `CutButtonPlacement` itself is unchanged (its rules: top edge
+  side by side for a vertical line, right edge with X above for a horizontal one, centred on the line, kept in the area).
+  In a row or a column of equal pictures the place is the same as 1.3.2's.
+- [x] Test: `JoinCutTest#inAGridTheButtonsSitOnTheCutPicturesEdge`, four cards in a 2 x 2 grid: a bottom-row vertical
+  seam cut and a left-column horizontal seam cut, each target's centre within 1 dp of the cut picture's top (or right)
+  edge, which is more than 48 dp inside the join's. Passed: "vertical cut on cell 2 RIGHT: X at (437, 813), checkmark at
+  (584, 813); the cell's top 813, the join's 412; horizontal cut on cell 0 BOTTOM: X at (540, 709), checkmark at (540,
+  856); the cell's right 540, the join's 1017". Planted fault (the 1.4.2 `JoinCanvas.kt`): "X centred on the cut
+  picture's top at 813.0, not the join's 411.7 ... but was:<412.0>", CHECK FAIL; restored, md5 equal.
+- [x] `check-task T07 --device --on phone`: "JVM 95/95 passed", "device 15/16 passed" (the bench skipped by its
+  assumption), "CHECK PASS T07". The app's `JoinCutButtonsThroughTheAppTest` (T10, a row and a column of three): CHECK PASS T10.
+- [x] **Looked at on phone** (`.tmp/T07/gridcut/*.png`, all opened): the debug host's 3 x 3 grid, a cut on the middle
+  picture's right seam: the pair on the middle picture's top edge, over the picture above; on its bottom seam: on its
+  right edge, X above. Seen: in a grid both halves of the pair are over pictures, and the green checkmark is hard to make
+  out on the grey test card (no backing, as the operator chose in 1.3).
+- [x] Then, from the screenshots (the operator: "the X and checkmark may get lost in a busy image. They are a bit thin.
+  Let's try making them bolder/thicker."): `CutGlyph` draws the X and the checkmark itself, the same strokes on the same
+  24-unit grid as `pb_ic_close` and `pb_ic_check`, with a 3.5-unit stroke (about 4.1 dp at 28 dp) in place of the icons'
+  2 (2.3 dp); same colours, same 28 dp glyph in its 48 dp target. The shared icons (Close, Check elsewhere) are unchanged.
+  Looked at (`.tmp/T07/gridcut/compare.png`, opened): the 3 x 3 grid's two cuts, thin against bold. `check-task T07
+  --device --on phone`: "JVM 95/95 passed", "device 15/16 passed", "CHECK PASS T07"; T10's
+  `JoinCutButtonsThroughTheAppTest`: CHECK PASS T10. A uiautomator dump with a cut waiting: "Cancel cut" and "Apply cut"
+  on the glyphs inside `join.cut.cancel` and `join.cut.apply`.
+- Not run: the tablet, landscape, zoomed in on a device, the dark theme, TalkBack itself, a real phone.
+- Failed repairs: none.
+
+- [x] 2026-12-20, version 1.4.3, **the gap's fine steps and its value on one line** (the operator: "The gap adjustment on
+  the join screen is a bit fiddley. It needs fine adjustment controls like straighten in the crop panel. Also the n.n%
+  (nnpx) goes from one line to using two lines when the gap is 10px+."). The value moved to the "Gap" line, one line
+  always (`maxLines = 1`, no wrap; it was a 96 dp box beside the slider). Under it `-1 px`, the slider, `+1 px`
+  (`GapNudge`: a 56 x 40 dp pill as straighten's; one output px on press, again every 80 ms after 400 ms while held,
+  shown as it goes and committed once on release; off at 0 and at the largest gap, and while a cut waits). Tags
+  `join.gap.minus`, `join.gap.plus`.
+- [x] Test: `JoinGapNudgeTest`, real touches: "-1 px off at 0; +1 px x3 -> 3 px (3 undo steps); -1 px -> 2; held 1.5 s
+  -> 20 px (shown 20 while held, 1 undo step); at the largest 160 px +1 px off; 411 dp: the value 42 px high (a line
+  42) ...; 411 dp at font 1.3: the value 55 px high (a line 55) ...; 320 dp at font 1.3: ... right 422 of 840; slider 195
+  dp". Planted faults, each failed: the 96 dp box back ("411 dp at font 1.3: the value at 160 px is one line: 110.0 px
+  high, a line is 54.6"); a hold committing every step ("one undo step for the hold expected:<5> but was:<21>");
+  restored, md5 equal. `check-task T07 --device --on phone`: "JVM 95/95 passed", "device 16/17 passed" (the bench
+  skipped), "CHECK PASS T07".
+- [x] **Looked at on phone** (`.tmp/T07/gap/*.png`, opened): portrait, the row under Fill / Fit / Tight, an adb hold of
+  1.2 s on +1 px gave 11 px; landscape's side panel, the same row whole, a 1.5 s hold gave 15 px.
+- Seen: at the default font the old 96 dp box held even "(160 px)" on one line on the emulator; it wrapped at the 1.3 font
+  (the operator's phone presumably has a larger font or display size: inferred, not known).
+- Not run: the tablet, TalkBack, a real phone, a join large enough for a gap of 1,000 px.
+- Failed repairs: none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-18 (M14). Material 3 1.4's `IconButton` reports 40 dp semantics bounds inside its 48 dp layout slot (the
@@ -1299,6 +1349,20 @@ All numbers are starting values the executor may move with an entry here.
   Back arrow mirrored, labelled "Next" (not reached at 320 dp below about a 2.5x font). At 411 dp, with the normal or the
   1.3x font, the bar is exactly as before. Chosen over an overflow menu or a second row, which would move Home off its
   place right of Reset or change the bar's height.
+
+- 2026-12-20 (1.4.3). **The X and checkmark take the cut picture's edge, in every layout**, not only in a grid: in a row
+  or a column of pictures of one height (or width) it is the same place as the join's edge; where the pictures differ (a
+  row at Fit, with a border) it is the cut picture's own edge. One rule, the one the operator named, chosen over
+  keeping the join's edge for a row and a column. No backing was added for the pair over pictures (the operator's 1.3 choice).
+- 2026-12-20 (1.4.3). **The bolder glyphs are drawn in `feature/join`**, not by thickening `pb_ic_close` and `pb_ic_check`
+  in ui/common (T13's), which are also the app's Close and Check: a change asked for the cut buttons stays on them. 3.5
+  units is a first choice, looked at and not compared with other weights. Still no outline or backing.
+
+- 2026-12-20 (1.4.3). **The gap's fine step is one output px**, the smallest the doc holds, with straighten's press and
+  repeat timing; the slider stays for large moves. No acceleration while held (at 12.5 px a second a hold from 0 to the
+  largest gap of 1,000 px would take 80 s; the slider is the way there). `GapNudge` is the join's own copy of the
+  editor's private `NudgeButton` (T05's), not a shared ui/common part: two users, and moving it would touch T05 and T13.
+  The value went above the slider rather than keeping a wider box beside it, so the slider keeps its width at every font.
 
 ## 11. Contract change requests
 
