@@ -2,11 +2,15 @@ package com.highsierralabs.photobench
 
 import android.app.Application
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.highsierralabs.photobench.contracts.PicturePicker
 import com.highsierralabs.photobench.contracts.SessionId
 import com.highsierralabs.photobench.contracts.SessionStore
 import com.highsierralabs.photobench.core.model.SessionState
 import com.highsierralabs.photobench.imaging.ImagingParts
+import com.highsierralabs.photobench.ui.common.ColourStyle
 import com.highsierralabs.photobench.ui.common.SystemPicturePicker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,8 +38,23 @@ class PhotoBenchApp : Application() {
 
     val writer: SessionWriter by lazy { SessionWriter(parts.sessions, appScope) }
 
+    private val colourStore by lazy { ColourStyleStore(this) }
+
+    /**
+     * (v1.5) The colours the user chose on the home, neutral until they choose. Compose state for the whole process, so
+     * every open instance of the activity changes at once; read from the preferences before the first screen is drawn.
+     */
+    var colourStyle: ColourStyle by mutableStateOf(ColourStyle.NEUTRAL)
+        private set
+
+    fun chooseColours(style: ColourStyle) {
+        colourStyle = style
+        colourStore.save(style)
+    }
+
     override fun onCreate() {
         super.onCreate()
+        colourStyle = colourStore.load()
         appScope.launch {
             runCatching { parts.sessions.deleteOlderThan() }
                 .onSuccess { if (it > 0) Log.i(TAG, "deleted $it old session(s)") }

@@ -12,6 +12,7 @@ import com.highsierralabs.photobench.testing.TestPictures
 import com.highsierralabs.photobench.testing.TestReport
 import com.highsierralabs.photobench.ui.common.BenchPalette
 import com.highsierralabs.photobench.ui.common.BenchTags
+import com.highsierralabs.photobench.ui.common.ColourStyle
 import com.highsierralabs.photobench.ui.common.ToolPlacement
 import com.highsierralabs.photobench.ui.common.toolPlacement
 import org.junit.After
@@ -26,16 +27,27 @@ import org.junit.runner.RunWith
  * PL-2 (1 of 1): the home follows the system's dark setting (the app's night mode set through UiModeManager, API 31 and up):
  * the background pixel matches the dark and then the light scheme within 4 of 255. Planted fault: the theme called with
  * darkTheme = false.
+ *
+ * v1.5: the colours choice on the home. With nothing chosen the app is neutral; Pastel recolours the home and the help
+ * screen at once, in dark and in light, is stored, and is what a new start of the activity wears (those three in dark
+ * only); Neutral brings the greys back. Read from pixels: the background and a home tile (the primary container), each within 4 of 255 of the style's own
+ * value, which differ between the styles by more than that. Planted fault: the activity's theme not given the choice.
  */
 @RunWith(AndroidJUnit4::class)
 class ThemeTest {
     private val ui get() = E2E.ctx.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
 
-    @Before fun setUp() = E2E.finishAll()
+    private val pb get() = E2E.ctx.applicationContext as PhotoBenchApp
+
+    @Before fun setUp() {
+        E2E.finishAll()
+        E2E.onMain { pb.chooseColours(ColourStyle.NEUTRAL) }
+    }
 
     @After fun tearDown() {
         if (Build.VERSION.SDK_INT >= 31) ui.setApplicationNightMode(UiModeManager.MODE_NIGHT_AUTO)
         E2E.finishAll()
+        E2E.onMain { pb.chooseColours(ColourStyle.NEUTRAL) }
     }
 
     private fun background(): Int {
@@ -46,6 +58,90 @@ class ThemeTest {
         } finally {
             shot.recycle()
         }
+    }
+
+    /** A pixel of the first home tile's icon box (the primary container), left of its glyph. */
+    private fun tile(): Int {
+        val row = E2E.bounds(AppTags.OPEN_GALLERY)
+        val d = E2E.ctx.resources.displayMetrics.density
+        val shot = Screen.capture()
+        try {
+            return shot.getPixel(row.left + (21 * d).toInt(), row.centerY())
+        } finally {
+            shot.recycle()
+        }
+    }
+
+    private fun hex(c: Int) = Integer.toHexString(c)
+
+    private fun wears(where: String, style: ColourStyle, dark: Boolean) {
+        val r = style.roles(dark)
+        val bg = background()
+        val t = tile()
+        TestReport.line("T10 colours $where: background ${hex(bg)} tile ${hex(t)} ($style, dark $dark)")
+        assertTrue("$where: the background ${hex(bg)} is not $style's ${hex(r.background)}", near(bg, r.background))
+        assertTrue("$where: the home tile ${hex(t)} is not $style's ${hex(r.primaryContainer)}", near(t, r.primaryContainer))
+    }
+
+    private fun home() {
+        E2E.start(E2E.home())
+        E2E.waitForRoute(Route.HOME)
+        E2E.find(AppTags.OPEN_ONE)
+    }
+
+    private fun choose(tag: String) {
+        E2E.tap(AppTags.COLOURS)
+        E2E.find(tag)
+        E2E.settle(400)
+        E2E.tap(tag)
+        E2E.settle(900)
+        assertTrue("the colours menu stayed open", !E2E.has(tag, 300))
+    }
+
+    /** [full]: also the stored word, the help screen and a new start (once is enough: they do not depend on dark or light). */
+    private fun theChoice(dark: Boolean, full: Boolean) {
+        val where = if (dark) "dark" else "light"
+        wears("$where, nothing chosen", ColourStyle.NEUTRAL, dark)
+        choose(AppTags.COLOURS_PASTEL)
+        wears("$where, Pastel chosen", ColourStyle.PASTEL, dark)
+        if (full) theChoiceIsKept(where, dark)
+        choose(AppTags.COLOURS_NEUTRAL)
+        wears("$where, Neutral chosen", ColourStyle.NEUTRAL, dark)
+        assertEquals("neutral", E2E.ctx.getSharedPreferences(ColourStyleStore.FILE, Context.MODE_PRIVATE).getString(ColourStyleStore.KEY, null))
+    }
+
+    private fun theChoiceIsKept(where: String, dark: Boolean) {
+        assertEquals("pastel", E2E.ctx.getSharedPreferences(ColourStyleStore.FILE, Context.MODE_PRIVATE).getString(ColourStyleStore.KEY, null))
+        assertEquals(ColourStyle.PASTEL, ColourStyleStore(E2E.ctx).load())
+        // Another screen wears it too: the help screen's background, sampled beside its title's row.
+        E2E.tap(AppTags.HELP)
+        val about = E2E.bounds(AppTags.ABOUT_ROOT)
+        E2E.settle(600)
+        val shot = Screen.capture()
+        val helpBg = try {
+            shot.getPixel(about.right - 24, about.top + about.height() / 12)
+        } finally {
+            shot.recycle()
+        }
+        assertTrue("$where: the help screen's background ${hex(helpBg)}", near(helpBg, ColourStyle.PASTEL.roles(dark).background))
+        E2E.device.pressBack()
+        E2E.waitForRoute(Route.HOME)
+        // A new start of the activity wears the choice.
+        E2E.finishAll()
+        home()
+        wears("$where, started again", ColourStyle.PASTEL, dark)
+    }
+
+    @Test
+    fun thePastelChoiceColoursTheAppAndIsKept() {
+        assumeTrue("per-app night mode needs API 31", Build.VERSION.SDK_INT >= 31)
+        ui.setApplicationNightMode(UiModeManager.MODE_NIGHT_YES)
+        home()
+        theChoice(dark = true, full = true)
+        ui.setApplicationNightMode(UiModeManager.MODE_NIGHT_NO)
+        E2E.settle(2500)
+        E2E.find(AppTags.OPEN_ONE)
+        theChoice(dark = false, full = false)
     }
 
     private fun near(a: Int, b: Int) = listOf(16, 8, 0).all { s -> kotlin.math.abs(((a shr s) and 255) - ((b shr s) and 255)) <= 4 }

@@ -29,7 +29,7 @@ reads:
   - plans/T08-save.md
   - plans/T09-clean.md
   - plans/T13-ui-common.md
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # T10: The app: wiring, share targets, restore, release build
@@ -878,6 +878,14 @@ planted-fault pass):
 
 - [x] **2026-12-19, version 1.4, review round 1 (Codex Astra):** (4) a flow that cannot be restored (an empty clean flow, a session that fails to read) left a fresh home and dropped the gallery under it: the restore now keeps the stack's base routes with their saved state (`BackStack.keepBase`); JVM cases in `BackStackTest.backByOrigin`, failed once with a keep-the-home-only fault (23/24). The open of an unreadable file from the gallery still goes to the clean flow's card for it, as from the picker (by design, OUT-5). (10) while a picture from the gallery is copied in, a cover over the gallery takes every touch and Back does nothing (`AppTags.GALLERY_BUSY`), so the selection or the viewer it was opened from stays; read in the code, not driven on a device (the copy of small test cards is too quick to press Back during it). Checks: (C2) `GalleryThroughTheAppTest` now requires the viewer to come back after the editor; (C3) it waits for the real clean flow to hold the three pictures, in the order picked ("clean flow took [pbtest_g3.png, pbtest_g1.png, pbtest_g2.png]"). Device 1/1 on phone3 (after removing this app's stale release build there, I-13).
 
+- [x] **2026-12-20, version 1.5, the colours choice (the operator's request for an optional pastel theme; the palettes are T13's M15):** a palette button on the home's bar, before the help button (`pb.home.colours`), opens a menu of two choices with radio marks, "Neutral: Greys, light or dark" and "Pastel: Lavender and mint, light or dark" (`pb.home.colours.neutral`, `.pastel`). A choice applies at once to every screen and closes the menu; light or dark still follows the system (PL-2). Files: new `ColourStyleStore.kt` (`ColourStyles.word`/`parse`, the store over the preferences file `pb_app_view`, key `colours`, words `neutral` and `pastel`); `PhotoBenchApp` (`colourStyle`, Compose state for the process, read in `onCreate`; `chooseColours`); `MainActivity` (`PhotoBenchTheme(style = pb.colourStyle)`); `HomeScreen` (`ColoursButton`, `ColoursChoice`); `AppTags`; five strings.
+  - Tests: JVM `ColourStylesTest` (the stored words are fixed; each style comes back from its word; nothing stored or an unknown word is neutral). Device `ThemeTest#thePastelChoiceColoursTheAppAndIsKept`, in dark and then in light: neutral with nothing chosen; after Pastel the home's background and a home tile are the pastel scheme's (each within 4 of 255; the styles differ by 6 or 7 in the background's blue and by far more in the tile), after Neutral the greys are back; in dark only (they do not depend on it), the preference holds `pastel`, the help screen's background is pastel and a new start of the activity is pastel. `ThemeTest` now resets the choice before and after each case.
+  - `node scripts/check-task.mjs T10 --device --on phone --class com.highsierralabs.photobench.ThemeTest`: `app: JVM 27/27 passed`, `app: device 2/2 passed`, `CHECK PASS T10`; the report lines read `dark, Pastel chosen: background ff121118 tile ff554c84`, `light, Pastel chosen: background fff6f5fd tile ffdbd7ff`, and the neutral values before and after.
+  - Planted fault, restored (md5 equal) and rebuilt: the activity's theme not given the choice: `failure ThemeTest#thePastelChoiceColoursTheAppAndIsKept`, "dark, Pastel chosen: the background ff121212 is not PASTEL's ff121118".
+  - By hand on the phone emulator (the debug build): Pastel chosen on the home, the app force-stopped and started again: the home came up pastel, so a new process reads the choice before its first screen. The screens looked at are listed in T13's M15. The menu fits in phone landscape, over the first two home rows.
+  - **The gate failed once on this change, and why.** First run: the app's device run printed 23 passes, then "FAIL no result for ...WysiwygTest#screenAgreesWithTheSavedFile (crash?)", "FAIL timed out", `GATE FAIL`. Not a defect in that case (alone: 1/1 in 56 s): the app's run had reached the 8-minute limit on one module's device run and the new case put it over. The limit is now 12 minutes (T00, D-T00-60) and the new case was trimmed (the stored word, the help screen and the new start once, not twice). `check-task T10 --device --on phone` after both: `app: device 24/24 passed`, `checks/: 2 passed`, `CHECK PASS T10`, the run about 484 s.
+  - Not done: the tablet, Android 10, a real phone, TalkBack on the menu (each choice has the radio-button role and a selected state; not listened to). Failed repairs: none.
+
 ## 9. Surprises and discoveries
 
 - 2026-12-18 (M12). `UiObject2.setText("")` on the save sheet's name field left the default in it (the field kept its text);
@@ -1049,6 +1057,10 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-17 (fixes before review). A-4: a launcher-started instance that is not its task's root gives way to the task
   below; a flow begun by a share is shown, after such a return, as begun at the home (a home route under it, origin
   HOME). Inside the design: one activity, the alias, hand-written navigation; no launch mode or affinity change.
+
+- 2026-12-20 (v1.5). **The colours choice sits on the home's bar, as a palette button with a two-line menu,** not on the help screen and not on a settings screen: the app has no settings screen, the help screen is reading matter, and one button keeps the choice one tap from the first screen. It is not offered inside the editor or the join. Lost: changing colours without leaving a picture.
+- 2026-12-20 (v1.5). **The choice is the style only; light or dark still follows the system** (PL-2 as agreed), so "Pastel" means the pastel pair. No "always dark" switch was asked for.
+- 2026-12-20 (v1.5). **The choice lives in the Application as Compose state,** read from the preferences in `onCreate`, so every open instance of the activity (a share stacks a second one) changes together and the first frame already wears it. It is not in a session or a saved state: it belongs to the phone, not to a flow. With backup off (D-22) it does not travel to another phone.
 
 ## 11. Contract change requests
 

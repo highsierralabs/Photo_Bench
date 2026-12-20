@@ -15,14 +15,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
@@ -30,6 +38,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +51,7 @@ import com.highsierralabs.photobench.contracts.PicturePicker
 import com.highsierralabs.photobench.core.model.Limits
 import com.highsierralabs.photobench.ui.common.BenchIcons
 import com.highsierralabs.photobench.ui.common.BenchScaffold
+import com.highsierralabs.photobench.ui.common.ColourStyle
 import com.highsierralabs.photobench.ui.common.ToolPlacement
 
 /** Whether any picture chooser exists: the Photo Picker (or its backport), or a document picker for images (M2, §10). */
@@ -61,6 +75,7 @@ fun HomeScreen(app: AppViewModel) {
         topBar = {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                ColoursButton(context.applicationContext as PhotoBenchApp)
                 IconButton(onClick = { app.openAbout() }, modifier = Modifier.testTag(AppTags.HELP)) {
                     Icon(painterResource(BenchIcons.Info), stringResource(R.string.home_help))
                 }
@@ -123,6 +138,47 @@ fun HomeScreen(app: AppViewModel) {
                     launch { clean.launch() }
                 }
             }
+        },
+    )
+}
+
+/**
+ * (v1.5) The colours the app wears: a button on the home's bar and a menu of the two styles. The choice applies at once,
+ * to every screen, and is kept; light or dark still follows the system.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun ColoursButton(pb: PhotoBenchApp) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag(AppTags.COLOURS)) {
+            Icon(painterResource(BenchIcons.Palette), stringResource(R.string.home_colours))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+            ColoursChoice(pb, ColourStyle.NEUTRAL, R.string.home_colours_neutral, R.string.home_colours_neutral_sub, AppTags.COLOURS_NEUTRAL) { open = false }
+            ColoursChoice(pb, ColourStyle.PASTEL, R.string.home_colours_pastel, R.string.home_colours_pastel_sub, AppTags.COLOURS_PASTEL) { open = false }
+        }
+    }
+}
+
+@Composable
+private fun ColoursChoice(pb: PhotoBenchApp, style: ColourStyle, title: Int, subtitle: Int, tag: String, close: () -> Unit) {
+    val chosen = pb.colourStyle == style
+    DropdownMenuItem(
+        text = {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        leadingIcon = { RadioButton(selected = chosen, onClick = null) },
+        onClick = {
+            pb.chooseColours(style)
+            close()
+        },
+        modifier = Modifier.testTag(tag).semantics {
+            role = Role.RadioButton
+            selected = chosen
         },
     )
 }

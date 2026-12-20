@@ -80,6 +80,11 @@ object AppTags {
     const val OPEN_SEVERAL = "pb.home.openSeveral"
     const val REMOVE_METADATA = "pb.home.removeMetadata"
     const val HELP = "pb.home.help"
+
+    /** (v1.5) The home's colours button, and the two choices in its menu. */
+    const val COLOURS = "pb.home.colours"
+    const val COLOURS_NEUTRAL = "pb.home.colours.neutral"
+    const val COLOURS_PASTEL = "pb.home.colours.pastel"
     const val MESSAGE = "pb.message"
     const val MESSAGE_DISMISS = "pb.message.dismiss"
     const val GUARD_DISCARD = "pb.guard.discard"

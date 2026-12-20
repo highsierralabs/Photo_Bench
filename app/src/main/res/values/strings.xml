@@ -14,6 +14,11 @@
     <string name="home_remove_metadata">Remove metadata</string>
     <string name="home_remove_metadata_sub">Copies without location or camera details</string>
     <string name="home_help">About and privacy</string>
+    <string name="home_colours">Colours</string>
+    <string name="home_colours_neutral">Neutral</string>
+    <string name="home_colours_neutral_sub">Greys, light or dark</string>
+    <string name="home_colours_pastel">Pastel</string>
+    <string name="home_colours_pastel_sub">Lavender and mint, light or dark</string>
     <string name="home_share_hint">You can also share pictures to Photo Bench or to Remove metadata from any app.</string>
     <string name="opening">Opening…</string>
     <string name="opening_several">Opening %1$d pictures…</string>

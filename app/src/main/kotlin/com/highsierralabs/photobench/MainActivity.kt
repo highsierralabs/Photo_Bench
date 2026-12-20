@@ -37,8 +37,10 @@ class MainActivity : ComponentActivity() {
         savedStateRegistry.registerSavedStateProvider(KEY_ENTRIES) { app.saveEntries() }
         // With saved state the flow is restored and the launch intent is not read again (PL-4).
         app.start(if (savedInstanceState == null) launchOf(this, intent) else null, restoredEntries)
+        val pb = application as PhotoBenchApp
         setContent {
-            PhotoBenchTheme {
+            // v1.5: the colours chosen on the home; light or dark still follows the system (PL-2).
+            PhotoBenchTheme(style = pb.colourStyle) {
                 if (app.finishRequested) LaunchedEffect(Unit) { finish() }
                 AppRoot(app)
             }
