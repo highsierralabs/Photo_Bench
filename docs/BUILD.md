@@ -44,14 +44,14 @@ Every Gradle command needs `JAVA_HOME` set to Android Studio's `jbr` folder firs
 node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rules, its JVM tests (and device cases); 5 to 75 s
 node scripts/gate.mjs                   # the whole gate, below; 7 to 10 min with two phone emulators
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
-node tools/release-check.mjs docs/release/photo-bench-1.3.4.apk --on phone4 --task T12   # the release file's four checks; about 10 s
-node tools/release-check.mjs docs/release/photo-bench-1.3.3.apk --on phone4 --task T12   # the same for 1.3.3 (the release is read from the file name), 1.3.2, 1.3.1, 1.3.0, 1.2.0, 1.1.0 and 1.0.0
+node tools/release-check.mjs docs/release/photo-bench-1.4.0.apk --on phone4 --task T12   # the release file's four checks; about 10 s
+node tools/release-check.mjs docs/release/photo-bench-1.3.4.apk --on phone4 --task T12   # the same for 1.3.4 (the release is read from the file name), 1.3.3, 1.3.2, 1.3.1, 1.3.0, 1.2.0, 1.1.0 and 1.0.0
 node tools/release-check.mjs --selftest # the check's own parsing and judging against recorded and edited tool output
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
 
-**The release files.** All eight are package `com.highsierralabs.photobench`, signed with
+**The release files.** All nine are package `com.highsierralabs.photobench`, signed with
 the same key, and each arrived in the repository in a commit after the one it was built from (a
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
@@ -59,7 +59,8 @@ byte for byte the same.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
-| [`docs/release/photo-bench-1.3.4.apk`](release/photo-bench-1.3.4.apk) (the current release) | 1.3.4, versionCode 8 | 3,286,143 bytes | `d0b47c2607ecea31120577de88bee4e11e90b5be8f59ebbc7879efdb4c0788ab` | `91a2874`, by the gate's own release build |
+| [`docs/release/photo-bench-1.4.0.apk`](release/photo-bench-1.4.0.apk) (the current release) | 1.4.0, versionCode 9 | 3,449,083 bytes | `30b0d7c3d02ac17768b98bd033ab19f7bba6c52457f0e0bc7a5675f94d7e083e` | `117ee4e`, by the gate's own release build |
+| [`docs/release/photo-bench-1.3.4.apk`](release/photo-bench-1.3.4.apk) | 1.3.4, versionCode 8 | 3,286,143 bytes | `d0b47c2607ecea31120577de88bee4e11e90b5be8f59ebbc7879efdb4c0788ab` | `91a2874`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.3.apk`](release/photo-bench-1.3.3.apk) | 1.3.3, versionCode 7 | 3,282,799 bytes | `2679ba487f770ab6953ba19ef475b9668cee8be8759e8c121e60733494d25c66` | `608f648`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.2.apk`](release/photo-bench-1.3.2.apk) | 1.3.2, versionCode 6 | 3,282,795 bytes | `d40ca13884c81469382d0b3c9f4d112b02c4cfa93e5f38d4bef3c92bb5ab4296` | `7135795`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.1.apk`](release/photo-bench-1.3.1.apk) | 1.3.1, versionCode 5 | 3,282,803 bytes | `10363d9efad14c3e38fda1cf3be67de017c57693ab6b8c60abb32176198ac440` | `3c6f996`, by the gate's own release build |
@@ -68,7 +69,7 @@ byte for byte the same.
 | [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
 | [`docs/release/photo-bench-1.0.0.apk`](release/photo-bench-1.0.0.apk) | 1.0.0, versionCode 1 | 3,040,047 bytes | `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b` | `6dee13999945175e84bfbb676d984289a594f3eb`, by `:app:assembleRelease` with a clean working tree (a second build in the same folder, every task up to date, gave the same bytes) |
 
-Each installs over the ones before it as an update (1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
+Each installs over the ones before it as an update (1.4.0 over 1.3.4 and the rest; 1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
 1.2.0 over 1.1.0 or 1.0.0; 1.1.0 over 1.0.0): same package, same key, a higher
 versionCode. For 1.2.0 the release task showed both on a phone emulator: 1.0.0's release
 check, then 1.2.0's over it, and 1.1.0's, then 1.2.0's over it, four PASS lines each, the
@@ -84,7 +85,8 @@ check, then 1.3.2's over it, four PASS lines each; versionCode 6 with the first 
 kept (08:30:26) and a later update time (08:30:33). Not installed over the older releases.
 For 1.3.3: 1.3.2's release check, then 1.3.3's over it, four PASS lines each; versionCode 7
 with the first install time kept (10:47:20) and a later update time (10:47:27). Not installed
-over the older releases.
+over the older releases. For 1.4.0: 1.3.4's release check, then 1.4.0's over it, four PASS lines
+each; versionCode 9 with the first install time kept (17:01:05) and a later update time (17:01:16).
 
 **Signing.** The release key is outside the repository, in a `.keystores/photo-bench`
 folder in the user's home folder (`keystore.properties` there names the keystore and its
@@ -97,7 +99,7 @@ accepts an update only when it is signed with the same key, so a new key means u
 first, and the app's sessions and settings go with it.
 
 **Installing it.** Open the APK on the phone or tablet and allow the install, or
-`adb install -r docs/release/photo-bench-1.3.4.apk`. There is no Play Store listing.
+`adb install -r docs/release/photo-bench-1.4.0.apk`. There is no Play Store listing.
 
 ## What was checked, and what was not
 
@@ -583,6 +585,37 @@ items were repaired.
 
 ## Known limits
 
+**The gallery (1.4)**
+
+- Listing a folder is slow on Android 11 and later: 2,000 pictures took 2.3 to 4.1 s on the
+  Android 16 emulator (about 60 ms on Android 10). The list is kept in memory while the app runs
+  and read again quietly when the gallery is opened or the app comes back to the front; files
+  added while the gallery is in front appear at the next return. Speed on a real phone is not known.
+- One folder and its subfolders, opened one at a time; a selection is within one folder
+  (opening a subfolder ends it). No video, no delete, move, rename or Share of an original;
+  pictures only in a cloud service do not appear. Newest first by the file's modified time, not
+  the date the photo was taken.
+- The viewer zooms to 3x of a screen-size picture (for actual pixels, Edit and Preview). Zoomed
+  in, a swipe does not page.
+- A selection of more than 500 pictures is not restored after Android closes the app in the
+  background. A clean flow of a very large batch (about 2,000 pictures) can still pass Android's
+  1 MB saved-state limit, and it keeps every card's preview in memory (about 1.4 GB for 2,000
+  ordinary photos, calculated, not measured).
+- Found by the confirmation review and not repaired (none blocks the release): a file replaced
+  while the app is in the background and the viewer zoomed in can leave the viewer unable to
+  page (an unreadable replacement) or showing black (a very different shape) until it is closed;
+  for a moment after such a replacement the old picture can still show; a refresh that lands
+  during a drag can leave the viewer on another picture; the thumbnail fallback's area bound can
+  be passed by an extreme shape (1 x 1,000,000 px); with a hardware keyboard, the selection can be
+  cancelled while a picture from it is being copied in.
+
+**Resize (1.4)**
+
+- An untouched resize panel on a picture already over 64 MP says its size before the cap (the
+  save sheet still says it will be capped). In phone landscape the cap notice sits below the
+  presets, a short scroll down, so it can be missed before Apply. At a 320 dp width and the
+  largest font the preset labels can still be cut.
+
 **Saving and file size**
 
 - The size limit is found by trying at most seven qualities. On a picture whose file size
@@ -965,9 +998,40 @@ tests, every module's device cases, both restore checks); the release checks abo
 a review round, a stranger's pass, a smoke pass on the tablet or Android 10, TalkBack, a real
 device.
 
+## Version 1.4.0 (DC-06, the gallery)
+
+Asked for by the operator after 1.3.4 went public ("I think what this app needs next is its own
+gallery option"), with the folder picker chosen over a photos permission, so PL-3 still holds.
+Design 5 (`architecture.md` §14, tag `photo-bench-design-5`) was written after a prototype on
+the phone and Android 10 emulators that drove the real folder picker, kept the grant across a
+forced stop, and measured listing (2,002 files: 2.3 to 3.9 s on Android 16, about 60 ms on
+Android 10), thumbnails and opening. Approved 12:51. Built by T00 (the module, 1.4.0), T13 (two
+icons), T14 (the gallery, by an executor), T10 (the home button, the route, the flows above the
+gallery, the help text) and T05 (the resize presets the operator added during the build, and the
+layout they asked for on seeing the first try).
+
+Checked: each module's JVM and device cases, among them the real folder picker driven by
+UiAutomator on Android 16 and Android 10, a grant kept across a forced stop, 2,000 files against
+the speed budgets (first thumbnail 3.6 to 4.6 s against 6 s; a second open 70 to 107 ms against
+300 ms), restores after an emulated kill, and the app's end-to-end case from the home screen
+through the picker to Edit, a join in the order picked and Remove metadata, with Back and Home.
+Each new kind of case failed once on a planted fault. Review round 1 (Codex Astra,
+`gpt-6.3-astra`, on the diff since `photo-bench-v1.3.4`) reported 13 findings and 5 weak checks;
+a stranger's pass on the release build reported 3 defects (two in Resize) and what confused it.
+Repairs, then the confirmation round: 6 fixed, 5 partly (left as limits above), 2 limits, and
+5 lesser regressions (limits above). The third gate then crashed once in the 2,000-file case:
+thumbnail and viewer decodes resumed the composition's coroutine on a worker, which under the
+test harness ran the Recomposer off the main thread (incident I-15); fixed by handing results
+back on the main thread, confirmed by Codex Astra in the reserve round ("FIXED"; it found the
+released app unaffected). The whole gate passed over `117ee4e` (15 min 40 s, 843 JVM tests, every
+module's device cases, both restore checks); the release checks above. Not done: the tablet
+emulator, the Android 10 smoke pass through the app, TalkBack, a real device.
+
 ## Pictures in the screenshots
 
-Most stills and the moving picture are of the shipped 1.3.0 file itself
+The four 1.4 stills (the gallery, its viewer, a selection and the resize presets) are of the
+shipped 1.4.0 file, with the Lake McDonald, courthouse and Arches photos below in an emulator
+folder. Most other stills and the moving picture are of the shipped 1.3.0 file itself
 (`docs/release/photo-bench-1.3.0.apk`). They were taken on the phone emulator (1080x2400)
 and the tablet emulator (2560x1600) with the status bar in Android's demo mode. Some
 stills are older, of screens that 1.3 did not change. The two Preview stills are from

@@ -587,6 +587,13 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   the gate's release build over `91a2874` (3,286,143 bytes). 1.3.3's check, then 1.3.4's over it: four PASS lines
   each, first install time kept; the release build's help screen read "Kris E. Granholm (highsierralabs)", the source
   address, the MIT line and "Version 1.3.4". README's License section now names MIT; BUILD.md records the history scan.
+- [x] 2026-12-19, release 1.4.0 (DC-06, the gallery; the resize presets), at the operator's approval of design 5:
+  `RELEASES` gains 1.4.0 (versionCode 9), the self-test three cases (41 of 41). `docs/release/photo-bench-1.4.0.apk` is
+  the gate's release build over `117ee4e` (3,449,083 bytes). 1.3.4's check, then 1.4.0's over it: four PASS lines each,
+  first install time kept. Four new stills from the release build (`gallery-phone.jpg`, `gallery-viewer-phone.jpg`,
+  `gallery-select-phone.jpg`, `resize-presets-phone.jpg`, 540 px wide), the public-domain photos of
+  `.tmp/T12/pictures/` in an emulator's `DCIM/Photos`, demo mode on and put back, the release build uninstalled.
+  README and BUILD.md describe 1.4 and its limits.
 
 Failed repairs: none
 

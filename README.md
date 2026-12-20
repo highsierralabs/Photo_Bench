@@ -1,8 +1,8 @@
 # Photo Bench
 
-**Install: open [`docs/release/photo-bench-1.3.4.apk`](docs/release/photo-bench-1.3.4.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
+**Install: open [`docs/release/photo-bench-1.4.0.apk`](docs/release/photo-bench-1.4.0.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
-A small, private picture editor for Android. Crop, turn, straighten and resize a photo,
+A small, private picture editor for Android, with a gallery of the folder you choose. Crop, turn, straighten and resize a photo,
 write on it with text you can turn to any angle, arrows, lines, circles and a pen, or join
 two to nine pictures into one; look it over full screen, down to its own pixels, before you save; then save a copy
 under the name you choose that carries nothing but the picture: no location, no camera
@@ -20,9 +20,16 @@ permission, and never changes your original.
 
 ## What it does
 
-- **Two ways in:** pick pictures with Android's own photo picker, or share them to Photo
-  Bench from another app's share menu. Sharing to "Remove metadata" goes straight to the
+- **Three ways in:** the app's own gallery, Android's own photo picker, or Photo Bench in
+  another app's share menu. Sharing to "Remove metadata" goes straight to the
   clean-up.
+- **Gallery (new in 1.4):** "Open gallery" shows the pictures in one folder you choose, such
+  as your camera's, newest first, with its subfolders as folders you can open. The first time,
+  Android's own folder picker asks which folder; "Change folder" picks another. Tap a picture to
+  see it full screen (swipe, double-tap or pinch to zoom), then Edit it or Remove metadata. Long
+  press to select several, numbered in the order you pick them: Join two to nine, or Remove
+  metadata from any number. It only reads the folder: it never deletes, moves or renames a
+  file, and it needs no Android permission.
 - **Crop & turn:** drag the corners or edges of the crop box, or drag the box itself; free
   or one of eight fixed shapes (original, 1:1, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16); rotate a
   quarter turn either way; flip either way. While you hold a corner or an edge, a
@@ -33,7 +40,8 @@ permission, and never changes your original.
   degree at a time; a fine grid shows while you drag, and the crop keeps to the largest
   upright rectangle, so no blank corners are saved.
 - **Resize:** by width or height in pixels, with the shape locked or not, or by
-  percentage; the new size is shown before you apply it.
+  percentage, with one tap on 25%, 50%, 75% or 100%, or (new in 1.4) 125%, 150%, 175% or 200%;
+  the new size is shown before you apply it.
 - **Mark up:** text in eight colours with a plain, outlined or boxed look; arrows, straight
   lines, circles (outlined or filled) and freehand drawing, each with its own colour and
   width. Any mark can be selected, moved, restyled or deleted until you save. A selected
@@ -119,6 +127,10 @@ font, Save shows as its icon alone.
 - **Nothing leaves the phone unless you share it.** The app has no network permission and
   no storage permission, and Android backup is switched off for it.
 - **Your original is never changed.** Every save is a new file in `Pictures/Photo Bench`.
+- **The gallery only reads.** It sees the one folder you chose for it (and its subfolders),
+  through a read-only grant Android gives when you pick the folder; it keeps nothing of it but
+  the folder's address, and its thumbnails are held in memory only. Choose another folder and
+  the old grant is given up.
 - **Saved files carry no metadata:** no location, camera details, dates, comments,
   thumbnails or content credentials. Only the colour profile is kept, so colours look
   right.
@@ -151,7 +163,7 @@ font, Save shows as its icon alone.
 - Checked on Android emulators (phones and a tablet on Android 16, a phone on Android 10)
   and, for version 1.0's saving, cleaning, 50 MP photos and the speed of dragging, on a
   Pixel 9 Pro XL (Android 17), where straightening a 50 MP photo ran a little slower than
-  the build's own speed target; the additions of 1.1, 1.2 and 1.3 only on the emulators. Not
+  the build's own speed target; the additions of 1.1, 1.2, 1.3 and 1.4 only on the emulators. Not
   yet tried on a real tablet, on Android 11 to 15, or on phones from other makers. The
   things to try first on your own phone and tablet are in
   [the checklist](docs/RUN_LOG.md#closeout).
@@ -165,6 +177,11 @@ font, Save shows as its icon alone.
   screen's top bar has no room for its title and shows none.
 - **The text's rotate handle** has no TalkBack action yet, so a text cannot be turned with
   a screen reader.
+- **The gallery reads a big folder slowly the first time:** on the phone emulator, 2,000
+  pictures took 3 to 4 seconds before the first thumbnail, and it then shows at once until the
+  app is closed. Your phone's speed is not known yet. It shows pictures, not videos; pictures
+  that are only in a cloud service do not appear; the date it shows is the file's, which can
+  differ from when the photo was taken; opening a subfolder ends a selection.
 - Every known limit is listed in [docs/BUILD.md](docs/BUILD.md#known-limits).
 
 ## Under the hood
@@ -178,6 +195,18 @@ just the part of the original they show, decoded at the zoom's scale. Cleaning a
 metadata viewer work on the file's bytes, never on the picture. The stack, the build
 commands, what was checked and by whom, and the design are in [docs/BUILD.md](docs/BUILD.md), [architecture.md](architecture.md) and the
 [run log](docs/RUN_LOG.md).
+
+## What's new in 1.4
+
+A gallery, asked for so that browsing need not go through another app: "Open gallery" above
+"Edit a picture" shows the pictures of a folder you choose, with a full-screen viewer and a
+selection that goes to Edit, Join or Remove metadata. Back from any of them returns to the
+gallery. And Resize gains a second row of presets, 125% to 200%, beside the % box under the
+first. [1.4.0](docs/release/photo-bench-1.4.0.apk) installs over 1.3.4 and every earlier version.
+
+| | | | |
+|---|---|---|---|
+| ![The gallery on a phone: "Photos, 7 pictures" with Change folder, and a grid of three desert arches, a courthouse and three lake photos](docs/screenshots/gallery-phone.jpg) | ![The gallery's viewer: the courthouse photo full screen, its file name, date and "4 of 7" above, Edit and Remove metadata below](docs/screenshots/gallery-viewer-phone.jpg) | ![A selection in the gallery: "3 selected", the three arch photos framed and numbered 2, 3, 1 in the order picked, Join and Remove metadata below](docs/screenshots/gallery-select-phone.jpg) | ![Resize on a lake photo opened from the gallery: 150% chosen in the second row of presets, "Result: 6,000 x 3,999 px"](docs/screenshots/resize-presets-phone.jpg) |
 
 ## What's new in 1.3
 
@@ -263,7 +292,9 @@ The 1.0.0 file is kept beside it in [`docs/release/`](docs/release/photo-bench-1
 Built by autonomous runs of the go-claude-go skill in Claude Code: version 1.0.0 on
 2026-12-17 and 18, version 1.1.0 on 2026-12-18 from the operator's five requests,
 version 1.2.0 the same evening from three more, and version 1.3.0, started late that
-evening, from four more.
+evening, from four more. Versions 1.3.1 to 1.4.0 followed on 2026-12-19 from the operator's
+later requests; 1.4.0 took about 4 h 50 min, with 2 subagents (Opus 5.5) and Codex CLI on
+`gpt-6.3-astra` reviewing in 3 requests. Their metered cost was not measured separately.
 
 | | Version 1.3.0 | Version 1.2.0 | Version 1.1.0 | Version 1.0.0 |
 |---|---|---|---|---|
