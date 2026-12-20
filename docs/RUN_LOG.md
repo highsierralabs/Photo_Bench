@@ -1572,3 +1572,21 @@ to release both as 1.3.3 and push: "Yes".
 - Released as `docs/release/photo-bench-1.4.0.apk` (3,449,083 bytes, SHA-256
   `30b0d7c3d02ac17768b98bd033ab19f7bba6c52457f0e0bc7a5675f94d7e083e`), tag `photo-bench-v1.4.0`, pushed at the release, as
   approved. The standing request to commit and push for 1.4 ends here.
+
+### Version 1.4.1 (2026-12-19)
+
+The operator, after 1.4.0: "Resize looks good. The gallery thumbnails are a bit small for my preference. I would like
+to be able to pinch zoom in the gallery to adjust how many columns the pictures use. A bonus would be if the thumbnails
+were full frame and in portrait or landscape when zoomed in to three or fewer columns." Shown the change, with one
+decision named (the start is the 1.4.0 grid, so a phone that showed three across opens full frame), and asked whether to
+release it as 1.4.1 and push: "Yes".
+
+- T14 `c9ddf66` (a fresh executor, Opus 5.5): seven tile-width levels, a pinch step at 1.25x / 0.8x of the span, the
+  anchor, the level in `pb_gallery_view`, full frame (staggered, each tile its picture's shape) at three columns or
+  fewer. Version 1.4.1, versionCode 10 (`337089e`). Gate over it: PASS (16 min 06 s, 857 JVM tests). Release checks
+  for 1.4.0 then 1.4.1 over it, four PASS lines each, first install time kept; `release-check --selftest` 44 of 44.
+- Decisions made for the operator: the levels and thresholds; the start at the 1.4.0 grid; a two-finger drag does not
+  scroll; TalkBack cannot change the size (no new control).
+- Not done: a review round, real fingers, the tablet, Android 10, TalkBack, a real device; no new stills.
+- Released as `docs/release/photo-bench-1.4.1.apk` (3,498,223 bytes, SHA-256
+  `4a7cd022a16ba556d82ff3ed3a53dbb05ef9a8ce01f06f44d4d8e448921c6f67`), tag `photo-bench-v1.4.1`, pushed at the operator's word.

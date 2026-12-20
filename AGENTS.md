@@ -147,7 +147,8 @@ Remove metadata, T09; the cut's X and checkmark on the picture's edge with 1.3's
 (a "Clean this picture" box per picture on Remove metadata, empty ones unticked, T09), and **1.3.4** (the help
 screen's "Made by" section and MIT License, T10) when the repository went public under the MIT License (DC-05). **Version 1.4**
 (DC-06, `architecture.md` §14, the gallery) was built the same way at the operator's approval of design 5 the same day and
-released as 1.4.0; that request ended with that release. What follows is how the
+released as 1.4.0; that request ended with that release; **1.4.1** (pinch to change the gallery's columns, T14) followed
+at the operator's word. What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The
@@ -484,6 +485,10 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - A child coroutine on `Dispatchers.Unconfined` waiting in `awaitCancellation` cancels a blocking call's `CancellationSignal`
   at once; `Job.invokeOnCompletion` runs only when the job completes `[O: T14, review]`.
 - Releasing a persisted grant with the read flag alone leaves its write half persisted: release each flag `[O: T14]`.
+- `requestScrollToItem` called before a new column count is composed is used up by a measure at the old count: call it in
+  a `SideEffect` of the new composition. A lazy item cut off at the grid's edge reports clipped `boundsInWindow`: count
+  columns from whole tiles. Provider thumbnails come back with the long side near the size asked, sampled in whole steps
+  (266x400 for a 384 request on 800x1200) `[O: T14, 1.4.1]`.
 - `rememberSaveable` state is keyed by its place in the composition: a panel that moves between "under" and "beside" on a
   rotation loses it unless given an explicit `key` `[O: T05]`.
 - Material's `FilterChip` keeps 8 dp inside its edges; four columns of "200%" did not fit the editor's side panel in
