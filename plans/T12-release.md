@@ -20,7 +20,7 @@ reads:
   - plans/*.md
   - plans/T00-foundation.md
   - scripts/lib/manifest-check.mjs
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # T12: Release
@@ -602,6 +602,10 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   (versionCode 11), the self-test three cases (47 of 47). `docs/release/photo-bench-1.4.2.apk` is the gate's release build
   over `e3d3ef4` (3,501,879 bytes). 1.4.1's check, then 1.4.2's over it: four PASS lines each, first install time kept.
   README and BUILD.md describe 1.4.2 and its limits; no new stills.
+- [x] 2026-12-20, release 1.4.3 (T07's cut buttons on the cut picture's edge, bolder, and the gap's fine steps), at the
+  operator's word: `RELEASES` gains 1.4.3 (versionCode 12), the self-test three cases (50 of 50).
+  `docs/release/photo-bench-1.4.3.apk` is the gate's release build over `f05c97e` (3,518,263 bytes). 1.4.2's check, then
+  1.4.3's over it: four PASS lines each, first install time kept. README and BUILD.md describe 1.4.3 and its limits; no new stills.
 
 Failed repairs: none
 

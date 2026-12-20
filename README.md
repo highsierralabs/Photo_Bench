@@ -1,6 +1,6 @@
 # Photo Bench
 
-**Install: open [`docs/release/photo-bench-1.4.2.apk`](docs/release/photo-bench-1.4.2.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
+**Install: open [`docs/release/photo-bench-1.4.3.apk`](docs/release/photo-bench-1.4.3.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
 A small, private picture editor for Android, with a gallery of the folder you choose. Crop, turn, straighten and resize a photo,
 write on it with text you can turn to any angle, arrows, lines, circles and a pen, or join
@@ -58,10 +58,10 @@ permission, and never changes your original.
   edits back. Home, right of Reset, takes you straight back to the app's home screen; if
   anything is not saved it asks first, as Back does ("Discard your changes?").
 - **Join pictures:** two to nine, in a row, a column or a grid, filled, fitted or packed
-  tight; drag to reorder, swap two, add, remove or replace one; set a gap, a border and a
-  background colour. Trim each picture by hand at the seams and at the outer ends: the
+  tight; drag to reorder, swap two, add, remove or replace one; set a gap (with -1 px and +1 px
+  beside its slider for fine steps, since 1.4.3), a border and a background colour. Trim each picture by hand at the seams and at the outer ends: the
   pictures keep their sizes while you drag, a shade shows what will be cut off, and when
-  you let go a red X and a green checkmark wait halfway over the picture's edge (side by
+  you let go a red X and a green checkmark wait halfway over the cut picture's own edge (side by
   side on its top edge for an up-and-down cut line, the X over the checkmark on its right
   edge for a side-to-side one), to drop the cut or to accept it and close the join up. The
   picture does not move when a cut starts. The magnifier shows the cut line while you drag. Or let "Trim
@@ -178,8 +178,9 @@ font, Save shows as its icon alone.
   the new shape and can lose some of its height (or width) too, and the other pictures'
   framing moves a little. Rows, columns, Fit and Tight cut exactly what was shaded.
 - **The X and the checkmark cover part of the picture** since 1.3.2: half of each sits over
-  the picture's edge, and zoomed in near the screen's edge they cover more of it. On a red
-  or green part of a photo they can be harder to see. On a phone in portrait the join
+  the picture's edge, and zoomed in near the screen's edge they cover more of it; in a grid,
+  on an inner edge, both halves are over pictures. On a red or green part of a photo they can
+  be harder to see (1.4.3 draws them bolder). On a phone in portrait the join
   screen's top bar has no room for its title and shows none.
 - **The text's rotate handle** has no TalkBack action yet, so a text cannot be turned with
   a screen reader.
@@ -225,6 +226,14 @@ always shows a grid, in your pattern (with None chosen, the last one you picked,
 straightening still shows its fine grid. The Preview and the saved file never show it. In landscape on
 a phone the row is a short scroll down the side panel. [1.4.2](docs/release/photo-bench-1.4.2.apk)
 installs over 1.4.1 and every earlier version.
+
+**1.4.3** changes three things on the join screen. In a grid, a cut's X and checkmark sit on the edge
+of the picture being cut (its top edge, or its right edge), not on the outer edge of the whole join.
+They are drawn bolder, with strokes nearly twice as thick (about 4 dp), so they hold up better over a busy picture.
+And the gap has a -1 px and a +1 px either side of its slider: one pixel a tap, repeating while held,
+one Undo step a press, as straighten's -0.1 and +0.1 do; its value now sits on the Gap line and stays
+on one line at any size. [1.4.3](docs/release/photo-bench-1.4.3.apk) installs over 1.4.2 and every
+earlier version.
 
 | | | | |
 |---|---|---|---|

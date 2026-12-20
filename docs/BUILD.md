@@ -44,14 +44,14 @@ Every Gradle command needs `JAVA_HOME` set to Android Studio's `jbr` folder firs
 node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rules, its JVM tests (and device cases); 5 to 75 s
 node scripts/gate.mjs                   # the whole gate, below; 7 to 10 min with two phone emulators
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
-node tools/release-check.mjs docs/release/photo-bench-1.4.2.apk --on phone4 --task T12   # the release file's four checks; about 10 s
-node tools/release-check.mjs docs/release/photo-bench-1.4.1.apk --on phone4 --task T12   # the same for 1.4.1 (the release is read from the file name), 1.4.0 and every earlier one
+node tools/release-check.mjs docs/release/photo-bench-1.4.3.apk --on phone4 --task T12   # the release file's four checks; about 10 s
+node tools/release-check.mjs docs/release/photo-bench-1.4.2.apk --on phone4 --task T12   # the same for 1.4.2 (the release is read from the file name), 1.4.1 and every earlier one
 node tools/release-check.mjs --selftest # the check's own parsing and judging against recorded and edited tool output
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
 
-**The release files.** All eleven are package `com.highsierralabs.photobench`, signed with
+**The release files.** All twelve are package `com.highsierralabs.photobench`, signed with
 the same key, and each arrived in the repository in a commit after the one it was built from (a
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
@@ -59,7 +59,8 @@ byte for byte the same.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
-| [`docs/release/photo-bench-1.4.2.apk`](release/photo-bench-1.4.2.apk) (the current release) | 1.4.2, versionCode 11 | 3,501,879 bytes | `970b5c576c99fc21c4a1ecdf362614be7e6a14eccd31b6bb44462c4ee704e256` | `e3d3ef4`, by the gate's own release build |
+| [`docs/release/photo-bench-1.4.3.apk`](release/photo-bench-1.4.3.apk) (the current release) | 1.4.3, versionCode 12 | 3,518,263 bytes | `18bb07a14276894bdc1e5e7a41cc8789c46b1c22d1e4cca4e22a68578d88ba62` | `f05c97e`, by the gate's own release build |
+| [`docs/release/photo-bench-1.4.2.apk`](release/photo-bench-1.4.2.apk) | 1.4.2, versionCode 11 | 3,501,879 bytes | `970b5c576c99fc21c4a1ecdf362614be7e6a14eccd31b6bb44462c4ee704e256` | `e3d3ef4`, by the gate's own release build |
 | [`docs/release/photo-bench-1.4.1.apk`](release/photo-bench-1.4.1.apk) | 1.4.1, versionCode 10 | 3,498,223 bytes | `4a7cd022a16ba556d82ff3ed3a53dbb05ef9a8ce01f06f44d4d8e448921c6f67` | `337089e`, by the gate's own release build |
 | [`docs/release/photo-bench-1.4.0.apk`](release/photo-bench-1.4.0.apk) | 1.4.0, versionCode 9 | 3,449,083 bytes | `30b0d7c3d02ac17768b98bd033ab19f7bba6c52457f0e0bc7a5675f94d7e083e` | `117ee4e`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.4.apk`](release/photo-bench-1.3.4.apk) | 1.3.4, versionCode 8 | 3,286,143 bytes | `d0b47c2607ecea31120577de88bee4e11e90b5be8f59ebbc7879efdb4c0788ab` | `91a2874`, by the gate's own release build |
@@ -71,7 +72,7 @@ byte for byte the same.
 | [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
 | [`docs/release/photo-bench-1.0.0.apk`](release/photo-bench-1.0.0.apk) | 1.0.0, versionCode 1 | 3,040,047 bytes | `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b` | `6dee13999945175e84bfbb676d984289a594f3eb`, by `:app:assembleRelease` with a clean working tree (a second build in the same folder, every task up to date, gave the same bytes) |
 
-Each installs over the ones before it as an update (1.4.2 over 1.4.1 and the rest; 1.4.1 over 1.4.0 and the rest; 1.4.0 over 1.3.4 and the rest; 1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
+Each installs over the ones before it as an update (1.4.3 over 1.4.2 and the rest; 1.4.2 over 1.4.1 and the rest; 1.4.1 over 1.4.0 and the rest; 1.4.0 over 1.3.4 and the rest; 1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
 1.2.0 over 1.1.0 or 1.0.0; 1.1.0 over 1.0.0): same package, same key, a higher
 versionCode. For 1.2.0 the release task showed both on a phone emulator: 1.0.0's release
 check, then 1.2.0's over it, and 1.1.0's, then 1.2.0's over it, four PASS lines each, the
@@ -93,6 +94,8 @@ For 1.4.1: 1.4.0's release check, then 1.4.1's over it, four PASS lines each; ve
 first install time kept (19:01:21) and a later update time (19:01:29).
 For 1.4.2: 1.4.1's release check, then 1.4.2's over it, four PASS lines each; versionCode 11 with the
 first install time kept (2026-12-18 11:03:15) and a later update time (23:42:27).
+For 1.4.3: 1.4.2's release check, then 1.4.3's over it, four PASS lines each; versionCode 12 with the
+first install time kept (2026-12-20 09:01:26) and a later update time (09:01:46).
 
 **Signing.** The release key is outside the repository, in a `.keystores/photo-bench`
 folder in the user's home folder (`keystore.properties` there names the keystore and its
@@ -105,7 +108,7 @@ accepts an update only when it is signed with the same key, so a new key means u
 first, and the app's sessions and settings go with it.
 
 **Installing it.** Open the APK on the phone or tablet and allow the install, or
-`adb install -r docs/release/photo-bench-1.4.2.apk`. There is no Play Store listing.
+`adb install -r docs/release/photo-bench-1.4.3.apk`. There is no Play Store listing.
 
 ## What was checked, and what was not
 
@@ -734,13 +737,19 @@ items were repaired.
   not shown at all (TalkBack still says "Join N pictures").
 - **The X and the checkmark over the picture's edge** (1.3.2, the operator's compromise
   after the stranger's wish for a bigger join picture). Their 48 dp targets are centred on
-  the picture's top edge (an up-and-down cut line) or right edge (a side-to-side one); at
+  the cut picture's own top edge (an up-and-down cut line) or right edge (a side-to-side one;
+  since 1.4.3: before, the whole join's, so in a grid they sat on its outer edge). On an
+  inner edge of a grid both halves are over pictures; at
   fit the outer half fills the viewport's 24 dp margin, and 1.3's strips are gone. Zoomed
   in with the edge near or past the screen's edge, they are pushed inside and cover more of
   the picture. The glyphs have no backing, so over a red or green part of a photo they can
-  be faint (seen with the red X over a pure red test border). From 1.3.0 to 1.3.1 the
+  be faint (seen with the red X over a pure red test border); since 1.4.3 their strokes are
+  about 4.1 dp, not 2.3, which was looked at on the test cards only. From 1.3.0 to 1.3.1 the
   screen kept a strip free above the join and one at its right, and the picture was about
   13% smaller at fit than in 1.2.
+- **The gap's -1 px and +1 px** (1.4.3) step one output px, repeating every 80 ms while held,
+  with no speeding up: on a large join the slider is the way to a big gap. Tried by injected
+  touches and adb holds on the emulator, not by a finger.
 - **A cut in a filled grid** (architecture.md D-39). The checkmark keeps the cut line where
   the shade ended and shows no shaded or hidden pixel, but the grid's cell shape is worked
   out from every picture's trimmed size, so after a cut the cut picture is scaled to the
@@ -1090,6 +1099,28 @@ with no tool, Crop & turn and Resize, and the app's Mark up and Preview. The who
 `e3d3ef4` (17 min 02 s, 862 JVM tests, every module's device cases, both restore checks); the release
 checks above. Not done: a review round (a change inside one module, released at the operator's word as
 1.4.1 was), real fingers, the tablet, Android 10, TalkBack, a large font, a real device.
+
+## Version 1.4.3 (the join's cut buttons and gap)
+
+Asked for by the operator after 1.4.2, in three messages: "When joining pictures in a n x n grid the X and checkmark sit
+on the outer edge of the joined image. They should appear along the edge of image in the grid being edited."; "Looking at
+the screenshots the X and checkmark may get lost in a busy image. They are a bit thin. Let's try making them
+bolder/thicker."; "The gap adjustment on the join screen is a bit fiddley. It needs fine adjustment controls like
+straighten in the crop panel. Also the n.n% (nnpx) goes from one line to using two lines when the gap is 10px+." Inside
+T07 (no requirement changed): the X and the checkmark are placed on the cut picture's own edge in every layout; they are
+drawn in `feature/join` with 3.5-unit strokes on the icons' 24-unit grid (about 4.1 dp, the shared icons' 2.3), the shared
+icons unchanged; the gap's value moved to the Gap line, one line always, with a -1 px and a +1 px either side of the
+slider (one output px a press, every 80 ms after 400 ms while held, one undo step a press or hold).
+
+Checked: the module's JVM cases (95) and device cases (16 of 17, the bench skipped by its assumption), among them two new
+ones. `JoinCutTest#inAGridTheButtonsSitOnTheCutPicturesEdge`: in a 2 x 2 grid each target's centre within 1 dp of the cut
+picture's top or right edge, which lay 401 and 477 px inside the join's; with the 1.4.2 placement it failed. `JoinGapNudgeTest`:
+taps, a hold, the ends, and the value one line at 411 dp, at the 1.3 font and at 320 dp with the 1.3 font; with the old 96
+dp box it failed at the 1.3 font, and with a hold committing every step it failed on the undo count. T10's
+`JoinCutButtonsThroughTheAppTest` passed. Screenshots on the emulator of a 3 x 3 grid's two cuts, thin and bold, and the gap
+row in portrait and landscape. The whole gate passed over `f05c97e` (19 min 22 s, 862 JVM tests, every module's device
+cases, both restore checks); the release checks above. Not done: a review round (a change inside one module, released at
+the operator's word as 1.4.2 was), real fingers, the tablet, Android 10, TalkBack, the dark theme, a real device.
 
 ## Pictures in the screenshots
 
