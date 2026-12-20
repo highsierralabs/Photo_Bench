@@ -18,7 +18,7 @@ reads:
   - plans/T00-foundation.md
   - plans/T13-ui-common.md
   - plans/T10-integration.md
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # T14: The gallery
@@ -240,6 +240,11 @@ The gate failed once in GalleryScaleTest on phone2 with `ComposePausableComposit
   JVM 21/21, device 18/21 (3 opt-in cases skipped), two-phase PASS; GL-7 first thumbnail 3,705 ms, second open 70 ms.
 - Opt-in, kept in the tree: GalleryGridStressTest (`--arg pb.stress=1`), GalleryThreadRaceTest (`pb.race`),
   GalleryResumeThreadTest (`pb.resume`). The scripts used are in `.tmp/T14/crash/` (ignored).
+
+- [x] 2026-12-20 (v1.5, look only): the debug host takes `pb.style=pastel` (`testing-ui`'s `hostStyle`), so the gallery can be
+  seen in the pastel colours T13 added. Nothing in `src/main` changed: the screen reads the theme's roles as before. Seen on
+  the phone emulator, dark and light (`.tmp/T13/pastel/shots/sheet-gallery.png`): folder tiles mint, Join lavender, Remove
+  metadata mint, the selection's white edge and numbers as in the neutral style.
 
 ## 9. Surprises and discoveries
 

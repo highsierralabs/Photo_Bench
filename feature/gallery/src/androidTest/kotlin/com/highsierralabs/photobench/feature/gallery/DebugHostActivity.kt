@@ -26,7 +26,8 @@ import kotlinx.coroutines.withContext
  *   absent, then shows the gallery. Never the operator's photos.
  * - `pb.pickerStart=<path under the primary volume>` (for example `Pictures/pbtest_gal_look`): the folder picker opens
  *   there instead of DCIM, so it can be driven with a few taps.
- * - `pb.theme=light|dark`, `pb.orientation=portrait|landscape` (the base applies the orientation).
+ * - `pb.theme=light|dark`, `pb.orientation=portrait|landscape` (the base applies the orientation); `pb.style=pastel` (look
+ *   only, v1.5) for the pastel colours.
  * - `pb.tileDp=<dp>` (look only, 1.4.1): the grid's level, stored before the gallery opens (62, 74, 92, 104, 120, 160, 240).
  * The callbacks are logged under PB_HOST and recorded in [HostCalls] for the device cases.
  */
@@ -62,7 +63,7 @@ class DebugHostActivity : HostActivity() {
             "light" -> false
             else -> androidx.compose.foundation.isSystemInDarkTheme()
         }
-        PhotoBenchTheme(darkTheme = dark) {
+        PhotoBenchTheme(darkTheme = dark, style = com.highsierralabs.photobench.testing.ui.hostStyle(extras)) {
             GalleryScreen(
                 vm,
                 onBack = { HostCalls.backs++; Log.i(LOG_TAG, "onBack") },
