@@ -606,6 +606,33 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   operator's word: `RELEASES` gains 1.4.3 (versionCode 12), the self-test three cases (50 of 50).
   `docs/release/photo-bench-1.4.3.apk` is the gate's release build over `f05c97e` (3,518,263 bytes). 1.4.2's check, then
   1.4.3's over it: four PASS lines each, first install time kept. README and BUILD.md describe 1.4.3 and its limits; no new stills.
+- [x] 2026-12-20, release 1.5.0 (T13's Pastel colours and T10's choice on the home), at the operator's word ("Let's update
+  the readme and its screenshots. Several features have been added along with the themes since the screenshots were taken.
+  Then go ahead and make 1.5.0 public."): `RELEASES` gains 1.5.0 (versionCode 13), the self-test three cases (53 of 53).
+  `docs/release/photo-bench-1.5.0.apk` is the gate's release build over `684f7c1` (3,536,703 bytes, SHA-256
+  `b637709837f6f39907c7ea17f6727245274027ece463ad54758fb460304e19a3`). 1.4.3's check, then 1.5.0's over it on `phone4`: four PASS
+  lines each, first install time kept (14:43:33, updated 14:43:53); the package uninstalled, the emulator stopped.
+  - **The pictures, retaken on the shipped file** (scratch scripts in `.tmp/T12/s15/`: `lib.mjs` drives one emulator by
+    serial and finds controls by their test tags, `movie15.mjs` rehearses the story to learn where each control is and then
+    replays it under `screenrecord`, `tablet.mjs`): 22 stills and the moving picture; two stills kept (the two of Preview,
+    1.2.0); two new (`colours-phone.jpg`, four screenshots side by side, 1600x889; `home-pastel-phone.jpg`). Phone stills
+    540 px wide, the landscape one 1200, tablet 1280, JPEG at `-q:v 3`, the comment segment removed by `picmeta.mjs --fix`
+    ("OK" for all 24 and the GIF). `in-use.gif`: 31.6 s, 316 frames, 1,085,091 bytes. Every still was opened and looked at
+    before its caption was written.
+  - Looked at and redone: the first straighten take stood at +7.5 degrees (redone at -4.8); the first Markup arrow missed the
+    entrance; the turned text's box ran off the picture's top (moved down); the first join cut sat on the join's outer edge
+    and did not show 1.4.3's placement (cut the bottom right picture instead); the first walkthrough ended before the save
+    (pauses shortened) and its second take saved under a numbered name left by the rehearsals (the emulator's saved copies
+    removed, third take kept). The first rehearsal's swipe from the screen's left edge was taken by the system as Back.
+  - The two tablet stills were first taken on the test build handed to the operator; that file is not the shipped one byte
+    for byte, so both were taken again on the shipped file.
+  - README: the install link; a "Colours" entry; a new "A look around" section holding the pictures, which the "What's new"
+    sections no longer carry (their notes about out-of-date stills are gone with them); "What's new in 1.5". BUILD.md: the
+    table row and install note, the colours' limits, "Version 1.5.0", "Pictures in the screenshots" rewritten, a credit row
+    for the portrait Lake McDonald photograph (public domain, National Park Service; licence read from its Commons page on
+    2026-12-18, `.tmp/T12/pictures/SOURCES.md`). `node tools/docs-check.mjs`: 69 links, 25 pictures, all resolve.
+  - Emulators left as found: night mode off, demo mode off, rotation automatic, the pushed photographs and the saved copies
+    removed, this build's package uninstalled; none running.
 
 Failed repairs: none
 
@@ -737,6 +764,14 @@ All numbers are starting values the executor may move with an entry here.
   and the retakes keep their photographs.
 - 2026-12-18. No trim-empty-space still: the release brief's list is covered by seven stills and the GIF, and the
   time went to the GIF's second take.
+
+- 2026-12-20 (1.5.0). The pictures moved out of the "What's new" sections into one "A look around" section near the top.
+  Why: a retaken still shows today's screen, and under an old version's heading it would illustrate text about how that
+  version looked. The history stays as text. Lost: a picture beside each version's notes.
+- 2026-12-20 (1.5.0). The moving picture runs 31.6 s, over the 30 s this plan set for it at 1.0: the story gained the
+  colours menu and the gallery and still ends with the save. Its size, 1.1 MB, is far under the 10 MB limit.
+- 2026-12-20 (1.5.0). Stills mix the two colour styles on purpose (Neutral in light mode for most, Pastel for five and a
+  four-way comparison), each caption saying which; the lead still stays Neutral because it is what a new install shows.
 
 ## 11. Contract change requests
 

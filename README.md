@@ -1,6 +1,6 @@
 # Photo Bench
 
-**Install: open [`docs/release/photo-bench-1.4.3.apk`](docs/release/photo-bench-1.4.3.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
+**Install: open [`docs/release/photo-bench-1.5.0.apk`](docs/release/photo-bench-1.5.0.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
 A small, private picture editor for Android, with a gallery of the folder you choose. Crop, turn, straighten and resize a photo,
 write on it with text you can turn to any angle, arrows, lines, circles and a pen, or join
@@ -8,15 +8,15 @@ two to nine pictures into one; look it over full screen, down to its own pixels,
 under the name you choose that carries nothing but the picture: no location, no camera
 details, no dates. It can also show you everything a photo carries, and strip it without
 touching the picture at all, so you can send it on as it is. It works offline, asks for no
-permission, and never changes your original.
+permission, and never changes your original. It wears neutral greys or, if you like, pastels.
 
-![Straightening a lake photo on a tablet: the fine grid shows while the ruler is dragged, the crop box keeps to the largest upright rectangle, and the tools sit beside the picture, with Home beside Reset at the top](docs/screenshots/straighten-tablet.jpg)
+![Straightening a lake photo on a tablet: the fine grid shows while the ruler is dragged, here to -4.8 degrees, the crop box keeps to the largest upright rectangle, and the tools sit beside the picture, with Home beside Reset at the top and the Grid row under the tool](docs/screenshots/straighten-tablet.jpg)
 
-![Three desert photos joined in a row on a tablet, a seam handle held mid-drag: the pictures keep their sizes, the part of the right-hand picture to be cut is shaded, the magnifier above the finger shows the cut line, a label reads 1383 px, and the controls beside the join are greyed out until the cut is accepted or dropped](docs/screenshots/join-cut-tablet.jpg)
+![Three desert photos joined in a row on a tablet, in the Pastel colours in dark mode, a seam handle held mid-drag: the pictures keep their sizes, the part of the right-hand picture to be cut is shaded, the magnifier above the finger shows the cut line, a label reads 1422 px, and the controls beside the join are greyed out until the cut is accepted or dropped](docs/screenshots/join-cut-tablet.jpg)
 
 | | | | |
 |---|---|---|---|
-| ![Markup on a phone: a red arrow to a courthouse entrance, a filled yellow circle in the sky and a red outlined circle round the tower beside it, selected, with its round resize handle and the Outline and Filled choices under the colours](docs/screenshots/circle-phone.jpg) | ![The save sheet with "Limit file size" on and 1 MB chosen: "It will be 987 KB at quality 79", and the file name "Courthouse entrance" typed in, with .jpg beside it](docs/screenshots/rename-phone.jpg) | ![The metadata viewer on a lake photo, with the metadata it was published with: camera maker and model, lens, the dates and times it was taken and modified, and the start of its capture settings](docs/screenshots/viewer-phone.jpg) | ![The home screen in dark mode: Edit a picture, Join pictures, Remove metadata](docs/screenshots/home-dark-phone.jpg) |
+| ![Markup on a phone: a red arrow to a courthouse entrance, a filled yellow circle in the sky and a red outlined circle on the tower beside it, selected, with its round resize handle, Delete and Done, and the Outline and Filled choices under the colours](docs/screenshots/circle-phone.jpg) | ![The save sheet in the Pastel colours with "Limit file size" on and 1 MB chosen: "It will be 988 KB (988,225 bytes) at quality 74", and the file name "Lake McDonald sunrise" typed in, with .jpg beside it](docs/screenshots/rename-phone.jpg) | ![The metadata viewer on a lake photo, with the metadata it was published with: camera maker and model, lens, the dates and times it was taken and modified, and the start of its capture settings](docs/screenshots/viewer-phone.jpg) | ![The home screen in dark mode: Open gallery, Edit a picture, Join pictures and Remove metadata, with the colours button beside the info button at the top](docs/screenshots/home-dark-phone.jpg) |
 
 ## What it does
 
@@ -87,15 +87,20 @@ permission, and never changes your original.
 - **Big photos, phone and tablet:** works on 50-megapixel photos; on a wide screen the
   tools sit beside the picture; light and dark follow your system setting; turning the
   device loses nothing.
+- **Colours (new in 1.5):** the palette button on the home screen offers Neutral, the greys the
+  app has always worn, or Pastel: the same screens with lavender and mint. Each has a light and
+  a dark form, and your system setting still chooses between them. The grey behind a picture is
+  the same in both, so the frame does not tint how a photo looks. The choice is remembered.
 - **Small and offline:** an app of about 3 MB with no network access at all.
 
 ## How to use it
 
-![Opening a lake photo, dragging the right edge of the crop box in with the magnifier on the edge, a corner in, drawing an arrow, typing "Lake McDonald", turning it by its rotate handle, opening Preview and double-tapping to actual size, then saving with a 1 MB limit](docs/screenshots/in-use.gif)
+![Choosing Pastel on the home screen, opening a lake photo from the gallery, dragging the right edge of the crop box in with the magnifier on the edge, turning on the golden-ratio grid, drawing an arrow, typing "Lake McDonald", turning it by its rotate handle, opening Preview and double-tapping to actual size, then saving with a 1 MB limit](docs/screenshots/in-use.gif)
 
-*On a phone: open a photo, crop it with the magnifier showing the edge, draw an arrow, write
-a text and turn it by its handle, look at it in Preview at full size, and save it under a
-1 MB limit. The last frame, the saved copy, is a still of the same session.*
+*On a phone: choose the Pastel colours, open a photo from the gallery, crop it with the
+magnifier showing the edge, lay the golden-ratio grid over it, draw an arrow, write a text and
+turn it by its handle, look at it in Preview at full size, and save it under a 1 MB limit. The
+last frame, the saved copy, is a still of the same session.*
 
 | Do this | To |
 |---|---|
@@ -123,10 +128,37 @@ a text and turn it by its handle, look at it in Preview at full size, and save i
 
 The tools are in a row under the picture on a phone and beside it on a tablet: Crop &
 turn, Markup and Resize, with Undo, Redo, Reset, Home, Preview and Save at the top. Each
-tool's own settings appear below its name. On a very narrow screen or with a large system
+tool's own settings appear below its name, with the Grid row under them. On a very narrow screen or with a large system
 font, Save shows as its icon alone.
 
-![The editor on a phone with Crop & turn open: Back, Undo, Redo, Reset, Home and Preview (the eye) at the top beside Save, the crop box with its handles, the shapes from Free to 9:16, the straighten ruler with -0.1 and +0.1, and rotate, flip, 0° and Reset crop](docs/screenshots/crop-phone.jpg)
+![The editor on a phone with Crop & turn open: Back, Undo, Redo, Reset, Home and Preview (the eye) at the top beside Save, the crop box with its handles and a 3 x 3 grid over the picture, the shapes from Free to 9:16, the straighten ruler with -0.1 and +0.1, rotate, flip, 0° and Reset crop, and the Grid row with 3 x 3 chosen](docs/screenshots/crop-phone.jpg)
+
+## A look around
+
+Every picture here is of version 1.5.0 as shipped, on Android emulators, except the two of Preview, which are of 1.2.0 (that
+page has not changed since). They are in the Neutral colours unless the caption says Pastel.
+
+![Crop & turn on a lake photo, four times: Neutral in light and in dark, then Pastel in light and in dark. The layout is the same in all four, a 3 x 3 grid lies over the picture, and the grey behind the picture is the same in both styles](docs/screenshots/colours-phone.jpg)
+
+| | | | |
+|---|---|---|---|
+| ![The gallery on a phone: "Photos, 7 pictures" with Change folder, three pictures across, each whole in its own shape: lake photos, a courthouse and three desert arches](docs/screenshots/gallery-phone.jpg) | ![The gallery's viewer: the courthouse photo full screen, its file name, date and "3 of 7" above, Edit and Remove metadata below](docs/screenshots/gallery-viewer-phone.jpg) | ![A selection in the gallery: "4 selected", three arch photos and a lake photo framed and numbered 1 to 4 in the order picked, Join and Remove metadata below](docs/screenshots/gallery-select-phone.jpg) | ![The home screen in Pastel, dark mode, with the colours menu open: Neutral, "Greys, light or dark", and Pastel, "Lavender and mint, light or dark", which is chosen](docs/screenshots/home-pastel-phone.jpg) |
+
+| | | | |
+|---|---|---|---|
+| ![Crop & turn on a phone, the right edge of the crop box held mid-drag: the magnifier sits above and to the left of the finger, three times larger, its centre line on the crop edge, with the part to be cropped away shaded and a 3 x 3 grid in the box](docs/screenshots/loupe-crop-phone.jpg) | ![Markup on a phone: the text "Main entrance" in red on a white box, selected and turned about 14 degrees to follow the courthouse's facade, its dashed outline turned with it, and the round rotate handle on a short stem from the outline](docs/screenshots/rotate-text-phone.jpg) | ![Resize on a lake photo: 150% chosen in the second row of presets, "From 4,000 x 2,666", "Result: 6,000 x 3,999 px", with Apply](docs/screenshots/resize-presets-phone.jpg) | ![The save sheet in the Pastel colours with the file name field cleared: the field is empty, and the line under it reads "Left empty, it is saved as horizon-lake_edited.jpg"](docs/screenshots/name-empty-phone.jpg) |
+
+| | | | |
+|---|---|---|---|
+| ![Four pictures joined in a 2 x 2 grid on a phone, a cut waiting on the bottom right picture: its left part is shaded, and a red X and a green checkmark sit side by side on that picture's own top edge, in the middle of the join; the gap reads 0.3% (15 px) between -1 px and +1 px](docs/screenshots/join-cut-phone.jpg) | ![The same four pictures in a column after a cut at the bottom end was accepted: the bottom picture shorter, the column closed up, a handle at each end and a pair at each seam, the gap row with -1 px and +1 px](docs/screenshots/join-ends-phone.jpg) | ![Remove metadata with three pictures open: a note about file names with an X to dismiss it, and for each picture what it carries, an (i) for every value, and a "Clean this picture" box, one of them unticked, so the button reads "Clean 2 pictures"](docs/screenshots/remove-metadata-phone.jpg) | ![Home pressed in the editor after marks were added: "Discard your changes? Your changes have not been saved.", with Keep editing and Discard](docs/screenshots/home-guard-phone.jpg) |
+
+![A row of four pictures on a phone in landscape, a seam cut waiting: the left part of the third picture is shaded, and the red X and the green checkmark sit side by side on its top edge; the title reads "4 pictures", and a line under the join says it will be saved smaller to stay under the 64 MP limit](docs/screenshots/join-cut-row-phone.jpg)
+
+![Reset in the editor: on the left a lake photo cropped from two sides, with Reset lit in the top bar; on the right the same photo after Reset, back as it was opened, Reset greyed out and Undo still there to bring the edits back](docs/screenshots/reset-phone.jpg)
+
+![Preview on a phone: on the left the marked-up courthouse photo full screen at fit, with nothing over it but the close button; on the right the same Preview after a double-tap at the arrow's tip, at the saved picture's actual size, where the carved inscription beside the door can be read](docs/screenshots/preview-phone.jpg)
+
+![Part of the Preview screen, at its own size, zoomed to four times the saved pixels on a copy of the courthouse photo resized to 400 pixels wide: the arrow's edge steps in square pixels](docs/screenshots/preview-pixels-phone.jpg)
 
 ## Your pictures and your privacy
 
@@ -169,7 +201,8 @@ font, Save shows as its icon alone.
 - Checked on Android emulators (phones and a tablet on Android 16, a phone on Android 10)
   and, for version 1.0's saving, cleaning, 50 MP photos and the speed of dragging, on a
   Pixel 9 Pro XL (Android 17), where straightening a 50 MP photo ran a little slower than
-  the build's own speed target; the additions of 1.1, 1.2, 1.3 and 1.4 only on the emulators. Not
+  the build's own speed target; the additions of 1.1 to 1.5 only on the emulators, apart from the
+  Pastel colours, which the operator looked at by hand in a test build of 1.5 and found good. Not
   yet tried on a real tablet, on Android 11 to 15, or on phones from other makers. The
   things to try first on your own phone and tablet are in
   [the checklist](docs/RUN_LOG.md#closeout).
@@ -203,6 +236,18 @@ metadata viewer work on the file's bytes, never on the picture. The stack, the b
 commands, what was checked and by whom, and the design are in [docs/BUILD.md](docs/BUILD.md), [architecture.md](architecture.md) and the
 [run log](docs/RUN_LOG.md).
 
+## What's new in 1.5
+
+An optional second set of colours, asked for because dark mode looked a little too much of one
+colour. The palette button on the home screen, beside the info button, opens a menu of two: Neutral,
+the greys of every earlier version and still what the app starts with, and Pastel, the same design
+with lavender on the home tiles, switches, sliders' thumbs and text buttons, and mint on Save, the
+chosen tool, chosen chips, the fine-step buttons and the gallery's folder tiles. Each has a light and
+a dark form; the system's setting still chooses between them. Nothing was moved or reworded: only the
+colours change, and the grey behind a picture stays the same grey in both. The choice applies at once
+to every screen and is remembered. [1.5.0](docs/release/photo-bench-1.5.0.apk) installs over 1.4.3
+and every earlier version. The pictures on this page were retaken for it.
+
 ## What's new in 1.4
 
 A gallery, asked for so that browsing need not go through another app: "Open gallery" above
@@ -216,8 +261,7 @@ and bigger, pinch in for more, a column at a time while your fingers move, from 
 portrait (more in landscape). The choice is remembered. At three columns or fewer each picture shows
 whole, in its own portrait or landscape shape, in a staggered layout; above that the tiles are square
 as before. On a phone whose grid already showed three across in 1.4.0, it now opens full frame.
-[1.4.1](docs/release/photo-bench-1.4.1.apk) installs over 1.4.0 and every earlier version. The gallery
-stills above are of 1.4.0 (square tiles).
+[1.4.1](docs/release/photo-bench-1.4.1.apk) installs over 1.4.0 and every earlier version.
 
 **1.4.2** adds a grid over the picture in the editor: a Grid row under every tool's panel, and under
 the editor with no tool open, offers None, 3 x 3, 4 x 4 and Golden (lines at about 38% and 62% each
@@ -234,10 +278,6 @@ And the gap has a -1 px and a +1 px either side of its slider: one pixel a tap, 
 one Undo step a press, as straighten's -0.1 and +0.1 do; its value now sits on the Gap line and stays
 on one line at any size. [1.4.3](docs/release/photo-bench-1.4.3.apk) installs over 1.4.2 and every
 earlier version.
-
-| | | | |
-|---|---|---|---|
-| ![The gallery on a phone: "Photos, 7 pictures" with Change folder, and a grid of three desert arches, a courthouse and three lake photos](docs/screenshots/gallery-phone.jpg) | ![The gallery's viewer: the courthouse photo full screen, its file name, date and "4 of 7" above, Edit and Remove metadata below](docs/screenshots/gallery-viewer-phone.jpg) | ![A selection in the gallery: "3 selected", the three arch photos framed and numbered 2, 3, 1 in the order picked, Join and Remove metadata below](docs/screenshots/gallery-select-phone.jpg) | ![Resize on a lake photo opened from the gallery: 150% chosen in the second row of presets, "Result: 6,000 x 3,999 px"](docs/screenshots/resize-presets-phone.jpg) |
 
 ## What's new in 1.3
 
@@ -263,8 +303,6 @@ join screen the X and the checkmark sit halfway over the picture's edge instead 
 it, so the room 1.3 kept free for them goes back to the picture: in phone portrait the test
 row of two pictures shows about 15% wider at fit than in 1.3.1.
 [1.3.2](docs/release/photo-bench-1.3.2.apk) installs over 1.3.1 and every earlier version.
-The join stills below were taken on 1.3.0 and show its bar (Undo to Home on the right) and
-its buttons beside the picture; the Remove metadata still shows its notes without an X.
 
 **1.3.3** changes one thing, on Remove metadata with more than one picture open: each JPEG,
 PNG and WebP card has a "Clean this picture" box, so you can leave a picture out, and a
@@ -273,18 +311,11 @@ keeps) starts unticked. Your own ticks win, and turning the phone or the app bei
 the background keeps them. A HEIC card keeps its "Make a JPEG copy" box, which already
 chooses whether a copy is made. One picture alone has no box and is cleaned as before.
 [1.3.3](docs/release/photo-bench-1.3.3.apk) installs over 1.3.2 and every earlier version.
-The Remove metadata still below is from 1.1.0, a single picture, so it shows no box.
 
 **1.3.4** comes with the repository going public under the MIT License: About Photo Bench
 gains a "Made by" section that names its maker (Kris E. Granholm, highsierralabs), gives
 the source address as plain text and shows the MIT License. Nothing else changed.
 [1.3.4](docs/release/photo-bench-1.3.4.apk) installs over 1.3.3 and every earlier version.
-
-| | | | |
-|---|---|---|---|
-| ![Markup on a phone: the text "Main entrance" in red on a white box, selected and turned about 18 degrees to follow the courthouse's facade, its dashed outline turned with it, and the round rotate handle on a short stem from the outline's top edge](docs/screenshots/rotate-text-phone.jpg) | ![A join of three desert photos in a column on a phone, after the bottom end handle was dragged up and let go: the cut part is shaded, and a red X over a green checkmark wait just right of the picture, level with the cut line, nothing over the picture; the other handles are hidden and the controls, Home among them, greyed out](docs/screenshots/join-cut-phone.jpg) | ![The save sheet with the file name field cleared: the field is empty, with only its cursor, and the line under it reads "Left empty, it is saved as building-courthouse_edited.jpg"](docs/screenshots/name-empty-phone.jpg) | ![Home pressed in the editor after a text was added: "Discard your changes? Your changes have not been saved.", with Keep editing and Discard](docs/screenshots/home-guard-phone.jpg) |
-
-![A row of three desert photos on a phone in landscape, a seam cut waiting after the lift: the part of the middle picture to be cut is shaded, and the red X and the green checkmark sit side by side just above the picture, centred on the cut line; the title reads "3 pictures" and Home sits right of Reset](docs/screenshots/join-cut-row-phone.jpg)
 
 ## What's new in 1.2
 
@@ -298,12 +329,6 @@ closes up while you drag, only when you accept the cut.
 [1.2.0](docs/release/photo-bench-1.2.0.apk) installs over 1.1.0 and 1.0.0 as an update;
 both earlier files are kept beside it in `docs/release/`.
 
-![Preview on a phone: on the left the marked-up courthouse photo full screen at fit, with nothing over it but the close button; on the right the same Preview after a double-tap at the arrow's tip, at the saved picture's actual size, where the carved inscription beside the door can be read](docs/screenshots/preview-phone.jpg)
-
-| | |
-|---|---|
-| ![Crop & turn on a phone, the right edge of the crop box held mid-drag: the magnifier sits above and to the left of the finger, shows a snowy peak three times larger, and its centre line falls on the crop edge, with the part to be cropped away shaded](docs/screenshots/loupe-crop-phone.jpg) | ![Part of the Preview screen, at its own size, zoomed to four times the saved pixels on a copy of the courthouse photo resized to 400 pixels wide: the arrow's edge steps in square pixels](docs/screenshots/preview-pixels-phone.jpg) |
-
 ## What's new in 1.1
 
 Five additions, asked for after the first version was tried by hand: circles in Markup,
@@ -312,12 +337,6 @@ of a join; a name for the copy in the save sheet; and the metadata viewer behind
 Remove metadata. Nothing of 1.0 was taken away, and 1.1.0 installs over 1.0.0 as an update.
 The 1.0.0 file is kept beside it in [`docs/release/`](docs/release/photo-bench-1.0.0.apk).
 
-![Reset in the editor: on the left a lake photo cropped from two sides, with Reset lit in the top bar; on the right the same photo after Reset, back as it was opened, Reset greyed out and Undo still there to bring the edits back](docs/screenshots/reset-phone.jpg)
-
-| | |
-|---|---|
-| ![Three desert photos joined in a column on a phone after the cut at the bottom end was accepted: the bottom picture shorter, the column closed up and wider, a handle at each end and a pair at each seam](docs/screenshots/join-ends-phone.jpg) | ![Remove metadata after cleaning the lake photo: the (i) beside its name, what it carried (camera, lens, settings and serial numbers, dates, thumbnail, software, author, XMP, IPTC), and "Saved as lake-mcdonald-sunrise_clean.jpg, 17.1 MB (21.2 KB smaller). All of it was removed."](docs/screenshots/remove-metadata-phone.jpg) |
-
 ## Build cost
 
 Built by autonomous runs of the go-claude-go skill in Claude Code: version 1.0.0 on
@@ -325,7 +344,9 @@ Built by autonomous runs of the go-claude-go skill in Claude Code: version 1.0.0
 version 1.2.0 the same evening from three more, and version 1.3.0, started late that
 evening, from four more. Versions 1.3.1 to 1.4.0 followed on 2026-12-19 from the operator's
 later requests; 1.4.0 took about 4 h 50 min, with 2 subagents (Opus 5.5) and Codex CLI on
-`gpt-6.3-astra` reviewing in 3 requests. Their metered cost was not measured separately.
+`gpt-6.3-astra` reviewing in 3 requests. Versions 1.4.1 to 1.5.0 followed on 2026-12-19 and 20, each from one
+request of the operator's, made by the session itself with no subagents and no review round. Their metered cost was
+not measured separately.
 
 | | Version 1.3.0 | Version 1.2.0 | Version 1.1.0 | Version 1.0.0 |
 |---|---|---|---|---|

@@ -44,14 +44,14 @@ Every Gradle command needs `JAVA_HOME` set to Android Studio's `jbr` folder firs
 node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rules, its JVM tests (and device cases); 5 to 75 s
 node scripts/gate.mjs                   # the whole gate, below; 7 to 10 min with two phone emulators
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
-node tools/release-check.mjs docs/release/photo-bench-1.4.3.apk --on phone4 --task T12   # the release file's four checks; about 10 s
-node tools/release-check.mjs docs/release/photo-bench-1.4.2.apk --on phone4 --task T12   # the same for 1.4.2 (the release is read from the file name), 1.4.1 and every earlier one
+node tools/release-check.mjs docs/release/photo-bench-1.5.0.apk --on phone4 --task T12   # the release file's four checks; about 10 s
+node tools/release-check.mjs docs/release/photo-bench-1.4.3.apk --on phone4 --task T12   # the same for 1.4.3 (the release is read from the file name), 1.4.2 and every earlier one
 node tools/release-check.mjs --selftest # the check's own parsing and judging against recorded and edited tool output
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
 
-**The release files.** All twelve are package `com.highsierralabs.photobench`, signed with
+**The release files.** All thirteen are package `com.highsierralabs.photobench`, signed with
 the same key, and each arrived in the repository in a commit after the one it was built from (a
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
@@ -59,7 +59,8 @@ byte for byte the same.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
-| [`docs/release/photo-bench-1.4.3.apk`](release/photo-bench-1.4.3.apk) (the current release) | 1.4.3, versionCode 12 | 3,518,263 bytes | `18bb07a14276894bdc1e5e7a41cc8789c46b1c22d1e4cca4e22a68578d88ba62` | `f05c97e`, by the gate's own release build |
+| [`docs/release/photo-bench-1.5.0.apk`](release/photo-bench-1.5.0.apk) (the current release) | 1.5.0, versionCode 13 | 3,536,703 bytes | `b637709837f6f39907c7ea17f6727245274027ece463ad54758fb460304e19a3` | `684f7c1`, by the gate's own release build |
+| [`docs/release/photo-bench-1.4.3.apk`](release/photo-bench-1.4.3.apk) | 1.4.3, versionCode 12 | 3,518,263 bytes | `18bb07a14276894bdc1e5e7a41cc8789c46b1c22d1e4cca4e22a68578d88ba62` | `f05c97e`, by the gate's own release build |
 | [`docs/release/photo-bench-1.4.2.apk`](release/photo-bench-1.4.2.apk) | 1.4.2, versionCode 11 | 3,501,879 bytes | `970b5c576c99fc21c4a1ecdf362614be7e6a14eccd31b6bb44462c4ee704e256` | `e3d3ef4`, by the gate's own release build |
 | [`docs/release/photo-bench-1.4.1.apk`](release/photo-bench-1.4.1.apk) | 1.4.1, versionCode 10 | 3,498,223 bytes | `4a7cd022a16ba556d82ff3ed3a53dbb05ef9a8ce01f06f44d4d8e448921c6f67` | `337089e`, by the gate's own release build |
 | [`docs/release/photo-bench-1.4.0.apk`](release/photo-bench-1.4.0.apk) | 1.4.0, versionCode 9 | 3,449,083 bytes | `30b0d7c3d02ac17768b98bd033ab19f7bba6c52457f0e0bc7a5675f94d7e083e` | `117ee4e`, by the gate's own release build |
@@ -72,7 +73,7 @@ byte for byte the same.
 | [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
 | [`docs/release/photo-bench-1.0.0.apk`](release/photo-bench-1.0.0.apk) | 1.0.0, versionCode 1 | 3,040,047 bytes | `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b` | `6dee13999945175e84bfbb676d984289a594f3eb`, by `:app:assembleRelease` with a clean working tree (a second build in the same folder, every task up to date, gave the same bytes) |
 
-Each installs over the ones before it as an update (1.4.3 over 1.4.2 and the rest; 1.4.2 over 1.4.1 and the rest; 1.4.1 over 1.4.0 and the rest; 1.4.0 over 1.3.4 and the rest; 1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
+Each installs over the ones before it as an update (1.5.0 over 1.4.3 and the rest; 1.4.3 over 1.4.2 and the rest; 1.4.2 over 1.4.1 and the rest; 1.4.1 over 1.4.0 and the rest; 1.4.0 over 1.3.4 and the rest; 1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
 1.2.0 over 1.1.0 or 1.0.0; 1.1.0 over 1.0.0): same package, same key, a higher
 versionCode. For 1.2.0 the release task showed both on a phone emulator: 1.0.0's release
 check, then 1.2.0's over it, and 1.1.0's, then 1.2.0's over it, four PASS lines each, the
@@ -96,6 +97,8 @@ For 1.4.2: 1.4.1's release check, then 1.4.2's over it, four PASS lines each; ve
 first install time kept (2026-12-18 11:03:15) and a later update time (23:42:27).
 For 1.4.3: 1.4.2's release check, then 1.4.3's over it, four PASS lines each; versionCode 12 with the
 first install time kept (2026-12-20 09:01:26) and a later update time (09:01:46).
+For 1.5.0: 1.4.3's release check, then 1.5.0's over it, four PASS lines each; versionCode 13 with the
+first install time kept (2026-12-20 14:43:33) and a later update time (14:43:53).
 
 **Signing.** The release key is outside the repository, in a `.keystores/photo-bench`
 folder in the user's home folder (`keystore.properties` there names the keystore and its
@@ -108,7 +111,7 @@ accepts an update only when it is signed with the same key, so a new key means u
 first, and the app's sessions and settings go with it.
 
 **Installing it.** Open the APK on the phone or tablet and allow the install, or
-`adb install -r docs/release/photo-bench-1.4.3.apk`. There is no Play Store listing.
+`adb install -r docs/release/photo-bench-1.5.0.apk`. There is no Play Store listing.
 
 ## What was checked, and what was not
 
@@ -593,6 +596,28 @@ signed release build on an emulator for 47 minutes with generated pictures; 28 o
 items were repaired.
 
 ## Known limits
+
+**The colours (1.5)**
+
+- **Pastel changes colours only.** Which control wears which colour role is as before, so mint
+  (the secondary roles) is what shows most: Save, the chosen tool, chosen chips, the fine-step
+  buttons, slider tracks, the gallery's folder tiles. Lavender (the primary roles) is on the home
+  tiles, switches, slider thumbs, text buttons and filled buttons. The third pastel, peach, is
+  defined and shows nowhere: no screen uses a tertiary role.
+- **The grey behind a picture is the Neutral one in both styles** (D-40), and the error colours
+  stay red. The panels and bars take a faint lavender cast (at most 15 of 255 between a surface's
+  channels).
+- **Light or dark still follows the system.** There is no "always dark" or "always light" choice.
+- **The choice is on the home screen only,** not inside the editor or the join, and it is kept in
+  the app's own preferences: with backup off it does not move to a new phone, and clearing the
+  app's storage returns it to Neutral.
+- **The first moment of a start shows the Neutral background** (Android draws the window before
+  the app does); it differs from Pastel's by at most 7 of 255 in one channel. Not seen as a flash;
+  not looked for on a slow phone.
+- **The hues are a first choice,** worked out in OKLCH with every text pair at 4.5 to 1 or better
+  (worst 5.17), looked at on the emulator and, by hand, by the operator. No other set was compared.
+- **Not tried in Pastel:** TalkBack on the colours menu (each choice is a radio button with a
+  selected state; not listened to), the tablet beyond one still, Android 10.
 
 **The editor's grid (1.4.2)**
 
@@ -1122,24 +1147,59 @@ row in portrait and landscape. The whole gate passed over `f05c97e` (19 min 22 s
 cases, both restore checks); the release checks above. Not done: a review round (a change inside one module, released at
 the operator's word as 1.4.2 was), real fingers, the tablet, Android 10, TalkBack, the dark theme, a real device.
 
+## Version 1.5.0 (the Pastel colours)
+
+Asked for by the operator after 1.4.3: "I was thinking about the theme. I works fine in dark mode but it's a little too
+monochromatic. I'd like to try a built in optional color theme for the app. Not a ui redesign, but a pair of light and dark
+themes that use pastels for the current design." The theme is a starting value of the design (`architecture.md` §5), not one
+of its agreed rows; the change is recorded there as D-40. In `ui/common` (T13): the four schemes as `BenchRoles` values, the
+two pastel ones worked out in OKLCH (lavender, mint and peach by role; every surface at the Neutral scheme's own lightness
+with a faint tint; the backdrop and the error roles unchanged), `ColourStyle`, and a `style` parameter on the theme that a
+nested theme inherits. In the app (T10): the palette button and its menu on the home screen, the choice held as state for
+the whole process and kept in the app's preferences. The Neutral schemes' 36 values each were compared with the file as it
+was, by script: identical.
+
+Checked: `ThemeContrastTest` (JVM) holds every text pair of all four schemes at 4.5 to 1 or better, the pastel backdrop equal
+to the Neutral one, the accents plainly coloured and of different hues; with a paler primary and a tinted backdrop planted,
+two of its cases failed. `ThemeTest#thePastelChoiceColoursTheAppAndIsKept` (device): in dark and in light, the home's
+background and a home tile read from the screen are Neutral's, then Pastel's after the choice, then Neutral's again; in dark
+also the stored word, the help screen and a new start of the activity; with the choice not passed to the theme it failed.
+`ColourStylesTest` (JVM) holds the stored words. By hand on the emulator: the debug build's screens in Pastel, dark and
+light, portrait, three in landscape, the gallery through its debug host; the release build after a forced stop came back in
+Pastel. The operator tried a signed test build of the same source by hand and found the pastels good.
+
+The whole gate passed over `684f7c1` (16 min 30 s, 867 JVM tests, every module's device cases, both restore checks); the
+release checks above. Two earlier gate runs over the change failed, neither on a colour: the app's device run had reached
+its 8-minute limit and the new case put it over (the limit is now 12 minutes, `plans/T00-foundation.md` D-T00-60), and one
+imaging case could not write a file on an emulator whose storage was 94% full with this build's own test data (the run log,
+I-16). The shipped file is not the test build byte for byte (3,536,703 bytes both; the hashes differ): two builds of one
+source differ here, as every release note above assumes by naming the gate's build.
+
+Not done: a review round (colours and one menu, released at the operator's word as 1.4.1 to 1.4.3 were), the tablet and
+Android 10 smoke passes, TalkBack, a real tablet.
+
 ## Pictures in the screenshots
 
-The four 1.4 stills (the gallery, its viewer, a selection and the resize presets) are of the
-shipped 1.4.0 file, with the Lake McDonald, courthouse and Arches photos below in an emulator
-folder. Most other stills and the moving picture are of the shipped 1.3.0 file itself
-(`docs/release/photo-bench-1.3.0.apk`). They were taken on the phone emulator (1080x2400)
-and the tablet emulator (2560x1600) with the status bar in Android's demo mode. Some
-stills are older, of screens that 1.3 did not change. The two Preview stills are from
-1.2.0 (the Preview page has no top bar; it was opened once on 1.3.0 and looked the same).
-The metadata viewer and Remove metadata stills are from 1.1.0 (gate run 3's build,
-`9883c17`), and the home screen still is from 1.0.0. The magnifier, the straighten ruler
-and the join seam were held down by scripted touch input while the picture was taken, and
-the rotate handle was turned by a scripted drag. The square-pixel still is a part of the Preview screen at its own size,
-on a copy of the courthouse photo resized in the app to 400 pixels wide, so that a
-double-tap reaches the 4x limit (the emulator's scripted input has no two-finger pinch).
+Every still but two, and the moving picture, are of the shipped 1.5.0 file itself (`docs/release/photo-bench-1.5.0.apk`),
+retaken on 2026-12-20: 22 stills on the phone emulator (1080x2400) and the tablet emulator (2560x1600), with the status bar
+in Android's demo mode. The two Preview stills are from 1.2.0 (the Preview page has not changed; it was not opened again as
+a still, though the moving picture passes through it). The colours: Neutral in light mode unless a caption says otherwise;
+the join on the tablet and the home screen with its menu are Pastel in dark mode, the two save sheets and the metadata viewer
+Pastel in light mode, and `colours-phone.jpg` is four screenshots side by side (Neutral light and dark, Pastel light and
+dark). The moving picture starts in Neutral and changes to Pastel in its second step.
+
+The pictures were opened through the app's own gallery, from a folder on the emulator holding seven of the photographs
+below (two are the same lake photograph, one scaled and one as downloaded), or shared in singly. The magnifier, the
+straighten ruler and the join seam were held down by scripted touch input while the picture was taken; the rotate handle
+was turned by a scripted drag; the pinch that changes the gallery's columns cannot be scripted here and is not shown. The
+moving picture is one scripted run of 31.6 s (1,085,091 bytes, 360 px wide, 10 frames a second, 128 colours); its last 2.2 s
+are a still of the same session, because the recorder stops at the last change on the screen. The square-pixel still is a
+part of the Preview screen at its own size, on a copy of the courthouse photo resized in the app to 400 pixels wide, so that
+a double-tap reaches the 4x limit (the emulator's scripted input has no two-finger pinch).
 The photographs in
 them are public domain; the photographs themselves are not in this repository. The copies
-were scaled to 4000 pixels on their long side, which also dropped their metadata. The
+were scaled to 4000 pixels on their long side, which also dropped their metadata (the scaling tool left a comment in each,
+which is what Remove metadata reports for them). The
 metadata viewer and the Remove metadata stills show the Lake McDonald photograph as
 downloaded, unscaled, with the metadata it was published with on Wikimedia Commons (camera,
 lens, dates, settings and serial numbers, the photographer's credit, editing history; it
@@ -1147,11 +1207,12 @@ holds no location). Nothing in them is made up and no real person's location is 
 
 | Shown | Source | Author or institution | Licence |
 |---|---|---|---|
-| Lake McDonald at sunrise, Glacier National Park (straighten, crop and Reset, the magnifier, the moving picture, the metadata viewer and Remove metadata) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lake_McDonald_Sunrise_4_12_16_(26171445740).jpg) | National Park Service, Glacier National Park; photo by Jacob W. Frank | Public domain, `{{PD-USGov-NPS}}`: a work of a National Park Service employee made in the course of official duties |
-| The Joseph P. Kinneary U.S. Courthouse, Columbus, Ohio (circles and markup, the turned text, Home's question, the save sheet with a name and with an empty name, Preview) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Exterior,_Joseph_P._Kinnerary_U.S._Courthouse,_Columbus,_Ohio_LCCN2010719605.jpg) (Library of Congress, LCCN 2010719605) | Carol M. Highsmith, Carol M. Highsmith Archive, Library of Congress | Public domain, `{{PD-Highsmith}}`: the photographer placed her photographs in the public domain |
-| Arches National Park, a red rock overhang, a sandstone fin and desert scrub (the joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(35303679382).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
+| Lake McDonald at sunrise, Glacier National Park (straighten, crop and Reset, the magnifier, Resize, the four colour schemes, the two save sheets, the gallery, the moving picture, the metadata viewer and Remove metadata) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lake_McDonald_Sunrise_4_12_16_(26171445740).jpg) | National Park Service, Glacier National Park; photo by Jacob W. Frank | Public domain, `{{PD-USGov-NPS}}`: a work of a National Park Service employee made in the course of official duties |
+| The Joseph P. Kinneary U.S. Courthouse, Columbus, Ohio (circles and markup, the turned text, Home's question, the gallery and its viewer, Remove metadata, Preview) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Exterior,_Joseph_P._Kinnerary_U.S._Courthouse,_Columbus,_Ohio_LCCN2010719605.jpg) (Library of Congress, LCCN 2010719605) | Carol M. Highsmith, Carol M. Highsmith Archive, Library of Congress | Public domain, `{{PD-Highsmith}}`: the photographer placed her photographs in the public domain |
+| Arches National Park, a red rock overhang, a sandstone fin and desert scrub (the joins, the gallery, Remove metadata) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(35303679382).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
 | Arches National Park, slickrock and balanced rocks framed by an arch (the joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(35430398476).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
 | Arches National Park, a low arch glowing orange (the joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(34660651503).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
+| Lake McDonald under heavy cloud, Glacier National Park, in portrait format (new in the 1.5.0 pictures: the gallery, and the fourth picture of the phone joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lake_McDonald_Sunrise_4_3_16_(3)_(25709238604).jpg) | National Park Service, Glacier National Park; photo by Jacob W. Frank | Public domain, `{{PD-USGov-NPS}}` |
 
 ## The checklist for the phone and tablet
 
