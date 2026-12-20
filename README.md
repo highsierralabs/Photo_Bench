@@ -1,6 +1,6 @@
 # Photo Bench
 
-**Install: open [`docs/release/photo-bench-1.4.0.apk`](docs/release/photo-bench-1.4.0.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
+**Install: open [`docs/release/photo-bench-1.4.1.apk`](docs/release/photo-bench-1.4.1.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
 A small, private picture editor for Android, with a gallery of the folder you choose. Crop, turn, straighten and resize a photo,
 write on it with text you can turn to any angle, arrows, lines, circles and a pen, or join
@@ -26,7 +26,9 @@ permission, and never changes your original.
 - **Gallery (new in 1.4):** "Open gallery" shows the pictures in one folder you choose, such
   as your camera's, newest first, with its subfolders as folders you can open. The first time,
   Android's own folder picker asks which folder; "Change folder" picks another. Tap a picture to
-  see it full screen (swipe, double-tap or pinch to zoom), then Edit it or Remove metadata. Long
+  see it full screen (swipe, double-tap or pinch to zoom), then Edit it or Remove metadata. Pinch
+  the grid itself (new in 1.4.1) for bigger or smaller thumbnails, one to six across in portrait;
+  at three or fewer each picture shows whole, in its own portrait or landscape shape. Long
   press to select several, numbered in the order you pick them: Join two to nine, or Remove
   metadata from any number. It only reads the folder: it never deletes, moves or renames a
   file, and it needs no Android permission.
@@ -203,6 +205,14 @@ A gallery, asked for so that browsing need not go through another app: "Open gal
 selection that goes to Edit, Join or Remove metadata. Back from any of them returns to the
 gallery. And Resize gains a second row of presets, 125% to 200%, beside the % box under the
 first. [1.4.0](docs/release/photo-bench-1.4.0.apk) installs over 1.3.4 and every earlier version.
+
+**1.4.1** lets you pinch the gallery's grid to choose how many pictures go across: spread for fewer
+and bigger, pinch in for more, a column at a time while your fingers move, from six down to one in
+portrait (more in landscape). The choice is remembered. At three columns or fewer each picture shows
+whole, in its own portrait or landscape shape, in a staggered layout; above that the tiles are square
+as before. On a phone whose grid already showed three across in 1.4.0, it now opens full frame.
+[1.4.1](docs/release/photo-bench-1.4.1.apk) installs over 1.4.0 and every earlier version. The gallery
+stills above are of 1.4.0 (square tiles).
 
 | | | | |
 |---|---|---|---|

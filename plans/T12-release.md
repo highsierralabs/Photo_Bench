@@ -594,6 +594,10 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   `gallery-select-phone.jpg`, `resize-presets-phone.jpg`, 540 px wide), the public-domain photos of
   `.tmp/T12/pictures/` in an emulator's `DCIM/Photos`, demo mode on and put back, the release build uninstalled.
   README and BUILD.md describe 1.4 and its limits.
+- [x] 2026-12-19, release 1.4.1 (T14's pinch to change the gallery's columns), at the operator's word: `RELEASES`
+  gains 1.4.1 (versionCode 10), the self-test three cases. `docs/release/photo-bench-1.4.1.apk` is the gate's release
+  build over `337089e` (3,498,223 bytes). 1.4.0's check, then 1.4.1's over it: four PASS lines each, first install time
+  kept. README and BUILD.md describe 1.4.1; no new stills (the gallery stills are of 1.4.0).
 
 Failed repairs: none
 

@@ -44,14 +44,14 @@ Every Gradle command needs `JAVA_HOME` set to Android Studio's `jbr` folder firs
 node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rules, its JVM tests (and device cases); 5 to 75 s
 node scripts/gate.mjs                   # the whole gate, below; 7 to 10 min with two phone emulators
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
-node tools/release-check.mjs docs/release/photo-bench-1.4.0.apk --on phone4 --task T12   # the release file's four checks; about 10 s
-node tools/release-check.mjs docs/release/photo-bench-1.3.4.apk --on phone4 --task T12   # the same for 1.3.4 (the release is read from the file name), 1.3.3, 1.3.2, 1.3.1, 1.3.0, 1.2.0, 1.1.0 and 1.0.0
+node tools/release-check.mjs docs/release/photo-bench-1.4.1.apk --on phone4 --task T12   # the release file's four checks; about 10 s
+node tools/release-check.mjs docs/release/photo-bench-1.4.0.apk --on phone4 --task T12   # the same for 1.4.0 (the release is read from the file name), 1.3.4 and every earlier one
 node tools/release-check.mjs --selftest # the check's own parsing and judging against recorded and edited tool output
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
 
-**The release files.** All nine are package `com.highsierralabs.photobench`, signed with
+**The release files.** All ten are package `com.highsierralabs.photobench`, signed with
 the same key, and each arrived in the repository in a commit after the one it was built from (a
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
@@ -59,7 +59,8 @@ byte for byte the same.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
-| [`docs/release/photo-bench-1.4.0.apk`](release/photo-bench-1.4.0.apk) (the current release) | 1.4.0, versionCode 9 | 3,449,083 bytes | `30b0d7c3d02ac17768b98bd033ab19f7bba6c52457f0e0bc7a5675f94d7e083e` | `117ee4e`, by the gate's own release build |
+| [`docs/release/photo-bench-1.4.1.apk`](release/photo-bench-1.4.1.apk) (the current release) | 1.4.1, versionCode 10 | 3,498,223 bytes | `4a7cd022a16ba556d82ff3ed3a53dbb05ef9a8ce01f06f44d4d8e448921c6f67` | `337089e`, by the gate's own release build |
+| [`docs/release/photo-bench-1.4.0.apk`](release/photo-bench-1.4.0.apk) | 1.4.0, versionCode 9 | 3,449,083 bytes | `30b0d7c3d02ac17768b98bd033ab19f7bba6c52457f0e0bc7a5675f94d7e083e` | `117ee4e`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.4.apk`](release/photo-bench-1.3.4.apk) | 1.3.4, versionCode 8 | 3,286,143 bytes | `d0b47c2607ecea31120577de88bee4e11e90b5be8f59ebbc7879efdb4c0788ab` | `91a2874`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.3.apk`](release/photo-bench-1.3.3.apk) | 1.3.3, versionCode 7 | 3,282,799 bytes | `2679ba487f770ab6953ba19ef475b9668cee8be8759e8c121e60733494d25c66` | `608f648`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.2.apk`](release/photo-bench-1.3.2.apk) | 1.3.2, versionCode 6 | 3,282,795 bytes | `d40ca13884c81469382d0b3c9f4d112b02c4cfa93e5f38d4bef3c92bb5ab4296` | `7135795`, by the gate's own release build |
@@ -69,7 +70,7 @@ byte for byte the same.
 | [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
 | [`docs/release/photo-bench-1.0.0.apk`](release/photo-bench-1.0.0.apk) | 1.0.0, versionCode 1 | 3,040,047 bytes | `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b` | `6dee13999945175e84bfbb676d984289a594f3eb`, by `:app:assembleRelease` with a clean working tree (a second build in the same folder, every task up to date, gave the same bytes) |
 
-Each installs over the ones before it as an update (1.4.0 over 1.3.4 and the rest; 1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
+Each installs over the ones before it as an update (1.4.1 over 1.4.0 and the rest; 1.4.0 over 1.3.4 and the rest; 1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
 1.2.0 over 1.1.0 or 1.0.0; 1.1.0 over 1.0.0): same package, same key, a higher
 versionCode. For 1.2.0 the release task showed both on a phone emulator: 1.0.0's release
 check, then 1.2.0's over it, and 1.1.0's, then 1.2.0's over it, four PASS lines each, the
@@ -87,6 +88,8 @@ For 1.3.3: 1.3.2's release check, then 1.3.3's over it, four PASS lines each; ve
 with the first install time kept (10:47:20) and a later update time (10:47:27). Not installed
 over the older releases. For 1.4.0: 1.3.4's release check, then 1.4.0's over it, four PASS lines
 each; versionCode 9 with the first install time kept (17:01:05) and a later update time (17:01:16).
+For 1.4.1: 1.4.0's release check, then 1.4.1's over it, four PASS lines each; versionCode 10 with the
+first install time kept (19:01:21) and a later update time (19:01:29).
 
 **Signing.** The release key is outside the repository, in a `.keystores/photo-bench`
 folder in the user's home folder (`keystore.properties` there names the keystore and its
@@ -99,7 +102,7 @@ accepts an update only when it is signed with the same key, so a new key means u
 first, and the app's sessions and settings go with it.
 
 **Installing it.** Open the APK on the phone or tablet and allow the install, or
-`adb install -r docs/release/photo-bench-1.4.0.apk`. There is no Play Store listing.
+`adb install -r docs/release/photo-bench-1.4.1.apk`. There is no Play Store listing.
 
 ## What was checked, and what was not
 
@@ -597,6 +600,10 @@ items were repaired.
   the date the photo was taken.
 - The viewer zooms to 3x of a screen-size picture (for actual pixels, Edit and Preview). Zoomed
   in, a swipe does not page.
+- (1.4.1) The grid's size is changed by a pinch only: TalkBack cannot change it. In full frame a
+  tile is square until its thumbnail arrives, then takes its picture's shape once. Where the 1.4.0
+  grid was three across (a phone about 411 dp wide), the gallery opens full frame. A two-finger drag
+  on the grid does not scroll. Pinched only by injected touches on the emulator, not by real fingers.
 - A selection of more than 500 pictures is not restored after Android closes the app in the
   background. A clean flow of a very large batch (about 2,000 pictures) can still pass Android's
   1 MB saved-state limit, and it keeps every card's preview in memory (about 1.4 GB for 2,000
@@ -1026,6 +1033,28 @@ back on the main thread, confirmed by Codex Astra in the reserve round ("FIXED";
 released app unaffected). The whole gate passed over `117ee4e` (15 min 40 s, 843 JVM tests, every
 module's device cases, both restore checks); the release checks above. Not done: the tablet
 emulator, the Android 10 smoke pass through the app, TalkBack, a real device.
+
+## Version 1.4.1 (pinch to change the gallery's columns)
+
+Asked for by the operator after 1.4.0: "The gallery thumbnails are a bit small for my preference.
+I would like to be able to pinch zoom in the gallery to adjust how many columns the pictures use. A
+bonus would be if the thumbnails were full frame and in portrait or landscape when zoomed in to three
+or fewer columns." Inside GL-3 (no requirement changed), built by T14's executor: seven tile-width
+levels (62 to 240 dp; 104 dp, the 1.4.0 grid, the start), a step each time the fingers' span passes
+1.25x or 0.8x of where the last step happened, the picture under the fingers kept under them, the
+level in its own private preferences file (`pb_gallery_view`); at three columns or fewer a staggered
+grid in which each tile takes its picture's upright shape (held to 1:3 to 3:1), learned from its
+thumbnail and kept in memory only; bigger tiles ask for bigger thumbnails within the same 32 MB bound.
+
+Checked: the module's JVM cases (35) and device cases, among them injected two-finger pinches that
+step 3, 4, 5, 6 one way and 5, 4, 3, 2, 1 the other and stop at the ends, the anchor, the tiles'
+shapes (portrait 0.666 to 0.667, landscape 1.500 to 1.507 at one to three columns; 1.000 above), the
+level kept across a recreate and a new activity, no selection or viewer from a pinch, and the 2,000-
+file budgets at the start and at one column; seven planted faults each failed a case. Screenshots at
+one, two, three and six columns, landscape and dark. The whole gate passed over `337089e` (16 min 06 s, 857 JVM tests, every module's device cases,
+both restore checks); the release checks above. Not done: a review round (a change inside one module,
+released at the operator's word as the 1.3.x changes were), real fingers, the tablet, Android 10,
+TalkBack, a real device.
 
 ## Pictures in the screenshots
 
