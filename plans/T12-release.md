@@ -598,6 +598,10 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   gains 1.4.1 (versionCode 10), the self-test three cases. `docs/release/photo-bench-1.4.1.apk` is the gate's release
   build over `337089e` (3,498,223 bytes). 1.4.0's check, then 1.4.1's over it: four PASS lines each, first install time
   kept. README and BUILD.md describe 1.4.1; no new stills (the gallery stills are of 1.4.0).
+- [x] 2026-12-19, release 1.4.2 (T05's grid over the picture), at the operator's word: `RELEASES` gains 1.4.2
+  (versionCode 11), the self-test three cases (47 of 47). `docs/release/photo-bench-1.4.2.apk` is the gate's release build
+  over `e3d3ef4` (3,501,879 bytes). 1.4.1's check, then 1.4.2's over it: four PASS lines each, first install time kept.
+  README and BUILD.md describe 1.4.2 and its limits; no new stills.
 
 Failed repairs: none
 

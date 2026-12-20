@@ -44,14 +44,14 @@ Every Gradle command needs `JAVA_HOME` set to Android Studio's `jbr` folder firs
 node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rules, its JVM tests (and device cases); 5 to 75 s
 node scripts/gate.mjs                   # the whole gate, below; 7 to 10 min with two phone emulators
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
-node tools/release-check.mjs docs/release/photo-bench-1.4.1.apk --on phone4 --task T12   # the release file's four checks; about 10 s
-node tools/release-check.mjs docs/release/photo-bench-1.4.0.apk --on phone4 --task T12   # the same for 1.4.0 (the release is read from the file name), 1.3.4 and every earlier one
+node tools/release-check.mjs docs/release/photo-bench-1.4.2.apk --on phone4 --task T12   # the release file's four checks; about 10 s
+node tools/release-check.mjs docs/release/photo-bench-1.4.1.apk --on phone4 --task T12   # the same for 1.4.1 (the release is read from the file name), 1.4.0 and every earlier one
 node tools/release-check.mjs --selftest # the check's own parsing and judging against recorded and edited tool output
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
 
-**The release files.** All ten are package `com.highsierralabs.photobench`, signed with
+**The release files.** All eleven are package `com.highsierralabs.photobench`, signed with
 the same key, and each arrived in the repository in a commit after the one it was built from (a
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
@@ -59,7 +59,8 @@ byte for byte the same.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
-| [`docs/release/photo-bench-1.4.1.apk`](release/photo-bench-1.4.1.apk) (the current release) | 1.4.1, versionCode 10 | 3,498,223 bytes | `4a7cd022a16ba556d82ff3ed3a53dbb05ef9a8ce01f06f44d4d8e448921c6f67` | `337089e`, by the gate's own release build |
+| [`docs/release/photo-bench-1.4.2.apk`](release/photo-bench-1.4.2.apk) (the current release) | 1.4.2, versionCode 11 | 3,501,879 bytes | `970b5c576c99fc21c4a1ecdf362614be7e6a14eccd31b6bb44462c4ee704e256` | `e3d3ef4`, by the gate's own release build |
+| [`docs/release/photo-bench-1.4.1.apk`](release/photo-bench-1.4.1.apk) | 1.4.1, versionCode 10 | 3,498,223 bytes | `4a7cd022a16ba556d82ff3ed3a53dbb05ef9a8ce01f06f44d4d8e448921c6f67` | `337089e`, by the gate's own release build |
 | [`docs/release/photo-bench-1.4.0.apk`](release/photo-bench-1.4.0.apk) | 1.4.0, versionCode 9 | 3,449,083 bytes | `30b0d7c3d02ac17768b98bd033ab19f7bba6c52457f0e0bc7a5675f94d7e083e` | `117ee4e`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.4.apk`](release/photo-bench-1.3.4.apk) | 1.3.4, versionCode 8 | 3,286,143 bytes | `d0b47c2607ecea31120577de88bee4e11e90b5be8f59ebbc7879efdb4c0788ab` | `91a2874`, by the gate's own release build |
 | [`docs/release/photo-bench-1.3.3.apk`](release/photo-bench-1.3.3.apk) | 1.3.3, versionCode 7 | 3,282,799 bytes | `2679ba487f770ab6953ba19ef475b9668cee8be8759e8c121e60733494d25c66` | `608f648`, by the gate's own release build |
@@ -70,7 +71,7 @@ byte for byte the same.
 | [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
 | [`docs/release/photo-bench-1.0.0.apk`](release/photo-bench-1.0.0.apk) | 1.0.0, versionCode 1 | 3,040,047 bytes | `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b` | `6dee13999945175e84bfbb676d984289a594f3eb`, by `:app:assembleRelease` with a clean working tree (a second build in the same folder, every task up to date, gave the same bytes) |
 
-Each installs over the ones before it as an update (1.4.1 over 1.4.0 and the rest; 1.4.0 over 1.3.4 and the rest; 1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
+Each installs over the ones before it as an update (1.4.2 over 1.4.1 and the rest; 1.4.1 over 1.4.0 and the rest; 1.4.0 over 1.3.4 and the rest; 1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
 1.2.0 over 1.1.0 or 1.0.0; 1.1.0 over 1.0.0): same package, same key, a higher
 versionCode. For 1.2.0 the release task showed both on a phone emulator: 1.0.0's release
 check, then 1.2.0's over it, and 1.1.0's, then 1.2.0's over it, four PASS lines each, the
@@ -90,6 +91,8 @@ over the older releases. For 1.4.0: 1.3.4's release check, then 1.4.0's over it,
 each; versionCode 9 with the first install time kept (17:01:05) and a later update time (17:01:16).
 For 1.4.1: 1.4.0's release check, then 1.4.1's over it, four PASS lines each; versionCode 10 with the
 first install time kept (19:01:21) and a later update time (19:01:29).
+For 1.4.2: 1.4.1's release check, then 1.4.2's over it, four PASS lines each; versionCode 11 with the
+first install time kept (2026-12-18 11:03:15) and a later update time (23:42:27).
 
 **Signing.** The release key is outside the repository, in a `.keystores/photo-bench`
 folder in the user's home folder (`keystore.properties` there names the keystore and its
@@ -102,7 +105,7 @@ accepts an update only when it is signed with the same key, so a new key means u
 first, and the app's sessions and settings go with it.
 
 **Installing it.** Open the APK on the phone or tablet and allow the install, or
-`adb install -r docs/release/photo-bench-1.4.1.apk`. There is no Play Store listing.
+`adb install -r docs/release/photo-bench-1.4.2.apk`. There is no Play Store listing.
 
 ## What was checked, and what was not
 
@@ -588,6 +591,16 @@ items were repaired.
 
 ## Known limits
 
+**The editor's grid (1.4.2)**
+
+- The Grid row sits under every tool's panel; in phone landscape it is a short scroll down the
+  side panel. The grid is drawn over the picture only: the Preview and the saved file never show it.
+- With None chosen, a crop drag shows the last pattern picked (3 x 3 until one is picked).
+  Straightening still shows its own fine grid, not the chosen one.
+- Golden is the golden-ratio grid (lines at 0.382 and 0.618 each way), not a spiral.
+- Tried only by injected touches on the emulator: not with real fingers, TalkBack, the tablet,
+  Android 10 or a large font.
+
 **The gallery (1.4)**
 
 - Listing a folder is slow on Android 11 and later: 2,000 pictures took 2.3 to 4.1 s on the
@@ -1055,6 +1068,28 @@ one, two, three and six columns, landscape and dark. The whole gate passed over 
 both restore checks); the release checks above. Not done: a review round (a change inside one module,
 released at the operator's word as the 1.3.x changes were), real fingers, the tablet, Android 10,
 TalkBack, a real device.
+
+## Version 1.4.2 (a grid over the picture in the editor)
+
+Asked for by the operator after 1.4.1: "In the edit a picture add an option to have a grid overlay
+enabled that would show a 3 x 3, 4 x 4, Golden ratio, or no grid over the image. Always apply the grid
+when positioning inside a crop (the current behavior, but with the users chosen grid) the user gets the
+option to enable/disable it in the editing pane. The grid should not be visible in the full screen
+preview." Inside T05 (no requirement changed): a Grid row (None, 3 x 3, 4 x 4, Golden) under every
+tool's panel and under the editor with no tool, one setting in its own private preferences file
+(`pb_editor_view`), off at first; the chosen grid is drawn over the picture by the editor's viewport and
+in the crop box always, during a drag whatever the setting; the Preview and the saved file are drawn
+without it. Golden is lines at 1 - 1/phi and 1/phi each way.
+
+Checked: the module's JVM cases (76, 5 new) and its device cases (22), among them `GridOverlayTest`,
+which reads the screen's pixels along each line's place: 4 x 4 drawn and golden not, none in the
+Preview, none after None, none in the crop at rest with None, 4 x 4 during a held crop drag and not
+thirds, Golden in the crop, the choice kept in a new editor; two planted faults (a crop drag always in
+thirds, no grid over the picture) each failed it. Screenshots on the emulator in portrait and landscape,
+with no tool, Crop & turn and Resize, and the app's Mark up and Preview. The whole gate passed over
+`e3d3ef4` (17 min 02 s, 862 JVM tests, every module's device cases, both restore checks); the release
+checks above. Not done: a review round (a change inside one module, released at the operator's word as
+1.4.1 was), real fingers, the tablet, Android 10, TalkBack, a large font, a real device.
 
 ## Pictures in the screenshots
 

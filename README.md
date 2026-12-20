@@ -1,6 +1,6 @@
 # Photo Bench
 
-**Install: open [`docs/release/photo-bench-1.4.1.apk`](docs/release/photo-bench-1.4.1.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
+**Install: open [`docs/release/photo-bench-1.4.2.apk`](docs/release/photo-bench-1.4.2.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
 A small, private picture editor for Android, with a gallery of the folder you choose. Crop, turn, straighten and resize a photo,
 write on it with text you can turn to any angle, arrows, lines, circles and a pen, or join
@@ -41,6 +41,10 @@ permission, and never changes your original.
 - **Straighten:** drag the ruler up to 45 degrees either way, or nudge it a tenth of a
   degree at a time; a fine grid shows while you drag, and the crop keeps to the largest
   upright rectangle, so no blank corners are saved.
+- **Grid (new in 1.4.2):** a Grid row under every tool's panel lays None, 3 x 3, 4 x 4 or a
+  golden-ratio grid over the picture while you edit. The crop box always shows your grid while
+  you drag it (3 x 3 until you pick one). The Preview and the saved picture never show it, and
+  the choice is remembered.
 - **Resize:** by width or height in pixels, with the shape locked or not, or by
   percentage, with one tap on 25%, 50%, 75% or 100%, or (new in 1.4) 125%, 150%, 175% or 200%;
   the new size is shown before you apply it.
@@ -213,6 +217,14 @@ whole, in its own portrait or landscape shape, in a staggered layout; above that
 as before. On a phone whose grid already showed three across in 1.4.0, it now opens full frame.
 [1.4.1](docs/release/photo-bench-1.4.1.apk) installs over 1.4.0 and every earlier version. The gallery
 stills above are of 1.4.0 (square tiles).
+
+**1.4.2** adds a grid over the picture in the editor: a Grid row under every tool's panel, and under
+the editor with no tool open, offers None, 3 x 3, 4 x 4 and Golden (lines at about 38% and 62% each
+way). The chosen grid shows while you edit and is remembered; it starts at None. Dragging the crop box
+always shows a grid, in your pattern (with None chosen, the last one you picked, 3 x 3 at first);
+straightening still shows its fine grid. The Preview and the saved file never show it. In landscape on
+a phone the row is a short scroll down the side panel. [1.4.2](docs/release/photo-bench-1.4.2.apk)
+installs over 1.4.1 and every earlier version.
 
 | | | | |
 |---|---|---|---|

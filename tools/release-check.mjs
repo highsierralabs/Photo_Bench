@@ -1,7 +1,7 @@
 // release-check 1.3: proves an APK is one of Photo Bench's signed releases (plans/T12-release.md §4, M1, M7, M8, M9).
 //
 // USAGE
-//   node tools/release-check.mjs <apk> [--release 1.0.0|1.1.0|1.2.0|1.3.0|1.3.1|1.3.2|1.3.3|1.3.4|1.4.0|1.4.1] [--on phone|phone2|phone3|phone4|tablet|api29]
+//   node tools/release-check.mjs <apk> [--release 1.0.0|1.1.0|1.2.0|1.3.0|1.3.1|1.3.2|1.3.3|1.3.4|1.4.0|1.4.1|1.4.2] [--on phone|phone2|phone3|phone4|tablet|api29]
 //                                      [--task <id>] [--keystore-properties <file>]
 //   node tools/release-check.mjs --selftest [--recorded <dir>]
 //
@@ -45,6 +45,7 @@
 //   1.7 (2026-12-19) release 1.3.4 (versionCode 8), the latest; the self-test gains its cases.
 //   1.8 (2026-12-19) release 1.4.0 (versionCode 9), the latest; the self-test gains its cases.
 //   1.9 (2026-12-19) release 1.4.1 (versionCode 10), the latest; the self-test gains its cases.
+//   1.10 (2026-12-19) release 1.4.2 (versionCode 11), the latest; the self-test gains its cases.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -56,7 +57,7 @@ import { checkReleaseManifest } from '../scripts/lib/manifest-check.mjs';
 
 export const PACKAGE = 'com.highsierralabs.photobench';
 /** Every release: versionName -> versionCode. The last is the latest. */
-export const RELEASES = { '1.0.0': '1', '1.1.0': '2', '1.2.0': '3', '1.3.0': '4', '1.3.1': '5', '1.3.2': '6', '1.3.3': '7', '1.3.4': '8', '1.4.0': '9', '1.4.1': '10' };
+export const RELEASES = { '1.0.0': '1', '1.1.0': '2', '1.2.0': '3', '1.3.0': '4', '1.3.1': '5', '1.3.2': '6', '1.3.3': '7', '1.3.4': '8', '1.4.0': '9', '1.4.1': '10', '1.4.2': '11' };
 export const LATEST = Object.keys(RELEASES).at(-1);
 /** The certificate 1.0.0 was signed with (public). Every later release must carry the same one. */
 export const RELEASE_CERT_SHA256 = 'f474626d0fcb12b0079d0c9e685c5408d29953e38b13c97c7f5183efc1cd596b';
@@ -327,7 +328,7 @@ export function selftest(dir, log = console.log) {
   const real = parseApksignerDigest(as);
   const other = real ? (real[0] === '0' ? '1' : '0') + real.slice(1) : null;
   const otherColons = other ? other.match(/../g).join(':').toUpperCase() : '';
-  // The recorded badging is 1.0.0's (versionCode 1); edited copies stand for 1.1.0, 1.2.0, 1.3.0, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.4.0 and 1.4.1.
+  // The recorded badging is 1.0.0's (versionCode 1); edited copies stand for 1.1.0, 1.2.0, 1.3.0, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.4.0, 1.4.1 and 1.4.2.
   const r100 = expectedRelease('docs/release/photo-bench-1.0.0.apk');
   const r110 = expectedRelease('docs/release/photo-bench-1.1.0.apk');
   const r120 = expectedRelease('docs/release/photo-bench-1.2.0.apk');
@@ -338,6 +339,7 @@ export function selftest(dir, log = console.log) {
   const r134 = expectedRelease('docs/release/photo-bench-1.3.4.apk');
   const r140 = expectedRelease('docs/release/photo-bench-1.4.0.apk');
   const r141 = expectedRelease('docs/release/photo-bench-1.4.1.apk');
+  const r142 = expectedRelease('docs/release/photo-bench-1.4.2.apk');
   const recordedName = parseBadging(bd).versionName;
   const recordedRelease = expectedRelease(null, recordedName) ?? r100;
   const as1 = (name, code) => bd.replace(/versionName='[^']*'/, `versionName='${name}'`).replace(/versionCode='[^']*'/, `versionCode='${code}'`);
@@ -351,6 +353,7 @@ export function selftest(dir, log = console.log) {
   const bd134 = as1('1.3.4', '8');
   const bd140 = as1('1.4.0', '9');
   const bd141 = as1('1.4.1', '10');
+  const bd142 = as1('1.4.2', '11');
   const both = (a, k) => judgeSigned({ code: 0, out: a }, k).line;
   const cases = [
     ['recorded outputs: check 1 passes', judgeSigned({ code: 0, out: as }, kt).line, /^PASS signed/],
@@ -385,7 +388,10 @@ export function selftest(dir, log = console.log) {
     ['1.4.1 badging (versionCode 10) passes for 1.4.1', judgeVersion(bd141, r141).line, /^PASS version \(\S+ 1\.4\.1, versionCode 10\)/],
     ['1.4.0 badging fails for 1.4.1', judgeVersion(bd140, r141).line, /^FAIL version: versionName is 1\.4\.0, not 1\.4\.1; versionCode is 9, not 10/],
     ['1.4.1 with versionCode 9 fails for 1.4.1', judgeVersion(as1('1.4.1', '9'), r141).line, /^FAIL version: versionCode is 9, not 10$/],
-    ['a release picked by file name: 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.4.0, 1.4.1, none (latest), unknown, override', [
+    ['1.4.2 badging (versionCode 11) passes for 1.4.2', judgeVersion(bd142, r142).line, /^PASS version \(\S+ 1\.4\.2, versionCode 11\)/],
+    ['1.4.1 badging fails for 1.4.2', judgeVersion(bd141, r142).line, /^FAIL version: versionName is 1\.4\.1, not 1\.4\.2; versionCode is 10, not 11/],
+    ['1.4.2 with versionCode 10 fails for 1.4.2', judgeVersion(as1('1.4.2', '10'), r142).line, /^FAIL version: versionCode is 10, not 11$/],
+    ['a release picked by file name: 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.4.0, 1.4.1, 1.4.2, none (latest), unknown, override', [
       expectedRelease('x/photo-bench-1.0.0.apk')?.code, expectedRelease('x/photo-bench-1.1.0.apk')?.code,
       expectedRelease('x/photo-bench-1.2.0.apk')?.code, expectedRelease('x/photo-bench-1.3.0.apk')?.code,
       expectedRelease('x/photo-bench-1.3.1.apk')?.code,
@@ -394,8 +400,9 @@ export function selftest(dir, log = console.log) {
       expectedRelease('x/photo-bench-1.3.4.apk')?.code,
       expectedRelease('x/photo-bench-1.4.0.apk')?.code,
       expectedRelease('x/photo-bench-1.4.1.apk')?.code,
+      expectedRelease('x/photo-bench-1.4.2.apk')?.code,
       expectedRelease('x/app-release.apk')?.name, String(expectedRelease('x/photo-bench-9.9.9.apk')),
-      expectedRelease('x/app-release.apk', '1.0.0')?.code].join(' '), /^1 2 3 4 5 6 7 8 9 10 1\.4\.1 null 1$/],
+      expectedRelease('x/app-release.apk', '1.0.0')?.code].join(' '), /^1 2 3 4 5 6 7 8 9 10 11 1\.4\.2 null 1$/],
     ['installed versionCode read from dumpsys', [parseInstalledVersionCode('  Packages:\n    versionCode=4 minSdk=29 targetSdk=36\n'), String(parseInstalledVersionCode('Unable to find package'))].join(' '), /^4 null$/],
     ['keystore and signer agree but are not 1.0.0\'s certificate', both(as.replace(/(Signer #1 certificate SHA-256 digest:\s*)\S+/, `$1${other}`), kt.replace(/(SHA-?256:\s*)\S+/, `$1${otherColons}`)), /^FAIL signed: signer SHA-256 \S+ is the keystore's but not the certificate 1\.0\.0 was signed with/],
     ['a signer digest that differs from the keystore\'s', judgeSigned({ code: 0, out: as.replace(/(Signer #1 certificate SHA-256 digest:\s*)\S+/, `$1${other}`) }, kt).line, /^FAIL signed: signer SHA-256 /],
