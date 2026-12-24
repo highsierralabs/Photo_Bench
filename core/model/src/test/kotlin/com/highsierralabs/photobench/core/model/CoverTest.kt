@@ -225,10 +225,10 @@ class CoverTest {
         val long = 4000
         val g1 = CoverGeometry.scale(CoverEffect.Gaussian(1), long)
         val g100 = CoverGeometry.scale(CoverEffect.Gaussian(100), long)
-        assertEquals(32.0, g1.sigmaPx, 1e-9); assertEquals(200.0, g100.sigmaPx, 1e-9)
-        assertEquals(16.0, g1.cellPx, 1e-9); assertTrue(g1.drawSmooth); assertEquals(0.0, g1.reachPx, 0.0)
+        assertEquals(48.0, g1.sigmaPx, 1e-9); assertEquals(200.0, g100.sigmaPx, 1e-9)
+        assertEquals(24.0, g1.cellPx, 1e-9); assertTrue(g1.drawSmooth); assertEquals(0.0, g1.reachPx, 0.0)
         val p1 = CoverGeometry.scale(CoverEffect.Pixelate(1), long)
-        assertEquals(CoverScale(48.0, 0.0, 0.0, false), p1.copy(cellPx = p1.cellPx.let { Math.round(it * 1e9) / 1e9 }))
+        assertEquals(CoverScale(64.0, 0.0, 0.0, false), p1.copy(cellPx = p1.cellPx.let { Math.round(it * 1e9) / 1e9 }))
         assertEquals(240.0, CoverGeometry.scale(CoverEffect.Pixelate(100), long).cellPx, 1e-9)
         val f1 = CoverGeometry.scale(CoverEffect.Frosted(1), long)
         val f100 = CoverGeometry.scale(CoverEffect.Frosted(100), long)
@@ -237,7 +237,7 @@ class CoverTest {
     }
 
     @Test fun strengthsAreEvenByRatioAndScaleWithThePicture() {
-        val factor = (0.05 / 0.008).pow(1.0 / 99)
+        val factor = (0.05 / 0.012).pow(1.0 / 99)
         for (s in 1..99) {
             val a = CoverGeometry.scale(CoverEffect.Gaussian(s), 4000).sigmaPx
             val b = CoverGeometry.scale(CoverEffect.Gaussian(s + 1), 4000).sigmaPx

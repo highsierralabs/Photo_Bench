@@ -48,11 +48,11 @@ object Limits {
     const val COVER_STRENGTH_DEFAULT: Int = 50
 
     /** Gaussian: the blur radius (sigma) at strength 1 and at 100, shares. [CoverGeometry.scale] is their only reader. */
-    const val COVER_GAUSSIAN_MIN_SHARE: Double = 0.008
+    const val COVER_GAUSSIAN_MIN_SHARE: Double = 0.012
     const val COVER_GAUSSIAN_MAX_SHARE: Double = 0.05
 
     /** Pixelate: the block's side at strength 1 and at 100, shares. */
-    const val COVER_PIXELATE_MIN_SHARE: Double = 0.012
+    const val COVER_PIXELATE_MIN_SHARE: Double = 0.016
     const val COVER_PIXELATE_MAX_SHARE: Double = 0.06
 
     /** Frosted: how far a colour is thrown at strength 1 and at 100, shares. */
