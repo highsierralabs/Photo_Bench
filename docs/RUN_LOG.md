@@ -818,6 +818,35 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
 - 18:33, T10 M17 started (the tool in the app; Opus; alone in the tree; `phone`; 150 minutes
   at most). The whole gate has not run over the four tasks together yet: it runs when T10
   reports. Active so far: 72 minutes.
+- 19:16, T10 M17 reported (18:32 to 19:16): `blurTool()` in the app's tool list, the help text
+  with BL-7's caution, three device cases (`V16Test`), two JVM cases, two areas added to the
+  killed-process check `restore-v11`; four planted faults each caught, the one counted here
+  (areas dropped when a session is read back) by the restore check and a JVM case. Its own
+  run: `check-task T10 --device --on phone` CHECK PASS (JVM 29 of 29, device 27 of 27, both
+  external checks), and a release build by hand (R8 needed no rule).
+- 19:17 to 19:37, **gate 1** over the tree with T10's work in it (`.tmp/RUN/v16/gate-1.log`):
+  **GATE FAIL**, 20 min 31 s. Passed: plans-check, deps-check and 82 script tests, 920 JVM
+  tests, the builds, the API lint, the release manifest (no Android permission), both
+  external checks, and every device case of 1.6 (app 27 of 27, feature/blur 5 of 5, imaging
+  15 of 15, feature/editor with the four-tool row, testing 15 of 15). Failed: one case in
+  `feature/gallery`, which 1.6 does not touch: `GalleryScaleTest#twoThousandFilesAtOneColumn`,
+  "first thumbnail after 6217 ms (budget 6000)" on `phone2` (I-17). The gate's own QUALIFY
+  lines: three benches and three stress cases skipped by design, the HEIC fixture without
+  EXIF, the two restore checks on the debug build only, "over budget: 20m31s > 10m00s".
+  The gallery module's device cases are being run again alone on `phone2`.
+- 19:38, the orchestrator opened T10's stills (`.tmp/T10/v16/look/`: the tool in the real
+  editor in portrait and landscape, a Solid bar and a frosted outline) and committed `044c6cf`.
+  Two things from them: **Frosted at 50 leaves a face plainly recognisable** (sent to T04
+  as M13.3, before the review round), and several layout items for the polish list (`304b8f3`).
+- 19:40, three things started at once. **The stranger's pass** (an Opus subagent, in
+  `stranger-6/` of the review folder, outside the repository; brief `BRIEF.md` there): the
+  gate's signed release build of that tree, copied as `photo-bench-1.6.0-candidate-1.apk`
+  (3,614,863 bytes, SHA-256 `14ba21cd...7d20e71`), installed on `phone4` as 1.6.0
+  (versionCode 14) with ten generated pictures in `Pictures/Samples`; about 50 minutes of
+  use, sessions to be left as scripts. **T04 M13.3** (the frost takes its colours from a
+  softened copy; Opus; `phone3`; 60 minutes at most). **T00 M17** (a third phone emulator
+  for the gate's device work, since 20 min 31 s is over A11's 20; Sonnet; no emulator; 60
+  minutes at most). Active so far: 2 h 19 min.
 
 ## Design changes
 
@@ -1158,6 +1187,7 @@ testing.
 | v1.4 round 1 of 2 (defect-seeking) | 2026-12-19 14:17 to 14:55 | Packet 13: `git archive` of `3634563` without docs and plans, plus `V14.diff` since `photo-bench-v1.3.4`; request `review-13.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | 13 findings (6 COMMITMENT) and 5 weak checks | 11 fixed or partly, 2 recorded as limits (`triage-13.md`) | `92b5fa7`, `7a3ff28`, `79bc540` |
 | v1.4 round 2 of 2 (confirmation) | 2026-12-19 15:00 to about 15:20 | Packet 14: `git archive` of `c2b2b64`, plus `REPAIRS.diff` since `3634563` and the round-1 findings as `FINDINGS.md`; request `review-14.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | 6 FIXED, 5 PARTLY, 2 limits honest; 5 regressions (3 COMMITMENT by a rare path, 2 LESSER) | None judged to block the release: recorded as known limits in `docs/BUILD.md` | (not repaired) |
 | v1.4 reserve (the blocker's confirmation) | 2026-12-19 16:40 to about 16:55 | Packet 15: `git archive` of `117ee4e`, plus `BLOCKER.diff` since `c2b2b64` (the gate crash, I-15); request `review-15.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | FIXED; no remaining path; no regression; one LESSER in an opt-in test; the released app judged unaffected | Accepted | `18cc726` |
+| Testing, not a round: the stranger's pass (v1.6) | 2026-12-23 19:40 to (open) | The gate's signed release build of `044c6cf` (`photo-bench-1.6.0-candidate-1.apk`, SHA-256 `14ba21cd...7d20e71`) on phone4, with ten generated pictures in `Pictures/Samples`; told what the app promises, the blur tool (BL-1 to BL-8 as text) first; worked in `stranger-6/` outside the repository; asked to leave its sessions as scripts | An Opus subagent, as a first-time user | (Claude, testing) | (open) | (open) | (open) |
 
 ## Planted faults
 
@@ -1269,6 +1299,7 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
+| I-17 | 2026-12-23, 19:37 | The first whole gate over the 1.6 tree failed on `GalleryScaleTest#twoThousandFilesAtOneColumn` (feature/gallery, which 1.6 does not touch): "first thumbnail after 6217 ms (budget 6000)" on `phone2`. Nine emulators were running on the PC at the time (this run's four and another run's five), and the gate's two queues were both full | One gate run that did not end green; a rerun of the gallery module alone | Open: the module's rerun and the next gate say whether it repeats |
 | I-16 | 2026-12-20, about 13:27 | The second gate over the colours change (version 1.5) failed on `OpenTest#heicOpensPreviewsAndExports` (imaging, which the change does not touch): "expected Encoded, got Failed(message=The picture could not be written (IOException).)". The `phone` emulator had 6% of its data partition free (388 MB of 5.8 GB), and its log held "DeviceStorageMonitorService: Failed to free 622811544 on storage device at /data" at that minute. This build's own 13 packages (the debug app and the modules' test packages) had been installed over themselves for three days and kept their data: uninstalling them freed 1.3 GB on `phone` and 1.8 GB on `phone2`. The case passed alone before the clean-up (2/2) | One gate run of 16 minutes. The first gate of that change had failed for another reason, the app's device run reaching its 8-minute limit (`plans/T00-foundation.md`, D-T00-60) | Closed: both emulators cleaned, the third gate passed (14m55s). The link between the low storage and the one failed write is by time and by the message, not shown by a repeat. `AGENTS.md` says to uninstall this build's packages from an emulator when its free space is low |
 | I-15 | 2026-12-19, 15:33 | The third 1.4 gate failed once with a process crash in `GalleryScaleTest#twoThousandFiles` on phone2 (a Compose pausable-composition error while the 2,000-file grid reused a tile). It passed alone right after; the orchestrator had cleared phone2's log before that rerun, so the exception's root cause was lost | A crash in the test process: handled as a blocker (the reserve repair round). T14 reproduced it under load with a full chain ("calling recordModificationsOf and applyChanges concurrently is not supported"): a thumbnail and viewer decode resumed the composition's coroutine on a worker, and under compose-ui-test the Recomposer then ran there | Closed: `onWorker` hands results back on the main thread; off-main resumptions in the stress case 1,522 of 3,193 before, 0 after; 0 failures in 14 loaded runs after against 2 in 15 before. That the released app was unaffected is inferred (its dispatcher posts to the main thread), not tested |
 | I-14 | 2026-12-19, 15:15 | The second 1.4 gate failed on `MarkupPlaceTest#eachKindPlacedThroughTheUi` on phone2 ("nothing tagged pb.markup.done"), in a module 1.4 did not touch. It failed again alone on phone2 and passed on phone; after a cold restart of phone2 it passed. The stranger's session had just used phone2 (keyboard input, rotation, dark mode, all put back); what state it left is not known | One gate run (15 min 37 s) and three short runs | Closed: phone2 restarted; the next gate passed the case. A stranger's emulator is restarted before the next gate |
