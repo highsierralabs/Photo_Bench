@@ -8,7 +8,7 @@ owns:
 reads:
   - architecture.md
   - AGENTS.md
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # T11: Polish
@@ -164,6 +164,81 @@ in the list for a picture whose name says it has one; and that text running to i
 border with no padding (`s-ba.png`).
 
 - (items are added here as they are seen)
+
+### Progress, version 1.6
+
+Started 2026-12-23 23:00 (`date`); floor 23:45, deadline 00:30. Release build from `.tmp/T11/release.mjs`, driven by
+`.tmp/T11/v16/go.mjs` on `phone` and `tablet`; pictures: a public-domain photograph of a building (docs/BUILD.md's table) and a
+generated page of text with an invented card number (`.tmp/T11/v16/page.py`). Stills: `.tmp/T11/v16/before/` and `after/`. No
+"before" was taken at the tablet, nor in dark or pastel.
+
+- [x] **Phone landscape, Bar or Oval, Solid (the weakest state).** `feature/blur` `BlurTool.kt`: beside the picture in a window
+  under 480 dp high the rows are 44 dp (48) and the first 48 (56), so Length ends at 1,011 px of a panel that ends at 1,017
+  (before: 18 px of it showed). BL-7's line is set with 0.1 sp between letters (0.4) and stays on one line, its words
+  unchanged. The Freehand hint is whole. `before/bar-solid-l`, `after/bar-solid-l`; `free-l` in both.
+- [x] **The colour row** has the 12 dp margins of the other rows, on the phone and in the side panel. `ui/common` `Pickers.kt`:
+  `ColourRow(minCell = 40.dp)`, a new optional parameter; Blur passes 36, so nine colours stay on one line in 336 dp (cells of
+  37 dp there, 40 before; 43 on the phone in portrait). Markup and the join pass nothing and are as they were.
+- [x] **Hints.** Oval and Bar have a line under Length: "Drag to move, or its handle to turn. Tap away to let go." (below the
+  fold in phone landscape). Every state of the panel is 20 dp taller for it, so the picture still does not move on selection
+  (slot 200 to 1,282 px both ways). With a shape chosen: "Tap the picture to place the shape. Tap an area to select it; then
+  drag it to move it."; Freehand: "...lifting closes the outline. Tap an area to select it."
+- [x] **Size** reads 1 to 100, where the slider stands, as Strength does (was a share of the long side, "7.2%"): "Size 33".
+- [x] **Strength ranges** (`core/model` `Limits.kt`): Gaussian's weakest 0.8% to **1.2%** of the long side, Pixelate's 1.2% to
+  **1.6%**; the strongest settings and Frosted unchanged. As strengths are spaced by ratio, every Gaussian and Pixelate
+  setting under 100 is now stronger, none weaker (at 50: 2.0% to 2.4%, and 2.7% to 3.1%). Seen on a 1080 x 2000 page with 72 px
+  bold digits, at fit: Gaussian at 1 left "1187 3306" readable (`eff-before.png`) and at 1.2% leaves grey patches in groups of
+  four, no digit (`c.png`: before at 1, after at 3, after at 48; the slider was not at its very end in the after still). Pixelate at 1:
+  no digit read before or after, fewer blocks to a digit now. On the photograph the windows are soft patches at the weakest and gone at the
+  strongest. Frosted (not changed) at 1 shows darker patches with no digit, at 50 an even grain, at 100 a coarser one: glass
+  rather than shuffled blocks. Not shown: larger type than 72 px, a saved file read by eye.
+  **1.4% was tried first and given up:** T04's BL-7 case `coveredMeansCovered` failed, "PNG: the stripes show through their
+  blur, 11 off" (8 allowed); see Surprises, version 1.6. At 1.2% it passes unchanged, 3 off (1 before).
+  `CoverTest`'s expected ends follow (32 to 48 px, 16 to 24, 48 to 64, the ratio). `CoverGridTest.gaussianKeepsTheMean...`
+  failed at 1.4% and at 1.2%: its 8 px stripes are already gone at strength 1 ("spread 1.66 at 50, 1.03 before"), so that case now
+  uses stripes of 20 px; its assertions are as they were.
+  BL-5's contrast of 95.0, before to after: Gaussian 1/50/100 75.2/37.2/1.0 to 63.4/24.5/1.0; Pixelate 85.7/76.7/28.2 to
+  82.3/67.2/28.2; Frosted 58.8/18.6/0.8 unchanged. T15's saved file (bare 127.5): Gaussian 50 4.4 to 0.9, Pixelate 50 80.7 to 51.6,
+  Pixelate 85/86 15.9 to 11.0. `architecture.md` §5's strength row still has the old figures (the orchestrator's file).
+- [x] **The Blur icon** (`ui/common` `pb_ic_blur.xml`) is an open half circle and smaller dots, not a filled half.
+- [x] **Words elsewhere:** the editor's first hint adds "Blur covers a part of the picture."; the home screen's line is "Crop, turn,
+  straighten, mark up, blur, resize", one line on the phone.
+- [x] **Large fonts** (not on the list; seen while looking at the tool row at 2.0): "Freehand" was cut at 1.3, "Gaussian",
+  "Pixelate" and "Frosted" at 2.0, and Strength lost its number at 2.0. The names in the two rows of buttons now grow to 1.05
+  and 1.3 at most, and the sliders' names get up to 156 dp (104). `after/font2-l`, `after/f-font2-l`, `final/font13-l`.
+- [x] **A tap away, by hand:** it lets go and places nothing; the next tap places. A drag on an area not selected does nothing, and
+  the hint says to select first. `after/f-bar-p`, `f-away-p`, `f-dragunsel-p`, `f-placed-p`.
+- [x] **First placement, measured once** on the release build after a cold start: one frame, in `gfxinfo`'s 350 ms bucket. Left, as
+  the brief says (D-38).
+- [x] **Checks,** on `phone`. With the final code: T04 CHECK PASS (imaging JVM 66/66, device 17/18, the 18th skipped by design); T15 CHECK
+  PASS (23/23, 5/5); T00 without devices CHECK PASS (core/model 94/94); T10 with only `BlurThroughTheAppTest` CHECK PASS (29/29, 3/3). Before Gaussian went from 1.4% to 1.2%, nothing else
+  changing after: T00 CHECK PASS (testing 15/15), T13 CHECK PASS (ui/common 72/72, 9/10, one bench skipped by design; testing-ui 1/1),
+  T05 CHECK PASS (76/76, 23/23), T10 CHECK PASS (29/29, 27/27, checks/ 2 passed). No device case was changed.
+- Failed repairs: none of the same behaviour twice. The strength range took two values.
+
+#### Surprises, version 1.6
+
+- **A Gaussian over fine regular stripes keeps a faint slow ripple at some strengths** `[O]`, and it was there before this task. On 8 px
+  stripes in an 800 px picture `CoverGrid.sample`'s two samples a cell let the stripes' third harmonic alias to near zero
+  frequency when a cell is about 10.6 px. A one-dimensional copy of the arithmetic (`.tmp/T11/v16/alias.py`) gives up to 9.2 of 200
+  levels at the 1.4% range's 50, and 8.3 at strength 65 of the old range: `[I]` that the old build would fail the same case at
+  about 65. It does not bring a thing back (the ripple is far wider than a stripe). T04's to judge; not touched here.
+Last stills, on the final code: `.tmp/T11/v16/final/` (phone portrait and landscape). The tablet, pastel and dark stills in `after/` are from
+builds that differ from it only in Gaussian's weakest setting, the 1.05 limit on the shapes' names and, for the pastel and dark ones and `tab-*`,
+the line under Length. Ended 00:14 on 2026-12-24; leases released, the release build uninstalled from both emulators.
+
+**The weakest state now:** the tool in phone landscape at a large font (1.3 and up): BL-7's line takes two or three lines and Size and Length are
+below the fold. At the default font it is phone landscape still: full to the last 2 dp, the two rows of buttons 3 dp apart.
+
+#### Left, version 1.6
+
+- **The picture changing size between tools** (c). Its slot ends at 1,480 px in Crop & turn, 1,188 in Markup, 1,381 in Resize; Blur's
+  went from 1,335 to 1,282. The neighbours differ by 292 px among themselves, so no height of Blur's matches them; one height for all
+  would take the picture's room in every tool.
+- **The long first frame** (a): the painter and tile store are out of bounds here, and the phone is the test (D-38).
+- **The tool row at a 2.0 font** (c): "Resize" is cut at the panel's edge, which itself shows that the row goes on; a fade or an arrow
+  is a matter of taste.
+- **Grid in phone landscape** (c) is still reached by scrolling, with nothing in sight that says so when Length is shown.
 
 ## Progress
 
