@@ -16,11 +16,17 @@ import kotlin.math.min
 internal object SolidPaint {
     /**
      * How far past the outline the colour goes, base px. A pixel an outline only touches is taken by the rule itself; this is
-     * for what a pixel holds from beyond its own square. A file's halvings are exact, but a join comes to its base through two
-     * filtered draws (its cell's, then the last step to the base's size), each reaching up to 1 px further, and a JPEG decoded
-     * at a half or less mixes within its 8 px block, which is under 2 base px.
+     * for what a pixel holds from beyond its own square. The app's own halvings are exact and need none; a join comes to its
+     * base through two filtered draws (its cell's, then the last step to the base's size), each reaching up to 1 px further.
+     *
+     * A single JPEG that its decoder reduces needs more. Measured (M13.4, M13.5): at 3072 x 4096 a growth of 2 left the base up
+     * to 2 levels off the page with nothing hidden, up to 21 source px from the edge; at 4 it was equal, there and at 3072 x 4080
+     * (decoded whole), 6144 x 8160 and 6144 x 8192. The reason, inferred: hidden colour spreads over the file's 16 px colour block
+     * (4:2:0), and a reduced decode is not the mean of the px the page shows. The decoder reduces from a long side of 4,096 px,
+     * where a base pixel is 4 source px, and more on a longer page: 4 base px are never less than the block.
+     * SolidLeakLargeJpegTest holds it.
      */
-    const val GROW: Double = 2.0
+    const val GROW: Double = 4.0
 
     /** One Solid: its outline in source px, implicitly closed, non-zero winding, and its colour as a raw pixel of the base. */
     class Solid(val outline: List<Vec2>, val pixel: Int)

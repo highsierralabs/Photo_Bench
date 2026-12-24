@@ -35,6 +35,7 @@ import com.highsierralabs.photobench.testing.TestArgs
 import com.highsierralabs.photobench.testing.TestReport
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,8 +46,11 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * A measurement, with no verdict (M13.4, second follow-up): what of the things a Solid hides comes out in a blur beside it, on
- * JPEGs of a phone photograph's size. Opt-in, `--arg pb.leak=1`; the plan says what each argument chooses and what it takes.
+ * A release check (BL-7, M13.5): nothing a Solid hides comes out in a blur beside it, on JPEGs of a phone photograph's size.
+ * Opt-in, `--arg pb.leak=1`: with no other argument it is the release set (about 3 minutes); the plan says what each chooses.
+ * 3072 x 4096 is the tight page: the smallest its decoder reduces, a base pixel 4 source px to a colour block's 16.
+ *
+ * The verdict: every row against "seen" is equal, px for px. "never" is printed only.
  *
  * Every row compares the page with one of two others through the same areas and the same way out:
  * - **seen**: the page's own decoded px with the Solids' colour over all they hide, as a PNG. It equals the page wherever the
@@ -60,6 +64,9 @@ class SolidLeakLargeJpegTest {
     private val ctx get() = T04.ctx
     private fun arg(name: String, default: String) = TestArgs.string("pb.leak.$name") ?: default
     private fun list(name: String, default: String) = arg(name, default).split('_')
+
+    private var compared = 0
+    private val wrong = ArrayList<String>()
 
     @After
     fun clean() {
@@ -171,7 +178,8 @@ class SolidLeakLargeJpegTest {
             return sqrt(best)
         }
 
-        fun report(what: String, got: IntArray, clean: IntArray) {
+        /** Prints the row; [which] says what it is compared with, and only "seen" counts for the verdict. */
+        fun report(what: String, which: String, got: IntArray, clean: IntArray) {
             var differ = 0
             var over = 0
             var far = 0.0
@@ -193,10 +201,13 @@ class SolidLeakLargeJpegTest {
                 val band = if (dist <= 2) 0 else if (dist <= 4) 1 else if (dist <= 8) 2 else if (dist <= 16) 3 else 4
                 bands[band] = max(bands[band], most)
             }
-            TestReport.line(
-                "LEAK $what | $differ of ${got.size} differ, $over by more than 2 | up ${up.joinToString("/")} down ${down.joinToString("/")} | " +
-                    "farthest %.1f, by more than 2 %.1f | worst within 2,4,8,16, beyond: ${bands.joinToString("/")}".format(far, farOver),
-            )
+            val line = "LEAK $what | against $which | $differ of ${got.size} differ, $over by more than 2 | up ${up.joinToString("/")} down ${down.joinToString("/")} | " +
+                "farthest %.1f, by more than 2 %.1f | worst within 2,4,8,16, beyond: ${bands.joinToString("/")}".format(far, farOver)
+            TestReport.line(line)
+            if (which == "seen") {
+                compared++
+                if (differ > 0 || got.size < 100_000) wrong += line
+            }
         }
     }
 
@@ -213,17 +224,21 @@ class SolidLeakLargeJpegTest {
     }
 
     @Test
-    fun whatComesOutBesideASolidOnLargeJpegs() = runBlocking {
+    fun nothingFromUnderASolidComesOutBesideItOnLargeJpegs() = runBlocking {
         assumeTrue("run only on request (--arg pb.leak=1)", TestArgs.string("pb.leak") == "1")
         val began = SystemClock.elapsedRealtime()
-        val (w, h) = arg("page", "3072x4080").split('x').map { it.toInt() }
         val session = T04.parts().sessions.create()
         try {
-            for (hidden in list("hidden", "red_white_black_blue")) page(session, IntSize(w, h), hidden, arg("turned", "0") == "1")
+            for (size in list("page", "3072x4096_3072x4080_6144x8160")) {
+                val (w, h) = size.split('x').map { it.toInt() }
+                for (hidden in list("hidden", "red_blue_white")) page(session, IntSize(w, h), hidden, arg("turned", "0") == "1")
+            }
         } finally {
             T04.parts().sessions.delete(session)
-            TestReport.line("LEAK took ${(SystemClock.elapsedRealtime() - began) / 1000} s")
+            TestReport.line("LEAK ${wrong.size} of $compared rows differ from \"seen\"; took ${(SystemClock.elapsedRealtime() - began) / 1000} s")
         }
+        assertTrue("no row was compared with \"seen\"", compared > 0)
+        assertTrue("${wrong.size} of $compared rows are not the page with nothing hidden:\n" + wrong.joinToString("\n"), wrong.isEmpty())
     }
 
     private suspend fun page(session: SessionId, size: IntSize, hidden: String, turned: Boolean) {
@@ -254,7 +269,7 @@ class SolidLeakLargeJpegTest {
             File(ctx.cacheDir, "pbtest_$name").let { f -> f.writeBytes(bytes); T04.openFile(T04.parts(), session, name, f, mime).also { f.delete() } }
 
         val bytes = jpeg(true)
-        val against = list("against", "seen_never")
+        val against = list("against", "seen")
         val refs = LinkedHashMap<String, SourceRef.File>()
         val page = open("page.jpg", bytes, "image/jpeg")
         check(page.size == size) { "${page.size}" }
@@ -263,7 +278,7 @@ class SolidLeakLargeJpegTest {
         val side = arg("side", "2048").toInt()
         val sample = { long: Int -> ReductionPlan.plan(stored, PictureFormat.JPEG, min(1.0, long.toDouble() / size.longSide)).sampleSize }
         TestReport.line("LEAK $name | sampling ${sampling(bytes)} | growth ${SolidPaint.GROW} | the preview of $side decoded at 1/${sample(side)}, the tiles of an export or region at 1/${sample(2048)}")
-        if (!turned && arg("floor", "1") == "1") {
+        if (!turned && arg("floor", "0") == "1") {
             // The floor: the page's own px outside every Solid (no area at all), against the bare page.
             val ring = Look(size, 1.0, 0, 0, outlines) { c, p ->
                 p.style = Paint.Style.STROKE
@@ -273,7 +288,7 @@ class SolidLeakLargeJpegTest {
                 p.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
                 for (o in outlines) c.drawPath(pathOf(o), p)
             }
-            ring.report("$name | the floor, within 40 px", ring.read(shown), IntArray(ring.at.size) { kind.page })
+            ring.report("$name | the floor, within 40 px", "the bare page", ring.read(shown), IntArray(ring.at.size) { kind.page })
         }
         if ("seen" in against) {
             val c = Canvas(shown)
@@ -306,9 +321,9 @@ class SolidLeakLargeJpegTest {
             val b = reduced(page)
             val got = argb(b)
             val look = Look(IntSize(b.pyramid.levels[0].width, b.pyramid.levels[0].height), 1 / b.toSource.sx, 0, 0, outlines) { c, p -> c.drawPaint(p) }
-            for ((which, ref) in refs) look.report("$name | the painted base, decoded at 1/${sample(of)}, 1 px to ${b.toSource.sx} | growth ${SolidPaint.GROW} | against $which", got, argb(reduced(ref)))
+            for ((which, ref) in refs) look.report("$name | the painted base, decoded at 1/${sample(of)}, 1 px to ${b.toSource.sx} | growth ${SolidPaint.GROW}", which, got, argb(reduced(ref)))
         }
-        for (path in list("paths", "paint_export") - "none") {
+        for (path in list("paths", "paint_region_export") - "none") {
             val k = if (path == "paint") 2040.0 / size.longSide else 1.0
             val first = half[0]
             val rect = if (path != "region") IntRect(0, 0, size.width, size.height)
@@ -317,7 +332,7 @@ class SolidLeakLargeJpegTest {
                 (first.centre.x + first.halfWidth).toInt(), (first.centre.y + first.halfHeight).toInt(),
             )
             val look = Look(IntSize((rect.width * k).toInt(), (rect.height * k).toInt()), k, rect.left, rect.top, outlines, mask(k))
-            for (e in list("effects", "g100_p50")) {
+            for (e in list("effects", "g100_p50_f1")) {
                 suspend fun through(ref: SourceRef.File): IntArray {
                     val doc = EditDoc.unedited(ref).copy(covers = solids + areas(size, solids, effectOf(e)))
                     val parts = T04.parts() // a fresh one: no tile and no base from another row
@@ -345,7 +360,7 @@ class SolidLeakLargeJpegTest {
                 }
                 val t = SystemClock.elapsedRealtime()
                 val got = through(page)
-                for ((which, ref) in refs) look.report("$name | $e | $path | growth ${SolidPaint.GROW} | against $which", got, through(ref))
+                for ((which, ref) in refs) look.report("$name | $e | $path | growth ${SolidPaint.GROW}", which, got, through(ref))
                 TestReport.line("LEAK   (${SystemClock.elapsedRealtime() - t} ms)")
             }
         }

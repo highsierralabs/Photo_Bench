@@ -63,7 +63,7 @@ class SolidPaintTest {
             }
             return n != 0
         }
-        val far = max(cover.halfWidth, cover.halfHeight) * 1.5 + 20
+        val far = max(cover.halfWidth, cover.halfHeight) * 1.5 + 30
         val px = IntArray(w * h) { i ->
             val x = i % w
             val y = i / w
@@ -95,7 +95,7 @@ class SolidPaintTest {
     @Test
     fun noPixelTheOutlineTouchesKeepsAnythingFromUnderIt() {
         val wrong = ArrayList<String>()
-        for (reach in listOf(0.0, 1.9)) for (cover in shapes()) {
+        for (reach in listOf(0.0, 3.9)) for (cover in shapes()) {
             val what = "${cover.kind} ${cover.halfWidth}x${cover.halfHeight} at ${cover.angle}, reach $reach"
             val before = base(cover, reach)
             assertTrue("$what: nothing is hidden", before.levels[0].px.any { secret(it) > 0 })

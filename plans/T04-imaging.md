@@ -303,6 +303,23 @@ To run it: `node scripts/check-task.mjs T04 --device --on phone3 --class com.hig
 `effects=g100_p50_f1` (g, p, f and a strength), `paths=paint_export_region` or `none`, `side=2040` (the preview `paint` gets),
 `base=2048_2040_1020` (previews the base is made from), `against=seen_never`, `export=jpeg` (else PNG), `turned=1` (stored sideways), `floor=0`.
 
+### Version 1.6, M13.5: the growth at 4, and the large-JPEG measurement as a release check
+
+Ordered 2026-12-23 on the second follow-up's finding: at 3072 x 4096 a growth of 2 leaves the painted base up to 2 levels
+off the page with nothing hidden, 4 leaves nothing. Decided by the orchestrator: `SolidPaint.GROW` = 4. Not a repair of a failed one.
+
+- The product: that constant and its comment, nothing else. `SolidPaintTest`'s far-reaching bases go from 1.9 to 3.9 base px, so the JVM
+  case holds the 4 too; its outward limit follows `GROW` by itself.
+- `SolidLeakLargeJpegTest` gets a verdict: every row against "seen" is equal px for px, no margin on any row. "never" and the floor are
+  still there by argument, printed and not judged. A row that looks at under 100,000 px, or a run that compared nothing, fails.
+- The release set, its default: 3072 x 4096, 3072 x 4080 and 6144 x 8160; red, blue, and white under black; the painted base, and Gaussian 100,
+  Pixelate 50 and Frosted 1 through paint, a region and a PNG export. 90 rows. Still out of the gate (a QUALIFY line there).
+- Seen to fail, in the scratch copy `.tmp/T04/v165/tree` (its `SolidPaintTest` emptied, or the JVM would stop the run first): no Solid in any
+  base; the growth back at 2; and for `CoverPaintTest.leakAgainst`'s lighter half, a white patch under a dark Solid on the 4,000 px page's paint.
+
+To run the release set: `node scripts/check-task.mjs T04 --device --on phone3 --class com.highsierralabs.photobench.imaging.SolidLeakLargeJpegTest --arg pb.leak=1`.
+The arguments are the second follow-up's, with `page` now a list too; `--arg pb.leak.turned=1 --arg pb.leak.page=3072x4096` is the sideways page.
+
 ## 6. Validation and acceptance
 
 Commands (each Gradle call preceded in the same shell call by `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
@@ -818,8 +835,37 @@ Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve re
   - Exports are PNG at every size (3 to 4 s for three at 12 MP, about 9.5 s at 50 MP). Not run: growth 0 and 4 on the sideways pages and on the region, Frosted 100 and Pixelate 100 rows of 6144 x 8160; there Frosted 100 and Pixelate 100 and the sideways page with black or blue hidden; a JPEG export (the argument is there, never used); areas on the 6144 x 8192 page (its base only); a page of 16,384 px.
   - `CoverPaintTest.leakAgainst` now counts a difference of more than the margin either way and prints both directions. The 4,000 px paint row passes with it: 2 to 4 px differ, none darker, the most lighter by 2. No fault was planted for the lighter side alone. Final: `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 66/66 passed", "imaging: device 17/18 passed" and a QUALIFY line for the opt-in case, "CHECK PASS T04" (190 s; 189 before).
 
+- [x] **M13.5 The growth at 4 and the release check, 2026-12-23, 22:27 to 22:52**, role `phone3`. Repairs: none made, none needed. Logs in `.tmp/T04/v167`.
+  - Product: `SolidPaint.GROW` 2.0 to 4.0 and its comment. `SolidPaintTest`: the bases' reach 1.9 to 3.9 (and the box it samples 10 px wider to hold it). No other expectation names the growth; no threshold of an existing case changed, no row added to the gate's case.
+  - **The release set on the tree** (`release-set.log`): 191 s in all, 178 s on the device. Every one of the 90 rows "0 of ... differ", then
+
+    ```
+    LEAK 0 of 90 rows differ from "seen"; took 178 s
+    == check-task T04: 191 s
+      imaging: JVM 66/66 passed
+      imaging: device 1/1 passed
+    CHECK PASS T04
+    ```
+
+  - **Seen to fail**, scratch copy:
+
+    | Planted | Printed |
+    |---|---|
+    | Growth 2, the release set (`growth-2.log`) | "6 of 90 rows are not the page with nothing hidden", CHECK FAIL. All at 3072 x 4096: the painted base, red 952 of 786432 (up 2/2/2 down 1/1/1), blue 568 (up 1/1/2 down 1/1/1); Gaussian 100, red and blue each 204 of 215845 in paint and 865 of 884452 in the export, by 1 level. The other 84 rows equal, the region's and the two photograph sizes' among them |
+    | No Solid in any base, the release set (`no-solids.log`) | "81 of 90 rows", CHECK FAIL: every area row. Red (Pixelate 50, export, 3072 x 4096): 245843 of 884452, up 93/0/0 down 0/157/157. White under black, the same row: up 251/251/251 down 0/0/0. The 9 painted-base rows stay equal: they call `paintedBase` themselves, and this fault is in the caller |
+    | `SolidPaint.painted` paints nothing, the base rows alone (`no-solids-base.log`) | "9 of 9 rows", CHECK FAIL. 3072 x 4096: red 175132 of 786432, up 94/4/5 down 12/160/160; white 169671, up 255/255/255 down 0/0/0 |
+    | Growth 2, `SolidPaintTest` | "386 wrong: CIRCLE 130.0x130.0 at 0.0, reach 3.9: level 0 has 398 px of 30000 with what is hidden, the most 47"; JVM 65/66. So the gate holds the 4 too, by arithmetic |
+    | `CoverPaintTest.leakAgainst`'s lighter half: white under black on grey, 4,000 px, q92, no Solid in any base (`lighter.log`) | the row that is not exact: "page-4000-q92, Frosted 100, paint: 131700 of 131988 px off from with nothing hidden, the worst darker by 0, lighter by 203"; Pixelate 93425 of 197081, lighter by 245; Gaussian 204246 of 204439, lighter by 134. Darker by 0 in all: only the new half sees it |
+
+  - **At 4, the rows not run before**, on the tree, against "seen" and "never" both, 0 px differ in every one: 3072 x 4096 stored sideways (red, blue, white, black; g100, p50, f1; paint, region, export; 36 rows, 86 s); 6144 x 8160 Frosted 100 and Pixelate 100 (red, white; all three ways, and the base; 61 s), its regions (blue, black; g100, p50, f1; 20 s), and sideways (red, white; p50, f1; 73 s).
+  - **The untraced difference**: upright 3072 x 4096, red, Gaussian 100, export: 0 of 884452 (865 at growth 2); paint 0 (204). Sideways: 0 and 0.
+  - **Memory** (`LargeCoverTest`): peak 331.9 MB of 355.6 allowed, as before.
+  - **A drag frame beside a Solid**, median ms, M13.4's final / the second follow-up's / now: the blur dragged, Gaussian 1 5.7 / 5.6 / 5.7, Gaussian 50 4.1 / 4.2 / 4.2, Pixelate 1 3.8 / 3.9 / 3.8, Frosted 1 7.4 / 7.2 / 7.0, Frosted 50 6.2 / 6.6 / 6.1; the Solid dragged 12.6 / 13.1 / 13.8, 9.6 / 11.4 / 12.1, 9.9 / 10.8 / 10.7, 15.2 / 14.6 / 14.5, 13.7 / 13.3 / 13.3; four Frosted 1 beside a large Solid 29.6 / 30.3 / 30.0. Within what runs at growth 2 differ by among themselves (M13.4's follow-up had 15.5, 14.6, 11.6, 16.3, 14.3): no measurable change.
+  - Final (`final.log`): `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 66/66 passed", "imaging: device 17/18 passed", "QUALIFY skipped: ...SolidLeakLargeJpegTest#nothingFromUnderASolidComesOutBesideItOnLargeJpegs (... run only on request (--arg pb.leak=1))", "CHECK PASS T04" (189 s; 190 before). Afterwards only `SolidPaint.GROW`'s comment was reworded; `check-task T04` without a device passed on it. Lease released.
+
 ## 9. Surprises and discoveries
 
+- **A join whose cells are large JPEGs may need more than 4** `[I]`, not tried: a cell the decoder reduces can bring a colour block of up to 4 base px, and the join's two filtered draws reach up to 1 px further each. By what one file showed it would be a level or two of the hidden colour at most, and only just past the growth. (M13.5)
 - **A 3072 x 4080 photograph is not reduced by the decoder**: 2048 / 4080 is just over a half, so the sample is 1 and the app does all the halving. The growth is tightest at a long side of exactly 4,096 px (3072 x 4096): there the decoder halves and a base px is 4 source px, so 2 of them are 8, less than the 16 px a colour block covers. At 6144 x 8160 a base px is 8, so 2 are 16. `[O]` for the reductions, `[I]` for the reason. (M13.4 second follow-up)
 - **An area's own anti-aliased edge shows the page under it**: near a Solid that px carries the file's own trace (up to 3 levels). A comparison of areas has to leave it out. `[O]`
 
@@ -923,6 +969,10 @@ Made while executing (2026-12-17):
 - 2026-12-23 (M13.4 follow-up). **JPEG pages at strength 100 only.** Why: 1 and 50 showed the same (0 as built, all failing under the fault) and cost about 90 s more of the gate.
 - 2026-12-23 (M13.4 second follow-up). **Two pages to compare with, and the painted base beside the areas.** Why: the PNG page alone mixes a leak with the difference between two ways of halving, the bare JPEG alone mixes it with the file's own trace; and a strong effect averages a base px's few levels to under one. Against both, and before the averaging, each can be told.
 
+- 2026-12-23 (M13.5). **The growth is 4 base px, not 2** (the orchestrator's decision; replaces M13.4's entry above). Why: at 3072 x 4096 two were not exactly enough and four were, and an exact rule is one a check can hold. Lost: the Solid's colour reaches a blur beside it from 2 base px further out, 0.4% of a 1,024 px long side in all.
+- 2026-12-23 (M13.5). **The release check has no margin on any row.** Why: all 90 are equal at 4, though a JPEG is halved by its decoder and "seen" by the app (these pages are flat beside the Solids); the differences growth 2 leaves are of 1 and 2 levels, so any margin would hide them. "never" is not judged: it carries the file's own trace too.
+- 2026-12-23 (M13.5). **The sideways page is not in the release set.** Why: at growth 2 no area row of it differed, so it holds nothing the upright one does not; 86 s more. It is two arguments away.
+
 ## 11. Contract change requests
 
 Version 1.6: none. `CoverGeometry`, `CoverScale` and `Limits` gave all that was needed. M13.3 needs no number moved either; two texts elsewhere now say less than is true: the KDoc of `CoverEffect.Frosted` (`Cover.kt`, "each showing the picture a fixed pseudo-random step away": the softened picture) and `architecture.md` §15.2 ("each cell takes the average of a cell a fixed pseudo-random step away") with §5's row for Frosted (add: from a copy softened by 0.75 of that distance).
@@ -968,5 +1018,7 @@ Fixes before review (2026-12-17): F-1 done (Progress). Not verified: the edited-
 **Version 1.6, M13.4 follow-up (2026-12-23).** The leak case now covers strengths 1, 50 and 100 and JPEG pages of 900 to 4,000 px at quality 92 and 50; no row leaks. Not verified: a real photograph; hidden colour (the hidden patch is black, so the encoder's coarser colour blocks are not tried); a JPEG over 4,096 px, where the export's and the region's own base is decoded reduced too (only paint was tried on such a decode, at 1/2, not 1/4 or 1/8); a join of JPEGs; HEIC and WebP; a JPEG stored on its side; the phone.
 
 **Version 1.6, M13.4 second follow-up (2026-12-23).** Measured: on JPEGs of 3072 x 4080, 3072 x 4096 and 6144 x 8160 with red, blue, white or black hidden, nothing beside a Solid is more than 1 level from the page with nothing hidden, in either direction, where the file's own px beside the Solid are up to 11 levels off at 4 to 8 px (black, white) and 19 (colour). Growth 2 is not quite enough to make the 4,096 px page's base equal (2 levels at most); 4 is, everywhere tried. Whether those 2 levels are hidden colour or the two ways of halving is not separated; in the areas, where blue differs from "seen" by 1 level it equals the bare page exactly, so there it is not the hidden colour. At 6144 x 8160 every area row equals the bare page exactly even at growth 0. Not verified: a real photograph (these pages are flat, so nothing masks or adds to a trace); a page of 16,384 px (1/8 on the app's own path); other qualities than 92; 4:4:4 files; HEIC; the phone's decoder; a join of large JPEGs.
+
+**Version 1.6, M13.5 (2026-12-23).** Done: the growth is 4 base px, and `SolidLeakLargeJpegTest` is a release check that fails at 2, and with the Solids left out in both directions. Every row run at 4 is exactly equal. Not verified: a join of large JPEGs (see Surprises); a real photograph; other qualities than 92, 4:4:4 files, HEIC; a page of 16,384 px; the phone, its decoder and its frames; the look of the slightly wider rim of the Solid's colour (no still was taken for this change).
 
 Retrospective: building the measurement into the real export first paid off: the first full run showed the encoder's buffer, which the prototype could not have shown (its 37 MP case peaks in the draw). Planting the faults together was quick and every message was specific; one fault (source kept through the encode) was invisible to the planned peak bound, which is why the encode-time check exists.
