@@ -1,7 +1,7 @@
 ---
 id: T15-blur
 title: The blur tool
-status: draft        # draft | ready | in-progress | blocked | done | abandoned
+status: done
 depends_on: [T00, T04, T13]
 owns:
   - plans/T15-blur.md
@@ -122,6 +122,25 @@ showed it (BL-2, BL-3, BL-4: the probes of `architecture.md` §15.4); the frame 
 and of a Strength slide on the emulator are recorded. Each new device case is seen to fail once on a
 broken copy of what it checks; the table of those faults goes in this plan.
 
+### The executor's detail (2026-12-23, before the first line of code)
+
+Files, all in `com.highsierralabs.photobench.feature.blur`: `BlurState.kt` (the saveable values, their codec, the
+last style of the process), `BlurGeometry.kt` (pure: sizes, lengths, screen angles through the host's matrix, the clip of
+a drawn outline to the picture, the rotate handle's place), `BlurInteraction.kt` (the state machine over `ToolHost`, no
+Compose UI in it, so JVM tests drive it with a fake host), `BlurTool.kt` (the tool, overlay and controls). The debug
+host and device cases sit in `androidTest`, on `FakeImaging` for M1 to M3 and on the real `imaging` from M4.
+
+What one finger does (the handle is asked first, then the selected area, then the rest):
+
+| Down on | Tap | Drag |
+|---|---|---|
+| the rotate handle (24 dp) | nothing; a lift 2 dp or more away turns by that little drag | turns, frame by frame, one step on release |
+| the selected area (its outline, 12 dp round it, at least 24 dp round its centre) | stays selected; if another area lies on top there, that one is selected | moves |
+| another area | selects it, the topmost first (`CoverGeometry.paintOrder` reversed) | Freehand: draws. A shape: the viewport's |
+| anywhere else | a shape: placed and selected, also while another area is selected. Freehand: lets the selection go | Freehand: draws. A shape: the viewport's |
+
+A second finger or a system cancel drops the proposal or the half-drawn outline and leaves the selection as it was.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T15` and `node scripts/check-task.mjs T15 --device --on <role>` exit 0.
@@ -142,17 +161,105 @@ the emulator back; run it whenever you stop looking. A held gesture always sends
 
 ## 8. Progress
 
-- [ ] M1 the gestures
-- [ ] M2 the controls
-- [ ] M3 state and edges
-- [ ] M4 on the real painter
+Started 2026-12-23 17:58, M4 finished 18:30 the same evening. T13's icons and palette were committed before the controls were
+written, so no placeholder was ever used.
 
-Failed repairs to any one behaviour: none yet.
+- [x] M1 the gestures (2026-12-23)
+- [x] M2 the controls (2026-12-23)
+- [x] M3 state and edges (2026-12-23)
+- [x] M4 on the real painter (2026-12-23), after T04 M13 (`adb2ad7`)
+
+Failed repairs to any one behaviour: none.
+
+**Checks.** `node scripts/check-task.mjs T15 --device --on phone2`: CHECK PASS, JVM 21/21, device 5/5, about 95 s.
+The JVM cases drive the state machine over the real `EditSession` (placing, drawing, the clip at the picture's edge,
+selecting topmost with Solid first, moving, staying in reach, turning on a plain, a flipped and a quarter-turned picture,
+the wrap at 180 degrees, the short turn, the handle always in sight, the sliders, last used, delete, undo, finishPending,
+the Bundle).
+
+**Device cases** (real `imaging`; "saved" reads the exported PNG) and the faults they were seen to fail on. Fault A was planted
+in the tool. Fault B stands in for a wrong export with a right screen: `imaging` is not this task's to break, so it was
+planted in the test's own `saved()` (every Solid 300 px off, every other effect turned into Gaussian 50). All restored, compared
+with the originals (A) and run again: 5/5.
+
+| Case | Checks | Fault A and what it printed | Fault B |
+|---|---|---|---|
+| `BlurPlaceTest.anOutlineCoversWhatItWentRound` (BL-2) | a drag round a patch, screen and saved; a tiny drag; a second finger on a half-drawn outline | a second finger ends the outline as a lift does: "a pinch added an area" | "saved, inside, eighth 3: expected FF000000, saw FF808080" |
+| `BlurPlaceTest.eachShapeIsPlacedByATap` (BL-3) | five shapes, plain and on a turned, straightened, cropped picture: a probe in and out, screen and saved; Length | a new shape upright on the source, not the screen: "OVAL, geometry turned, inside" | "CIRCLE, geometry none, saved, inside" |
+| `BlurEditTest.anAreaIsSelectedMovedSizedTurnedAndDeleted` (BL-4) | on a flipped picture: one step each, the snap, clockwise is clockwise, saved, Delete, Undo | the turn assumes clockwise is positive: "expected 30.0 but was 330.0" | "saved, towards its end" |
+| `BlurEditTest.theEffectControlsChangeTheAreaAndTheNextOne` (BL-5, BL-7's line) | each control, one step; the next area inherits; saved contrast over stripes | what a selected area was given is not remembered: "the next area" | "Pixelate left the file as Gaussian had it" |
+| `BlurEditTest.theStateOutlivesARecreateAndNoSelectionOutlivesItsArea` (BL-8's part) | recreate; recreate under a held drag; Undo and Reset | the state is not saved: kind and selection came back as the defaults | not applicable |
+
+Contrast (standard deviation, 127.5 bare) in the saved file over black and white stripes 1/40 of the long side wide: Gaussian
+50, 4.4; Pixelate 50, 80.7; Pixelate 85, 15.9.
+
+**Looked at** (phone2, opened as pictures). Portrait light: the six kinds with icon and name, four effects, Strength,
+the caution on one line, the hint; with an area selected Delete and Done take the kinds' place, Size and Length or a hint
+follow, and the picture does not move. Solid: nine colours on one line. Portrait dark on a turned picture: a half-drawn
+outline is a solid white line with its closing line dashed; lifted, it is dashed all round with the handle above.
+Landscape light and dark: every row is in sight beside the picture without scrolling (the stand-in host has no tool rail);
+the nine colours fit one line there too, because the row uses the panel's whole 360 dp; the caution wraps to two lines.
+Zoomed 6 times on a bar larger than the viewport: the handle moved to the side in sight. Every effect over stripes and
+over the card. Gestures by injected input: an outline begun 3 px from the left edge was drawn and cut at the picture's edge,
+the back gesture did not take it; an area dragged off the left edge stopped with its centre on it; an outline flicked in
+120 ms; a drag there and back, which showed "Nothing was enclosed, so nothing was added."
+
+**Frame times** on the emulator (software GL, 12 MP card, debug build, `dumpsys gfxinfo`; median, 95th percentile):
+dragging a default circle 34 and 53 ms; Strength 27 and 34; Size 38 and 53; dragging a circle 73% of the long side across
+34 and 53. That is what a repaint of the picture alone costs there (26 to 38 ms, AGENTS.md), so it says nothing about PF-3 on
+a phone. The first area placed after a cold start gave one frame in the 450 ms bucket and one in the 150 ms bucket: longer
+than T04's 40 to 73 ms for the painter's part; the rest was not split up (first use of the selected-state controls and
+code not yet compiled are likely, not shown).
+
+**Not verified:** the tablet (that emulator was not running, and it was not this task's to start); a real finger; a phone's
+frame times; TalkBack; a large font size; a 50 MP picture through this host.
+
+### As built: test tags for T10
+
+`pb.blur.kind.<freehand|circle|oval|square|bar|star>`, `pb.blur.effect.<gaussian|pixelate|frosted|solid>`,
+`pb.blur.strength`, `pb.blur.size`, `pb.blur.length` (sliders; Length only for a selected oval or bar), `pb.blur.colour.<0..8>`
+(`CoverPalette`'s order), `pb.blur.delete`, `pb.blur.done`, `pb.blur.caution`, `pb.blur.hint`, and over the picture
+`pb.blur.selection` (the selected area's bounds), `pb.blur.rotateHandle` (48 dp, centred on the knob), `pb.blur.notice`. They are
+`BlurTags` in `BlurTool.kt`, public. The kinds are on the panel only while nothing is selected: press Done first. Freehand
+and Gaussian 50 are the start; the kind and the style last used are kept for the process, so a case that needs a certain
+one must choose it. A tap needs no wait, but a drag that must be a drag has to pass 8 dp.
 
 ## 9. Surprises and discoveries
 
+- A picture-in-place panel needs every state one height: the kinds' row and Delete/Done are one 56 dp slot, and Length's slot
+  holds a hint for the kinds that have no length. `ColourRow` keeps nine colours on one line only at 360 dp of its own
+  width, so it is the one row without side padding.
+- A host that outlives the tool's session (a recreate) keeps its proposal. The session therefore calls `finishPending` when
+  it leaves the composition: a drag is dropped, a slider's value is kept.
+- Lifting after fast moves can leave a spike of a few px at the end of an outline: the last resampled move overshoots
+  and the release comes back. Harmless; not smoothed.
+- `Fixtures.large8160x6120Jpeg()` needs an instrumentation, so a debug host started by `device.mjs host` cannot use it.
+- `device.mjs host --no-build` often printed "QUALIFY no PB_HOST ready line within 20 s" although the host was up and
+  usable each time. Cause not looked into.
+
 ## 10. Decision log
+
+- **2026-12-23. A new Bar is half the picture's short side long** (an eighth across, length 4), not a quarter across:
+  §5's share read literally made it as long as the whole side. The other shapes keep §5's quarter.
+- **2026-12-23. A new shape's size is a share of the part of the picture in sight,** not of the whole. At fit the two are the
+  same; zoomed in on a number plate, a quarter of the whole picture would fill the screen. Still at least the slider's 2%.
+- **2026-12-23. A tap elsewhere places another shape even while one is selected,** as BL-3 and §15.2 are worded (Markup
+  only lets go there). Several faces are then one tap each; Done lets go without placing.
+- **2026-12-23. With an area selected, Delete and Done stand where the kinds were,** as in Markup. With none selected, Size
+  and Length are not offered (a new shape starts at the default size); effect, strength and colour are.
+- **2026-12-23. New shapes are placed upright on the screen,** whatever turn, flip or straighten the picture has; turns and the
+  snap are judged on the screen as well, through the host's matrix.
+- **2026-12-23. An outline is cut to the picture's edge** when it closes, so a finger may go round a corner of the picture from
+  outside. What it covers does not change; its centre, for Size and the turn, is then that of the part on the picture.
+- **2026-12-23. The Size and Length sliders are even by ratio,** so small sizes can be set as finely as large ones.
+- **2026-12-23. The kind, like the style, is kept for the process,** beyond what BL-5 asks.
 
 ## 11. Contract change requests
 
+None.
+
 ## 12. Outcomes and retrospective
+
+BL-2 to BL-5 and the tool's part of BL-6 to BL-8 are built and checked as the table says, on the emulator, through injected
+input. What stands open is under "Not verified" in Progress. The tool is not in the app yet: T10 adds `blurTool()` to the
+editor's list.

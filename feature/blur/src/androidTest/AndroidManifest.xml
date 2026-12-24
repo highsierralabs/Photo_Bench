@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- T15's debug host: the blur tool in testing-ui's stand-in host.
+             Started by node scripts/device.mjs host T15 (module feature/blur). -->
+        <activity
+            android:name="com.highsierralabs.photobench.feature.blur.DebugHostActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.PhotoBench" />
+    </application>
+
+</manifest>
