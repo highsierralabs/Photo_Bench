@@ -1095,6 +1095,66 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   channel, with the growth at 0, 2 and 4, and beside the trace the file itself carries in its
   visible pixels (a JPEG's own blocks mix what is hidden into what is seen beside it, whatever
   an app does). Active so far: 4 h 10 min.
+- 21:32, T04's large-JPEG measurement started (Opus; alone in the tree; `phone3`; test files
+  only; 60 minutes at most; the brief gives the order that matters if the time runs out,
+  first a 3072 x 4080 JPEG with hidden content in a saturated colour through the export).
+- 21:32 to 21:33, **candidate 3**: a release build of `6f2aa38` (nothing uncommitted; the
+  product code last changed in `218474d`, `7aab08e`, `4d53bca`), kept in `stranger-6/` as
+  `photo-bench-1.6.0-candidate-3.apk` (3,614,883 bytes, SHA-256 `bc8df8d4...9a53e`); its
+  resources hold the new hint "Tap away to let go" and candidate 2's do not. Installed over
+  candidate 2 on `phone4` (the update time moved from 20:56 to 21:33). An intermediate build,
+  not the candidate for the operator: polish, and possibly the measurement, change the
+  product again. (The build command also printed "main code at: 7e28076", from a path
+  pattern of the orchestrator's that did not match the nested modules; that line is wrong
+  and was not used.)
+- 21:34 to 21:42, **the stranger's four sessions run on candidate 3** (`cand3-sessions.log` in
+  `stranger-6/`; twelve saves, no error text, though what the driver prints on a missed tap
+  was guessed at, not known).
+  - *Session 1* (a freehand Solid): inside, 14,400 of 14,400 black; the changed pixels in the
+    expected box [752,870,880,1127]; no text or Exif part.
+  - *Session 2* (a Gaussian bar): placed 272 x 68 on screen; moved by (+60, +100); turned;
+    back to level in the same box; snapped to 90 degrees, 68 x 272; the file's changed box
+    [591,927,726,1467] is that last box by the script's own rule. Its check is where pixels
+    changed, not what the blur holds.
+  - *Session 3* (a Solid and an overlapping blur): its three files are pixel for pixel those
+    of candidate 2 (`img.mjs diff`: 0 each), so the figures measured on candidate 2 at 21:01
+    hold for candidate 3.
+  - *Session 4* (a Solid square through Rotate right, a flip, a 4:3 crop, 50%, four Undos, four
+    Redos, Reset): the three history files differ from the expected ones by 0 px; after the
+    crop and resize one square of 134 px. After the turn the count of exactly yellow pixels
+    fell from 269 x 270 to 269 x 269, which the orchestrator first called a lost row. The edge
+    pixels say otherwise: before, the square is 270 x 270 with a blended pixel on its left and
+    right edges; after, the column in question is there at `250,215,52` against `253,216,53`
+    and the far side has about 1% of it: the edges lie within a few hundredths of a pixel of
+    an exact turn. Whether that is new was not established (no output of this session from
+    candidate 1 was kept).
+  **A claim corrected:** before reading them the orchestrator told the operator that session 4
+  "exercises exactly" the leak repair's caching. It places a Solid alone, and a Solid has no
+  tile. Of the four, only session 3 touches the repair, and it is one arrangement that does
+  not change.
+- 21:43 to 21:45, **a fifth session, the orchestrator's own** (`session-5.sh` in `stranger-6/`,
+  `cand3-session5.log`): a blue Solid over the black block, a Gaussian circle at strength 99
+  over its left edge, saved; the Solid dragged (+300, +500) on screen, which is 595 and 991 px
+  in the file, beyond the blur's reach, saved; Undo, saved; Redo, saved. Why: nothing in the
+  four moves a Solid beside a blur and saves, which is where a tile kept past a change to a
+  Solid would show. The first design of it (only that Undo gives the first file back and Redo
+  the second) was dropped as the test that matters, because a blur that ignored the Solids
+  would put the same stale tile in all four files and both would still be equal; it is kept
+  as a check of the history alone. The check that matters reads the file after the move, in a
+  rectangle inside the circle and inside the Solid's old place ([95,330,150,430], 5,500 px):
+  before the move, 5,500 of 5,500 a mix of white and the Solid's blue (the control); **after,
+  0**, at a tolerance of 12 levels and again at 40; over the whole strip [90,250,190,514], 0
+  of 26,400 (the 5,192 pure black there lie in the strip's corners, top and bottom, outside
+  the circle, where the uncovered picture is black: read from the band counts, not from the
+  circle's measured outline). What is there instead is grey with a green cast (commonest
+  `143,154,143`), blue within a level of red: the green block beside the black one is
+  uncovered too and within reach; the orchestrator had predicted neutral grey and forgotten
+  it. Undo and Redo: 0 px each. And the first save is pixel for pixel session 3's Gaussian
+  save, which reached the same arrangement after the circle had been Frosted and saved.
+  **Not shown by session 5:** that its check catches a stale tile in an app that has the
+  fault (none was built; T04's painter-level case was shown that with the old key planted);
+  a Solid resized, turned, recoloured or deleted, and the other two effects, in the app.
+  Active so far: 4 h 26 min.
 
 ## Design changes
 
