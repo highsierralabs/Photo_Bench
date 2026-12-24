@@ -1305,6 +1305,70 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     fault every case passes comes back as a finding. Why now and not after polish: it tests
     the checks, which polish may not loosen, and the copy is of the committed tree.
   Active so far: 5 h 42 min.
+- 00:26 on 2026-12-24 (the clock read 00:26:35): **polish committed, seven commits `fa2a252`
+  to `5157ad1`, one per owner; the planted-fault pass in; two check repairs started.**
+  - **Polish (T11)** reported at 00:14 (its clock: 23:00:47 to 00:14, 73 min). What it
+    changed, by its report and read by the orchestrator in the diff: the panel's rows tighter
+    beside the picture in a window under 480 dp high, so that in phone landscape with a Bar
+    and Solid every row through Length is in view (seen by the orchestrator on its still
+    `final/bar-solid-l.png`: tools, Delete and Done, the four effects, nine colours inside the
+    margins, the caution on one line, Size, Length); the colour row's margins (`ColourRow`
+    takes an optional narrowest cell, 40 dp unless asked; Blur asks 36); hints for Oval and
+    Bar and "Tap an area to select it"; Size shown as 1 to 100; **the weakest Gaussian from
+    0.8% to 1.2% of the long side and the weakest Pixelate from 1.2% to 1.6%** (`Limits`;
+    the strongest ends and Frosted unchanged; by the formula no setting hides less); the Blur
+    icon an outline; the editor's first hint and the home screen name blur; button names stop
+    growing at a font scale of 1.05 and 1.3 so that none is cut.
+    Seen by the orchestrator on its stills of the release build: at Gaussian 3 on the page
+    with a 72 px card number the covered digits are grey smudges and none can be read
+    (`final/page-g1.png`; the still is at strength 3, not 1); at Gaussian 48 a smooth grey
+    (`final/page-g50.png`); the first view with the new hint (`final/first-p.png`).
+    The orchestrator's own run of every module it touched, on `phone3`, 00:14:57 to 00:25:51
+    (`.tmp/RUN/v16/polish-own.log`): T00 JVM 94/94; T13 JVM 72/72, device 9/10 (one bench
+    skipped by design) and 1/1; T04 JVM 66/66, device 17/18 (the opt-in class skipped by
+    name); T15 JVM 23/23, device 5/5; T05 JVM 76/76, device 23/23; T10's
+    `BlurThroughTheAppTest` JVM 29/29, device 3/3; each CHECK PASS. Not run by the
+    orchestrator: T10's other 24 device cases (polish ran them, 27/27, before its last change
+    to `Limits`); the whole gate.
+    **A check's input was changed after it failed, and it is accepted:**
+    `CoverGridTest.gaussianKeepsTheMeanAndSpreadsMoreWithStrength` took 8 px stripes; at the
+    new weakest strength those are flat already (sigma 9.6 px on its 800 px picture), so
+    "spreads more with strength" had nothing left to tell apart, and it now takes 20 px
+    stripes. Its assertions are untouched.
+    **What that failure showed, and what is done about it: nothing in the product.** The
+    message was "spread 1.656 at 50, 1.034 before": at strength 50 a Gaussian over 8 px
+    stripes of 20 and 220 keeps a ripple of about 1.7 levels' spread. Polish traced it to
+    `CoverGrid.sample` taking two samples a cell, so that a fine regular pattern aliases into a
+    slow one, up to 9.2 of 200 levels by a one-dimensional copy of the arithmetic, and infers
+    it was there before polish (not run on the old build). T04's BL-7 case reads it too ("the
+    stripes show through their blur": 1 off before, 3 of 8 allowed now, 11 at a trial of
+    1.4%, which is why polish settled on 1.2%). Left as a known limit: the ripple is far
+    wider than a stripe and carries no shape of what is covered (inferred from the arithmetic,
+    not measured on a picture); it needs full-contrast stripes at an exact pitch; and the
+    stills of text under Gaussian show none. On the list for the operator.
+    Polish's own incidents, minor: about 4 min lost to its own lease; a scripted swipe sent
+    the app Home and it stopped one check it had just started; one run void for a class name
+    that does not exist. Left by it, with reasons: the picture's size changing between tools,
+    the tool row at a font scale of 2.0, and Grid below the fold in phone landscape (taste);
+    the long first frame (measured once on the release build: one frame in the 350 ms
+    bucket; the painter is not polish's).
+  - **The planted-fault pass** reported at 00:18 (its clock: 23:03:35 to 00:18:31, 75 min),
+    all in its copy on `phone2`; the copy unchanged passed T04, T15 and T10 first; all 245
+    `src/main` files equal to the originals by hash at the end and a last T04 run green. Six
+    faults caught, **two passed every case run, and one was caught only by an accident**; the
+    table is under "Planted faults". It saw no defect in the unchanged product. Its figure for
+    T10's whole device run alone on `phone2`: 1,133 s, with polish and the orchestrator's
+    checks loading the PC; if the gate's is near that, the 20 minutes do not hold.
+  - **The gaps are closed as checks, not left as limits**, because each is a way a statement
+    this release makes could be false unseen: started at 00:26, in parallel, T04 M13.6 (Opus,
+    `phone3`: rows in two existing cases for a freehand outline that winds twice, and for a
+    Solid beside a blur on a sideways file, a mirrored file and a flipped and turned
+    document; no new case, the device run to stay within about 10 s) and T05 M14.2 (Sonnet,
+    no emulator: JVM cases driving the real `EditorStateHolder` with areas through Undo, Redo
+    and Reset). Each new row must fail on its fault, planted in a scratch copy only. No
+    product file changes in either.
+  `architecture.md` §5 brought up to the new weakest strengths; 0 agreed rows changed.
+  Active so far: 7 h 05 min.
 
 ## Design changes
 
@@ -1675,6 +1739,27 @@ passed (nothing upstream writes metadata on these devices): closed by a JVM case
 names the binding. Each executor also saw every one of its device cases fail once on a
 fault of its own (their plans' Progress sections list them).
 
+### Version 1.6 (DC-07)
+
+The pass for the blur tool's paths: an agent (Opus) that wrote none of the code or the
+checks, in a copy of commit `d12bfc2` inside the ignored scratch folder, on `phone2`;
+2026-12-23 23:03 to 2026-12-24 00:18. The unchanged copy passed T04 (JVM 66/66, device
+17/18 with the opt-in class skipped), T15 (23/23, 5/5) and T10 (29/29, 27/27, both external
+checks) first. Each fault alone; T04's and T15's checks run for each of 1 to 7; for 7 and 8
+the app's `BlurThroughTheAppTest` only (3 cases), and `restore-v11` for 8. Of §15.4's eight,
+the authors had planted six themselves before this (T04 five, T10 one: their plans).
+
+| # | Commitment and path | Fault | What happened | Leaves unshown |
+|---|---|---|---|---|
+| 1 | BL-2, BL-7: a freehand area | The painter fills a freehand outline by the even-odd rule | **Every case passed** (no painted outline overlaps itself; on a simple loop both rules agree) | Being closed: a twice-wound outline in `coveredMeansCovered` (T04 M13.6) |
+| 2 | BL-4: a turned shape | The painter ignores an area's angle | Caught by 2 imaging and 2 blur device cases | |
+| 3 | BL-3: Length | An oval and a bar painted with equal sides | Caught by 4 imaging and 2 blur device cases | |
+| 4 | BL-5: a Solid's colour | Every Solid painted black | Caught by 2 imaging cases and 1 blur case | |
+| 5 | BL-6, ED-7: Preview and the loupe | `renderRegion` leaves the areas out | Caught by 3 imaging cases; the blur tool's cases passed | No case of the tool or the app reads a Preview region with an area |
+| 6 | BL-7 on a flipped or turned picture | The Solids painted into a tile's source through the document's flip and turns | Caught by one imaging case, **by accident** (a tile kept from another document of the same case). The same mistake with the wrong map in the store's key (6c), and one where the map ignores a file's stored orientation (6b): **every case of `CoverPaintTest` passed** (the rows beside a Solid use upright, unedited pictures) | Being closed: rows for a sideways file, a mirrored file and a flipped and turned document (T04 M13.6). No leak was measured under 6, 6b or 6c: the product has no such path as it stands |
+| 7 | BL-1, BL-7 on a join | A join's export leaves the areas out | Caught by 2 imaging cases; the app's three cases passed (its join case places an area and never saves it) | The app's other 24 cases were not run on it; `restore-v11` saves a join with areas but compares before with after only |
+| 8 | ED-6, BL-4: Undo with areas | In the editor's holder, the step Undo returns to keeps an added area | **Every case run passed** (no app case undoes an added area; the tool's Undo cases use a stand-in host) | Being closed: JVM cases driving the real `EditorStateHolder` (T05 M14.2). Not run on it: the app's other 24 cases, T04, T15 |
+
 ## Decisions made for the operator
 
 Calls that did not touch what was agreed but that the operator might still have wanted a
@@ -1782,6 +1867,22 @@ the design itself are in DC-07's summary, which they approved).
   of a hidden saturated colour, as the single 4,096 px page did at a margin of 2. Left as a
   known limit and not chased: the Solid itself hides exactly, and a level or two is far under
   what the file's visible pixels carry. The reviewer is pointed at this path.
+- **The weakest Gaussian and the weakest Pixelate were made stronger in polish** (a blur
+  radius of 1.2% of the long side where it was 0.8%; blocks of 1.6% where 1.2%), because at
+  the old weakest Gaussian a bold 72 px card number could still be read. The slider's other
+  end is where it was. Cost: the lightest touch of blur is less light.
+- **A faint slow ripple can show in a Gaussian over fine, regular, high-contrast stripes**
+  (a few levels of 255 at some strengths; found by polish from a test's output, sized by
+  arithmetic and not on a photograph). Left as a known limit and not repaired before the
+  review: it shows nothing of what is covered, and the repair is in the code every blur runs
+  through, late in the run.
+- **Size reads 1 to 100** (the slider's place) where it read a percentage of the picture
+  that explained nothing to the stranger; the home screen and the editor's first hint name
+  blur; the colour swatches in the Blur panel are 36 dp wide where they must be to fit.
+- **Three gaps the planted-fault pass found are being closed as checks before the review**
+  (a twice-wound freehand outline; a Solid beside a blur on a sideways, mirrored or turned
+  picture; Undo of an added area through the real editor history), at a cost of about half
+  an hour, and not written down as limits.
 
 ## Incidents
 
