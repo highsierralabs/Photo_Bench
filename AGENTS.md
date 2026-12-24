@@ -580,6 +580,24 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - **Scripted sessions that tap the picture at fixed screen places** break when a panel's height changes: the picture's
   slot moves and every tap lands elsewhere in the file. Read their results by where the areas landed, not by the
   rectangles written before the change `[O: the orchestrator, 2026-12-24]`.
+- **A bare `Paint()` is anti-aliased from Android 12 and not before.** Say `isAntiAlias` outright wherever it matters: a
+  "whole pixel" pass drawn with a bare `Paint()` was smooth, and a test page drawn with one put its black a little past
+  the outline it was meant to stop at `[O: T04 M13.7; the default is from the platform source, not measured across versions]`.
+- **A Solid is drawn twice: smooth, then in whole pixels (not anti-aliased), last** (`CoverPainter.drawSolid`, review
+  round 1). One anti-aliased path each left the picture showing in the pixels where two Solids overlap slightly; a pixel
+  whose centre is inside any Solid now holds a Solid's colour exactly. The whole pixels come last because a smooth draw
+  over pixels already in the colour can move them a level `[O: T04 M13.7]`.
+- **In a saved file a Solid also goes outward by the reach of the picture's resampling; on the screen and in a region it
+  does not** (`paintDoc(..., forFile = true)`, from `Exporter` only; `Resampled`/`Resampling` in `Bitmaps.kt`). A picture
+  reduced, enlarged, straightened or joined is resampled before the Solid is painted, so the pixel or two beside the
+  Solid already hold an average of what is under its edge (measured on lossless pages: up to 171 levels, 1.7 px out, at
+  150%); grown, the saved PNG equals the page with nothing hidden, px for px. **Never grow it on the screen:** a first
+  version did, the screen's mip-mapped preview made the Solid 4 to 5 screen px larger, and the screen then showed as
+  covered what a full-size file leaves in sight. The screen may show less hidden than the file holds, never more: a row
+  in `CoverPaintTest` holds that direction. A JPEG that its decoder reduces is printed there and not judged: a lossy
+  file's own pixels beside a covered thing already carry it `[O: T04 M13.7; the reviewer's finding 2]`.
+- **Orders to an executor name the paths that matter, not "every path".** The order that put the growth on the screen was
+  the orchestrator's; the executor flagged the look and was right `[O: 2026-12-24]`.
 - The app's whole device run alone took 1,133 s on one emulator while two other agents were building and testing; in
   the gate's three queues the longest queue (app, ui/common, imaging) took 13 min 57 s `[O: 2026-12-24]`.
 
