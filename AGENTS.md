@@ -517,9 +517,24 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - **Inside is non-zero winding.** A freehand outline that crosses itself has no hole, except where two overlapping loops
   run in opposite directions and cancel. A figure of eight's shoelace area is zero: measure by winding `[O: T00]`.
 - **A tile never comes from what happens to be decoded.** Each source is reduced once to a base of at most 1,024 px (a
-  join's always exactly 1,024, because a join's preview size depends on the screen); tiles are keyed by the source and the
-  area's whole value. The export and `renderRegion` make sure of every tile before their own decode and throw on a
-  missing or mismatched one instead of skipping an area: that exception is a defect to report `[O: T04]`.
+  join's always exactly 1,024, because a join's preview size depends on the screen); tiles are keyed by the source, the
+  area's whole value and (since M13.4) every Solid's whole value. The export and `renderRegion` make sure of every tile
+  before their own decode and throw on a missing or mismatched one instead of skipping an area: that exception is a
+  defect to report `[O: T04]`.
+- **What a Solid hides must not feed a blur.** A tile made from the picture alone carried what was under a Solid out past
+  its edge, into any blur within reach (the first 1.6 build: 1,165 pure black pixels in a white margin). Since M13.4 the
+  Solids are painted into a copy of the base before a tile is made: whole reduced pixels, every one an outline comes
+  near and two more outward, never a soft edge (a blended edge pixel is the leak again, one pixel wide), and never into
+  the kept base (`SolidPaint.kt`). Anything new that samples the picture for an effect must sample that painted copy
+  `[O: T04, the stranger's pass]`.
+- **A check written from a design shares the design's blind spot.** BL-7's three cases tested the inside of a Solid and
+  passed on the tree that leaked beside it. When a rule says "X hides Y", write the case for where Y could come out, not
+  only for where X is. And a still of a cover cannot show what is under it: the case's figures on the unrepaired tree do
+  `[O: T04 M13.4]`.
+- **Measuring a blur beside something hidden:** a count of pixels over a small threshold saturates in a soft blur and
+  shows no gradient; count at the size of deviation that matters, by band, and know what else dark is visible within the
+  blur's reach before calling darkening a leak. At strength 99 on a 2,000 px picture every effect reaches about 100 px
+  `[O: the orchestrator, 2026-12-23]`.
 - A blur of a see-through picture is itself see-through, so drawn over the picture it would leave the original visible:
   such a tile replaces what is under it (`PorterDuff.Mode.SRC`), and the canvas must then hold the picture alone `[O: T04]`.
 - An extra dispatcher hop on the caller's side of `renderRegion` broke its cancel-and-bound case: keep the tile step
