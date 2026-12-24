@@ -122,6 +122,14 @@ showed it (BL-2, BL-3, BL-4: the probes of `architecture.md` §15.4); the frame 
 and of a Strength slide on the emulator are recorded. Each new device case is seen to fail once on a
 broken copy of what it checks; the table of those faults goes in this plan.
 
+**M5. A tap away lets go (2026-12-23, after the stranger's pass).** A first-time user tapped empty picture to let go of an
+area and got a second one. With an area selected, a tap away from every area now lets go of it and places nothing,
+whichever kind is chosen; with none selected it places the chosen shape, as before. A tap on an area still selects it, Done
+still lets go, no drag changes. The hint for a selected area says how to let go, in the slot it has. Work: `tap` in
+`BlurInteraction.kt`, one string, the JVM and device cases that placed one shape after another. Proof: JVM cases seen to
+fail on the code before; `check-task` T15 on `phone2`, and T10 on `phone` (its files are not this task's); by hand: place,
+tap away, tap, tap the first, a screenshot of each.
+
 ### The executor's detail (2026-12-23, before the first line of code)
 
 Files, all in `com.highsierralabs.photobench.feature.blur`: `BlurState.kt` (the saveable values, their codec, the
@@ -137,7 +145,7 @@ What one finger does (the handle is asked first, then the selected area, then th
 | the rotate handle (24 dp) | nothing; a lift 2 dp or more away turns by that little drag | turns, frame by frame, one step on release |
 | the selected area (its outline, 12 dp round it, at least 24 dp round its centre) | stays selected; if another area lies on top there, that one is selected | moves |
 | another area | selects it, the topmost first (`CoverGeometry.paintOrder` reversed) | Freehand: draws. A shape: the viewport's |
-| anywhere else | a shape: placed and selected, also while another area is selected. Freehand: lets the selection go | Freehand: draws. A shape: the viewport's |
+| anywhere else | an area is selected: lets it go, places nothing (M5). None is: a shape is placed and selected; Freehand says to draw | Freehand: draws. A shape: the viewport's |
 
 A second finger or a system cancel drops the proposal or the half-drawn outline and leaves the selection as it was.
 
@@ -169,9 +177,25 @@ written, so no placeholder was ever used.
 - [x] M3 state and edges (2026-12-23)
 - [x] M4 on the real painter (2026-12-23), after T04 M13 (`adb2ad7`)
 
+- [x] M5 a tap away lets go (2026-12-23, 21:04 to 21:25)
+
 Failed repairs to any one behaviour: none.
 
-**Checks.** `node scripts/check-task.mjs T15 --device --on phone2`: CHECK PASS, JVM 21/21, device 5/5, about 95 s.
+**M5's evidence.** The new JVM cases on the code before the change, 21/23: `aTapAwayFromEveryAreaLetsGoAndPlacesNothing`
+"CIRCLE at Vec2(x=100.0, y=250.0) expected null, but was:<2>" (its Freehand round, which comes first, passed: Freehand let
+go already); `withNoneSelectedATapAwayPlacesTheNextShape` "CIRCLE: the tap that lets go expected:<[Cover(id=1, ...". Device,
+the same code: `BlurEditTest.theEffectControlsChangeTheAreaAndTheNextOne`, which now lets go by a tap before it places the
+second area, "a tap away from the selected area placed another expected:<1> but was:<2>". After it:
+`check-task T15 --device --on phone2` CHECK PASS, JVM 23/23, device 5/5, 100 s. `check-task T10 --device --on phone`: CHECK PASS,
+JVM 29/29, device 27/27, `restore-v11` and `restore` PASS, 1,022 s; no T10 file needs a change (its cases press Done between two
+placements). That app was built just before the hint got its last wording; the behaviour was the final one.
+By hand on `phone2` (`.tmp/T15/m5-1-placed.png` to `m5-4-first-selected.png`): a Solid circle placed, selected, with its handle;
+a tap away: the circle stays with its thin outline, no handle, the kinds are back, nothing new; the same tap again: a second
+circle there, selected; a tap on the first: it is selected, the second is not. The panel and the picture keep their places
+in all four. The hint, "Drag the area to move it, or its handle to turn it. Tap away to let go.", fits its two lines in
+portrait and in landscape (`m5-5-land.png`, `m5-6-land-away.png`). Oval and Bar show Length in that slot, so no hint there.
+
+**Checks (M4).** `node scripts/check-task.mjs T15 --device --on phone2`: CHECK PASS, JVM 21/21, device 5/5, about 95 s.
 The JVM cases drive the state machine over the real `EditSession` (placing, drawing, the clip at the picture's edge,
 selecting topmost with Solid first, moving, staying in reach, turning on a plain, a flipped and a quarter-turned picture,
 the wrap at 180 degrees, the short turn, the handle always in sight, the sliders, last used, delete, undo, finishPending,
@@ -244,7 +268,13 @@ one must choose it. A tap needs no wait, but a drag that must be a drag has to p
 - **2026-12-23. A new shape's size is a share of the part of the picture in sight,** not of the whole. At fit the two are the
   same; zoomed in on a number plate, a quarter of the whole picture would fill the screen. Still at least the slider's 2%.
 - **2026-12-23. A tap elsewhere places another shape even while one is selected,** as BL-3 and §15.2 are worded (Markup
-  only lets go there). Several faces are then one tap each; Done lets go without placing.
+  only lets go there). Several faces are then one tap each; Done lets go without placing. **Replaced by M5, below.**
+- **2026-12-23 (M5). With an area selected, a tap away from every area lets go of it and places nothing;** with none selected it
+  places the chosen shape. The orchestrator's change, after a first-time user got a second area while trying to let go: one
+  tap must not mean two things by which kind is chosen, and an area nobody asked for, on a picture about to be shared, is
+  the wrong way to err. BL-3 ("with a shape chosen, a tap on the picture places it there") is now read as the tap made with
+  nothing selected, which is when the panel shows the kinds and says "Tap the picture to place the shape". Lost: several
+  faces at one tap each; each further one now costs a tap more. A tap within 12 dp round the selected area still counts as on it.
 - **2026-12-23. With an area selected, Delete and Done stand where the kinds were,** as in Markup. With none selected, Size
   and Length are not offered (a new shape starts at the default size); effect, strength and colour are.
 - **2026-12-23. New shapes are placed upright on the screen,** whatever turn, flip or straighten the picture has; turns and the
@@ -263,3 +293,6 @@ None.
 BL-2 to BL-5 and the tool's part of BL-6 to BL-8 are built and checked as the table says, on the emulator, through injected
 input. What stands open is under "Not verified" in Progress. The tool is not in the app yet: T10 adds `blurTool()` to the
 editor's list.
+
+M5 (after the stranger's pass): a tap away from every area lets go of the selected one and places nothing; evidence under Progress.
+Not verified for M5: a large font size (the hint is cut after two lines), a real finger, dark colours, the tablet.

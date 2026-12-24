@@ -215,11 +215,11 @@ internal class BlurInteraction(
         areaAt(at)?.let { select(it.id); return }
         if (onSelected(at)) return
         smallAreaNear(at)?.let { select(it.id); return }
-        val on = pictureOnScreen().has(at)
+        // Away from every area: with one selected the tap only lets go of it, whichever kind is chosen; the next one places.
         when {
-            state.kind == CoverKind.FREEHAND -> if (selectedCover() != null) deselect() else if (on) say(BlurNotice.DRAW_ROUND)
-            on -> place(at)
-            else -> deselect()
+            selectedCover() != null || !pictureOnScreen().has(at) -> deselect()
+            state.kind == CoverKind.FREEHAND -> say(BlurNotice.DRAW_ROUND)
+            else -> place(at)
         }
     }
 

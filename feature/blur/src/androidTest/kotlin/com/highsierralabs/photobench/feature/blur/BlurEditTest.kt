@@ -131,6 +131,10 @@ class BlurEditTest {
             TestReport.line("T15 effects: contrast (sd) in the saved file, bare $bare, Gaussian 50 %.1f, Pixelate 50 %.1f, Pixelate $strong %.1f".format(gaussian, pixelate, stronger))
             d.press(BlurTags.effect(EffectKind.FROSTED))
             assertEquals(CoverEffect.Frosted(strong), effect())
+            // With an area selected, a tap away from every area lets go of it and places nothing; the next one places.
+            d.tap(d.at(0.75, 0.3))
+            assertEquals("a tap away from the selected area placed another", 1, d.covers.size)
+            assertNull(d.selected)
             d.tap(d.at(0.75, 0.3))
             assertEquals("the next area", CoverEffect.Frosted(strong), effect(1))
             d.press(BlurTags.effect(EffectKind.SOLID))
@@ -139,6 +143,7 @@ class BlurEditTest {
             assertEquals(CoverEffect.Solid(CoverPalette[3]), effect(1))
             Dev.assertColour("the picked colour, saved", CoverPalette[3], d.savedColours(listOf(d.at(0.75, 0.3))).single(), 0)
             Dev.assertColour("the picked colour", CoverPalette[3], d.colour(d.at(0.75, 0.3)))
+            d.press(BlurTags.DONE)
             d.tap(d.at(0.5, 0.75))
             assertEquals("the area after that", CoverEffect.Solid(CoverPalette[3]), effect(2))
             assertEquals("the first is as it was", CoverEffect.Frosted(strong), effect(0))
@@ -156,6 +161,7 @@ class BlurEditTest {
             d.press(BlurTags.kind(CoverKind.STAR))
             d.press(BlurTags.effect(EffectKind.FROSTED))
             d.tap(d.at(0.3, 0.4))
+            d.press(BlurTags.DONE)
             d.tap(d.at(0.7, 0.6))
             val state = d.toolState
             val covers = d.covers

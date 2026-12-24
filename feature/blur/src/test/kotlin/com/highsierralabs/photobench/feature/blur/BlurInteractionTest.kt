@@ -92,13 +92,44 @@ class BlurInteractionTest {
             val across = if (k == CoverKind.BAR) 375.0 else 750.0
             assertEquals("$k", across, 2 * c.halfHeight, 1e-6)
             assertEquals("$k", across * when (k) { CoverKind.OVAL -> 1.5; CoverKind.BAR -> 4.0; else -> 1.0 }, 2 * c.halfWidth, 1e-6)
-            // Another tap elsewhere places another, though the first is selected; off the picture it only lets go.
-            r.tap(100.0, 250.0)
-            assertEquals(2, r.covers.size)
+        }
+    }
+
+    @Test
+    fun aTapAwayFromEveryAreaLetsGoAndPlacesNothing() {
+        for (k in CoverKind.entries) {
+            val r = Rig(CoverKind.CIRCLE)
+            r.tap(540.0, 575.0)
+            r.store.state = r.store.state.copy(kind = k)
+            val before = r.host.committed
+            // On the picture, and beside it.
+            for (at in listOf(Vec2(100.0, 250.0), Vec2(540.0, 100.0))) {
+                r.ix.select(before.covers.single().id)
+                r.tap(at.x, at.y)
+                assertNull("$k at $at", r.store.state.selectedId)
+                assertEquals("$k at $at", before, r.host.committed)
+                assertEquals("$k at $at", 1, r.host.steps)
+                assertNull("$k at $at", r.ix.notice)
+            }
+        }
+    }
+
+    @Test
+    fun withNoneSelectedATapAwayPlacesTheNextShape() {
+        for (k in CoverKind.entries - CoverKind.FREEHAND) {
+            val r = Rig(k)
+            r.tap(540.0, 575.0)
+            val first = r.covers.single()
+            r.tap(100.0, 250.0) // lets go
+            assertEquals("$k: the tap that lets go", listOf(first), r.covers)
+            r.tap(100.0, 250.0) // places
+            assertEquals("$k", 2, r.covers.size)
+            assertEquals("$k", 2, r.host.steps)
             assertEquals(r.covers.last().id, r.store.state.selectedId)
-            r.tap(540.0, 100.0)
-            assertEquals(2, r.covers.size)
-            assertNull(r.store.state.selectedId)
+            // A tap on an area selects it, though another is selected.
+            r.tap(540.0, 575.0)
+            assertEquals("$k", first.id, r.store.state.selectedId)
+            assertEquals("$k", 2, r.host.steps)
         }
     }
 
@@ -378,6 +409,7 @@ class BlurInteractionTest {
         r.ix.setStrength(70); r.ix.setStrength(80); r.ix.sliderFinished()
         assertEquals(CoverEffect.Frosted(80), r.covers[0].effect)
         assertEquals("place, effect, strength", 3, r.host.steps)
+        r.ix.done()
         r.tap(600.0, 300.0)
         assertEquals(CoverEffect.Frosted(80), r.covers[1].effect)
         r.ix.setEffect(EffectKind.SOLID)
