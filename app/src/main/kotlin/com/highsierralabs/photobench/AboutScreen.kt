@@ -66,7 +66,11 @@ fun AboutScreen(onBack: () -> Unit) {
                 horizontalAlignment = Alignment.Start,
             ) {
                 Column(Modifier.widthIn(max = 640.dp)) {
-                    Section(R.string.about_what_heading) { Para(R.string.about_what) }
+                    Section(R.string.about_what_heading) {
+                        Para(R.string.about_what)
+                        // v1.6, BL-7: what the Blur tool is, and that only Solid is sure to hide a thing.
+                        Para(R.string.about_blur)
+                    }
                     Section(R.string.about_privacy_heading) {
                         Para(R.string.about_privacy_network)
                         Para(R.string.about_privacy_sees)

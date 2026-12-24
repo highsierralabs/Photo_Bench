@@ -62,6 +62,7 @@ import com.highsierralabs.photobench.feature.editor.editorOwnTools
 import com.highsierralabs.photobench.feature.join.JoinScreen
 import com.highsierralabs.photobench.feature.join.JoinViewModel
 import com.highsierralabs.photobench.feature.markup.markupTool
+import com.highsierralabs.photobench.feature.blur.blurTool
 import com.highsierralabs.photobench.feature.save.SavePanel
 import com.highsierralabs.photobench.ui.common.ToolPlacement
 import com.highsierralabs.photobench.ui.common.toolPlacement
@@ -102,10 +103,10 @@ object AppTags {
     const val BUSY = "pb.busy"
 }
 
-/** The editor's rail: geometry, markup, resize (T05 §4's order, settled for T10). */
+/** The editor's row of tools: Crop & turn, Markup, Blur (v1.6, BL-1), Resize. */
 private val editorTools by lazy {
     val own = editorOwnTools()
-    own.take(1) + markupTool() + own.drop(1)
+    own.take(1) + markupTool() + blurTool() + own.drop(1)
 }
 
 @OptIn(ExperimentalComposeUiApi::class)

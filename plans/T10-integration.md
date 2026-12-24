@@ -364,6 +364,28 @@ the detail before its first line of code. Needs T00 M16, T04 M13, T05 M14, T13 M
 Proof: `node scripts/check-task.mjs T10 --device`; the app on the emulator at phone portrait and
 landscape, the tool used once by hand through `device.mjs input`, screenshots opened and described.
 
+**The executor's detail (2026-12-23, before the first line of code).** Role `phone`.
+
+- **Wiring.** `AppRoot.kt`: the tool list becomes `own.take(1) + markupTool() + blurTool() + own.drop(1)`. Nothing else in
+  `app/src/main` should have to change: areas are part of `EditDoc`, so the session, the guard and the save carry them.
+- **Help.** "What it does" names blurring; a second paragraph (`about_blur`) says what the tool does and that only Solid is
+  sure to hide a thing. A JVM case (`BlurHelpTest`) holds the text and that the screen shows it.
+- **Device cases** (new `V16Test.kt`, class `BlurThroughTheAppTest`, generated pictures only):
+  - `blurIsInTheRowOnAPictureAndOnAJoin` (BL-1): the four tools in order, left to right, and Blur opens its controls, on
+    one picture and on a join; an area placed on the join is in its document. Fault: the tool left out of the list.
+  - `aSolidAreaIsInTheSavedFile` (the pass through the app; OUT-4): a PNG with every kind of metadata, a Solid square
+    placed by a tap, saved as PNG: inside the outline every pixel is the colour, outside every pixel is the source's,
+    `CleanCheck`. Fault: the save is handed the document without its areas.
+  - `recreateKeepsTwoAreas` (BL-8, 1 of 2): a Solid and a pixelated area, the tool open, saved; `recreate()`: the same
+    history and tool, the same picture on the screen, and a second save with the same pixels. Fault: areas dropped when a
+    session is read back, and an activity that starts afresh from its intent.
+- **The killed process** (BL-8, 2 of 2) goes into the editor part of `checks/restore-v11.mjs`, which already ends in one kill
+  with marks on a join: two areas join the two circles, a save before the kill and one after are compared pixel by pixel,
+  and the session file is asked for its areas. No launch and no kill is added. Fault: areas dropped when a session is
+  read back (planted in `SessionMapping.fromState`, this plan's half of the read).
+- A JVM round trip of a history with areas through `SessionMapping` and the codec.
+- The release build: `:app:assembleRelease` in this task's own build root, its manifest read.
+
 ## 6. Validation and acceptance
 
 Commands (each Gradle call preceded in the same shell call by `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
@@ -905,8 +927,51 @@ planted-fault pass):
   - **The gate failed once on this change, and why.** First run: the app's device run printed 23 passes, then "FAIL no result for ...WysiwygTest#screenAgreesWithTheSavedFile (crash?)", "FAIL timed out", `GATE FAIL`. Not a defect in that case (alone: 1/1 in 56 s): the app's run had reached the 8-minute limit on one module's device run and the new case put it over. The limit is now 12 minutes (T00, D-T00-60) and the new case was trimmed (the stored word, the help screen and the new start once, not twice). `check-task T10 --device --on phone` after both: `app: device 24/24 passed`, `checks/: 2 passed`, `CHECK PASS T10`, the run about 484 s.
   - Not done: the tablet, Android 10, a real phone, TalkBack on the menu (each choice has the radio-button role and a selected state; not listened to). Failed repairs: none.
 
+### Version 1.6 (DC-07), M17: the blur tool in the app (2026-12-23, role phone; start 18:32 by `date`)
+
+- [x] The tree with T00 M16, T13 M18, T05 M14, T04 M13 and T15 together: `check-task T10` passed before any change here.
+- [x] Wiring: `blurTool()` between Markup and Resize (`AppRoot.kt`). Nothing else in the app's logic changed.
+- [x] Help: "What it does" says "blurs or covers parts of it" and has a paragraph on the tool with BL-7's caution.
+- [x] Cases: `V16Test.kt` (three), `BlurHelpTest` and a round trip of areas in `SessionStateMappingTest` (JVM), two areas and
+  two saves in the editor part of `checks/restore-v11.mjs` (`checks/lib/ui.mjs` also reads `checked`).
+- [x] The whole `node scripts/check-task.mjs T10 --device --on phone`, 18:54 to 19:11: `app: JVM 29/29 passed`, `app: device
+  27/27 passed`, `checks/: 2 passed`, `CHECK PASS T10`, 1022 s. Report lines: the tools' centres at x 185, 444, 681, 917 on a
+  picture and on a join; `48400 px inside, 0 not the colour; 1027330 px outside, 0 changed`; after `recreate()` and after
+  the kill, the second file differs from the first by at most 0 of 255.
+- Time: `restore-v11` 216 s (171 to 176 s in the kept gate logs), under the runner's 300 s; `restore` 246 s, unchanged.
+- [x] Release build: `:app:assembleRelease` builds 1.6.0 signed (3,614,863 bytes); R8 needed no rule, `proguard-rules.pro` is
+  unchanged; `checkReleaseManifest`: ok, no failure, no Android permission. Installed on `phone` (the debug package uninstalled
+  first, the release after): the picture saved by hand below shared in, a pixelated circle and a Solid bar placed and saved;
+  the file read back shows both where the screen did, and no crash was logged.
+
+Planted faults (each put back, SHA-256 equal to before, and the whole run above is after them):
+
+| Fault | Where | What failed, and what it printed |
+|---|---|---|
+| Blur left out of the tool list | `AppRoot.kt` | `blurIsInTheRowOnAPictureAndOnAJoin`: nothing tagged as the Blur tool on the screen |
+| The save handed the document without its areas | `AppRoot.kt` | `aSolidAreaIsInTheSavedFile`: "pixels inside the area that are not its colour expected:<0> but was:<48400>" |
+| **Areas dropped when a session is read back** (the one for the orchestrator's count) | `SessionMapping.fromState` | `restore-v11`: "the picture differs from the one before by 63.8", "FAIL editor: the marks and areas after the relaunch are not the ones before the kill"; also `theAreasOfAnEditorFlowRoundTripThroughTheCodec` (JVM) |
+| The activity starts afresh from its intent after `recreate()` | `MainActivity.kt`, `AppViewModel.kt` | `recreateKeepsTwoAreas`: "areas after recreate expected:<2> but was:<0>" |
+
+**Looked at** (the debug app on `phone`, a generated 1200 x 900 picture with a face and a plate of bars, driven through
+`device.mjs input`; stills in `.tmp/T10/v16/look/`). Portrait: the row reads Crop & turn, Markup, Blur, Resize on one line.
+A Bar placed by a tap came up selected with its handle and a Gaussian blur; dragged onto the plate the bars could not be
+told apart; Solid turned it black, the picture did not move between these states. A drag round the face closed into an
+outline; Frosted scattered it into grains, the eyes and mouth still in place as speckle; the handle dragged round turned
+it 60 degrees or so with the outline, and the grain stayed on the face. Preview showed the same two areas with no outline. Landscape:
+the panel sits beside the picture, the four tools in sight; both areas came through the rotation; with an area selected
+Size is the last row in sight and Length is below the fold (the panel scrolls). The save sheet, open in landscape, was
+still open in portrait; it saved a 1,200 x 900 PNG. Help, portrait and landscape: both paragraphs read plainly at the top.
+
+Not verified: a real finger, the phone, the tablet, Android 10 (the new cases are not `@Smoke`), TalkBack; dark and pastel
+in the app (T15 looked at dark in its host). Failed repairs: none.
+
 ## 9. Surprises and discoveries
 
+- 2026-12-23 (M17). `AppViewModel.flowForTest` goes through `SessionMapping.fromState`, so a fault there shows in every device case
+  that asks it for the document, before any restore; the check that fails for the restore itself is the killed process.
+- 2026-12-23 (M17). In `checks/` every `tap(id)` costs a UI dump of some seconds. The first form of the new steps took
+  `restore-v11` to 249 s of its 300; using one dump for several taps where the panel keeps its places brought it to 216 s.
 - 2026-12-18 (M12). `UiObject2.setText("")` on the save sheet's name field left the default in it (the field kept its text);
   the case clears it as a person does instead: a tap, the cursor to the end, one Delete per character `[O]`.
 - 2026-12-18 (M12). UI Automator sees the save field as one node whose strings are its text, the label "File name" and the
@@ -1073,6 +1138,11 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-17 (fixes before review). A-6: the side save panel is drawn by the app over the editor's side panel (same
   width, 360 dp, same rule for when) rather than inside it: the editor's scaffold is T05's and has no slot for it. A tap
   on the picture closes it; the picture cannot be edited while it is open, as under the sheet.
+- 2026-12-23 (M17). **BL-8's killed process is an addition to `restore-v11.mjs`,** not a third script: it already kills an editor
+  with marks on a join, so the areas cost about 42 s and no launch or kill. The two saved files are compared pixel by pixel
+  within 2 levels.
+- 2026-12-23 (M17). **The help says a little more than the tool's line:** "A blur makes a thing hard to read, but it may still
+  be made out. Only Solid is sure to hide it."
 - 2026-12-17 (fixes before review). A-4: a launcher-started instance that is not its task's root gives way to the task
   below; a flow begun by a share is shown, after such a return, as begun at the home (a home route under it, origin
   HOME). Inside the design: one activity, the alias, hand-written navigation; no launch mode or affinity change.
@@ -1099,6 +1169,12 @@ app's own instrumentation is the app's package, while the provider is declared i
 - **Noted for T02 and T00, not a request** [settled: the contract is `MetadataStripper.strip(input: File, output: File, policy)` (T00 §4.2.8), T02 implements it as `FileStripper` (T02 §4), and there is no `MetadataInspector` (T00 D-T00-25)]: T00 §4.2.6 defines `MetadataStripper.strip(ByteArray, policy)` and `MetadataInspector.inspect(ByteArray)`; T02 §4 publishes `Meta.strip(ByteSource, OutputStream, mode)` and `Meta.report`. This task adapts whichever exists; T04's request C-1 asks for the streaming form in the contract.
 
 ## 12. Outcomes and retrospective
+
+### Version 1.6 (M17, 2026-12-23)
+
+The blur tool is in the app, between Markup and Resize, on a picture and on a join; the help names it with BL-7's caution.
+A Solid area placed in the app is in the saved file exactly, and nothing outside it changed; two areas survive a
+`recreate()` and a killed process, and save the same pixels. R8 needed no rule. What was not verified is at the end of M17's Progress.
 
 ### Version 1.3 review repairs (M13, 2026-12-19)
 

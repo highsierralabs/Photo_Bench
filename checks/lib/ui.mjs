@@ -4,14 +4,14 @@ import { dumpUi, shell } from '../../scripts/lib/drive.mjs';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Every node of a dump with a resource-id: { id, text, enabled, bounds: [l, t, r, b] }. */
+/** Every node of a dump with a resource-id: { id, text, enabled, checked, bounds: [l, t, r, b] }. */
 export function nodes(xml) {
   const out = [];
   for (const m of xml.matchAll(/<node\b[^>]*>/g)) {
     const tag = m[0];
     const attr = (k) => new RegExp(`\\b${k}="([^"]*)"`).exec(tag)?.[1];
     const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(tag);
-    out.push({ id: attr('resource-id') ?? '', text: attr('text') ?? '', enabled: attr('enabled') === 'true', bounds: b ? b.slice(1).map(Number) : null });
+    out.push({ id: attr('resource-id') ?? '', text: attr('text') ?? '', enabled: attr('enabled') === 'true', checked: attr('checked') === 'true', bounds: b ? b.slice(1).map(Number) : null });
   }
   return out;
 }

@@ -1,5 +1,9 @@
 package com.highsierralabs.photobench
 
+import com.highsierralabs.photobench.core.model.Cover
+import com.highsierralabs.photobench.core.model.CoverEffect
+import com.highsierralabs.photobench.core.model.CoverGeometry
+import com.highsierralabs.photobench.core.model.CoverKind
 import com.highsierralabs.photobench.core.model.EditDoc
 import com.highsierralabs.photobench.core.model.History
 import com.highsierralabs.photobench.core.model.IntSize
@@ -9,6 +13,7 @@ import com.highsierralabs.photobench.core.model.JoinGrid
 import com.highsierralabs.photobench.core.model.PictureFormat
 import com.highsierralabs.photobench.core.model.SessionCodec
 import com.highsierralabs.photobench.core.model.SourceRef
+import com.highsierralabs.photobench.core.model.Vec2
 import com.highsierralabs.photobench.feature.editor.EditorSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -113,6 +118,17 @@ class SessionStateMappingTest {
         assertEquals("home>editor", s.screen)
         assertEquals("markup", s.extras[SessionMapping.KEY_TOOL])
         val back = SessionMapping.fromState(SessionCodec.decode(SessionCodec.encode(s)))
+        assertEquals(f, back)
+    }
+
+    /** v1.6, BL-8: the areas of every step of the history, and the open tool, come back from the session's text. */
+    @Test fun theAreasOfAnEditorFlowRoundTripThroughTheCodec() {
+        val solid = Cover(1, CoverKind.SQUARE, Vec2(100.0, 90.0), 40.0, 40.0, 0.0, emptyList(), CoverEffect.Solid(0xFFE53935.toInt()))
+        val frost = CoverGeometry.freehand(2, listOf(Vec2(200.0, 50.0), Vec2(320.0, 60.0), Vec2(260.0, 200.0)), 400, CoverEffect.Frosted(70))!!
+        val h = History.of(Fx.doc(1)).push(Fx.doc(1).copy(covers = listOf(solid))).push(Fx.doc(1).copy(covers = listOf(solid, frost)))
+        val f = FlowState(listOf(Route.HOME, Route.EDITOR), Origin.HOME, EditorSnapshot(h, "blur"))
+        val back = SessionMapping.fromState(SessionCodec.decode(SessionCodec.encode(SessionMapping.toState(f))))!!
+        assertEquals(listOf(solid, frost), back.editor!!.history.present.covers)
         assertEquals(f, back)
     }
 

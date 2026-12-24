@@ -86,6 +86,17 @@ class HelpTextTest {
     }
 }
 
+/** v1.6, BL-7: the help screen names the Blur tool and says that only Solid is sure to hide a thing. */
+class BlurHelpTest {
+    @Test
+    fun theHelpNamesTheBlurToolAndItsCaution() {
+        val strings = File("src/main/res/values/strings.xml").readText()
+        val blur = Regex("<string name=\"about_blur\">(.*?)</string>").find(strings)!!.groupValues[1]
+        assertTrue(blur, blur.startsWith("The Blur tool ") && blur.endsWith("Only Solid is sure to hide it."))
+        assertTrue(File("src/main/kotlin/com/highsierralabs/photobench/AboutScreen.kt").readText().contains("Para(R.string.about_blur)"))
+    }
+}
+
 /** v1.3.4: the help screen says who made it and where the source is, and shows the MIT License the repository carries. */
 class MadeByTest {
     private val strings = File("src/main/res/values/strings.xml").readText()

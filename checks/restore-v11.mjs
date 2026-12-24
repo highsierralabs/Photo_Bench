@@ -7,13 +7,15 @@
 // leaves a cut pending (the X on screen), Home, kill, relaunch: the join as committed, nothing pending. Next; in the editor an outline and a filled circle
 // placed by taps, the tool closed; Home, kill, relaunch: the editor with both circles (the picture's probe and the session
 // file's circles, one filled and one not), Reset gives the picture as the editor opened it and is then disabled, Undo
-// brings the circles back. A separate script from restore.mjs so that each stays under the runner's 5 minutes.
+// brings the circles back. Since v1.6 (T10 M17, BL-8) the same editor also carries two areas of the blur tool, a Solid square
+// and a pixelated circle, through that kill: the session file holds both, and the picture saved after it has the pixels of
+// the one saved before. A separate script from restore.mjs so that each stays under the runner's 5 minutes.
 // Run as: node checks/restore-v11.mjs --on <role> --task <id> --build-root <dir>   (exit 0 pass, 1 fail, 3 skipped)
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { APP_PACKAGE, appDebugApk, backgroundAndKill, claimRole, install, launchApp, parseCheckArgs, pidOf, screenshot, shell } from '../scripts/lib/drive.mjs';
 import { card, decodePng, probe, probeMaxDiff } from './lib/png.mjs';
-import { byId, sleep, tap, tapAt, waitFor } from './lib/ui.mjs';
+import { byId, sleep, tap, tapAt, tapBounds, waitFor } from './lib/ui.mjs';
 
 const SAME = 8; // the largest cell difference (of 255, 12 x 12 probe) still called the same picture
 const CHANGED = 20; // the least largest cell difference called a change
@@ -120,6 +122,47 @@ function sessionIds(dev) {
 function sessionCircles(dev, id) {
   const text = shell(dev, ['run-as', PKG, 'sh', '-c', `cat no_backup/sessions/${id}/state.json`]).stdout;
   return { filled: (text.match(/"type":"circle"[^}]*?"filled":true/g) ?? []).length, outline: (text.match(/"type":"circle"[^}]*?"filled":false/g) ?? []).length };
+}
+
+/** This flow's session file: its areas (v1.6), by effect. */
+function sessionAreas(dev, id) {
+  const state = JSON.parse(shell(dev, ['run-as', PKG, 'sh', '-c', `cat no_backup/sessions/${id}/state.json`]).stdout);
+  return JSON.stringify(state.covers ?? []);
+}
+
+/** Saves the editor's picture as PNG through the save sheet, reads the file back, closes the sheet and deletes the file. */
+async function saveAndRead(dev, name) {
+  await tap(dev, 'pb.editor.save');
+  const sheet = await waitFor(dev, 'pb.save.format.png', 10_000);
+  if (!sheet.node) fail('editor: the save sheet did not open');
+  tapBounds(dev, sheet.node.bounds);
+  await sleep(700);
+  if (byId(sheet.xml, 'pb.save.target')?.checked) await tap(dev, 'pb.save.target'); // remembered from an earlier run
+  let go = null;
+  for (let i = 0; i < 40 && !go?.enabled; i++) go = (await waitFor(dev, 'pb.save.save', 5000)).node; // enabled once estimated
+  if (!go?.enabled) fail('editor: Save was not enabled');
+  tapBounds(dev, go.bounds);
+  const result = await waitFor(dev, 'pb.save.result.name', 30_000);
+  const done = result.node;
+  if (!done) fail('editor: the save did not finish');
+  const file = /[^\s/"']+\.png/.exec(done.text)?.[0];
+  if (!file) fail(`editor: no file name in the save's result ("${done.text}")`);
+  const r = shell(dev, ['base64', '-w', '0', `/sdcard/Pictures/Photo Bench/${file}`]);
+  if (r.code !== 0) fail(`editor: the saved ${file} could not be read`);
+  const png = Buffer.from(r.stdout.trim(), 'base64');
+  writeFileSync(join(shots, `${name}.png`), png);
+  shell(dev, ['content', 'delete', '--uri', 'content://media/external/images/media', '--where', `_display_name='${file}'`]);
+  tapBounds(dev, bounds(result.xml, 'pb.save.done'));
+  await sleep(1000);
+  return decodePng(png);
+}
+
+/** The largest difference of any channel of any pixel of two decoded PNGs. */
+function maxPixelDiff(a, b) {
+  if (a.width !== b.width || a.height !== b.height || a.channels !== b.channels) return 255;
+  let m = 0;
+  for (let i = 0; i < a.data.length; i++) m = Math.max(m, Math.abs(a.data[i] - b.data[i]));
+  return m;
 }
 
 async function backToHome(dev) {
@@ -239,6 +282,26 @@ try {
   await tap(dev, 'pb.markup.fill.filled');
   tapAt(dev, ...at(0.5, 0.8));
   await sleep(1000);
+  // v1.6: two areas on the red card between them, a Solid square and a pixelated circle.
+  await tap(dev, 'pb.editor.tool.blur');
+  await sleep(1200);
+  w = await waitFor(dev, 'pb.editor.viewport');
+  const bbox = pictureBox(grab(dev, 'editor-blur-tool'), inset(bounds(w.xml, 'pb.editor.viewport')));
+  const on = (fx, fy) => [bbox[0] + (bbox[2] - bbox[0]) * fx, bbox[1] + (bbox[3] - bbox[1]) * fy];
+  // One dump serves both areas (a dump costs seconds): the panel keeps its height, and with none selected its places.
+  const press = async (id) => {
+    tapBounds(dev, bounds(w.xml, id));
+    await sleep(600);
+  };
+  await press('pb.blur.kind.square');
+  await press('pb.blur.effect.solid');
+  tapAt(dev, ...on(0.25, 0.5));
+  await sleep(1000);
+  await tap(dev, 'pb.blur.done');
+  await press('pb.blur.kind.circle');
+  await press('pb.blur.effect.pixelate');
+  tapAt(dev, ...on(0.75, 0.5));
+  await sleep(1000);
   shell(dev, ['input', 'keyevent', '4']); // closes the tool; the editor stays
   await sleep(1200);
   if ((await waitFor(dev, 'pb.guard.keep', 1000)).node) fail('editor: Back asked the guard instead of closing the tool');
@@ -248,6 +311,9 @@ try {
   const s1 = sessionCircles(dev, session);
   say(`editor: two circles placed; the session file holds ${s1.outline} outline and ${s1.filled} filled circle`);
   if (s1.filled < 1 || s1.outline < 1) fail('editor: the session file does not hold both circles before the kill');
+  const a1 = sessionAreas(dev, session);
+  if (!/solid/i.test(a1) || !/pixelate/i.test(a1)) fail(`editor: the session file does not hold both areas before the kill: ${a1}`);
+  const saved1 = await saveAndRead(dev, 'saved-before');
 
   await killAndRelaunch(dev);
   w = await waitFor(dev, 'pb.editor.root', 30_000);
@@ -256,10 +322,15 @@ try {
   w = await waitFor(dev, 'pb.editor.viewport');
   const e1b = p12(grab(dev, 'editor-relaunched'), evp);
   say(`editor: after the relaunch, the picture differs from the one before by ${probeMaxDiff(e1, e1b).toFixed(1)}`);
-  if (probeMaxDiff(e1, e1b) > SAME) fail('editor: the circles after the relaunch are not the ones before the kill');
+  if (probeMaxDiff(e1, e1b) > SAME) fail('editor: the marks and areas after the relaunch are not the ones before the kill');
   const s2 = sessionCircles(dev, session);
   say(`editor: after the relaunch the session file holds ${s2.outline} outline and ${s2.filled} filled circle`);
   if (s2.filled < 1 || s2.outline < 1) fail('editor: the session file after the relaunch does not hold both circles');
+  if (sessionAreas(dev, session) !== a1) fail(`editor: the areas in the session file after the relaunch are not the ones before: ${sessionAreas(dev, session)}`);
+  const saved2 = await saveAndRead(dev, 'saved-after');
+  const sd = maxPixelDiff(saved1, saved2);
+  say(`editor: two areas; the ${saved2.width}x${saved2.height} picture saved after the relaunch differs from the one saved before by at most ${sd} of 255`);
+  if (sd > 2) fail('editor: the picture saved after the relaunch is not the one saved before the kill');
   if (!(await enabled(dev, 'pb.editor.reset'))) fail('editor: after the relaunch Reset is disabled (the picture as first opened was lost)');
   await tap(dev, 'pb.editor.reset');
   await sleep(1500);
