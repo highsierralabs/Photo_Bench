@@ -1155,6 +1155,54 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   fault (none was built; T04's painter-level case was shown that with the old key planted);
   a Solid resized, turned, recoloured or deleted, and the other two effects, in the app.
   Active so far: 4 h 26 min.
+- 22:19, **T04's large-JPEG measurement reported** (its clock 21:32 to 22:19; test files only,
+  and `git status` showed nothing under `imaging/src/main`). A new opt-in class,
+  `SolidLeakLargeJpegTest` (`--arg pb.leak=1`; skipped with a QUALIFY line otherwise), which
+  measures and prints and asserts nothing, and `leakAgainst` made to count a difference of
+  more than 2 levels in either direction. Its figures, 218 rows in `plans/T04-imaging.md`:
+  at a growth of 2, no pixel of an area beside a Solid more than 1 level from the page with
+  nothing hidden, in any channel or direction; at 3072 x 4080 and 6144 x 8160 every row
+  exactly equal; **one shape short of exact, a JPEG 3072 x 4096**, which the decoder halves
+  (base pixel 4 source px, a 4:2:0 colour block 16); a growth of 4 giving 0 in every row it
+  ran; with the Solids left out, hidden red +93 / -157 and white under black +251; the file's
+  own visible pixels, with no area, 10 to 22 levels off at 4 px from the edge.
+  **It corrected the orchestrator's brief a third time on which sizes the decoder reduces:**
+  a 3072 x 4080 JPEG is decoded whole (2048 / 4080 is just over a half), so the size the brief
+  called the likeliest was not at risk; the tight one is a long side of exactly 4,096.
+  It did not recommend for or against a larger growth.
+- 22:20 to 22:26, **the orchestrator's own runs** on `phone3` (`.tmp/RUN/v16/`:
+  `t04-large-own-run.log`, `t04-4096-own-run.log`), after reading the 4,096 px rows of T04's
+  `table.md`, the eight changed lines of `leakAgainst` (a tightening; the margin of 2 is
+  unchanged; its lighter half not yet seen to fail) and how the new class is switched on:
+  - *The ordinary cases* (from 22:20:52, 189 s): CHECK PASS, JVM 66 of 66, device 17 of 18, the
+    eighteenth being the opt-in class, skipped by name.
+  - *The opt-in class on its default page, 3072 x 4080* (22:24:01 to 22:24:59; "decoded at
+    1/1"; its "pass" means only that it ran): against the page with what is hidden painted
+    out, **all 20 rows 0 px different** (red, white, black and blue hidden; the painted base,
+    Gaussian 100 and Pixelate 50, the screen's paint and the export). Against a page that
+    never had the patch: at most 1 level in a finished area (red and blue; 0 for white and
+    black). The floor as T04 gave it (red 95 / 18 / 14 / 12 / 7 at 2, 4, 8, 16 px and beyond).
+  - *The same on 3072 x 4096* (22:25:45 to 22:26:42; "decoded at 1/2"), predicted from T04's
+    table beforehand and **reproduced to the pixel count**: the painted base 952 px off (red
+    hidden) and 568 (blue), by at most 2 levels, none by more, out to 21 px; a Gaussian 100,
+    204 px on the screen and 865 of 884,452 in the export, by 1 level in the hidden colour's
+    own channel, out to 37 px; Pixelate 50, and white or black hidden, 0 (by count in the log: 14 of its 20 rows exact, 6 not, and on neither page a pixel off by more than 2). Against the page
+    that never had the patch: **blue, 0 px** (so its 1 level against the painted-out page is
+    that control's, two ways of halving, and not hidden blue); red, 1 level in the blue
+    channel in 3,522 and 14,528 px. Whether red's 1 level against the painted-out page is
+    hidden red was not settled, by T04 or here.
+  Not reproduced by the orchestrator: the 6144 x 8160 rows; Frosted; a region; a page stored
+  sideways; the growth at 0 or 4 (those need a changed copy). The orchestrator ran the default
+  page first, which was the one where everything is 0, and the page the decision rests on
+  second. Committed `f035fa9` at 22:27.
+- **Decided: the growth becomes 4** (D-49 in `architecture.md`); the orchestrator told the operator so on reading the report, between the clock readings 22:20:10 and 22:20:52, and ordered it once its own runs had reproduced the figures. Between 22:27:18 and
+  22:27:50 (no clock read at the launch itself), **T04 M13.5 started** (Opus; alone in the tree;
+  `phone3`; main and test paths; 60 minutes at most; brief `T04-grow4.md`): the constant and
+  its comment; the opt-in class made a release check that asserts, on at least 3072 x 4096,
+  3072 x 4080 and 6144 x 8160, with hidden red, blue and white under black; seen to fail with
+  the Solids left out, in both directions, and with the growth back at 2; the lighter half of
+  `leakAgainst` seen to fail once. Not a repair after a failed one. Polish, the gate and the
+  review round still wait. Active so far: 5 h 06 min.
 
 ## Design changes
 
