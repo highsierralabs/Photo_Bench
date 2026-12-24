@@ -917,6 +917,45 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   which runs three queues where gate 1 ran two. The budget is not raised; the next gate's
   figure goes to T14 with this table. GL-7 as agreed (§1) holds no number: the 6 s is §14.4's
   starting budget. Active so far: 2 h 36 min.
+- 20:20, **the stranger's pass reported** (its own times 19:39 to 20:20; about 40 minutes of
+  use; no crash). One thing broke, and it is serious: **what a Solid area hides comes out
+  beside it, through a blur that overlaps the Solid.** Its other items (seven things that
+  confused it, six that looked wrong or unfinished, and that the weakest Gaussian leaves a
+  card number plainly readable) are not triaged yet. What it checked and found right: Solid
+  interiors one colour in PNG, nothing changed outside an area, Solid above a later blur, an
+  arrow above a Solid, areas following turn, flip, straighten, crop and resize, four Undos,
+  four Redos and Reset pixel-identical, no metadata parts in the saved files it listed. It
+  left four session scripts (`session-1.sh` to `session-4.sh` in `stranger-6/`, with its
+  helpers `pb.mjs` and `img.mjs`); `session-3.sh` is the overlap.
+  **What it saw of how the app was made:** no source and no design file; but, in its words,
+  "My session's own background text described the project in general terms (that it is an
+  Android app written in Kotlin, its version history, the choices behind this tool)". So it
+  was not a stranger to the design's choices; where that text came from was not looked into.
+  Left on `phone4`: about 25 saved pictures in `Pictures/Photo Bench`, a read grant on
+  `Pictures/Samples`, auto-rotate off.
+- 20:21 to 20:23, **the orchestrator confirmed the finding by its own run** of `session-3.sh`
+  on `phone4`, on the installed candidate 1 (the release build of `044c6cf`; the frost of
+  before M13.3), after reading the script whole (one serial, taps, swipes and saves; it
+  prints the same patch of the original first, as its control) and opening the stranger's
+  `s-leak.png`. A 65 x 70 px patch of margin beside a Solid square that covers a black stripe:
+  original 4,550 of 4,550 white; saved with a Frosted area overlapping, 3,125 white, 1,165 of
+  0,0,0, 175 of 40,40,40, 85 of 199,199,199; with Gaussian, 242 colours (the six most common
+  greys of 188 to 203; the line was cut at 200 characters, so the count still white was not
+  read); with Pixelate, 2,800 white, 925 of 71,71,71, 825 of 66,66,66. Inside the Solid,
+  12,800 of 12,800 its colour. The stranger's figures, exactly. Not tested: the tree as it
+  is now (the softened frost); whether anything covered can be read back from the leak.
+- 20:25, **the fault is in design 6, not in an executor's work** (D-48 in `architecture.md`
+  has it): D-42 makes a tile from the picture alone and D-43 put Solids on top so that no
+  blur shows through one; nobody, the orchestrator first, followed the same fact outward
+  past the Solid's edge, and four briefs said the order was not to be reopened. It blocks
+  the release (BL-7's meaning; the tool's own line). Judged inside the design: A2f's order is
+  kept, so no design change request. **T04 M13.4 started** (Opus; alone in the tree;
+  `phone3`; 120 minutes at most; brief `.tmp/RUN/v16/briefs/T04-solid-leak.md`): every tile
+  from a picture with the document's Solids painted in; a tile never to outlive a change to a
+  Solid (the store's key today is the source, a basis and the one area: `CoverTiles.kt`); a
+  Solid's edge in the reduced copy taking its colour entirely; the Solids never painted into
+  the kept copy. A case for each, to fail first. First repair to this behaviour. Polish, the
+  gate and the review round wait for it. Active so far: 3 h 04 min.
 
 ## Design changes
 
@@ -1257,7 +1296,7 @@ testing.
 | v1.4 round 1 of 2 (defect-seeking) | 2026-12-19 14:17 to 14:55 | Packet 13: `git archive` of `3634563` without docs and plans, plus `V14.diff` since `photo-bench-v1.3.4`; request `review-13.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | 13 findings (6 COMMITMENT) and 5 weak checks | 11 fixed or partly, 2 recorded as limits (`triage-13.md`) | `92b5fa7`, `7a3ff28`, `79bc540` |
 | v1.4 round 2 of 2 (confirmation) | 2026-12-19 15:00 to about 15:20 | Packet 14: `git archive` of `c2b2b64`, plus `REPAIRS.diff` since `3634563` and the round-1 findings as `FINDINGS.md`; request `review-14.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | 6 FIXED, 5 PARTLY, 2 limits honest; 5 regressions (3 COMMITMENT by a rare path, 2 LESSER) | None judged to block the release: recorded as known limits in `docs/BUILD.md` | (not repaired) |
 | v1.4 reserve (the blocker's confirmation) | 2026-12-19 16:40 to about 16:55 | Packet 15: `git archive` of `117ee4e`, plus `BLOCKER.diff` since `c2b2b64` (the gate crash, I-15); request `review-15.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | FIXED; no remaining path; no regression; one LESSER in an opt-in test; the released app judged unaffected | Accepted | `18cc726` |
-| Testing, not a round: the stranger's pass (v1.6) | 2026-12-23 19:40 to (open) | The gate's signed release build of `044c6cf` (`photo-bench-1.6.0-candidate-1.apk`, SHA-256 `14ba21cd...7d20e71`) on phone4, with ten generated pictures in `Pictures/Samples`; told what the app promises, the blur tool (BL-1 to BL-8 as text) first; worked in `stranger-6/` outside the repository; asked to leave its sessions as scripts | An Opus subagent, as a first-time user | (Claude, testing) | (open) | (open) | (open) |
+| Testing, not a round: the stranger's pass (v1.6) | 2026-12-23 19:40 to 20:20 | The gate's signed release build of `044c6cf` (`photo-bench-1.6.0-candidate-1.apk`, SHA-256 `14ba21cd...7d20e71`) on phone4, with ten generated pictures in `Pictures/Samples`; told what the app promises, the blur tool (BL-1 to BL-8 as text) first; worked in `stranger-6/` outside the repository; asked to leave its sessions as scripts | An Opus subagent, as a first-time user; not wholly a stranger: its session's background text described the project and "the choices behind this tool" (it read no source) | (Claude, testing) | 1 defect (what a Solid hides comes out beside it through an overlapping blur); 7 things that confused it; 6 that looked wrong or unfinished; the weakest Gaussian leaves a card number readable. Four session scripts left | The defect, by the orchestrator's own run of `session-3.sh` at 20:22 (the figures matched exactly). The other 14 not yet triaged | The defect: T04 M13.4, ordered 20:25, not yet built (D-48). The rest: open |
 
 ## Planted faults
 
