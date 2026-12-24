@@ -28,6 +28,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -54,6 +55,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -62,9 +64,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.highsierralabs.photobench.contracts.EditorTool
 import com.highsierralabs.photobench.contracts.ToolFrame
 import com.highsierralabs.photobench.contracts.ToolHost
@@ -78,6 +84,8 @@ import com.highsierralabs.photobench.core.model.Vec2
 import com.highsierralabs.photobench.ui.common.BenchIcons
 import com.highsierralabs.photobench.ui.common.ColourRow
 import com.highsierralabs.photobench.ui.common.CoverPalette
+import com.highsierralabs.photobench.ui.common.ToolPlacement
+import com.highsierralabs.photobench.ui.common.toolPlacement
 import com.highsierralabs.photobench.ui.common.toolPointerInput
 import com.highsierralabs.photobench.ui.common.R as CommonR
 import kotlinx.coroutines.delay
@@ -347,61 +355,83 @@ internal class BlurSession(private val host: ToolHost, private val holder: BlurS
 
     /**
      * One height in every state, so that the picture does not move when an area is placed or selected: the kinds, or Delete
-     * and Done; the effects; Strength or the colours; BL-7's line; Size; Length or a hint. With nothing selected the last
-     * two rows are one hint. The colour row takes the panel's whole width: nine colours fit one line from 360 dp.
+     * and Done; the effects; Strength or the colours; BL-7's line; Size; Length and a line of hint, or a longer hint. With
+     * nothing selected all below BL-7's line is one hint. Beside the picture in a short window (a phone on its side) the rows
+     * are closer, so that Length, the last of them, is in sight without scrolling (T11).
      */
     @Composable
     override fun Controls(modifier: Modifier) {
         val ix = interaction
         val p by remember(this) { derivedStateOf { ix.panel() } }
-        Column(modifier.padding(vertical = 2.dp)) {
-            Box(Modifier.fillMaxWidth().height(KIND_ROW).padding(horizontal = SIDE), contentAlignment = Alignment.Center) {
-                if (p.selected) ActionRow(onDelete = { ix.delete() }, onDone = { ix.done() }) else KindRow(p.kind) { ix.setKind(it) }
+        val short = shortBeside()
+        val row = if (short) SHORT_ROW else ROW
+        Column(modifier.padding(vertical = if (short) 1.dp else 2.dp)) {
+            Box(Modifier.fillMaxWidth().height(if (short) SHORT_KIND_ROW else KIND_ROW).padding(horizontal = SIDE), contentAlignment = Alignment.Center) {
+                if (p.selected) ActionRow(onDelete = { ix.delete() }, onDone = { ix.done() }) else FontScaleUpTo(1.05f) { KindRow(p.kind) { ix.setKind(it) } }
             }
-            Box(Modifier.fillMaxWidth().height(ROW).padding(horizontal = SIDE), contentAlignment = Alignment.Center) {
-                EffectRow(p.style.effect) { ix.setEffect(it) }
+            Box(Modifier.fillMaxWidth().height(row).padding(horizontal = SIDE), contentAlignment = Alignment.Center) {
+                FontScaleUpTo(1.3f) { EffectRow(p.style.effect) { ix.setEffect(it) } }
             }
             if (p.style.effect == EffectKind.SOLID) {
-                ColourRow(CoverPalette, p.style.colour, { ix.setColour(it) }, Modifier.fillMaxWidth(), tagPrefix = BlurTags.COLOUR_PREFIX)
+                // In line with the rows above and below it; nine colours on one line in the 360 dp side panel too.
+                ColourRow(
+                    CoverPalette, p.style.colour, { ix.setColour(it) },
+                    Modifier.fillMaxWidth().then(if (short) Modifier.height(row) else Modifier).padding(horizontal = SIDE),
+                    tagPrefix = BlurTags.COLOUR_PREFIX, minCell = 36.dp,
+                )
             } else {
                 val range = (Limits.COVER_STRENGTH_MAX - Limits.COVER_STRENGTH_MIN).toDouble()
                 SliderRow(
                     stringResource(R.string.pb_blur_strength), p.style.strength.toString(), (p.style.strength - Limits.COVER_STRENGTH_MIN) / range,
-                    BlurTags.STRENGTH, { ix.setStrength(Limits.COVER_STRENGTH_MIN + (it * range).roundToInt()) }, { ix.sliderFinished() },
+                    BlurTags.STRENGTH, { ix.setStrength(Limits.COVER_STRENGTH_MIN + (it * range).roundToInt()) }, { ix.sliderFinished() }, row,
                 )
             }
             Text(
                 stringResource(R.string.pb_blur_caution),
-                style = MaterialTheme.typography.bodySmall,
+                // Set a little closer than bodySmall is, which keeps it on one line in the side panel.
+                style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.1.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = SIDE + 4.dp, vertical = 2.dp).testTag(BlurTags.CAUTION),
+                modifier = Modifier.padding(horizontal = SIDE + 4.dp, vertical = if (short) 1.dp else 2.dp).testTag(BlurTags.CAUTION),
             )
             if (!p.selected) {
-                Hint(if (p.kind == CoverKind.FREEHAND) R.string.pb_blur_hint_freehand else R.string.pb_blur_hint_shape, 3, Modifier.height(ROW * 2))
+                Hint(if (p.kind == CoverKind.FREEHAND) R.string.pb_blur_hint_freehand else R.string.pb_blur_hint_shape, 3, Modifier.height(row * 2 + if (short) 0.dp else HINT_ROW))
             } else {
                 val (min, max) = Limits.COVER_MIN_SIZE_SHARE to Limits.COVER_MAX_SIZE_SHARE
                 SliderRow(
-                    stringResource(R.string.pb_blur_size), percent(p.sizeShare), BlurGeometry.toSlider(p.sizeShare, min, max),
-                    BlurTags.SIZE, { ix.setSize(BlurGeometry.fromSlider(it, min, max)) }, { ix.sliderFinished() },
+                    stringResource(R.string.pb_blur_size), outOf100(BlurGeometry.toSlider(p.sizeShare, min, max)), BlurGeometry.toSlider(p.sizeShare, min, max),
+                    BlurTags.SIZE, { ix.setSize(BlurGeometry.fromSlider(it, min, max)) }, { ix.sliderFinished() }, row,
                 )
                 if (BlurGeometry.hasLength(p.kind)) {
                     val (lo, hi) = Limits.COVER_MIN_LENGTH to Limits.COVER_MAX_LENGTH
                     SliderRow(
                         stringResource(R.string.pb_blur_length), String.format(Locale.ROOT, "%.1fx", p.length), BlurGeometry.toSlider(p.length, lo, hi),
-                        BlurTags.LENGTH, { ix.setLength((BlurGeometry.fromSlider(it, lo, hi) * 10).roundToInt() / 10.0) }, { ix.sliderFinished() },
+                        BlurTags.LENGTH, { ix.setLength((BlurGeometry.fromSlider(it, lo, hi) * 10).roundToInt() / 10.0) }, { ix.sliderFinished() }, row,
                     )
+                    if (short) Spacer(Modifier.height(6.dp)) // the hint starts below the fold, not across it
+                    Hint(R.string.pb_blur_hint_selected_short, 1, Modifier.height(HINT_ROW), MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.1.sp))
                 } else {
-                    Hint(R.string.pb_blur_hint_selected, 2, Modifier.height(ROW))
+                    Hint(R.string.pb_blur_hint_selected, 2, Modifier.height(row + if (short) 0.dp else HINT_ROW))
                 }
             }
         }
     }
 
+    /** The panel is beside the picture and the window is short: a phone on its side. The picture is then not above the panel,
+     * so rows of another height do not move it. */
     @Composable
-    private fun Hint(text: Int, lines: Int, modifier: Modifier) {
+    private fun shortBeside(): Boolean {
+        val window = LocalWindowInfo.current.containerSize
+        return with(LocalDensity.current) {
+            val h = window.height.toDp().value
+            h < SHORT_WINDOW_DP && toolPlacement(window.width.toDp().value, h) == ToolPlacement.BESIDE
+        }
+    }
+
+    @Composable
+    private fun Hint(text: Int, lines: Int, modifier: Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium) {
         Box(modifier.fillMaxWidth().padding(horizontal = SIDE + 4.dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                stringResource(text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(text), style = style, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(BlurTags.HINT),
             )
         }
@@ -409,11 +439,12 @@ internal class BlurSession(private val host: ToolHost, private val holder: BlurS
 
     /** "Name value" and a slider over 0..1 on one line. */
     @Composable
-    private fun SliderRow(name: String, value: String, at: Double, tag: String, onChange: (Double) -> Unit, onFinished: () -> Unit) {
-        Row(Modifier.fillMaxWidth().height(ROW).padding(horizontal = SIDE + 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    private fun SliderRow(name: String, value: String, at: Double, tag: String, onChange: (Double) -> Unit, onFinished: () -> Unit, height: Dp) {
+        val large = LocalDensity.current.fontScale
+        Row(Modifier.fillMaxWidth().height(height).padding(horizontal = SIDE + 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "$name $value", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(104.dp),
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(if (large > 1.3f) 104.dp * minOf(large, 1.5f) else 104.dp),
             )
             Slider(
                 value = at.toFloat(),
@@ -422,6 +453,13 @@ internal class BlurSession(private val host: ToolHost, private val holder: BlurS
                 modifier = Modifier.weight(1f).semantics { contentDescription = name; stateDescription = value }.testTag(tag),
             )
         }
+    }
+
+    /** The names in a row of equal buttons grow with the font only as far as they fit: past that a letter was cut off (T11). */
+    @Composable
+    private fun FontScaleUpTo(most: Float, content: @Composable () -> Unit) {
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides if (d.fontScale > most) Density(d.density, most) else d, content = content)
     }
 
     @Composable
@@ -488,9 +526,18 @@ internal class BlurSession(private val host: ToolHost, private val holder: BlurS
         val SIDE = 12.dp
         val ROW = 48.dp
         val KIND_ROW = 56.dp
+
+        /** The line of hint under Length; the longer hints of the other states take it too. */
+        val HINT_ROW = 20.dp
+
+        // Beside the picture in a window under SHORT_WINDOW_DP high: 241 dp to the end of Length, of the 246 a 411 dp high phone has.
+        const val SHORT_WINDOW_DP = 480f
+        val SHORT_ROW = 44.dp
+        val SHORT_KIND_ROW = 48.dp
         const val NOTICE_MS = 2500L
 
-        fun percent(share: Double): String = (share * 100).let { if (it < 9.95) String.format(Locale.ROOT, "%.1f%%", it) else "${it.roundToInt()}%" }
+        /** Where a slider stands, 1 to 100, as Strength counts: a share of the picture's side read as a number with no "of what". */
+        fun outOf100(at: Double): String = (1 + (at * 99).roundToInt()).toString()
 
         fun kindIcon(k: CoverKind): Int = when (k) {
             CoverKind.FREEHAND -> BenchIcons.Freehand

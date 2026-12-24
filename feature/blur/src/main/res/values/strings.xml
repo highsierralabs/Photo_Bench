@@ -17,9 +17,11 @@
     <string name="pb_blur_length">Length</string>
     <!-- BL-7 -->
     <string name="pb_blur_caution">Blur makes a thing hard to read. Only Solid is sure to hide it.</string>
-    <string name="pb_blur_hint_freehand">Draw round a part of the picture; the outline closes when you lift. Tap an area to change it.</string>
-    <string name="pb_blur_hint_shape">Tap the picture to place the shape. Tap an area to change it.</string>
+    <string name="pb_blur_hint_freehand">Draw round a part of the picture; lifting closes the outline. Tap an area to select it.</string>
+    <string name="pb_blur_hint_shape">Tap the picture to place the shape. Tap an area to select it; then drag it to move it.</string>
     <string name="pb_blur_hint_selected">Drag the area to move it, or its handle to turn it. Tap away to let go.</string>
+    <!-- One line, under Length, for an Oval or a Bar. -->
+    <string name="pb_blur_hint_selected_short">Drag to move, or its handle to turn. Tap away to let go.</string>
     <string name="pb_blur_notice_too_small">Nothing was enclosed, so nothing was added.</string>
     <string name="pb_blur_notice_draw_round">Draw round a part of the picture.</string>
     <string name="pb_blur_rotate">Turn the area</string>
