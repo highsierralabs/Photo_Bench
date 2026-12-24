@@ -583,21 +583,28 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - **A bare `Paint()` is anti-aliased from Android 12 and not before.** Say `isAntiAlias` outright wherever it matters: a
   "whole pixel" pass drawn with a bare `Paint()` was smooth, and a test page drawn with one put its black a little past
   the outline it was meant to stop at `[O: T04 M13.7; the default is from the platform source, not measured across versions]`.
-- **A Solid is drawn twice: smooth, then in whole pixels (not anti-aliased), last** (`CoverPainter.drawSolid`, review
-  round 1). One anti-aliased path each left the picture showing in the pixels where two Solids overlap slightly; a pixel
-  whose centre is inside any Solid now holds a Solid's colour exactly. The whole pixels come last because a smooth draw
-  over pixels already in the colour can move them a level `[O: T04 M13.7]`.
-- **In a saved file a Solid also goes outward by the reach of the picture's resampling; on the screen and in a region it
-  does not** (`paintDoc(..., forFile = true)`, from `Exporter` only; `Resampled`/`Resampling` in `Bitmaps.kt`). A picture
-  reduced, enlarged, straightened or joined is resampled before the Solid is painted, so the pixel or two beside the
-  Solid already hold an average of what is under its edge (measured on lossless pages: up to 171 levels, 1.7 px out, at
-  150%); grown, the saved PNG equals the page with nothing hidden, px for px. **Never grow it on the screen:** a first
-  version did, the screen's mip-mapped preview made the Solid 4 to 5 screen px larger, and the screen then showed as
-  covered what a full-size file leaves in sight. The screen may show less hidden than the file holds, never more: a row
-  in `CoverPaintTest` holds that direction. A JPEG that its decoder reduces is printed there and not judged: a lossy
-  file's own pixels beside a covered thing already carry it `[O: T04 M13.7; the reviewer's finding 2]`.
-- **Orders to an executor name the paths that matter, not "every path".** The order that put the growth on the screen was
-  the orchestrator's; the executor flagged the look and was right `[O: 2026-12-24]`.
+- **In a saved file a Solid is filled twice: smooth, then in whole pixels (not anti-aliased), last; on the screen and in
+  a region once, smooth** (`CoverPainter.drawSolid(..., forFile)`, true from `Exporter` alone; review round 1, finding 1).
+  One anti-aliased fill each left the picture showing in the pixels where two Solids overlap slightly (16 levels at the
+  reviewer's seam, more on a turned pair); in the file a pixel whose centre is inside any Solid by more than about 0.02 px
+  now holds a Solid's colour exactly. **Not on the screen:** seen at a quarter, two Solids two source px apart each took a
+  whole screen pixel and the gap the file keeps vanished from the screen (the confirmation round, R2). The screen may show
+  less covered than the file holds, never more. **No check holds that for the whole-pixel fill** (T04 planted it on the
+  screen and every row passed: the direction row compares at the file's own scale): it is held by this note and by the
+  comment in the painter `[O: T04 M13.7; the reviewer]`.
+- **A known limit of 1.6, not repaired: resampling carries what is under a Solid's edge into the pixel or two outside it.**
+  A picture reduced, enlarged, straightened or joined is resampled before the Solid is painted (measured on lossless
+  pages, saved PNG: 28 levels half a pixel out on a stripe reduced to 512 px; 171 levels, 1.7 px out, at 150%; a file at
+  its own size, unturned, none). **Growing the Solid by the resampling's reach was built and taken out again:** it made
+  the saved PNG exact on single pictures, but in a join it gave every Solid the farthest cell's reach (about 48 px beside
+  a small picture enlarged 32 times), its stroke painted a line along an outline that retraces itself, and on the
+  screen (mip-mapped preview) it made a Solid 4 to 5 px larger than the file's. The repair that is right paints the
+  Solids into each picture before it is resampled, cell by cell: a design change with its own review, not a patch
+  `[O: T04 M13.7; the reviewer's finding 2 and R1, R3]`.
+- **Orders to an executor name the paths that matter, not "every path"**, and a behaviour that has had two repairs is
+  reconsidered, not patched a third time: the order that put the growth on the screen was the orchestrator's; the
+  executor flagged the look and was right; the confirmation round then found three more defects in the growth
+  `[O: 2026-12-24]`.
 - The app's whole device run alone took 1,133 s on one emulator while two other agents were building and testing; in
   the gate's three queues the longest queue (app, ui/common, imaging) took 13 min 57 s `[O: 2026-12-24]`.
 
