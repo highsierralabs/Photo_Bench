@@ -3,7 +3,7 @@
 <resources>
     <string name="pb_editor_tool_geometry">Crop &amp; turn</string>
     <string name="pb_editor_tool_resize">Resize</string>
-    <string name="pb_editor_hint">Choose a tool. Crop &amp; turn also rotates, flips and straightens.</string>
+    <string name="pb_editor_hint">Choose a tool. Crop &amp; turn also rotates, flips and straightens. Blur covers a part of the picture.</string>
     <string name="pb_editor_remove_metadata">Remove metadata</string>
     <string name="pb_editor_remove_metadata_hint">Save a clean copy without editing it.</string>
     <string name="pb_editor_loading">Opening the picture</string>
