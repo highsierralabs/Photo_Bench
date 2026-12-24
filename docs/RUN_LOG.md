@@ -1848,6 +1848,7 @@ a section below the table for each.
 | DC-05 | 2026-12-19, by the operator | A10 (delivery: private, nothing public, no licence file) | The repository public under the MIT License, the help screen naming its maker | Agreed and done: public since 2026-12-19, version 1.3.4 | none (no design change beyond A10) |
 | DC-06 | 2026-12-19, by the operator | A1 (a seventh heading), A2e (new rows GL-1 to GL-8), A3 (the gallery's limits), A10 (a 1.4.0 release file), A11 (a review count of its own for 1.4) | Version 1.4: a read-only gallery of one folder the user chooses, through the folder picker, no permission | Approved 2026-12-19 12:51 | `photo-bench-design-5` |
 | DC-07 | 2026-12-23, by the operator | A1 (an eighth heading), A2f (new rows BL-1 to BL-8), A3 (the blur tool's limits), A10 (a 1.6.0 release file, pushed after the checkpoint), A11 (a review count of its own for 1.6), A12 (the checkpoint) | Version 1.6: a blur tool in the editor: freehand or shaped areas, blurred, pixelated, frosted or covered in a solid colour | Approved 2026-12-23, asked 17:04, answered by 17:39 | `photo-bench-design-6` |
+| DC-08 | 2026-12-24 04:30, by the run | A2f: BL-7 (as D-48 reads it, and its own words along one kind of edge), BL-6 and BL-8 (a join), BL-3 and BL-4 (after an unlocked resize; a hollow outline; a very small area) | Seven findings the reviewer marked as commitments not fully met are left unrepaired after the one batch of repairs and the reserve; the review count for 1.6 is used up (3 of 3). Asked: accept them as written limits of 1.6.0, or have the one that touches hiding repaired first under a new count | Open: put to the operator with the checkpoint (A12) | none yet |
 
 ### DC-07: version 1.6, the blur tool
 
@@ -2145,6 +2146,39 @@ push to the private remote at the release, as during 1.0. It ends with the 1.1.0
 Rename on save is read as the save sheet's name only: the `_clean` naming of OUT-5 is a
 commitment and is not changed. What was not asked got the default written in
 `architecture.md` §11.
+
+### DC-08: seven findings marked unmet, to be released as limits or not
+
+Raised by the run on 2026-12-24 at 04:30 (the clock read 04:30:16), with the checkpoint (A12). The review
+count agreed for 1.6 (A11: one round, its confirmation, one reserve) is used up; the product
+is the one in candidate 6 (`49dfe6d`; gate 4 passed over it) and does not change without
+the operator's word. The reviewer (Codex CLI, `gpt-6.3-astra` by its own header, three
+requests, source only) marked each of these as leaving a commitment unmet. The run judges
+none of them to block a release; a limit on something agreed is the operator's to accept.
+
+| # | Agreed row | What a user would meet | Evidence | Why not repaired |
+|---|---|---|---|---|
+| 1 | BL-7, as D-48 reads it (review finding 2) | In a saved file that was resized, straightened or joined, the pixels just outside a Solid's edge are an average that can include what lies just under that edge: a pixel or two when a picture is reduced or straightened, more in proportion beside an enlarged picture or an enlarged cell of a join. A single picture saved at its own size, not straightened, has none. Draw a Solid a little larger than what it must hide | Measured by T04 on lossless pages, saved PNG: 72 px by up to 28 levels, half a pixel out, on the reviewer's stripe reduced to 512 px; 7,482 px, 171 levels, 1.73 px out, at 150%; a join 2,736 px, 114 levels, 1.37 px. By the reviewer's arithmetic, 8.5 px out beside a cell enlarged 32 times. A reduced JPEG measured at 107 levels beside the edge | Two repairs were built. The second made single pictures exact and was taken out after the confirmation found three defects in it (D-50). The right repair paints the Solids into each picture before it is resampled: a design change |
+| 2 | BL-7 (the reserve round's finding) | Where two Solids overlap by less than about a sixth of a pixel along a very long, nearly upright edge, a thin line of the picture can show between them in the file. Two Solids that overlap by a pixel or more are closed | Measured (T04's row, and the orchestrator's run of it): 390 of 179,510 seam px, up to 143 levels, the deepest 0.075 px inside, on a pair 5,800 px long; 84 px on one half as long; none on the pair turned level | Found by the last request the count allowed; a 1/16 px rim that covered it went out with the growth |
+| 3 | BL-6, BL-8 (finding 3) | A join's blur, pixelate or frost can come out slightly different if the join's reduced copy is rebuilt at another window size (split screen, a resized window) between two saves | The reviewer's arithmetic (a grey of 128 against 166 on a made-up stripe pattern); not run | A change to how a join is flattened; late; the screen and the file agree within one session |
+| 4 | BL-3 (finding 4) | A Circle, Square or Star placed after a resize with the shape unlocked starts stretched as the picture was | The reviewer's arithmetic (106 by 212 px); the shipped limits already say this of a mark's circle | Areas live on the picture, as marks do (D-03); a true repair holds an area in the output's frame |
+| 5 | BL-4 (finding 5) | After such a resize the rotate handle lags the finger | The reviewer's arithmetic (about 31 degrees at a 2:1 stretch) | The same cause |
+| 6 | BL-2, BL-4 (what is left of finding 7) | A tap in the hollow of a narrow U-shaped outline (under 48 dp across) leaves it selected; a drag there does draw | Read from the code by T15 and by the reviewer; the large U of the finding is repaired and tested | The small-area touch target that this would cut into is what makes a tiny area selectable |
+| 7 | BL-4 (what is left of finding 8, and R4) | A freehand area drawn smaller than the Size slider's floor (2% of the long side) cannot be made smaller than it was drawn, and after other edits not smaller than the floor | T15's case for the repaired part; the remainder read from the code | The slider's floor is `Limits`', not the tool's; before the repair any touch enlarged such an area for good |
+
+Ways forward, with what each costs:
+
+1. **Accept all seven as written limits of 1.6.0** (recommended). They go by name into the
+   README's caution and `docs/BUILD.md`. Nothing more is built; the release follows the
+   operator's own try of candidate 6.
+2. **Have number 1 repaired before the release** (the one that touches what a Solid hides):
+   a design change (Solids painted into each picture before it is resampled), a new review
+   count of two requests, new candidates. A guess, nothing measured: four to six hours more.
+   The other six still ship as limits.
+3. **Hold 1.6** until the operator has read the record. Nothing is tagged or pushed.
+
+Blocked meanwhile: the release file, the tag and the push. Not blocked: T12's documents and
+stills (running), written with all seven as limits and marked for change.
 
 ## Reviews
 
