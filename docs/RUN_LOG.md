@@ -1854,6 +1854,33 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   release file and its figures, the gate's line, the operator's word, the smoke passes, and
   the README naming all seven limits (it names three).
   Active so far: 11 h 10 min.
+- 05:21 (the clock read 05:21:41): **the release file made and checked; gate 5 passed; the closeout
+  written.**
+  - **T12, second part, `2520be5`** (Opus, the same agent; its clock 04:53 to 05:01):
+    `docs/release/photo-bench-1.6.0.apk` is candidate 6 byte for byte (by the
+    orchestrator: 3,631,787 bytes, SHA-256 `e1316b53...2ad84b70`, `binary` in git's
+    attributes); `tools/release-check.mjs` knows 1.6.0; the README names all seven limits;
+    the documents' marked lines filled. **By the orchestrator's own run** on `phone4`:
+    the release check's four PASS lines (signed with the certificate of 1.0.0; 1.6.0,
+    versionCode 14; no `android.permission.*`; installed twice, started), and the tool's
+    self-test "56 of 56 cases as expected". **From T12's report**, its log files' verdict
+    lines seen and the runs not repeated: 1.6.0 over 1.5.0 as an update, the first install
+    time kept; "SMOKE PASS on tablet (14 cases)"; "SMOKE PASS on api29 (14 cases)", one of
+    them skipped by name (per-app night mode needs API 31). **A gap T12 named:** no smoke
+    case uses the blur tool, so it has not run on Android 10, and on the tablet emulator
+    it was only looked at, in polish. The `api29` emulator was booted by the orchestrator
+    at 04:52 for this.
+  - **Gate 5** (`.tmp/RUN/v16/gate-5.log`), over `2520be5` with nothing uncommitted,
+    05:04:28 to 05:19:46: **GATE PASS, 15 min 18 s.** 941/941 JVM; 85/85 script tests; the
+    builds; API lint; the release manifest with no Android permission; every device module
+    (app 27/27, imaging 17/18, blur 5/5, gallery 26/29, the rest as in gate 4; each short
+    count a case skipped by name); both restore checks. The APK that run built has a
+    `classes.dex` byte for byte the release file's (SHA-256 of both `6cc8a6e3...`); the
+    two APKs differ as whole files, as two signings do.
+  - The release gate's row and the build cost written into `docs/BUILD.md` and the README
+    (`a0f0e1b`); the governance profile's "Who commits" brought up to 1.6; the closeout
+    below. A gate over the closeout commit follows, then the tag. Nothing is pushed.
+  Active so far: 11 h 40 min.
 
 ## Design changes
 
@@ -3033,3 +3060,95 @@ each change, and asked whether to release the three as 1.4.3 and push: "Yes".
 - Not done: a review round, real fingers, the tablet, Android 10, TalkBack, the dark theme, a real device; no new stills.
 - Released as `docs/release/photo-bench-1.4.3.apk` (3,518,263 bytes, SHA-256
   `18bb07a14276894bdc1e5e7a41cc8789c46b1c22d1e4cca4e22a68578d88ba62`), tag `photo-bench-v1.4.3`, pushed at the operator's word.
+
+### Version 1.6.0, the blur tool (2026-12-23 and 24, DC-07, DC-08)
+
+**Version 1.6 ended complete with limits the operator approved.** The blur tool is built
+and every row BL-1 to BL-8 is shown on emulators by the checks of `architecture.md` §15.4,
+except where one of seven limits applies. **Those seven are findings the reviewer marked
+as leaving a commitment unmet; the operator accepted each as a limit of 1.6.0 (DC-08) and
+they are named first here, not folded into a list:**
+
+| # | Marked unmet, released as a limit | The reviewer's case, in a line | Why it was not repaired |
+|---|---|---|---|
+| 1 | BL-7 as D-48 reads it: in a file that was resized, straightened or joined, the pixels just outside a Solid's edge can hold an average of what lies just under that edge | A white 4320 px page with a black stripe two columns inside a white Solid's edge, reduced to 512 px: the column beside the Solid reads about 225 for 255 (measured: 72 px, up to 28 levels) | Two repairs built; the second was taken out after the confirmation found three defects in it (D-50, I-18). The right repair is a design change |
+| 2 | BL-7: two Solids that overlap by less than about a sixth of a pixel along a very long, nearly upright edge can show a thin line of the picture between them | Two freehand Solids with edges 5,800 px long crossing at a shallow angle; pixel (2009, 5590), 0.05 px inside both (measured: 390 px, up to 143 levels) | Found by the last request the count allowed; no repair without a round |
+| 3 | BL-6, BL-8: a join's blur can differ if its reduced copy is rebuilt at another window size between two saves | Two striped 2048 px pictures joined, Pixelate at 1, saved at a window of 2560 px and again at 2048 (by arithmetic: grey 166 against 128) | A change to how a join is flattened |
+| 4 | BL-3: a shape placed after an unlocked resize starts stretched | A 1200 px square resized to 600 by 1200, then a Circle: about 106 by 212 px | Areas live on the picture, as marks do |
+| 5 | BL-4: after such a resize the rotate handle lags the finger | The same picture, a Bar turned 45 degrees: the handle about 31 degrees behind | The same cause |
+| 6 | BL-2, BL-4: a tap in the hollow of a narrow U-shaped outline leaves it selected | A U 40 dp wide with 4 dp arms, tapped in its middle | The small-area touch target it would cut into |
+| 7 | BL-4: a freehand area drawn under the Size slider's floor cannot be made smaller than it was drawn, nor, after other edits, smaller than the floor | A 40 px outline on a 4000 px picture, enlarged, another area drawn, then Size moved fully left: 80 px | The floor is the model's, not the tool's |
+
+Nothing of 1.6 has been checked by this run on a real phone or tablet. The signed candidate
+was handed to the operator at the checkpoint (A12); their answer released it; what they
+tried is not recorded.
+
+| | |
+|---|---|
+| How it ended | Complete with limits the operator approved. Two design changes: DC-07 (the request, design 6, `photo-bench-design-6`) and DC-08 (the seven limits, `photo-bench-design-7`). No blocker open |
+| Closeout written | 2026-12-24 05:21, from the clock. A gate over the closeout commit and the tag come after this commit. **Nothing is pushed:** the operator chose "Release locally, no push" |
+| Active time | 11 h 40 min, from 16:46 on 2026-12-23. Not counted: 35 minutes waiting for the design's approval and 21 minutes at the checkpoint. No ceiling was named. The opening guess ("six to ten hours to the candidate") was passed: the candidate the operator was handed came at 11 h 09 min |
+| Review | 3 requests of the 3 agreed, all to Codex CLI, `-s read-only`, each answered by `gpt-6.3-astra` as its own header reported; source only, nothing run by it. Round 1: 16 findings (8 COMMITMENT, 8 LESSER). The confirmation: "I would hold the release"; 6 fixed, 3 partly, 7 unchanged and honest as limits; 5 new marked COMMITMENT: 3 in one repair (the growth round a Solid), which was then taken out; 1 in the seam repair's pass on the screen, then narrowed to the file; 1 a remainder in the blur tool. The reserve: the removal clean, finding 1 fixed, one new finding by arithmetic, which a device measurement then confirmed. No round was by another reviewer. Before the rounds, as testing: a first-time user's pass (Opus) that found the Solid leak, and a planted-fault pass (Opus) of eight faults, two of which every case passed |
+| Findings, counted once | There from the start: the Solid leak through a blur (the stranger; repaired, D-48, D-49); 16 from round 1, of which 9 were confirmed on a device or in the JVM: 8 repaired (1, 6, 9, 13, 14 and 10 for Size fully; 7 and 8 partly) and 1 measured and left (2); 7 were left unrun as limits (3, 4, 5, 11, 12, 15, 16). Regressions a repair introduced: 4 (the join's reach twice, the stroke, the screen's closed gap), all removed with their repair or by narrowing it; 1 more (the long edge) uncovered by the removal and left. Repairs judged incomplete: 2 (7, 8). Faults in checks: 3 found by the reviewer (two rows repaired, the gallery's watcher left), 3 by the planted-fault pass (closed) |
+| Release tag | `photo-bench-v1.6.0`, local |
+| Gate | `node scripts/gate.mjs`: PASS over `2520be5` (gate 5, 05:04 to 05:19, 15 min 18 s): 941 JVM tests, 85 script tests, builds, API lint, the release manifest, every device module on three emulators, both restore checks. Before it: gate 1 FAIL and gate 2 FAIL on the gallery's timing case alone (I-17), gate 3 PASS over a tree later changed, gate 4 PASS over the product. The gate over the closeout commit: in the tag's message |
+| Release checks | `tools/release-check.mjs` on 1.6.0: four PASS lines (the orchestrator's run); 1.6.0 over 1.5.0 as an update with the first install time kept, and the smoke passes on the tablet and Android 10 emulators, 14 cases each with one skipped by name on Android 10 (T12's runs). The large-JPEG release set (`--arg pb.leak=1`): 0 of 90 rows differ, on the product's code (the orchestrator's run at 04:02). The phone suite: not run; no phone was attached |
+| The APK | `docs/release/photo-bench-1.6.0.apk`, 3,631,787 bytes, SHA-256 `e1316b53cad07656466f767c36b04d156fff2ba0df6e936c1a29c5392ad84b70`, built by gate 4 from `c533c05` (product code as of `49dfe6d`), signed with the 1.0.0 key; it is candidate 6, the file the operator was handed. The commits since changed one test file, plans and documents |
+| Usage at finish | Session meter 208.32 USD at 05:20 against 1.80 at 16:46, so 206.52 USD for 1.6, main session and subagents; weekly meter 65% (58% at the start); API time 264 minutes. Token counts were not read |
+| Build cost | 11 h 40 min active; 23 subagents (18 Opus, 5 Sonnet), 8 resumptions; the orchestrator on `claude-fable-5-2` wrote no product code. Tables in `docs/BUILD.md`, "Build cost" |
+| Installed | Nothing new on the machine. Emulators this run started and left running: `phone`, `phone2`, `phone3`, `phone4`, `tablet`, `api29` (stop with `node scripts/emu.mjs down <role>`) |
+
+**Design drift** (`git diff photo-bench-design-6 -- architecture.md`): by DC-08, A3 names
+the seven limits. Decisions added after the approval: D-47 (the frost takes its colours from
+a softened copy), D-48 (every blur is made from a picture with the Solids painted in; D-42
+and D-43 marked incomplete), D-49 (their margin 4, not 2), D-50 (a Solid filled twice in a
+saved file; the growth built and taken out), D-51 (the release with limits, locally).
+Starting values that moved: the tile's source 1,024 px (2,048 proposed); the weakest
+Gaussian 1.2% of the long side (0.8%) and the weakest Pixelate 1.6% (1.2%); a new shape's
+size as a share of what is in sight; §14.4's measure for GL-7 (the app's share of the
+time, where a fixed 6 s stood). No BL row changed.
+
+**Verified, and how** (emulators; by the orchestrator's own runs unless said).
+
+- BL-1 to BL-5, BL-8: the gate's device cases in `feature/blur` (5), `app` (3 of its 27)
+  and `imaging` (5 of its 17), each seen to fail once on a planted fault by its author; a
+  planted-fault pass by an agent that wrote none of it; the saved sessions on candidate 6.
+- BL-6: screen, region and file compared within a margin on a cropped, straightened,
+  flipped and turned document and a join; a Solid on the screen never more covered than in
+  the file at the file's own scale.
+- BL-7: inside a Solid the saved PNG is its colour exactly (to within the limits above at
+  an edge); nothing a Solid hides comes out through a blur beside it: 198 rows in the gate
+  (PNG at three strengths, JPEG pages, sideways, mirrored and turned pictures), every one
+  reading 0 px in gate 5's log, and 90 on phone-sized JPEGs as a release check, each equal
+  to the same page with nothing hidden.
+- The older tools: the whole gate, five times; the release check; the smoke passes.
+
+**Not verified.** A real finger, a real phone's frame times, a real tablet; TalkBack on the
+new controls; the blur tool on Android 10; HEIC and a real photograph under a Solid's edge;
+a join of large JPEGs beside a Solid; a GPU canvas compared pixel for pixel (the device
+comparison draws in software); the Size slider on a very small freehand area on a screen;
+whether a given strength makes a given text unreadable (the tool says only Solid is sure).
+
+**Decisions made for the operator** are listed above under that heading (version 1.6): the
+ones most worth a look are that the Solid leak was repaired inside design 6 without a
+question; that the weakest Gaussian and Pixelate were made stronger in polish; that a
+faint ripple in a Gaussian over fine stripes ships as a limit; and that a repair of the
+fringe was built and then taken out rather than patched a third time.
+
+**Incidents:** I-17 (the gallery's timing case failed two gates on a slower emulator
+provider; closed as a check, the cause not found; an account of it by other emulators was
+wrong and is withdrawn) and I-18 (a repair ordered too widely and removed; about 1 h 45 min
+and most of two review requests).
+
+**Unfinished or uncertain, and what would come next.** The fringe beside a Solid in a
+resampled file (limit 1) is the one worth a version of its own: Solids painted into each
+picture before it is resampled, as D-48 does for a blur's source. The comment on
+`CoverPainter.drawSolid` still says "0.02 px" where a long edge measured 0.075. No check
+holds the whole-pixel fill off the screen (it is held by a comment and `AGENTS.md`). A
+smoke case that uses the blur tool on Android 10 and the tablet. The two findings of the
+stranger's pass on the Remove metadata screen. Why the emulators' storage provider is half
+again slower than on 2026-12-19.
+
+**Waiting on the operator:** the push (the tag, the 1.6 commits and the design tags 6 and 7
+are local); the row for Photo Bench in the workspace's notes, proposed in the closing
+report and not edited by the run.
