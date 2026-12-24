@@ -556,6 +556,32 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
   past that; at about 2.0 it scrolls `[O: T05]`.
 - A fault planted for a test that then does not compile shows nothing: read why a planted run failed before counting it
   `[O: T00]`.
+- **A scratch copy of the tree** (`git archive <commit> | tar -x` into `.tmp/<task>/...`) builds only with the SDK
+  location: copy `local.properties` into it or export `ANDROID_HOME`; without it Gradle stops in 2 s and `check-task`
+  prints "JVM 0/0 passed", CHECK FAIL, which is not a planted fault caught. A copy's leases are its own: two trees do not
+  see each other's hold on an emulator, so give each copy an emulator nobody else has `[O: the orchestrator, 2026-12-24]`.
+- **The gate builds into `.tmp/gate/b/`.** Its signed release APK is `.tmp/gate/b/app/outputs/apk/release/app-release.apk`;
+  `app/build/outputs/...` is whatever a hand-run `:app:assembleRelease` left, and can be hours old. Tell them apart by
+  hash and time before calling a file "the gate's build" `[O: the orchestrator, 2026-12-24]`.
+- **What the planted-fault pass of 1.6 found** (the run log has its table): cases that paint simple outlines cannot tell
+  the even-odd rule from non-zero (a loop drawn round twice can); rows that test "beside a Solid" on upright, unedited
+  pictures say nothing of where a Solid is painted on a file stored sideways or mirrored, or under a flip and a turn; a
+  tool's Undo cases that run against a stand-in host do not test the editor's own history (`AreaHistoryTest` does). A
+  fault caught only because a tile was shared between two documents of one case is caught by accident
+  `[O: the planted-fault agent, T04, T05]`.
+- **A Gaussian over fine, regular, high-contrast stripes can keep a faint slow ripple** at some strengths:
+  `CoverGrid.sample` takes two samples a cell, and a pattern near the cell's pitch aliases (about 1.7 levels' spread at
+  strength 50 on 8 px stripes of an 800 px picture; up to 9 of 200 by a one-dimensional copy of the arithmetic). A known
+  limit of 1.6, not repaired. It is also why BL-7's "the stripes show through their blur" reads 3 of 8 allowed: a
+  strength range moved again can push that case over without anything showing through `[O: T11; sized by arithmetic]`.
+- **The weakest strengths were raised in polish** (Gaussian 1.2% of the long side, Pixelate 1.6%): a case whose input
+  is finer than the weakest blur's reach can no longer tell strengths apart (`CoverGridTest` now uses 20 px stripes)
+  `[O: T11]`.
+- **Scripted sessions that tap the picture at fixed screen places** break when a panel's height changes: the picture's
+  slot moves and every tap lands elsewhere in the file. Read their results by where the areas landed, not by the
+  rectangles written before the change `[O: the orchestrator, 2026-12-24]`.
+- The app's whole device run alone took 1,133 s on one emulator while two other agents were building and testing; in
+  the gate's three queues the longest queue (app, ui/common, imaging) took 13 min 57 s `[O: 2026-12-24]`.
 
 ## 4. Plan files
 
