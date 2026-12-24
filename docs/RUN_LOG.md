@@ -1517,6 +1517,52 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     T14's figure. `architecture.md` §14.4's row for GL-7 says the new measure; GL-7 as
     agreed (§1) is as it was: 0 agreed rows changed.
   Active so far: 8 h 43 min.
+- 02:12 (the clock read 02:12:51): **T04 M13.7 reported: findings 1 and 2 confirmed on the device, their
+  one repair missed its check and was taken back; 13 repaired. A corrected repair ordered,
+  the second and the last.** T04's clock: 01:49 to 02:11.
+  - **Finding 1, confirmed.** On the tree as it was, rows asking that every pixel whose
+    centre is inside either of two overlapping Solids hold only their colours: 33 of 36
+    failed; the reviewer's pair at 513 px, "331 of 13158 px inside show the page, the worst
+    127"; a turned pair at full size 491 px, worst 122. (That rule is the brief's and is
+    wider than the finding: it also counts each Solid's own antialiased edge pixels, which is
+    where most of those pixels and the 127 are. The seam alone was not counted apart.)
+  - **Finding 2, confirmed.** Against the same page with nothing hidden, lossless pages with
+    black hard against the inside of a Solid's edge: the reviewer's stripe reduced to 512 px,
+    72 px differ, the worst by 28 levels, 0.5 px outside the outline; at 0.37, 2,078 px, 80
+    levels, 1.26 px; enlarged to 150%, 15,880 px, 96 levels, 2.64 px; straightened at full
+    size, 8,074 px, 87 levels, 1.53 px; a join, 5,671 px, 105 levels, 1.61 px; on the screen
+    up to 3.18 px outside (4.63 on a join). At a scale of exactly 1 too (4,369 px, 67 levels,
+    0.63 px): T04's test page was itself drawn antialiased, so its black lay a little past
+    the outline; those rows were a little stricter than the finding.
+  - **The attempt** (each Solid in whole pixels first, then smooth, both grown by the reach of
+    the resampling): "device 3/5 passed", CHECK FAIL. It brought most rows to 1 level in a
+    few dozen px and the reviewer's stripe to 0 on all eight paths, but an existing line of
+    `coveredMeansCovered` then read 1 level off where 0 is allowed, and the case stopped
+    before finding 1's rows ran. Taken back; the tree was left without it and without its
+    rows, so no case in the tree holds either finding yet. T04's causes, inferred: a bare
+    `Paint()` is antialiased from Android 12, so the "whole pixel" pass was smooth; a smooth
+    pass over pixels already in the colour can move them a level, so the whole-pixel pass
+    belongs last; the test page's own antialiasing.
+  - **Finding 13, confirmed and repaired:** "the tile store holds 20 tiles for 20 areas and
+    20 after Reset, of at most 16"; `CoverTiles.forPaint` now trims on its two early
+    returns; 16 after. Its check is a row in an existing device case (the store needs
+    Android bitmaps). T04's runs with that alone in the tree: JVM 66/66, device 17/18,
+    CHECK PASS, 210 s; the release set 0 of 90. Not yet run by the orchestrator, and not
+    committed: T04 is in those files again.
+  - **Decided by the orchestrator: one corrected repair, then no more.** The first try was
+    close and its misses have named causes; BL-7's own words are not met at a seam; and the
+    rule of D-48 is "never". The order (sent to the same agent, which keeps what it
+    learned): the whole-pixel pass not antialiased and drawn last; test pages drawn without
+    antialiasing; finding 1's and finding 2's rows on lossless pages exact by paint, region
+    and PNG; a join worked out or left printed and not judged; JPEG pages the decoder
+    reduces printed and not judged (a lossy file's own visible pixels already carry what is
+    beside them: 10 to 22 levels at 4 px with no area, M13.5); the existing cases pass
+    untouched; two stills of a Solid's edge before and after; the new rows seen to fail with
+    the pass taken out. If it misses again it is taken back and both findings go to the
+    operator as limits with the tables: the brief's "one try" was the orchestrator's own
+    caution, and this build's rule is that two failed repairs to one behaviour end the
+    patching.
+  Active so far: 8 h 52 min.
 
 ## Design changes
 
