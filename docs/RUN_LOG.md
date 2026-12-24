@@ -1832,7 +1832,7 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     wrong, with this note, sooner than the reviewed source is touched.
   - T12 started at 04:20 (Opus, `phone4`): the README, `docs/BUILD.md` and the stills for
     1.6, from candidate 6; no release file in this part.
-  Active so far: 11 h 10 min.
+  Active so far: 11 h 09 min.
 
 ## Design changes
 
