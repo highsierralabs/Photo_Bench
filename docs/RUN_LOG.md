@@ -1599,7 +1599,7 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   beside a Solid on a resampled picture can hold an average that includes what is under its
   edge; in the saved file it cannot (lossless sources: exact; a JPEG's own pixels beside a
   covered thing already carry it, whatever an app does); and the file's Solid can be up to
-  about two output px larger than the screen showed. Active so far: 9 h 22 min.
+  about two output px larger than the screen showed. Active so far: 9 h 19 min.
 
 ## Design changes
 
