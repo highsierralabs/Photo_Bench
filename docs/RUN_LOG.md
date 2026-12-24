@@ -774,6 +774,9 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   approval asked.
 - 17:39, the approval read. The run stood idle from 17:04 to 17:39 (35 minutes, nothing of
   the run working): taken out of the active time. Active so far: 18 minutes.
+- 17:41, the approval committed (`19d999c`) and tagged `photo-bench-design-6`. T00 M16 (the
+  model, the module, version 1.6.0) started: an Opus executor, alone in the tree, to stop and
+  report after 120 minutes at most. The `phone` emulator booted by the orchestrator.
 
 ## Design changes
 
