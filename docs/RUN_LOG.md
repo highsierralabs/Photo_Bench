@@ -1834,7 +1834,7 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     1.6, from candidate 6; no release file in this part.
   Active so far: 11 h 09 min.
 - 04:51 (the clock read 04:51:59): **the checkpoint answered; DC-08 agreed; T12's first part
-  committed.** The question went out between the clock readings 04:30:16 and 04:30:5x
+  committed.** The question went out after the clock reading 04:30:16
   (candidate 6 sent to the operator as a file first); the answer was in when the
   orchestrator next read the clock, 04:51:15: **idle from 04:30 to 04:51, about 20
   minutes, not counted as active** (T12 worked through it). The operator: "Accept all as
