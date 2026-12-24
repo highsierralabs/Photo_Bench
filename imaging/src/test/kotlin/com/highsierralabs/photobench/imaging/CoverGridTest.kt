@@ -53,9 +53,11 @@ class CoverGridTest {
 
     @Test
     fun gaussianKeepsTheMeanAndSpreadsMoreWithStrength() {
+        // Stripes of 20 px: those of 8 are gone at strength 1 already, since its blur starts at 1.2% of the long side (T11).
+        val wide = pyramid(raster(800, 600) { x, _ -> grey(if (x / 20 % 2 == 0) 20 else 220) })
         var last = Double.MAX_VALUE
         for (strength in listOf(1, 25, 50)) {
-            val (mean, sd) = stats(tile(cover(CoverEffect.Gaussian(strength))).second)
+            val (mean, sd) = stats(tile(cover(CoverEffect.Gaussian(strength)), wide).second)
             assertEquals("mean at $strength", 120.0, mean, 3.0)
             assertTrue("spread $sd at $strength, $last before", sd < last)
             assertTrue("strength $strength leaves $sd of the stripes' 100", sd < 50.0)
