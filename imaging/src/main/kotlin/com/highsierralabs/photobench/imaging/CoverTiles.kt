@@ -92,10 +92,10 @@ internal class CoverTiles(private val loadPreview: suspend (SourceRef, Int) -> P
     /** An entry is null only when [preview] has been released and nothing was kept: there is no picture to show either. */
     fun forPaint(doc: EditDoc, preview: Preview): TileSet {
         val covers = graded(doc)
-        if (covers.isEmpty()) return TileSet.NONE
+        if (covers.isEmpty()) return TileSet.NONE.also { tiles.trim(emptySet()) } // the last document may have needed more than the limits
         val solids = Solids.of(doc)
         val found = covers.map { tiles.get(Key(doc.source, 0, solids, it)) }
-        if (null !in found) return TileSet(found)
+        if (null !in found) return TileSet(found).also { tiles.trim(covers.mapTo(HashSet()) { Key(doc.source, 0, solids, it) }) }
         var base = bases.get(doc.source)
         val basis = if (base != null) 0 else basisOf(doc.source, preview)
         val keys = covers.map { Key(doc.source, basis, solids, it) }

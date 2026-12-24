@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -65,7 +66,8 @@ import kotlin.math.min
  * screen painting beside the document exported as PNG; `covers` (v1.6): the same pair for a page of text with an area of each
  * effect; `glass`: that page with a see-through background; `frost`: a face and lines of text, plain and under Frosted 1, 50,
  * 100 and Gaussian 50, painted; `frostpair`: that page beside its export; `solids` (M13.4): a pale Solid over a black patch
- * and an area of each effect across its edge, a row each, paint beside export.
+ * and an area of each effect across its edge, a row each, paint beside export; `edge` (M13.7): turned and round Solids on the page of
+ * text, painted at fit above, and below the end of one, enlarged: the region Preview shows at its closest (one px a saved px), over the export's own px.
  */
 class DebugHostActivity : HostActivity() {
     @Composable
@@ -76,17 +78,19 @@ class DebugHostActivity : HostActivity() {
         var doc by remember { mutableStateOf<EditDoc?>(null) }
         var preview by remember { mutableStateOf<Preview?>(null) }
         var exported by remember { mutableStateOf<Bitmap?>(null) }
+        var close by remember { mutableStateOf<Bitmap?>(null) }
         val scene = extras.string("pb.scene") ?: "card"
         LaunchedEffect(Unit) {
             val session = parts.sessions.create()
             services = Services(parts.imaging, parts.mediaSaver, parts.sessions, FakePicturePicker(emptyList()), session)
             val frost = scene.startsWith("frost")
-            val areas = scene == "covers" || scene == "glass" || scene == "frostpair" || scene == "solids"
+            val areas = scene == "covers" || scene == "glass" || scene == "frostpair" || scene == "solids" || scene == "edge"
             val card = if (scene == "solids") hiddenPatches() else if (frost) faces() else if (areas) page(scene == "glass") else TestPictures.card(1200, 800)
             val fx = FixtureUris.png(context, "host-card.png", card)
             card.recycle()
             val ref = (parts.imaging.open(fx.uri, session) as OpenResult.Opened).ref
-            val d = if (scene == "solids") solidsDoc(ref) else if (frost) frostDoc(ref) else if (areas) coversDoc(ref) else hostDoc(ref)
+            val d = if (scene == "edge") edgeDoc(ref) else if (scene == "solids") solidsDoc(ref) else if (frost) frostDoc(ref) else if (areas) coversDoc(ref) else hostDoc(ref)
+            if (scene == "edge") close = parts.imaging.renderRegion(d, ToolFrame.OUTPUT, EDGE, 1.0).bitmap
             preview = parts.imaging.loadPreview(ref, 2048)
             doc = d
             if (scene == "export" || areas) {
@@ -109,7 +113,15 @@ class DebugHostActivity : HostActivity() {
                         val p = preview
                         if (d != null && p != null) {
                             val frame = if (scene == "frame") ToolFrame.TURNED else ToolFrame.OUTPUT
-                            if (scene == "export" || scene == "covers" || scene == "glass" || scene == "frostpair" || scene == "solids") {
+                            if (scene == "edge") {
+                                Painted(Modifier.weight(1.2f).fillMaxSize(), s, d, p, frame)
+                                close?.let { Image(it.asImageBitmap(), "region", Modifier.weight(1f).fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.None) }
+                                exported?.let {
+                                    val part = remember(it) { Bitmap.createBitmap(it, EDGE.left.toInt(), EDGE.top.toInt(), EDGE.width.toInt(), EDGE.height.toInt()) }
+                                    Image(part.asImageBitmap(), "export", Modifier.weight(1f).fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.None)
+                                }
+                                Text("paint at fit; the region Preview shows at its closest; the same px of the export")
+                            } else if (scene == "export" || scene == "covers" || scene == "glass" || scene == "frostpair" || scene == "solids") {
                                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Painted(Modifier.weight(1f).fillMaxSize(), s, d, p, frame)
                                     exported?.let {
@@ -215,6 +227,15 @@ class DebugHostActivity : HostActivity() {
                 Cover(2L * i + 2, CoverKind.BAR, Vec2(700.0, y), 260.0, 210.0, 0.0, emptyList(), e),
             )
         })
+
+        /** What `edge` shows close to, output px: the end of the turned bar's top side. */
+        private val EDGE = RectD(620.0, 330.0, 740.0, 390.0)
+
+        fun edgeDoc(ref: SourceRef): EditDoc = EditDoc.unedited(ref).copy(covers = listOf(
+            Cover(1, CoverKind.BAR, Vec2(450.0, 400.0), 260.0, 120.0, 12.0, emptyList(), CoverEffect.Solid(0xFF000000.toInt())),
+            Cover(2, CoverKind.STAR, Vec2(850.0, 1000.0), 230.0, 230.0, 8.0, emptyList(), CoverEffect.Solid(0xFF1565C0.toInt())),
+            Cover(3, CoverKind.CIRCLE, Vec2(350.0, 1000.0), 170.0, 170.0, 0.0, emptyList(), CoverEffect.Solid(0xFFFFFFFF.toInt())),
+        ))
 
         fun coversDoc(ref: SourceRef): EditDoc {
             fun area(id: Long, kind: CoverKind, x: Double, y: Double, hw: Double, hh: Double, angle: Double, e: CoverEffect) =

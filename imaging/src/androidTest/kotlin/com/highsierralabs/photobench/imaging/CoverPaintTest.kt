@@ -353,6 +353,7 @@ class CoverPaintTest {
                 if (name != "region") b.recycle()
             }
             region.release()
+            wrong += seams(parts, session)
 
             // A see-through picture: its blurred stripes are see-through too, and must not lie over the stripes themselves.
             val glass = open(parts, session, "glass.png", picture(800, 600) { c, p ->
@@ -494,6 +495,7 @@ class CoverPaintTest {
                 }
             })
             val wrong = ArrayList<String>()
+            wrong += underTheEdges(parts, session)
             suspend fun look(what: String, doc: EditDoc, colour: Int) {
                 val s = doc.outputPixelSize()
                 for ((name, effect) in listOf("Frosted" to CoverEffect.Frosted::class, "Pixelate" to CoverEffect.Pixelate::class, "Gaussian" to CoverEffect.Gaussian::class)) {
@@ -741,9 +743,286 @@ class CoverPaintTest {
                     before = now
                 }
             }
+            wrong += storeAfterReset(parts, ref)
             assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
         } finally {
             parts.sessions.delete(session)
         }
+    }
+
+    // ---------------------------------------------------------------- M13.7: review round 1
+
+    /**
+     * Two Solids that overlap by a hair over a white page: a px whose centre is inside either may be partly covered by each, and
+     * must hold their colours and nothing of the page all the same. The page is white and no Solid has green or blue in it.
+     */
+    private suspend fun seams(parts: ImagingParts, session: SessionId): List<String> {
+        val page = open(parts, session, "seam.png", picture(2048, 2048) { c, _ -> c.drawColor(Color.WHITE) })
+        val wrong = ArrayList<String>()
+        val mid = Vec2(1024.0, 1024.0)
+        for ((overlap, xs, side) in listOf(Triple("2 px", 769.0 to 1279.0, 513), Triple("half a px", 768.75 to 1280.25, 2048))) {
+            for ((name, angle, other) in listOf(Triple("black", 0.0, Color.BLACK), Triple("black, turned", 20.0, Color.BLACK), Triple("black and red, turned", 20.0, Color.rgb(200, 0, 0)))) {
+                fun square(id: Long, x: Double, colour: Int) =
+                    Cover(id, CoverKind.SQUARE, Affine.rotateDegrees(angle, mid.x, mid.y).mapPoint(Vec2(x, 1024.0)), 256.0, 256.0, angle, emptyList(), CoverEffect.Solid(colour))
+                val pair = listOf(square(1, xs.first, Color.BLACK), square(2, xs.second, other))
+                val toLocal = pair.map { CoverGeometry.localToSource(it).inverse()!! }
+                run {
+                    val doc = EditDoc.unedited(page).copy(scaleX = side / 2048.0, scaleY = side / 2048.0, covers = pair)
+                    val back = doc.sourceToOutput().inverse()!!
+                    val region = T04.parts().imaging.renderRegion(doc, ToolFrame.OUTPUT, RectD(0.0, 0.0, side.toDouble(), side.toDouble()), 1.0)
+                    for ((path, b) in listOf("paint" to screen(parts, doc, 1.0, 2048), "region" to region.bitmap, "PNG" to export(parts, doc))) {
+                        var checked = 0
+                        var off = 0
+                        var worst = 0
+                        for (y in side / 4 until side * 3 / 4) for (x in side * 2 / 5 until side * 3 / 5) { // the seam, and well to each side
+                            val p = back.mapPoint(Vec2(x + 0.5, y + 0.5))
+                            if (toLocal.none { m -> m.mapPoint(p).let { abs(it.x) < 256 && abs(it.y) < 256 } }) continue
+                            checked++
+                            val c = channels(b.getPixel(x, y))
+                            val page = maxOf(255 - c[0], max(c[2], c[3]), if (other == Color.BLACK) c[1] else c[1] - 200)
+                            if (page > 0) off++
+                            worst = max(worst, page)
+                        }
+                        val line = "BL7 two Solids over each other by $overlap, $name, $side px, $path: $off of $checked px inside show the page, the worst $worst"
+                        TestReport.line(line)
+                        if (off > 0 || checked < 10_000) wrong += line
+                        if (path != "region") b.recycle()
+                    }
+                    region.release()
+                }
+            }
+        }
+        return wrong
+    }
+
+    /**
+     * The px of [b] (source px under [toB]) that are not what the same page gives with nothing hidden, [clean]. How many, how
+     * far off, and how far outside the Solids' outlines, px of [b].
+     */
+    private fun trace(what: String, doc: EditDoc, toB: Affine, b: Bitmap, clean: Bitmap): String? {
+        val lines = doc.covers.map { c -> CoverGeometry.sourceOutline(c).map { toB.mapPoint(it) } }
+        val back = toB.inverse()!!
+        var n = 0
+        var inside = 0
+        var worst = 0
+        var reach = 0.0
+        val row = IntArray(b.width)
+        val want = IntArray(b.width)
+        for (y in 0 until b.height) {
+            b.getPixels(row, 0, b.width, 0, y, b.width, 1)
+            clean.getPixels(want, 0, b.width, 0, y, b.width, 1)
+            for (x in row.indices) {
+                if (row[x] == want[x]) continue
+                n++
+                worst = max(worst, far(row[x], want[x]))
+                val p = Vec2(x + 0.5, y + 0.5)
+                if (doc.covers.any { CoverGeometry.contains(it, back.mapPoint(p)) }) inside++
+                else reach = max(reach, lines.minOf { l -> l.indices.minOf { i -> distance(p, l[i], l[(i + 1) % l.size]) } })
+            }
+        }
+        val line = "BL7 under a Solid's edge, $what: $n of ${b.width * b.height} px differ ($inside inside), the worst by $worst, up to %.2f px outside".format(reach)
+        TestReport.line(line)
+        return if (n == 0) null else line
+    }
+
+    private fun distance(p: Vec2, a: Vec2, b: Vec2): Double {
+        val d = b - a
+        val t = (((p.x - a.x) * d.x + (p.y - a.y) * d.y) / max(1e-12, d.x * d.x + d.y * d.y)).coerceIn(0.0, 1.0)
+        return (p - (a + d * t)).length
+    }
+
+    /**
+     * [doc] by the three ways out, each against the same document on [clean], where nothing is hidden; [more]: at other scales too.
+     * Judged for the file. By paint and by region printed only: the screen and Preview draw a Solid at its outline, and what is
+     * averaged into the px beside it there is shared with nobody.
+     */
+    private suspend fun edges(what: String, doc: EditDoc, clean: SourceRef, more: Boolean = false): List<String> {
+        val same = doc.copy(source = clean)
+        val m = doc.sourceToOutput()
+        val s = doc.outputPixelSize()
+        val wrong = ArrayList<String>()
+        val screens = listOf(1.0 to 2048) + if (more) listOf(1.7 to 2048, 0.6 to 700, 0.3 to 2048) else emptyList()
+        val whole = RectD(0.0, 0.0, s.width.toDouble(), s.height.toDouble())
+        val part = RectD(3.3, 2.6, s.width - 4.0, s.height - 5.0)
+        val regions = listOf(whole to 1.0) + if (more) listOf(part to 1.0, part to 0.83) else emptyList()
+        val file = export(T04.parts(), doc)
+        val bare = export(T04.parts(), same)
+        wrong += listOfNotNull(trace("$what, PNG", doc, m, file, bare))
+        file.recycle()
+        bare.recycle()
+        for ((k, side) in screens) {
+            val a = screen(T04.parts(), doc, k, side, Color.WHITE)
+            val b = screen(T04.parts(), same, k, side, Color.WHITE)
+            trace("$what, paint at $k from $side (not judged: not shared)", doc, m then Affine.scale(k), a, b)
+            a.recycle()
+            b.recycle()
+        }
+        for ((rect, k) in regions) {
+            val a = T04.parts().imaging.renderRegion(doc, ToolFrame.OUTPUT, rect, k)
+            val b = T04.parts().imaging.renderRegion(same, ToolFrame.OUTPUT, rect, k)
+            trace("$what, region from ${rect.left} at $k (not judged: not shared)", doc, m then Affine.translate(-rect.left, -rect.top) then Affine.scale(k), a.bitmap, b.bitmap)
+            a.release()
+            b.release()
+        }
+
+        // How far the Solids themselves are drawn, black on the white page: on the screen and in a region at most 1.25 of their px past the
+        // outline, and at the file's own scale no px that the file does not cover as much: what looks covered is. The 1.25 is chosen
+        // between two measurements (M13.7): 1.04, the smooth edge of a join shown at 0.3, the same before Solids grew at all; and 4.33,
+        // the fault this is for, the file's growth drawn on the screen too.
+        val black = same.copy(covers = doc.covers.map { it.copy(effect = CoverEffect.Solid(Color.BLACK)) })
+        val saved = export(T04.parts(), black)
+        val out = drawnOut(black, m, saved)
+        fun shown(way: String, toB: Affine, b: Bitmap, sameGrid: Boolean) {
+            val far = drawnOut(black, toB, b)
+            val more = if (sameGrid) moreCovered(b, saved) else 0
+            val k = toB.meanScale
+            val line = "BL7 how far a Solid is drawn, $what, $way: %.2f px past its outline (%.2f source px); the file %.2f (%.2f source px); ".format(far, far / k, out, out / m.meanScale) +
+                if (sameGrid) "$more px more covered than in the file" else "another scale than the file's"
+            TestReport.line(line)
+            if (far > 1.25 || more > 0) wrong += line
+        }
+        for ((k, side) in screens) screen(T04.parts(), black, k, side, Color.WHITE).let { shown("paint at $k", m then Affine.scale(k), it, k == 1.0); it.recycle() }
+        for ((rect, k) in regions) {
+            val r = T04.parts().imaging.renderRegion(black, ToolFrame.OUTPUT, rect, k)
+            shown("region from ${rect.left} at $k", m then Affine.translate(-rect.left, -rect.top) then Affine.scale(k), r.bitmap, rect == whole)
+            r.release()
+        }
+        saved.recycle()
+        return wrong
+    }
+
+    /** The farthest centre of a px a black Solid touches on a white page, px of [b] outside the outline. */
+    private fun drawnOut(doc: EditDoc, toB: Affine, b: Bitmap): Double {
+        val lines = doc.covers.map { c -> CoverGeometry.sourceOutline(c).map { toB.mapPoint(it) } }
+        val row = IntArray(b.width)
+        val touched = Array(b.height) { y -> b.getPixels(row, 0, b.width, 0, y, b.width, 1); BooleanArray(b.width) { row[it] and 0xFFFFFF != 0xFFFFFF } }
+        fun at(x: Int, y: Int) = y !in touched.indices || x !in row.indices || touched[y][x]
+        var far = 0.0
+        for (y in touched.indices) for (x in row.indices) {
+            // Only the rim: a px with a touched one on every side is nearer than one of them, or inside.
+            if (!touched[y][x] || (at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1))) continue
+            val p = Vec2(x + 0.5, y + 0.5)
+            if (doc.covers.none { CoverGeometry.contains(it, toB.inverse()!!.mapPoint(p)) }) {
+                far = max(far, lines.minOf { l -> l.indices.minOf { i -> distance(p, l[i], l[(i + 1) % l.size]) } })
+            }
+        }
+        return far
+    }
+
+    /** Px that [shown] covers and [file] does not, or covers whole and [file] only in part; black Solids on white, one px grid. */
+    private fun moreCovered(shown: Bitmap, file: Bitmap): Int {
+        assertEquals(file.width to file.height, shown.width to shown.height)
+        val a = IntArray(shown.width)
+        val b = IntArray(shown.width)
+        var n = 0
+        for (y in 0 until shown.height) {
+            shown.getPixels(a, 0, a.size, 0, y, a.size, 1)
+            file.getPixels(b, 0, b.size, 0, y, b.size, 1)
+            for (x in a.indices) {
+                val p = a[x] and 0xFFFFFF
+                val q = b[x] and 0xFFFFFF
+                if ((p != 0xFFFFFF && q == 0xFFFFFF) || (p == 0 && q != 0)) n++
+            }
+        }
+        return n
+    }
+
+    /**
+     * What is hidden lies hard against the inside of every Solid's edge: the px whose centres are inside, and no other, are black
+     * (drawn without anti-aliasing, which a bare Paint() has from Android 12). `--arg pb.edges=1`: every scale by every way out.
+     */
+    private suspend fun underTheEdges(parts: ImagingParts, session: SessionId): List<String> {
+        val began = android.os.SystemClock.elapsedRealtime()
+        val wrong = ArrayList<String>()
+        val all = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("pb.edges") == "1"
+        val hide = CoverEffect.Solid(Color.WHITE)
+        // The reviewer's page: a stripe two px wide just inside a square's left edge.
+        val stripe = open(parts, session, "stripe.png", picture(4320, 4320) { c, p ->
+            c.drawColor(Color.WHITE)
+            p.color = Color.BLACK
+            c.drawRect(1622f, 1800f, 1624f, 2400f, p)
+        })
+        val bare = open(parts, session, "bare.png", picture(4320, 4320) { c, _ -> c.drawColor(Color.WHITE) })
+        val square = listOf(Cover(1, CoverKind.SQUARE, Vec2(2160.0, 2160.0), 540.0, 540.0, 0.0, emptyList(), hide))
+        wrong += edges("the stripe to 512", EditDoc.unedited(stripe).copy(scaleX = 512 / 4320.0, scaleY = 512 / 4320.0, covers = square), bare, all)
+
+        val covers = listOf(
+            Cover(1, CoverKind.SQUARE, Vec2(250.0, 250.0), 150.0, 150.0, 0.0, emptyList(), hide),
+            Cover(2, CoverKind.BAR, Vec2(700.3, 200.6), 200.2, 90.7, 0.0, emptyList(), hide),
+            Cover(3, CoverKind.BAR, Vec2(300.0, 650.0), 180.0, 110.0, 17.0, emptyList(), hide),
+            Cover(4, CoverKind.STAR, Vec2(750.0, 620.0), 200.0, 200.0, 8.0, emptyList(), hide),
+            Cover(5, CoverKind.CIRCLE, Vec2(1040.0, 650.0), 110.4, 110.4, 0.0, emptyList(), hide),
+        )
+        fun page() = picture(1200, 900) { c, p ->
+            c.drawColor(Color.WHITE)
+            p.color = Color.BLACK
+            p.isAntiAlias = false
+            for (s in covers) c.drawPath(pathOf(s), p)
+        }
+        val ref = open(parts, session, "edges.png", page())
+        val white = open(parts, session, "edges-bare.png", picture(1200, 900) { c, _ -> c.drawColor(Color.WHITE) })
+        val plain = EditDoc.unedited(ref).copy(covers = covers)
+        fun scaled(d: EditDoc, x: Double, y: Double = x) = d.copy(scaleX = x, scaleY = y)
+        val straightened = plain.copy(geometry = Geometry(0, false, 3.3, T04.inscribedCrop(ref.size, 3.3), false))
+        val turned = plain.copy(geometry = Geometry(1, true, 0.0, RectD(0.0, 0.0, 900.0, 1200.0), true))
+        wrong += edges("full size", plain, white, true)
+        wrong += edges("to 0.37", scaled(plain, 0.37), white, all)
+        wrong += edges("to 0.5", scaled(plain, 0.5), white, all)
+        wrong += edges("to 0.2", scaled(plain, 0.2), white, all)
+        wrong += edges("to 1.5", scaled(plain, 1.5), white, all)
+        wrong += edges("to 0.6 by 0.35", scaled(plain, 0.6, 0.35), white, all)
+        wrong += edges("straightened", straightened, white, all)
+        wrong += edges("straightened to 0.37", scaled(straightened, 0.37), white, all)
+        wrong += edges("flipped and turned to 0.37", scaled(turned, 0.37), white, all)
+
+        // A join: two cells of that page, each drawn at 0.45.
+        val whole = RectD(0.0, 0.0, 1200.0, 900.0)
+        val left = IntRect(0, 0, 540, 405)
+        val right = IntRect(540, 0, 1080, 405)
+        val canvas = IntSize(1080, 405)
+        val layout = JoinLayout(canvas, canvas, 1.0, false, listOf(CellPlacement(0, "a", left, left, whole), CellPlacement(1, "b", right, right, whole)), emptyList())
+        fun joined(page: SourceRef.File) = SourceRef.Join(JoinDoc(listOf(JoinCell("a", page), JoinCell("b", page)), JoinGrid(1, 2)), layout)
+        val both = listOf(0.0, 540.0).flatMap { dx ->
+            covers.map { it.copy(id = it.id + dx.toLong(), centre = Vec2(it.centre.x * 0.45 + dx, it.centre.y * 0.45), halfWidth = it.halfWidth * 0.45, halfHeight = it.halfHeight * 0.45) }
+        }
+        wrong += edges("a join", EditDoc.unedited(joined(ref)).copy(covers = both), joined(white), all)
+        wrong += edges("a join to 0.6", scaled(EditDoc.unedited(joined(ref)).copy(covers = both), 0.6), joined(white), all)
+
+        // Printed, not judged: a JPEG against its own decoded px with the Solids over them. A lossy file spreads what is hidden over its
+        // own blocks, so its visible px beside a Solid already hold some, and no painter can make it equal.
+        val bytes = page().let { b -> java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray().also { b.recycle() } }
+        val jpeg = (T04.openBytes(parts, session, "edges.jpg", bytes, "image/jpeg") as OpenResult.Opened).ref
+        val shown = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inMutable = true })
+        Canvas(shown).apply { for (s in covers) drawPath(pathOf(s), Paint().apply { color = Color.WHITE; isAntiAlias = false }); setBitmap(null) }
+        val clean = open(parts, session, "edges-clean.png", shown)
+        for (k in listOf(0.5, 0.37) + if (all) listOf(1.0, 0.7, 0.2) else emptyList()) {
+            val doc = scaled(plain, k)
+            val a = export(T04.parts(), doc.copy(source = jpeg))
+            val b = export(T04.parts(), doc.copy(source = clean))
+            trace("a JPEG to $k, PNG (not judged: the file itself carries what is hidden past the edge)", doc, doc.sourceToOutput(), a, b)
+            a.recycle()
+            b.recycle()
+        }
+        TestReport.line("BL7 under a Solid's edge: took ${(android.os.SystemClock.elapsedRealtime() - began) / 1000.0} s")
+        return wrong
+    }
+
+    /** M13.7: the store comes back to its limits when the document stops needing its tiles (finding 13). */
+    private suspend fun storeAfterReset(parts: ImagingParts, ref: SourceRef.File): List<String> {
+        val tiles = CoverTiles { _, _ -> error("not asked for") }
+        val held = CoverTiles::class.java.getDeclaredField("tiles").apply { isAccessible = true }.get(tiles) as CoverStore<*, *>
+        val p = parts.imaging.loadPreview(ref, 2048)
+        val many = EditDoc.unedited(ref).copy(covers = List(20) { Cover(it + 1L, CoverKind.CIRCLE, Vec2(100.0 + 50 * it, 400.0), 40.0, 40.0, 0.0, emptyList(), CoverEffect.Pixelate(50)) })
+        val wrong = ArrayList<String>()
+        for ((what, next) in listOf("Reset" to many.copy(covers = emptyList()), "all but three deleted" to many.copy(covers = many.covers.take(3)))) {
+            tiles.forPaint(many, p)
+            val before = held.size
+            tiles.forPaint(next, p)
+            val line = "BL8 the tile store holds $before tiles for 20 areas and ${held.size} after $what, of at most 16"
+            TestReport.line(line)
+            if (before != 20 || held.size > 16) wrong += line
+        }
+        p.release()
+        return wrong
     }
 }

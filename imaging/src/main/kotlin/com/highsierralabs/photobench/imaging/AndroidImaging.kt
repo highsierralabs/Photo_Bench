@@ -175,7 +175,7 @@ internal class AndroidImaging(
     // ------------------------------------------------------------------ the painter (D-01)
 
     override fun paint(canvas: Canvas, doc: EditDoc, preview: Preview, frame: ToolFrame, frameToCanvas: Affine) =
-        paintDoc(canvas, doc, preview, coverTiles.forPaint(doc, preview), frame, frameToCanvas, transparentCanvas = false)
+        paintDoc(canvas, doc, preview, coverTiles.forPaint(doc, preview), frame, frameToCanvas, transparentCanvas = false, forFile = false)
 
     /**
      * Every effect tile [doc] needs (v1.6), made or found before the caller's own decode: the export and the region renderer
@@ -187,10 +187,13 @@ internal class AndroidImaging(
      * The one painter, for the screen (a preview) and the export (a full-resolution prepared picture): the picture, the
      * areas from [tiles] and the Solid ones above them (D-43), the marks. [transparentCanvas]: the canvas holds nothing yet
      * where the frame lies. A see-through tile (of a see-through picture) must take the picture's place, not lie over it; on
-     * a canvas that already holds a backdrop that needs a layer.
+     * a canvas that already holds a backdrop that needs a layer. [forFile]: the picture is on its way to a saved file, where a
+     * Solid also covers the px beside it that the resampling mixed something hidden into (M13.7). The screen and a region draw it
+     * at its outline: they must never show more covered than the file covers.
      */
     fun paintDoc(
         canvas: Canvas, doc: EditDoc, picture: PreparedPicture, tiles: TileSet, frame: ToolFrame, frameToCanvas: Affine, transparentCanvas: Boolean,
+        forFile: Boolean,
     ) {
         val sourceToFrame = if (frame == ToolFrame.OUTPUT) doc.sourceToOutput() else doc.geometry.sourceToTurned(doc.sourceSize)
         val sourceToCanvas = sourceToFrame then frameToCanvas
@@ -212,7 +215,7 @@ internal class AndroidImaging(
         picture.draw(canvas, sourceToCanvas)
         coverPainter.drawGraded(canvas, doc, tiles, sourceToCanvas, replacing)
         if (layer >= 0) canvas.restoreToCount(layer)
-        coverPainter.drawSolid(canvas, doc, sourceToCanvas)
+        coverPainter.drawSolid(canvas, doc, sourceToCanvas, if (forFile) (picture as? Resampled)?.reach(sourceToCanvas) ?: 0.0 else 0.0)
         markPainter.draw(canvas, doc.marks, sourceToCanvas)
         canvas.restoreToCount(saved)
     }
@@ -310,7 +313,7 @@ internal class AndroidImaging(
                         try {
                             val saved = c.save()
                             c.clipRect(band.left, band.top, band.right, band.bottom)
-                            paintDoc(c, doc, p, tiles, frame, layout.frameToBitmap, transparentCanvas = true)
+                            paintDoc(c, doc, p, tiles, frame, layout.frameToBitmap, transparentCanvas = true, forFile = false)
                             c.restoreToCount(saved)
                         } finally {
                             p.release()

@@ -17,7 +17,7 @@ import com.highsierralabs.photobench.core.model.EditDoc
 
 /**
  * Draws a document's areas (v1.6, M13, D-43): those with a strength from their tiles, then the Solid ones, each its one
- * outline ([CoverGeometry.sourceOutline], non-zero winding) filled with anti-aliasing. Any thread that owns the canvas.
+ * outline ([CoverGeometry.sourceOutline], non-zero winding) filled. Any thread that owns the canvas.
  */
 internal class CoverPainter {
     /** Source px outlines (x, y, x, y, ...) of the areas last drawn. */
@@ -48,11 +48,29 @@ internal class CoverPainter {
         }
     }
 
-    fun drawSolid(canvas: Canvas, doc: EditDoc, sourceToCanvas: Affine) {
-        for (cover in doc.covers) {
-            val solid = cover.effect as? CoverEffect.Solid ?: continue
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = solid.colour }
-            canvas.drawPath(path(cover, sourceToCanvas), paint)
+    /**
+     * The Solid areas (M13.7): all of them smooth, for the edge on the px outside, then all of them again in whole px, so that a px
+     * whose centre is inside any is one's colour exactly, even where two each cover only a part of it. The whole px come last: a
+     * smooth draw over px that already hold the colour can move them by a level. Both passes go [reach] canvas px past the outline: 0
+     * on the screen; in a file whose picture was drawn resampled, how far beside it a px may hold some of what is hidden ([Resampled]).
+     */
+    fun drawSolid(canvas: Canvas, doc: EditDoc, sourceToCanvas: Affine, reach: Double) {
+        val solids = doc.covers.mapNotNull { c -> (c.effect as? CoverEffect.Solid)?.let { path(c, sourceToCanvas) to it.colour } }
+        if (solids.isEmpty()) return
+        val fill = Paint()
+        val rim = Paint().apply {
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+        }
+        for (smooth in listOf(true, false)) {
+            // Said outright both times: a bare Paint() is anti-aliased from Android 12 and not before.
+            fill.isAntiAlias = smooth
+            rim.isAntiAlias = smooth
+            rim.strokeWidth = (2 * (if (smooth) reach else reach + WHOLE)).toFloat()
+            for ((p, colour) in solids) {
+                canvas.drawPath(p, fill.apply { color = colour })
+                if (rim.strokeWidth > 0) canvas.drawPath(p, rim.apply { color = colour })
+            }
         }
     }
 
@@ -75,5 +93,8 @@ internal class CoverPainter {
 
     private companion object {
         const val MAX_OUTLINES = 64
+
+        /** Canvas px: a px whose centre is this near the outline counts as inside; the canvas rounds an outline by about a quarter of it. */
+        const val WHOLE = 1.0 / 16
     }
 }

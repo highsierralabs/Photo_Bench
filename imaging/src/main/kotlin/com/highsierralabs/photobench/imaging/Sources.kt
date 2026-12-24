@@ -23,7 +23,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** A prepared picture the export can ask about before it allocates its output. */
-internal interface ExportablePicture : PreparedPicture {
+internal interface ExportablePicture : PreparedPicture, Resampled {
     val hasAlpha: Boolean
     val colorSpace: ColorSpace
 }
@@ -58,6 +58,7 @@ internal class FilePicture(private val inner: BitmapPicture) : ExportablePicture
     override val colorSpace: ColorSpace get() = inner.colorSpace
     val bitmapPicture: BitmapPicture get() = inner
     override fun draw(canvas: Canvas, sourceToCanvas: Affine) = inner.draw(canvas, sourceToCanvas)
+    override fun reach(sourceToCanvas: Affine): Double = inner.reach(sourceToCanvas)
     override fun release() = inner.release()
 }
 
@@ -92,7 +93,7 @@ internal class JoinPictureSource(private val ref: SourceRef.Join, private val re
                     throw e
                 }
                 b.setHasMipMap(true)
-                FilePicture(BitmapPicture(canvasSize, b, Affine.scale(canvasSize.width.toDouble() / pw, canvasSize.height.toDouble() / ph)))
+                FilePicture(BitmapPicture(canvasSize, b, Affine.scale(canvasSize.width.toDouble() / pw, canvasSize.height.toDouble() / ph), lazy.reach(toPreview)))
             }
         }
         // A cell whose decode is full-size takes the heavy lane, as FilePictureSource does (review R11). A join export never
@@ -168,6 +169,16 @@ internal class JoinPicture(
     override fun release() {
         released = true
     }
+
+    /** The farthest of the cells': every band of a region must say the same, whichever cells it shows. */
+    override fun reach(sourceToCanvas: Affine): Double = ref.layout.cells.withIndex().maxOfOrNull { (pos, p) ->
+        val s = ref.doc.cells.getOrNull(p.index)?.source
+        if (s == null || p.dst.isEmpty || p.src.isEmpty) return@maxOfOrNull 0.0
+        val stored = OrientationMatrix.storedSize(s.orientation, s.size)
+        val cellToCanvas = cellToJoin(p) then sourceToCanvas
+        val r = max(ReductionPlan.plan(stored, s.format, ReductionPlan.axisScale(cellToCanvas)).reduction, regions?.get(pos)?.reduction ?: 1)
+        Resampling.reach(Affine.scale(r.toDouble()) then OrientationMatrix.storedToUpright(s.orientation, stored) then cellToCanvas, Resampling.held(r))
+    } ?: 0.0
 
     /** Whether any cell's decode under sourceToCanvas would be full-size (Bitmaps.needsLane at the scale draw uses). */
     fun needsLane(sourceToCanvas: Affine): Boolean = ref.layout.cells.any { p ->

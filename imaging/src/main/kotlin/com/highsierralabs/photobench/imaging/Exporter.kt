@@ -82,7 +82,7 @@ internal class Exporter(private val imaging: AndroidImaging, private val strippe
             out = o
             if (format == OutputFormat.JPEG && !whiteLast) o.eraseColor(Color.WHITE) else o.eraseColor(Color.TRANSPARENT)
             val canvas = Canvas(o)
-            imaging.paintDoc(canvas, doc, pic, tiles, ToolFrame.OUTPUT, capScale, transparentCanvas = true)
+            imaging.paintDoc(canvas, doc, pic, tiles, ToolFrame.OUTPUT, capScale, transparentCanvas = true, forFile = true)
             if (whiteLast) canvas.drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
             if (whiteLast) o.setHasAlpha(false)
             canvas.setBitmap(null) // detach, so the source's memory goes now (AGENTS.md §3)

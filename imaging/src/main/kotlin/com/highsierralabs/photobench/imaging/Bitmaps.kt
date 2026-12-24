@@ -19,6 +19,12 @@ import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.SourceRef
 import java.io.File
 import java.io.IOException
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.hypot
+import kotlin.math.log2
+import kotlin.math.max
+import kotlin.math.round
 
 /** Bitmap helpers shared by the decode, the export and the join (Android only). */
 internal object Bitmaps {
@@ -109,7 +115,7 @@ internal object Bitmaps {
         }
         if (purposeMipMap) b.setHasMipMap(true)
         val toUpright = Affine.scale(fx, fy) then OrientationMatrix.storedToUpright(ref.orientation, stored)
-        return BitmapPicture(ref.size, b, toUpright)
+        return BitmapPicture(ref.size, b, toUpright, Resampling.held(plan.reduction))
     }
 
     /** A full decode allocates a full-size bitmap: in the heavy lane. JPEG and HEIF sampled by 2 or more do not. */
@@ -127,6 +133,44 @@ internal object Bitmaps {
 }
 
 /**
+ * A picture that can say how far from a canvas px what its draw mixes into that px can lie (M13.7, BL-7), so that a Solid covers
+ * every canvas px that could hold something it hides.
+ */
+internal interface Resampled {
+    /** Canvas px, never less than the true reach; 0 when each canvas px is one source px. */
+    fun reach(sourceToCanvas: Affine): Double
+}
+
+/** The arithmetic of [Resampled]: distances along a bitmap's own axes, from px centre to px centre, then on the canvas in any direction. */
+internal object Resampling {
+    /** How far a source px can lie from the centre of the reduced px it was averaged into, in px [reduction] source px wide. */
+    fun held(reduction: Int): Double = 0.5 - 0.5 / reduction
+
+    /**
+     * For one filtered draw of a bitmap under [m] (bitmap px to canvas px), each of whose px holds the picture from up to [held]
+     * px away. The filter mixes px less than 1 away, or, from the mip level a reduction may use, px of that level.
+     */
+    fun reach(m: Affine, held: Double, mipMapped: Boolean = false): Double {
+        val step = if (pixelForPixel(m)) 0.0 else {
+            val shrink = if (mipMapped) m.inverse()?.let { ReductionPlan.axisScale(it) } ?: 1.0 else 1.0
+            val level = if (shrink > 1.0) ceil(log2(shrink) - 1e-9).toInt() else 0
+            2.0 * (1 shl level) - 1 + SLACK // a level's px holds up to (its width - 1) more, an odd side's included
+        }
+        // The square of that half side, under m: its farther corner.
+        return (held + step) * max(hypot(m.sx + m.kx, m.ky + m.sy), hypot(m.sx - m.kx, m.ky - m.sy))
+    }
+
+    /** Whole-px moves, quarter turns and flips at scale 1: nothing is mixed. */
+    private fun pixelForPixel(m: Affine): Boolean {
+        fun whole(v: Double, eps: Double) = abs(v - round(v)) < eps
+        return abs(abs(m.det) - 1) < 1e-7 && listOf(m.sx, m.kx, m.ky, m.sy).all { whole(it, 1e-7) && abs(it) < 1.5 } && whole(m.tx, 1e-4) && whole(m.ty, 1e-4)
+    }
+
+    /** The canvas works sample places out in steps of a small part of a px. */
+    private const val SLACK = 1.0 / 16
+}
+
+/**
  * A decoded picture: [bitmap] and the map from its px to upright source px. draw composes that map with sourceToCanvas and
  * draws once, filtered (the reduction chain's last step), with no allocation after a thread's first call.
  */
@@ -134,7 +178,9 @@ internal class BitmapPicture(
     override val sourceSize: IntSize,
     bitmap: Bitmap,
     val bitmapToUpright: Affine,
-) : Preview {
+    /** How far from its centre a px holds something of the picture, px ([Resampling.held]). */
+    private val held: Double,
+) : Preview, Resampled {
     @Volatile private var bmp: Bitmap? = bitmap
 
     /**
@@ -156,6 +202,9 @@ internal class BitmapPicture(
     val hasAlpha: Boolean get() = bmp?.hasAlpha() ?: false
 
     val colorSpace: ColorSpace get() = Bitmaps.rgbSpace(bmp)
+
+    override fun reach(sourceToCanvas: Affine): Double =
+        Resampling.reach(bitmapToUpright then sourceToCanvas, held, bmp?.let { !it.isRecycled && it.hasMipMap() } ?: false)
 
     override fun draw(canvas: Canvas, sourceToCanvas: Affine) {
         val b = bmp ?: return

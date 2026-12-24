@@ -337,6 +337,18 @@ flip and turns before that map, with the wrong map in the store's key.
   no turned or mirrored placement meets it. `beside` and `look` work in the output's frame now; for an unedited document that is the source's.
 - Seen to fail: faults 1, 6b and 6c, each planted in the scratch copy `.tmp/T04/v165/tree` brought level with the tree.
 
+### Version 1.6, M13.7: review round 1, findings 1, 2 and 13
+
+Ordered 2026-12-24 (`.tmp/RUN/v16/briefs/T04-review1.md`). Each finding is confirmed on the device first, then repaired once; a repair that
+does not reach its check is taken back.
+
+- **1, two overlapping Solids show the page between them.** Tried: each Solid drawn first in whole px, then smooth. **Taken back.** The second try, ordered by the
+  orchestrator the same night: all Solids smooth, then all of them again in whole px, anti-aliasing switched off by name. **Built.**
+- **2, a resampled picture carries hidden px past a Solid's edge.** Tried: both of those draws go outward by the reach of the resampling. **Taken back**, then built with 1's:
+  the reach is `Resampling` in `Bitmaps.kt` (a file's, a region's, a join's from its cells), 0 where the picture is drawn px for px.
+  **Narrowed** by the orchestrator an hour later: the growth is the saved file's alone; the screen and `renderRegion` draw a Solid at its outline.
+- **13, the tile store stays over its limits after Reset.** `CoverTiles.forPaint` trims on its two early returns too. **Built.**
+
 ## 6. Validation and acceptance
 
 Commands (each Gradle call preceded in the same shell call by `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
@@ -896,6 +908,89 @@ Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve re
   - The older 189 rows beside a Solid look at the same px as before `beside` moved to the output's frame, with the same verdicts.
   - Final (`final.log`), on the tree: "imaging: JVM 66/66 passed", "imaging: device 17/18 passed", the release check's QUALIFY line, "CHECK PASS T04", 202 s in all (199 before the Solid was moved; M13.5: 189; the outside agent's unplanted runs: 222 and 205). The turned pages took TURNED s by the case's own clock; the loop rows are not timed apart. The release set was not run.
 
+- [x] **M13.7 Review round 1, 2026-12-24, 01:49 to 02:12**, role `phone`. Findings 1 and 2 confirmed, their one repair failed and was taken back (repaired by the second, below). Finding 13 confirmed and repaired. Failed repairs: finding 1, one; finding 2, one (the same run). Scripts and logs in `.tmp/T04/v169`.
+  - **On the tree as it was** (`before.log`): "device 2/5 passed", CHECK FAIL.
+    - Finding 1: 33 of 36 rows failed, over a white page. The reviewer's pair to 513 px: "331 of 13158 px inside show the page, the worst 127" by paint, region and PNG (their arithmetic said about 16). Turned 20 degrees: 212 px, worst 139; black and red, 203, worst 139. At 2,048 px (scale 1), turned: 491, worst 122; with half a px of overlap, turned, 837, worst 139. Only the upright pair with 2 px of overlap at scale 1 was exact.
+    - Finding 2: the reviewer's page to 512: 72 px differ by up to 28 in the PNG and the region (255 to 227; they predicted about 225). Other pages, black to the edge under a square, a bar, a turned bar, a star and a circle, in the table.
+    - Finding 13: "the tile store holds 20 tiles for 20 areas and 20 after Reset, of at most 16", and 20 after all but three were deleted.
+  - **The repair of 1 and 2 as run** (`after1.log`, `attempt/attempt-and-rows.patch`): "device 3/5 passed", CHECK FAIL (`nothingFromUnderASolidComesOutBesideIt`, `coveredMeansCovered`). `coveredMeansCovered` also failed a line it had passed: PNG, 1 level off the Solid's colour near its edge, where 0 is allowed; it stopped there, so finding 1's rows never ran with the repair. `screenRegionAndFileAgree` passed, thresholds untouched. PNG rows, px that differ / worst level / farthest px outside the outline:
+
+    | Page | Before | With the attempt | Growth asked for, output px |
+    |---|---|---|---|
+    | The reviewer's stripe to 512 | 72 / 28 / 0.50 | 0 | 2.0 |
+    | Full size, scale 1 | 4369 / 67 / 0.63 | 4140 / 38 / 0.63 | 0 |
+    | To 0.5 | 2208 / 79 / 0.63 | 1846 / 9 / 0.63 | 0.35 |
+    | To 0.37 | 2078 / 80 / 1.26 | 55 / 1 / 1.26 | 1.4 |
+    | To 0.2 | 1206 / 81 / 1.44 | 6 / 1 / 1.29 | 1.6 |
+    | To 1.5 | 15880 / 96 / 2.64 | 390 / 1 / 2.64 | 2.3 |
+    | To 0.6 by 0.35 | 1999 / 96 / 0.95 | 296 / 1 / 0.95 | 0.74 |
+    | Straightened 3.3 degrees, full size | 8074 / 87 / 1.53 | 230 / 1 / 1.53 | 1.5 |
+    | Straightened, to 0.37 | 2496 / 81 / 1.10 | 35 / 1 / 1.06 | 1.4 |
+    | Flipped and turned, to 0.37 | 2013 / 87 / 1.10 | 36 / 1 / 1.10 | 1.4 |
+    | A join, cells at 0.45 | 5671 / 105 / 1.61 | 98 / 1 / 1.56 | not worked out |
+    | A join to 0.6 | 2740 / 99 / 0.99 | 180 / 1 / 0.89 | not worked out |
+
+    A region of the whole output at scale 1 gave the PNG's figures in every one of these. The screen's paint before: up to 3.18 px outside at 1.7 times, 4.63 on the join; with the attempt at most 1 level off except at scale 1, where it is the PNG's row.
+  - **Not judged, a JPEG of that page** against its own decoded px with the Solids over them, before / with the attempt: to 0.5, 5148 px, worst 69, 4.70 px outside / 4457, worst 5, 4.70 px; to 0.37, 3561, 70, 4.02 / 774, 3, 4.02; to 0.2, 1685, 75, 2.37 / 98, 1, 2.37. A growth by the filter's reach does not make a JPEG that its decoder reduces exact.
+  - **Finding 13 after**: 16 after Reset, 16 after the deletions. A device row in `aTileNeverOutlivesAChangeToASolid`, not a JVM case: `CoverTiles` works on Android bitmaps, and `CoverStore` alone, which a JVM case can reach, was not at fault.
+  - **The tree as left** (`final.log`): "imaging: JVM 66/66 passed", "imaging: device 17/18 passed", "CHECK PASS T04", 210 s in all (206 before). The one skipped is the release set.
+  - **The release set** (`release.log`): "LEAK 0 of 90 rows differ from seen; took 183 s", "CHECK PASS T04", 197 s in all, run after the last change to `imaging/src` (a comment in the case file).
+
+- [x] **M13.7, the second repair of findings 1 and 2, 2026-12-24, 02:13 to 02:38**, role `phone`. It reached every check in its first run; failed repairs stay at one each. Logs in `.tmp/T04/v170`.
+  - `CoverPainter.drawSolid`: every Solid smooth, then every Solid in whole px, both grown by `reach`; the whole px 1/16 px more, since the canvas rounds an outline. All the smooth ones first, or the second Solid's soft edge would move the first one's px by a level.
+  - **Every judged row equal to the page with nothing hidden, px for px**, the join's too: 59 rows in the gate's cases (`final.log`: finding 1's 18, finding 2's 41), 96 of finding 2's with `--arg pb.edges=1` (`extent.log`). The rows' pages are now black in exactly the px whose centres are inside. PNG, px that differ / worst level / farthest px outside, and how far past its outline a black Solid was drawn, soft edge included:
+
+    | Page | Before | After | Growth worked out | Drawn out to, before | after |
+    |---|---|---|---|---|---|
+    | The reviewer's stripe to 512 | 72 / 28 / 0.50 | 0 | 2.01 | 0 | 2.50 |
+    | Full size, scale 1 | 2222 / 166 / 0.01 | 0 | 0 | 0.64 | 0.64 |
+    | To 0.5 | 1762 / 107 / 0.35 | 0 | 0.35 | 0.80 | 0.97 |
+    | To 0.37 | 1820 / 95 / 1.16 | 0 | 1.37 | 0.73 | 2.02 |
+    | To 0.2 | 1149 / 81 / 1.34 | 0 | 1.63 | 0.68 | 2.25 |
+    | To 1.5 | 10828 / 171 / 1.73 | 0 | 2.25 | 0.69 | 2.92 |
+    | To 0.6 by 0.35 | 1639 / 148 / 0.61 | 0 | 0.74 | 0.67 | 1.43 |
+    | Straightened, full size | 6187 / 152 / 1.25 | 0 | 1.50 | 0.72 | 2.19 |
+    | Straightened, to 0.37 | 2325 / 92 / 1.16 | 0 | 1.4 | 0.68 | 2.05 |
+    | Flipped and turned, to 0.37 | 1858 / 92 / 1.09 | 0 | 1.37 | 0.72 | 2.01 |
+    | A join, cells at 0.45 | 4925 / 114 / 1.37 | 0 | 1.67 | 0.66 | 2.33 |
+    | A join to 0.6 | 2488 / 113 / 0.75 | 0 | 1.00 | 0.66 | 1.67 |
+
+  - Finding 1, before (`before.log`): 18 of 18 rows fail, worst 139. After: 0.
+  - **Printed, not judged**, a JPEG its decoder reduces, before / after: to 0.5, 5095 px, worst 107 / 3132, worst 4, 4.46 px outside; to 0.37, 3603, 94 / 663, 3, 4.00 px; to 0.2, 1648, 80 / 25, 1, 2.25 px. At 1 and 0.7, which it decodes whole: 0.
+  - **Left out of the gate's case** (in `pb.edges=1`): the screen at 1.7, 0.6 and 0.3 and the two regions off the px grid, for every page but the full-size one.
+  - **Seen to fail**, scratch copy `.tmp/T04/v170/tree`: the whole-px pass taken out (`planted.log`): "device 3/5 passed", CHECK FAIL; full size "2222 of 1080000 px differ (2033 inside), the worst by 166"; `coveredMeansCovered` stops at its older PNG line, 1 level off. With finding 1's rows moved ahead of that line (`planted-seams.log`): 13 of 18 fail, "837 of 222841 px inside show the page, the worst 139"; four at 513 px by 1 level, and five pass there because the growth covers the seam. The growth taken out instead (`planted-reach.log`): CHECK FAIL, the stripe "72 of 262144 px differ, the worst by 28", to 1.5 "7195 ... the worst by 171, up to 1.73 px outside"; at scale 1 those rows stay exact, as they should.
+  - **Looked at** (host scene `edge`, `before-edge.png`, `after-edge.png`, `fit-pair.png`). At fit, a 1,200 x 1,600 page at 0.46: the Solids are **about 4 to 5 screen px larger on every side**, corners and the star's tips are rounded off, the slanting edge is a hard staircase where it was soft. More than in the file, because the screen's picture is mip-mapped and the reach allows for the coarser level (4.5 px worked out). The region Preview shows at its closest, and the export's own px: the same place and size, sharp corner kept, one or two half-tone px a step where there were three or four.
+  - **PF-3**, a Solid dragged beside a blur, median ms, M13.4's / before this repair, tonight / with it: Gaussian 1 12.6 / 14.2 / 14.4, Gaussian 50 9.6 / 13.1 / 12.5, Pixelate 1 9.9 / 11.2 / 11.9, Frosted 1 15.2 / 15.7 / 15.6, Frosted 50 13.7 / 14.8 / 14.7; four Frosted 1 29.6 / 32.7 / 34.1. No change that stands out from the runs' own spread.
+  - **The tree as left** (`final.log`): "imaging: JVM 66/66 passed", "imaging: device 17/18 passed", "CHECK PASS T04", 221 s (210 before). BL-6 passes, thresholds untouched. The release set (`release.log`): "LEAK 0 of 90 rows differ", "CHECK PASS T04", 193 s.
+
+- [x] **M13.7, the growth narrowed to the file, 2026-12-24, 02:40 to 03:00**, role `phone`. The orchestrator's order corrected, not a repair that failed: grown on the screen, a Solid looked 4 to 5 px larger at fit than the file covers, and the screen must never show more hidden than the file holds. Logs in `.tmp/T04/v171`.
+  - `paintDoc` takes `forFile`: true from `Exporter` alone, which paints once and searches sizes on that bitmap; false from `paint` and `renderRegion`, where `drawSolid` gets a reach of 0. Both passes stay on every path, so finding 1 holds on all three.
+  - Rows. Judged and exact: finding 1's 18; finding 2's PNG for all 12 pages. Finding 2's by paint and region are printed. New and judged, black Solids on each white page: on the screen and in a region drawn at most 1.25 of their px past the outline (1 at first, below), and on the file's own px grid no px that the file does not cover as much (touched there, touched in the file; whole there, whole in the file).
+  - **Drawn out to**, px past the outline (source px), the soft edge included, on the file's grid; no px was more covered on the screen or in a region than in the file on any page:
+
+    | Page | Screen and region (the same) | File |
+    |---|---|---|
+    | The stripe to 512 | 0.00 (0.00) | 2.50 (21.09) |
+    | Full size | 0.64 (0.64) | 0.64 (0.64) |
+    | To 0.5 | 0.80 (1.60) | 0.97 (1.94) |
+    | To 0.37 | 0.73 (1.97) | 2.02 (5.45) |
+    | To 0.2 | 0.68 (3.42) | 2.25 (11.25) |
+    | To 1.5 | 0.69 (0.46) | 2.92 (1.95) |
+    | To 0.6 by 0.35 | 0.67 (1.47) | 1.43 (3.13) |
+    | Straightened | 0.72 (0.72) | 2.19 (2.19) |
+    | Straightened, to 0.37 | 0.68 (1.82) | 2.05 (5.54) |
+    | Flipped and turned, to 0.37 | 0.72 (1.94) | 2.01 (5.43) |
+    | A join | 0.66 (0.66) | 2.33 (2.33) |
+    | A join to 0.6 | 0.66 (1.11) | 1.67 (2.79) |
+
+  - **A screen coarser than the file cannot meet the rule in source px**, and there it is printed, not judged: its soft edge is a px of its own wide. Full size shown at 0.3: 0.93 px, 3.09 source px, against the file's 0.64. That is a part-covered px, as before tonight, not the growth.
+  - **One row fails, outside the gate** (`--arg pb.edges=1`, `edges.log`): the join shown at 0.3, 1.04 px past the outline where 1 is allowed. The painter from before tonight gives the same 1.04 there (`before-tonight.log`): it is the smooth edge as it always was, not the growth. Left failing then; the limit was moved by the orchestrator's order, next entry.
+  - **Seen to fail**, scratch copy: the export's growth taken out (`planted-export.log`), CHECK FAIL: 11 of the 12 PNG rows, the stripe "72 of 262144 px differ, the worst by 28", to 1.5 "7195 of 2430000 px differ, the worst by 171" (full size, drawn px for px, needs none). The growth put back on every path (`planted-everywhere.log`), CHECK FAIL: to 0.37 "paint at 1.0: 4.33 px past its outline (11.71 source px); the file 2.02 (5.45 source px); 5844 px more covered than in the file".
+  - **Looked at** (`now-edge.png`, `fit-pair.png`, against `.tmp/T04/v170/before-edge.png`): at fit the Solids are where and as large as before tonight, corners and star tips sharp again; a slanting edge steps a little harder, its half-tones one or two px long instead of three or four. The scale-1 region and the export look alike.
+  - **The tree as left** (`final.log`): "imaging: JVM 66/66 passed", "imaging: device 17/18 passed", "CHECK PASS T04", 232 s (221 before: the new row). `screenRegionAndFileAgree` passes untouched; its region against file now reads mean 0.25 and 0.42 on the two straightened pages (0.00 before; 1.0 allowed), p95 0. The release set (`release.log`): "LEAK 0 of 90 rows differ", "CHECK PASS T04", 195 s.
+
+- [x] **M13.7, the new row's limit, 2026-12-24, 03:00 to 03:07**, role `phone`. By the orchestrator's order the 1 px, a guess made before any figure, is 1.25 px on every row that uses it: between 1.04 (the painter from before tonight, a join shown at 0.3) and 4.33 (the growth on every path, the page to 0.37). Nothing else changed; no product file. Logs in `.tmp/T04/v172`. With `--arg pb.edges=1`: 96 judged rows (84 of the new kind, 12 PNG), "imaging: device 1/1 passed", "CHECK PASS T04". The full run: "imaging: JVM 66/66 passed", "imaging: device 17/18 passed", "CHECK PASS T04", 230 s.
+
 ## 9. Surprises and discoveries
 
 - **A join whose cells are large JPEGs may need more than 4** `[I]`, not tried: a cell the decoder reduces can bring a colour block of up to 4 base px, and the join's two filtered draws reach up to 1 px further each. By what one file showed it would be a level or two of the hidden colour at most, and only just past the growth. (M13.5)
@@ -924,6 +1019,9 @@ Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve re
 - **`Bitmap.getPixels` converts to sRGB**, which would clip a Display P3 picture's tile. The tiles read and write the bitmap's own bytes (`copyPixelsToBuffer` and back, into a bitmap of the same colour space). `[M]` for the clipping; the P3 colour inside and outside an area was checked equal. `[O]`
 - **A join's preview has any scale**, a file's only powers of two: with a 2,400 px screen preview and the export's 2,048 px one, halving alone gave bases of 600 and 1,024 px and pixelate blocks up to 25 levels apart. A join's base is therefore brought to exactly 1,024 px. `[O]`
 - **`renderRegion` must not add a resumption on the caller's dispatcher**: `RenderRegionTest`'s cancellation case counts them. `[O]`
+
+- **`Paint()` is anti-aliased by default from Android 12 (API 31)** `[W: the platform's own source, Paint.java, 36.1]`, and not on Android 10: a draw in whole px needs `isAntiAlias = false` said outright. M13.7's repair relied on the bare constructor for its whole-px pass, so on the device that pass was smooth: `[I]`, from the source and from what was left at scale 1 (67 levels to 38). The page of its rows was drawn with a bare `Paint()` too, so its hidden black spills a part of a px past the outline, and those rows ask a little more than the finding does. The reviewer's stripe, whole px by its coordinates, came out exact on all 8 rows. (M13.7)
+- **A smooth draw of a colour over px that already hold that colour can move them by a level** `[I]` (the PNG line of `coveredMeansCovered`, 1 where it was 0). So the whole-px draw has to come after the smooth one, not before it as the review suggested. The second repair does so, and the line reads 0 again. (M13.7)
 
 ## 10. Decision log
 
@@ -1009,6 +1107,12 @@ Made while executing (2026-12-17):
 - 2026-12-24 (M13.6). **PNG pages with an eXIf chunk, and white Solids.** Why: a lossless white page with nothing hidden is exactly white, so the rows need no second page and no margin; the way from stored to upright is the same code for every format.
 - 2026-12-24 (M13.6). **Four pages, not three.** Why: orientation 2 only mirrors, 5 mirrors and turns, 6 only turns, and each page costs about 1.3 s.
 
+- 2026-12-24 (M13.7). **The repair of findings 1 and 2 taken back, not corrected and run again.** Why: the brief allows one repair a finding, and this one did not reach its check. What a second one would change is known (the two Surprises above, and a page drawn without anti-aliasing) and is the orchestrator's to order. The rows went with it, since they fail on the tree: `.tmp/T04/v169/attempt/`.
+
+- 2026-12-24 (M13.7). **The growth is a bound from above, in every direction the same, by a round-joined stroke.** Why: a filter reaches farthest across a px's corner, and one stroke covers that at any turn with no geometry of its own. Lost: about 0.4 of the reach along an upright edge, sharp corners where the picture is resampled, and on the screen the coarser mip level's reach although it may add next to nothing.
+
+- 2026-12-24 (M13.7). **"Never more covered than the file" is judged px for px on the file's own grid**, not by a distance in source px at every zoom. Why: a coarser screen's soft edge is wider in source px whatever the painter does. Lost: nothing is asserted about a zoomed-out screen but the px limit (1.25).
+
 ## 11. Contract change requests
 
 Version 1.6: none. `CoverGeometry`, `CoverScale` and `Limits` gave all that was needed. M13.3 needs no number moved either; two texts elsewhere now say less than is true: the KDoc of `CoverEffect.Frosted` (`Cover.kt`, "each showing the picture a fixed pseudo-random step away": the softened picture) and `architecture.md` §15.2 ("each cell takes the average of a cell a fixed pseudo-random step away") with §5's row for Frosted (add: from a copy softened by 0.75 of that distance).
@@ -1060,3 +1164,5 @@ Fixes before review (2026-12-17): F-1 done (Progress). Not verified: the edited-
 **Version 1.6, M13.6 (2026-12-24).** Done: BL-7's cases now fail for an even-odd fill, for a stored orientation ignored and for the document's turns applied where a tile's source is painted. Not verified: orientations 3, 4, 7 and 8; a turned JPEG in these rows (they are PNG); a document of a turned file that is itself turned; the freehand loop inside a tile's source (`SolidPaint`, which `SolidPaintTest` covers with other outlines).
 
 Retrospective: building the measurement into the real export first paid off: the first full run showed the encoder's buffer, which the prototype could not have shown (its 37 MP case peaks in the draw). Planting the faults together was quick and every message was specific; one fault (source kept through the encode) was invisible to the planned peak bound, which is why the encode-time check exists.
+
+**Version 1.6, M13.7 (2026-12-24).** Done: findings 1, 2 and 13 of review round 1, confirmed on the device and repaired; 1 and 2 at the second try. A px whose centre is inside a Solid holds a Solid's colour alone, and on a lossless picture nothing a Solid hides comes out past it, at any scale tried, by paint, region and PNG, a join included. That second part holds for the file only, by the orchestrator's decision: on the screen and in Preview a Solid is drawn at its outline, and px beside it there may hold a trace. **Price:** in a resampled file a Solid is up to about 2.3 px larger than its outline, and than Preview shows. Not shown: a JPEG its decoder reduces (up to 4 levels, 4.5 px outside), HEIC, a real photograph, the px of a GPU canvas (looked at on the emulator, not compared).
