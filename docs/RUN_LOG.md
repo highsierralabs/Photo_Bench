@@ -806,6 +806,18 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   of the picture across, 16 to 23 ms over the whole picture; the first area on a source 40 to
   73 ms extra, once; export peak 331.9 MB against 331.7 with no area. Eight planted faults,
   each caught (the plan's table). T15 told by message to go on to M4. Active so far: 58 minutes.
+- 18:30, T15 reported M1 to M4 (17:58 to 18:30): the tool, its state machine, overlay and
+  controls, 21 JVM cases and 5 device cases on the real painter, each seen to fail once on a
+  planted fault. The orchestrator ran `check-task T15 --device --on phone2` (CHECK PASS, JVM 21
+  of 21, device 5 of 5), opened its stills (a selected square with its handle in light, a
+  freehand outline on a turned picture in dark; the caution on the panel) and read its
+  decision log. Committed `ef41bb7` at 18:32; `plans-check --unowned` OK. Not verified by it:
+  the tablet, a 50 MP picture through its host. Its frame times on the emulator (12 MP, debug):
+  a drag 34 ms median, which is what a repaint of the picture alone costs there; the first
+  area after a cold start gave one frame near 450 ms and one near 150 (on the polish list).
+- 18:33, T10 M17 started (the tool in the app; Opus; alone in the tree; `phone`; 150 minutes
+  at most). The whole gate has not run over the four tasks together yet: it runs when T10
+  reports. Active so far: 72 minutes.
 
 ## Design changes
 
@@ -1229,6 +1241,16 @@ the design itself are in DC-07's summary, which they approved).
   weakest Pixelate still does something on a tiny picture (T00, D-T00).
 - A new Bar starts about half the picture's short side long, not the whole short side that §5's
   two numbers multiplied to (T15's number, logged there).
+- A new shape's size is a share of the part of the picture in sight, not of the whole picture:
+  at fit they are the same, and zoomed in on a number plate the shape does not fill the screen
+  (T15).
+- A tap on the picture away from every area places another shape even while one is selected
+  (BL-3 as worded; Markup only lets go there); Done lets go without placing. With an area
+  selected, Delete and Done stand where the kinds were, and Size and Length are offered only
+  then (T15).
+- New shapes are placed upright on the screen whatever turn or flip the picture has; a freehand
+  outline is cut to the picture's edge when it closes; the kind last used is kept while the app
+  runs (T15).
 - The reduced copy a tile is made from is at most 1,024 px on its long side, not §5's 2,048
   (T04's decision log): the finest grid still has more than one of its pixels a cell, and the
   copy stays about 4 MB. A join's copy is always exactly 1,024 px, because its preview's size

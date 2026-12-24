@@ -509,6 +509,37 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - Material's `FilterChip` keeps 8 dp inside its edges; four columns of "200%" did not fit the editor's side panel in
   phone landscape. `LocalMinimumInteractiveComponentSize` sets the touch height of a group `[O: T05]`.
 
+### What version 1.6 learned `[O]` (2026-12-23)
+
+- **The blur tool's areas** are `EditDoc.covers` (`core/model/Cover.kt`), not marks; `imaging` paints them between the
+  picture and the marks. `CoverGeometry` is the one outline, inside test, paint order and strength map: nobody builds a
+  second. `sourceOutline` and `contains` allocate on every call: keep an outline by its `Cover` value `[O: T00]`.
+- **Inside is non-zero winding.** A freehand outline that crosses itself has no hole, except where two overlapping loops
+  run in opposite directions and cancel. A figure of eight's shoelace area is zero: measure by winding `[O: T00]`.
+- **A tile never comes from what happens to be decoded.** Each source is reduced once to a base of at most 1,024 px (a
+  join's always exactly 1,024, because a join's preview size depends on the screen); tiles are keyed by the source and the
+  area's whole value. The export and `renderRegion` make sure of every tile before their own decode and throw on a
+  missing or mismatched one instead of skipping an area: that exception is a defect to report `[O: T04]`.
+- A blur of a see-through picture is itself see-through, so drawn over the picture it would leave the original visible:
+  such a tile replaces what is under it (`PorterDuff.Mode.SRC`), and the canvas must then hold the picture alone `[O: T04]`.
+- An extra dispatcher hop on the caller's side of `renderRegion` broke its cancel-and-bound case: keep the tile step
+  inside its own dispatcher block `[O: T04]`.
+- On the emulator (50 MP, debug) a drag frame with a new tile costs 5 to 8 ms for an ordinary area and 16 to 23 ms for one
+  over the whole picture; the first area on a source costs 40 to 73 ms more, once; the first area after a cold start in
+  the tool's host gave one frame near 450 ms `[O: T04, T15]`.
+- A host that outlives a tool's session (a recreate) keeps its proposal: a session calls `finishPending` when it leaves
+  the composition `[O: T15]`.
+- A panel that must not move the picture needs every state one height: reserve a slot for a row that only some states
+  have. `ColourRow` holds nine colours on one line only at 360 dp of its own width `[O: T15, T13]`.
+- On a flipped picture a clockwise turn on screen is a negative change to a source-space angle: derive a turn through
+  the host's matrices `[O: T00, T15]`.
+- `Fixtures.large8160x6120Jpeg()` needs an instrumentation: a debug host started by `device.mjs host` cannot use it.
+  `device.mjs host --no-build` often prints "QUALIFY no PB_HOST ready line within 20 s" although the host is up `[O: T15]`.
+- Four tools did not fit the tool row beside the picture at a 1.3 font: the row tightens where it must and scrolls only
+  past that; at about 2.0 it scrolls `[O: T05]`.
+- A fault planted for a test that then does not compile shows nothing: read why a planted run failed before counting it
+  `[O: T00]`.
+
 ## 4. Plan files
 
 ### When a plan is required
