@@ -1833,6 +1833,27 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   - T12 started at 04:20 (Opus, `phone4`): the README, `docs/BUILD.md` and the stills for
     1.6, from candidate 6; no release file in this part.
   Active so far: 11 h 09 min.
+- 04:51 (the clock read 04:51:59): **the checkpoint answered; DC-08 agreed; T12's first part
+  committed.** The question went out between the clock readings 04:30:16 and 04:30:5x
+  (candidate 6 sent to the operator as a file first); the answer was in when the
+  orchestrator next read the clock, 04:51:15: **idle from 04:30 to 04:51, about 20
+  minutes, not counted as active** (T12 worked through it). The operator: "Accept all as
+  limits (Recommended)" and "Release locally, no push" (DC-08's section has both questions
+  word for word). Applied: `architecture.md` A3 names the seven limits, D-51 records the
+  decision; the design is tagged `photo-bench-design-7`.
+  **T12, first part, `bc108e5`** (Opus; its clock 04:20 to 04:50): the README (the blur
+  tool in "What it does", "Before you rely on a blur", "What's new in 1.6"),
+  `docs/BUILD.md` (what was checked and what was not for 1.6, every limit), four new stills
+  and ten retaken, a new moving picture. By the orchestrator: `docs-check` "77 relative
+  links in 2 documents, 29 pictures ...; all resolve", `notices --check` current,
+  `plans-check --unowned` OK; the two stills opened (`blur-effects-phone.jpg`: a made-up
+  card number plain and under each effect; `blur-freehand-phone.jpg`: an outline round a
+  tower, then pixelated and selected): generated or public-domain pictures, nothing
+  private in them. From T12's report, not rerun: its byte scan of both documents and every
+  picture for this machine's and the account's names, clean. Left for its second part: the
+  release file and its figures, the gate's line, the operator's word, the smoke passes, and
+  the README naming all seven limits (it names three).
+  Active so far: 11 h 10 min.
 
 ## Design changes
 
@@ -1848,7 +1869,7 @@ a section below the table for each.
 | DC-05 | 2026-12-19, by the operator | A10 (delivery: private, nothing public, no licence file) | The repository public under the MIT License, the help screen naming its maker | Agreed and done: public since 2026-12-19, version 1.3.4 | none (no design change beyond A10) |
 | DC-06 | 2026-12-19, by the operator | A1 (a seventh heading), A2e (new rows GL-1 to GL-8), A3 (the gallery's limits), A10 (a 1.4.0 release file), A11 (a review count of its own for 1.4) | Version 1.4: a read-only gallery of one folder the user chooses, through the folder picker, no permission | Approved 2026-12-19 12:51 | `photo-bench-design-5` |
 | DC-07 | 2026-12-23, by the operator | A1 (an eighth heading), A2f (new rows BL-1 to BL-8), A3 (the blur tool's limits), A10 (a 1.6.0 release file, pushed after the checkpoint), A11 (a review count of its own for 1.6), A12 (the checkpoint) | Version 1.6: a blur tool in the editor: freehand or shaped areas, blurred, pixelated, frosted or covered in a solid colour | Approved 2026-12-23, asked 17:04, answered by 17:39 | `photo-bench-design-6` |
-| DC-08 | 2026-12-24 04:30, by the run | A2f: BL-7 (as D-48 reads it, and its own words along one kind of edge), BL-6 and BL-8 (a join), BL-3 and BL-4 (after an unlocked resize; a hollow outline; a very small area) | Seven findings the reviewer marked as commitments not fully met are left unrepaired after the one batch of repairs and the reserve; the review count for 1.6 is used up (3 of 3). Asked: accept them as written limits of 1.6.0, or have the one that touches hiding repaired first under a new count | Open: put to the operator with the checkpoint (A12) | none yet |
+| DC-08 | 2026-12-24 04:30, by the run | A2f: BL-7 (as D-48 reads it, and its own words along one kind of edge), BL-6 and BL-8 (a join), BL-3 and BL-4 (after an unlocked resize; a hollow outline; a very small area) | Seven findings the reviewer marked as commitments not fully met are left unrepaired after the one batch of repairs and the reserve; the review count for 1.6 is used up (3 of 3). Asked: accept them as written limits of 1.6.0, or have the one that touches hiding repaired first under a new count | Agreed 04:51: "Accept all as limits (Recommended)". Applied: A3 names the seven; D-51 | `photo-bench-design-7` |
 
 ### DC-07: version 1.6, the blur tool
 
@@ -2179,6 +2200,22 @@ Ways forward, with what each costs:
 
 Blocked meanwhile: the release file, the tag and the push. Not blocked: T12's documents and
 stills (running), written with all seven as limits and marked for change.
+
+**Asked at 04:30 with the checkpoint, in one call of two questions; answered by 04:51** (the
+clock read 04:30:16 before the question and 04:51:15 after the answer). Before it the
+candidate was sent to the operator in the conversation and its path given. Word for word:
+
+| Question | Options offered | Answer |
+|---|---|---|
+| "Photo Bench 1.6.0 (the Blur tool): the reviewer marked seven things as promises not fully met, and its three review requests are used up. The one that touches hiding: in a resized, straightened or joined file, the pixels just outside a Solid's edge can hold an average of what lies just under that edge (a full-size single picture has none). The other six are edge cases (a seam under a sixth of a pixel wide between two Solids; a join's blur after a window resize; shapes and the rotate handle after an unlocked resize; a tap in a narrow hollow outline; a very small freehand area). How should 1.6.0 treat them?" | Accept all as limits (Recommended); Repair the Solid fringe first; Hold 1.6 for now | "Accept all as limits (Recommended)" |
+| "Photo Bench 1.6.0 candidate 6 is at [the path in the build's scratch folder] and was sent to you in this conversation; it installs over 1.5.0. After trying the Blur tool on your phone (freehand, shapes, move, Size, Length, the rotate handle, each effect, Solid colours, Undo, save and look at the file): what next? Answer this once you have tried it." | Release: tag and push; Release locally, no push; Change something first | "Release locally, no push" |
+
+What the answers settle: the seven are limits of 1.6.0 (A3 amended; D-51); the release is
+made and tagged locally and **nothing is pushed** until the operator asks. What they do not
+say: what the operator tried on the phone, or whether anything was noticed; the second
+question asked for an answer after a try and none of its options or notes reports one, so
+the documents say the candidate was handed over and released on the operator's word, not
+that a particular thing was tried.
 
 ## Reviews
 
