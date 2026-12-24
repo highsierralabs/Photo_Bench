@@ -974,6 +974,77 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   The weakest Gaussian leaving a bold card number readable on the stranger's screenshot is on
   the polish list as evidence about §5's starting value; BL-5 asks for a visible change,
   which there is.
+- 20:50, **T04 M13.4 reported** (its work 20:25 to 20:50): `SolidPaint.kt` paints the
+  document's Solids into a copy of the reduced picture before a tile is made (whole pixels,
+  every pixel an edge comes near, and 2 more outward; the kept copy never written); a tile's
+  key holds every Solid of the document; the painter throws on a tile made with other Solids.
+  Three new cases, each failed first. What the orchestrator checked, and what each shows:
+  - *Its logs* (`.tmp/T04/v164/`). `before.log`: on the unchanged tree the new leak case
+    failed on a wrong picture, not a build error, through all three paths (so the screen and
+    Preview leaked as well as the file): in the PNG, pixels beside the Solid darker than its
+    colour allows were 103,052 of 123,996 under Frosted, 48,062 of 218,227 under Pixelate,
+    91,162 of 228,702 under Gaussian. **The three BL-7 cases of design 6 passed on that same
+    leaking tree:** they tested the inside of a Solid and never the blur beside it. The
+    stale-tile fault's log: built, then failed with the screen, a region and the file 95 to 255
+    levels from a fresh render after a Solid was moved, resized, turned, recoloured or deleted.
+  - *Its own run,* ended 20:53: `check-task T04 --device --on phone3` CHECK PASS, JVM 66 of 66,
+    device 17 of 17, both new cases passing by name. Committed `7aab08e` at 20:54.
+  - *Its still* (`solids-portrait.png`): beside three pale green Solids there is green
+    speckle, blocks and glow, nothing dark, paint and export alike. The still cannot show by
+    itself that anything dark lies under the Solids; the case's figures do.
+  - *`SolidPaint.kt` read whole* for its structure; its edge arithmetic was not certified by
+    reading. Seen there: the leak never needed an overlap, only a blur within reach of what a
+    Solid hides; the repair covers both.
+- 20:54 to 20:56, a release build of `7aab08e` made by `:app:assembleRelease` (its log holds
+  no key detail) and kept as `photo-bench-1.6.0-candidate-2.apk` in `stranger-6/` (3,614,863
+  bytes, SHA-256 `f10e10f7...ce25fb`). **It is the same size to the byte as candidate 1**; the
+  hashes differ and so does the code inside (`classes.dex` 3,230,700 bytes against 3,225,688),
+  so it is another build of the same length. Installed over candidate 1 on `phone4` without
+  uninstalling ("Success"; the update time moved from 19:39 to 20:56), which needs the same
+  signature.
+- 20:59 to 21:01, **the stranger's `session-3.sh` run on candidate 2**, and its saved files
+  measured with a script of the orchestrator's own (`orch-mix.mjs` in `stranger-6/`: for each
+  pixel of a rectangle, whether it can be a mix of white and the Solid's colour). The script
+  was tried first on three cases with known answers and gave each exactly: the original's
+  patch (4,550 white); candidate 1's Frosted save, set aside in `cand1/` before the rerun
+  (1,165 pure black); and a band of that save whose colours were already listed (white 2,693,
+  mix 22, other 885, pure black 775, neutral 867). On the stranger's patch, candidate 1 against
+  candidate 2: pure black 1,165 to 0; neutral greys 1,425 to 0; under Pixelate the 1,750 dark
+  grey pixels are now one colour, `77,161,235`, which is 79% of the Solid's blue and 21% white;
+  under Gaussian every pixel is within 12 levels of a white-blue mix; under Frosted 460 of
+  4,550 are further off than that, the darkest `80,157,218`.
+  **What the session can and cannot show.** It leaves every effect at strength 99, and its
+  picture has black that is not under the Solid (a strip above it, y 200 to 248, 102 px from
+  the patch; a wedge under its lower left corner, about 60 px wide and 60 tall, hard against
+  the bottom of the margin) and, in that strip above, green and light blue (each read from the
+  original's own pixels at 21:06, after the orchestrator had first written them from the
+  stranger's contact sheet). At 99 all
+  three effects reach that far, so a build with no leak still darkens the margin there. Over
+  the whole margin beside the Solid, in seven row bands from its top to its bottom, pixels off
+  a white-blue mix: Pixelate (over 3 levels) 463 / 0 / 0 / 0 / 0 / 0 / 444; Gaussian (over 6)
+  3,105 / 2,719 / 1,743 / 388 / 0 / 6 / 633; Frosted (over 12) 1,106 / 880 / 660 / 320 / 50 /
+  200 / 338. The deviation is at the two ends, beside the visible black, and gone in the
+  middle, where only the black under the Solid is near and where candidate 1 held about 775
+  pure black pixels a band. Shown: in the app, through its own save, what is under the Solid no
+  longer feeds Pixelate or Gaussian there. Not shown: that the two ends hold no leak (honest
+  and leaked darkening look alike there); that Frosted's small residue in the middle band is
+  honest. **An error on the way:** the orchestrator first told the operator that Frosted's
+  count by band was even (740 / 625 / 725 / 635), "the uncomfortable pattern". That was the
+  count over 3 levels, which nearly every pixel of a soft blur exceeds; over 12 levels the same
+  patch reads 235 / 135 / 65 / 25. Corrected in the next message.
+- 21:04, two things started together. **T04, the leak case widened** (Opus; `phone3`; 45
+  minutes at most; test files only, nothing under `imaging/src/main`; brief
+  `T04-leak-coverage.md`): JPEG pages at long sides of about 900, 1,600, 2,400 and 4,000 px
+  and two qualities, and strengths 1, 50 and 100. Why: the first proof's pages were PNG, the
+  photographs this tool is for are JPEG, and `SolidPaint.GROW`'s own comment rests on a JPEG
+  block being under 2 reduced pixels, which holds for a large photograph and not for a small
+  one; and the leak case's strengths were not printed. The brief's first draft had that
+  arithmetic wrong and left out the unreduced size, the likeliest to show it; caught on a
+  re-read before it was sent. **T15 M5, a tap away lets go** (Opus; `phone2`, and `phone` for
+  T10's check; 60 minutes at most). They share nothing but the processor: T15 compiles
+  `imaging`'s main code, which T04 may not touch. Not built: an in-app control for the two ends
+  (the Solid's rectangle painted into the picture file, the same blur with no Solid); the
+  controlled case is the place to settle it. Active so far: 3 h 43 min.
 
 ## Design changes
 
