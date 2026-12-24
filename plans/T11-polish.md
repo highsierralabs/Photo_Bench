@@ -99,6 +99,19 @@ answers join it.
 - A tap away from every area places another shape while one is selected (T15's decision log): try
   it by hand; if stray shapes are easy to make, say so (changing it is T15's, not polish's).
 - The caution line wraps to two lines beside the picture in phone landscape (T15).
+- Phone landscape with an area selected (T10, `.tmp/T10/v16/look/l2-selected.png`): the Length
+  slider is below the fold with only the tip of its thumb showing, and the caution wraps with "it."
+  alone on a second line, which costs the height that would show it. The Freehand hint is cut
+  through its second line (`l1-blur.png`).
+- The Solid colour row runs to the panel's edges, out of line with the rows above and below, and the
+  ring round black nearly touches the screen's edge (T10, `p5-solid.png`; T15 gave it the full
+  width so nine colours fit one line).
+- The home screen's "Edit a picture" still reads "Crop, turn, straighten, resize, mark up" (T10):
+  it should name the new tool if the line has room.
+- Frosted at 50 leaves a face plainly recognisable, eyes and mouth as clusters of speckle (T10,
+  `p7-face-frosted.png`; the orchestrator's look at `p8-turned.png`). Not polish's to change: sent to
+  T04 as a follow-up before the review round (the frost takes its colours from an already blurred
+  copy). Look at the result at 1, 50 and 100.
 - (items are added here as they are seen)
 
 ## Progress
