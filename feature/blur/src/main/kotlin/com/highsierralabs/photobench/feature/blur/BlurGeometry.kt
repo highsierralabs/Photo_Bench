@@ -28,14 +28,21 @@ internal object BlurGeometry {
     /** Source px: the extent across (the short side of an oval or a bar); a freehand area's longer extent. */
     fun sizePx(c: Cover): Double = if (c.kind == CoverKind.FREEHAND) 2.0 * max(c.halfWidth, c.halfHeight) else 2.0 * c.halfHeight
 
+    /** Under a pixel on the largest picture, and far under one px of the slider's travel. */
+    private const val SAME_SIZE = 1e-4
+
     fun hasLength(kind: CoverKind): Boolean = kind == CoverKind.OVAL || kind == CoverKind.BAR
 
     /** Long side over short side. */
     fun lengthOf(c: Cover): Double = c.halfWidth / c.halfHeight
 
-    /** The area made [share] of [longSide] in size about its centre, its proportions kept; clamped to the slider's range. */
-    fun withSize(c: Cover, share: Double, longSide: Int): Cover {
-        val px = share.coerceIn(Limits.COVER_MIN_SIZE_SHARE, Limits.COVER_MAX_SIZE_SHARE) * longSide
+    /**
+     * The area made [share] of [longSide] in size about its centre, its proportions kept; clamped to the slider's range, from
+     * [least]. The size it has to within [SAME_SIZE] is the area as it is: a slider's place goes through a Float and a logarithm.
+     */
+    fun withSize(c: Cover, share: Double, longSide: Int, least: Double = Limits.COVER_MIN_SIZE_SHARE): Cover {
+        val px = share.coerceIn(least, Limits.COVER_MAX_SIZE_SHARE) * longSide
+        if (abs(px - sizePx(c)) <= SAME_SIZE * sizePx(c)) return c
         if (c.kind == CoverKind.FREEHAND) {
             val k = px / sizePx(c)
             return c.copy(halfWidth = c.halfWidth * k, halfHeight = c.halfHeight * k)

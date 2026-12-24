@@ -120,7 +120,7 @@ object BlurTags {
     const val ROTATE_HANDLE: String = "pb.blur.rotateHandle"
 }
 
-/** Where the overlay sits in the window, for the debug host and the device cases (same process). */
+/** Where the overlay sits in the window, and the session while it is in the composition, for the debug host and the device cases (same process). */
 internal object BlurProbe {
     @Volatile var overlayOrigin: Offset = Offset.Zero
     @Volatile var session: BlurSession? = null
@@ -145,8 +145,14 @@ internal object BlurTool : EditorTool {
             snapshotFlow { host.committed }.collect { session.interaction.onCommittedChanged(it) }
         }
         // A rotation in the middle of a gesture or a slide: the host outlives this session, and so would its proposal.
-        DisposableEffect(session) { onDispose { session.finishPending() } }
-        BlurProbe.session = session
+        DisposableEffect(session) {
+            BlurProbe.session = session
+            onDispose {
+                session.finishPending()
+                // The session reaches the editor's view model; a newer session's place in the probe is left alone.
+                if (BlurProbe.session === session) BlurProbe.session = null
+            }
+        }
         return session
     }
 }
@@ -396,7 +402,7 @@ internal class BlurSession(private val host: ToolHost, private val holder: BlurS
             if (!p.selected) {
                 Hint(if (p.kind == CoverKind.FREEHAND) R.string.pb_blur_hint_freehand else R.string.pb_blur_hint_shape, 3, Modifier.height(row * 2 + if (short) 0.dp else HINT_ROW))
             } else {
-                val (min, max) = Limits.COVER_MIN_SIZE_SHARE to Limits.COVER_MAX_SIZE_SHARE
+                val (min, max) = p.sizeLeast to Limits.COVER_MAX_SIZE_SHARE
                 SliderRow(
                     stringResource(R.string.pb_blur_size), outOf100(BlurGeometry.toSlider(p.sizeShare, min, max)), BlurGeometry.toSlider(p.sizeShare, min, max),
                     BlurTags.SIZE, { ix.setSize(BlurGeometry.fromSlider(it, min, max)) }, { ix.sliderFinished() }, row,

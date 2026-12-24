@@ -12,6 +12,7 @@ import com.highsierralabs.photobench.core.model.EditDoc
 import com.highsierralabs.photobench.core.model.EditSession
 import com.highsierralabs.photobench.core.model.Geometry
 import com.highsierralabs.photobench.core.model.IntSize
+import com.highsierralabs.photobench.core.model.Limits
 import com.highsierralabs.photobench.core.model.PictureFormat
 import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.SourceRef
@@ -25,6 +26,7 @@ import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -431,6 +433,184 @@ class BlurInteractionTest {
         assertEquals(steps, r.host.steps)
         r.tap(900.0, 800.0)
         assertEquals(CoverEffect.Gaussian(5), r.covers.last().effect)
+    }
+
+    // ---------------------------------------------------------------- the review's findings (M6)
+
+    /** The Size slider as BlurTool draws it and hears it: the place goes through a Float each way. */
+    private fun Rig.sizeAt(): Float = ix.panel().let { BlurGeometry.toSlider(it.sizeShare, it.sizeLeast, Limits.COVER_MAX_SIZE_SHARE) }.toFloat()
+    private fun Rig.slideSizeTo(at: Float) =
+        ix.setSize(BlurGeometry.fromSlider(at.toDouble(), ix.panel().sizeLeast, Limits.COVER_MAX_SIZE_SHARE))
+
+    @Test
+    fun choosingTheEffectAnAreaHasChangesNothing() {
+        val r = Rig(CoverKind.SQUARE)
+        r.ix.setEffect(EffectKind.SOLID)
+        r.tap(200.0, 300.0)
+        r.ix.done()
+        r.tap(600.0, 300.0)
+        r.ix.setColour(Argb.WHITE)
+        r.tap(200.0, 300.0)
+        assertEquals(Argb.BLACK, r.ix.panel().style.colour)
+        var before = r.host.committed
+        var steps = r.host.steps
+        r.ix.setEffect(EffectKind.SOLID)
+        assertEquals("the black area", CoverEffect.Solid(Argb.BLACK), r.covers[0].effect)
+        assertEquals(before, r.host.committed)
+        assertEquals(steps, r.host.steps)
+        for (k in EffectKind.entries - EffectKind.SOLID) {
+            r.tap(200.0, 300.0)
+            r.ix.setEffect(k); r.ix.setStrength(20); r.ix.sliderFinished()
+            r.tap(600.0, 300.0)
+            r.ix.setEffect(k); r.ix.setStrength(80); r.ix.sliderFinished()
+            r.tap(200.0, 300.0)
+            before = r.host.committed
+            steps = r.host.steps
+            r.ix.setEffect(k)
+            assertEquals("$k", 20, r.ix.panel().style.strength)
+            assertEquals("$k", before, r.host.committed)
+            assertEquals("$k", steps, r.host.steps)
+        }
+    }
+
+    /** A U, 200 px square with arms 20 px thick; its middle, (500, 500), is 80 px from the nearest of it. */
+    private fun drawnU() = Rig(CoverKind.FREEHAND).also {
+        it.drag(
+            Vec2(400.0, 400.0), Vec2(420.0, 400.0), Vec2(420.0, 580.0), Vec2(580.0, 580.0),
+            Vec2(580.0, 400.0), Vec2(600.0, 400.0), Vec2(600.0, 600.0), Vec2(400.0, 600.0),
+        )
+        assertEquals(1, it.covers.size)
+    }
+
+    @Test
+    fun aTapInTheHollowOfAnOutlineLetsGo() {
+        val r = drawnU()
+        r.tap(500.0, 500.0)
+        assertNull("still selected", r.store.state.selectedId)
+        assertEquals(1, r.host.steps)
+    }
+
+    @Test
+    fun aDragInTheHollowOfAnOutlineDrawsAnother() {
+        val r = drawnU()
+        val u = r.covers.single()
+        r.drag(Vec2(500.0, 500.0), Vec2(540.0, 500.0), Vec2(540.0, 540.0), Vec2(500.0, 540.0))
+        assertEquals("the U has not moved", u, r.covers.first())
+        assertEquals(2, r.covers.size)
+    }
+
+    @Test
+    fun aTinySelectedAreaIsStillTakenByADragNearItsCentre() {
+        // 10 px across on the screen; the finger is 14 px from its corner and 21 px from its centre.
+        val tiny = Cover(7, CoverKind.SQUARE, Vec2(1000.0, 1000.0), 20.0, 20.0, 0.0, emptyList(), CoverEffect.Gaussian(5))
+        val r = Rig(CoverKind.FREEHAND, plain.copy(covers = listOf(tiny)))
+        r.ix.select(7)
+        r.drag(Vec2(305.0, 465.0), Vec2(355.0, 465.0))
+        assertEquals(tiny.copy(centre = Vec2(1200.0, 1000.0)), r.covers.single())
+    }
+
+    /** A photograph of 50 MP cropped to a square of [side] source px. */
+    private fun cropped(side: Double) =
+        EditDoc.unedited(SourceRef.File("s/b.jpg", PictureFormat.JPEG, IntSize(8160, 6120), 1, null, "image/jpeg"))
+            .let { it.copy(geometry = it.geometry.copy(crop = RectD(3000.0, 2000.0, 3000.0 + side, 2000.0 + side))) }
+
+    private fun square(x: Double, y: Double, side: Double) = arrayOf(Vec2(x, y), Vec2(x + side, y), Vec2(x + side, y + side), Vec2(x, y + side))
+
+    @Test
+    fun anOutlineIsJudgedAgainstWhatIsInSight() {
+        // 200 x 200 left of the picture, shown 4 times as large: 32 source px are 128 on the screen.
+        val r = Rig(CoverKind.FREEHAND, cropped(200.0), zoom = 4.0)
+        r.drag(*square(300.0, 400.0, 128.0))
+        assertNull("16% of the picture in sight, in a crop of 200", r.ix.notice)
+        assertEquals(32.0, BlurGeometry.sizePx(r.covers.single()), 1e-6)
+        // The whole of a crop of 32.
+        val w = Rig(CoverKind.FREEHAND, cropped(32.0), zoom = 25.0)
+        w.drag(*square(40.0, 200.0, 800.0))
+        assertNull("the whole picture, in a crop of 32", w.ix.notice)
+        assertEquals(32.0, BlurGeometry.sizePx(w.covers.single()), 1e-6)
+        // Nothing enclosed is still nothing.
+        w.ix.done()
+        w.drag(Vec2(100.0, 300.0), Vec2(300.0, 300.0), Vec2(500.0, 300.0))
+        assertEquals(BlurNotice.TOO_SMALL, w.ix.notice)
+        assertEquals(1, w.covers.size)
+    }
+
+    @Test
+    fun aSmallOutlineIsNotMadeLargerByATouchOfSizeAndCanGoBack() {
+        val r = Rig(CoverKind.FREEHAND)
+        r.drag(*square(300.0, 300.0, 10.0)) // 40 source px: 1% of the long side, under the slider's 2%
+        val c = r.covers.single()
+        r.slideSizeTo(r.sizeAt())
+        r.ix.sliderFinished()
+        assertEquals("a touch that did not move", 40.0, BlurGeometry.sizePx(r.covers.single()), 1e-6)
+        assertEquals(c, r.covers.single())
+        assertEquals(1, r.host.steps)
+        r.slideSizeTo(0.5f)
+        r.ix.sliderFinished()
+        assertTrue(BlurGeometry.sizePx(r.covers.single()) > 80.0)
+        val at = r.sizeAt()
+        assertEquals("the slider stays where it was let go", 0.5f, at, 1e-4f)
+        r.slideSizeTo(0f)
+        r.ix.sliderFinished()
+        assertEquals("back again after a lift", 40.0, BlurGeometry.sizePx(r.covers.single()), 1e-6)
+    }
+
+    @Test
+    fun sizeSlidBackToWhereItBeganIsNoStep() {
+        val r = Rig(CoverKind.OVAL)
+        r.tap(540.0, 575.0)
+        for (share in listOf(0.25, 0.03, 0.1, 0.37, 0.6, 0.99)) {
+            r.ix.setSize(share); r.ix.sliderFinished()
+            val before = r.covers.single()
+            val steps = r.host.steps
+            val at = r.sizeAt()
+            r.slideSizeTo(at + 0.005f)
+            assertTrue("$share: a small slide is seen", r.host.proposing)
+            r.slideSizeTo(at)
+            r.ix.sliderFinished()
+            assertEquals("$share", before, r.covers.single())
+            assertEquals("$share", steps, r.host.steps)
+        }
+    }
+
+    @Test
+    fun lengthSlidBackToWhereItBeganIsNoStep() {
+        val (lo, hi) = Limits.COVER_MIN_LENGTH to Limits.COVER_MAX_LENGTH
+        fun Rig.slideTo(at: Float) = ix.setLength((BlurGeometry.fromSlider(at.toDouble(), lo, hi) * 10).roundToInt() / 10.0)
+        for (kind in listOf(CoverKind.OVAL, CoverKind.BAR)) for (length in listOf(1.0, 1.3, 1.5, 2.7, 4.0, 7.9)) {
+            val r = Rig(kind)
+            r.tap(540.0, 575.0)
+            r.ix.setLength(length); r.ix.sliderFinished()
+            for (share in (2..100).map { it * 0.01 }) {
+                r.ix.setSize(share); r.ix.sliderFinished() // the length is worked out anew from the two sides
+                val before = r.covers.single()
+                val steps = r.host.steps
+                val at = BlurGeometry.toSlider(r.ix.panel().length, lo, hi).toFloat()
+                r.slideTo(if (at > 0.5f) 0f else 1f)
+                r.slideTo(at)
+                r.ix.sliderFinished()
+                assertEquals("$kind $length at $share", before, r.covers.single())
+                assertEquals("$kind $length at $share", steps, r.host.steps)
+            }
+        }
+    }
+
+    @Test
+    fun strengthSlidBackToWhereItBeganIsNoStep() {
+        val r = Rig(CoverKind.CIRCLE)
+        r.tap(540.0, 575.0)
+        val range = (Limits.COVER_STRENGTH_MAX - Limits.COVER_STRENGTH_MIN).toDouble()
+        fun slideTo(at: Float) = r.ix.setStrength(Limits.COVER_STRENGTH_MIN + (at.toDouble() * range).roundToInt())
+        for (s in Limits.COVER_STRENGTH_MIN..Limits.COVER_STRENGTH_MAX) {
+            r.ix.setStrength(s); r.ix.sliderFinished()
+            val steps = r.host.steps
+            val at = ((r.ix.panel().style.strength - Limits.COVER_STRENGTH_MIN) / range).toFloat()
+            slideTo(if (at > 0.5f) 0f else 1f)
+            slideTo(at)
+            r.ix.sliderFinished()
+            assertEquals("$s", CoverEffect.Gaussian(s), r.covers.single().effect)
+            assertEquals("$s", steps, r.host.steps)
+        }
     }
 
     // ---------------------------------------------------------------- state and edges

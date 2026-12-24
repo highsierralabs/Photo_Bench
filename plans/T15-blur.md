@@ -20,7 +20,7 @@ reads:
   - plans/T04-imaging.md
   - plans/T06-markup.md
   - plans/T13-ui-common.md
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # T15: The blur tool
@@ -130,6 +130,14 @@ still lets go, no drag changes. The hint for a selected area says how to let go,
 fail on the code before; `check-task` T15 on `phone2`, and T10 on `phone` (its files are not this task's); by hand: place,
 tap away, tap, tap the first, a screenshot of each.
 
+**M6. Review round 1, findings 6 to 10 and 14 (2026-12-24).** One small repair each, only after a JVM case has failed on the
+tree as it was; a repair that fails is taken back, not tried again. 9: choosing the effect the selected area already has
+returns early (`setEffect`). 7: the 24 dp round the centre count only where the centre is on the area or within 12 dp of
+its outline (`onSelected`). 6: `CoverGeometry.freehand` is given the long side of what is in sight (`endDraw`), measured as a
+new shape's size is. 8: Size's least is the area's own size where that is under 2%, kept while the tool is open so that the
+slider does not jump on the lift. 10: a size or a length within 0.01% of the area's own is the area's own
+(`BlurGeometry`). 14: `BlurProbe.session` is set and cleared by the session's own effect. No device case is added.
+
 ### The executor's detail (2026-12-23, before the first line of code)
 
 Files, all in `com.highsierralabs.photobench.feature.blur`: `BlurState.kt` (the saveable values, their codec, the
@@ -143,7 +151,7 @@ What one finger does (the handle is asked first, then the selected area, then th
 | Down on | Tap | Drag |
 |---|---|---|
 | the rotate handle (24 dp) | nothing; a lift 2 dp or more away turns by that little drag | turns, frame by frame, one step on release |
-| the selected area (its outline, 12 dp round it, at least 24 dp round its centre) | stays selected; if another area lies on top there, that one is selected | moves |
+| the selected area (its outline, 12 dp round it, 24 dp round its centre where the centre is on it or within 12 dp of it: M6) | stays selected; if another area lies on top there, that one is selected | moves |
 | another area | selects it, the topmost first (`CoverGeometry.paintOrder` reversed) | Freehand: draws. A shape: the viewport's |
 | anywhere else | an area is selected: lets it go, places nothing (M5). None is: a shape is placed and selected; Freehand says to draw | Freehand: draws. A shape: the viewport's |
 
@@ -179,7 +187,30 @@ written, so no placeholder was ever used.
 
 - [x] M5 a tap away lets go (2026-12-23, 21:04 to 21:25)
 
+- [x] M6 review round 1, findings 6 to 10 and 14 (2026-12-24, 01:49 to 01:56)
+
 Failed repairs to any one behaviour: none.
+
+**M6's evidence.** The new JVM cases on the tree as it was (`0f3952b`), 26/33; after the repairs 33/33. The two helpers that work
+the Size slider in the test took their least from `Limits` before and take it from the panel after, as `BlurTool` does.
+
+| Finding | Case | What it printed before | Repair |
+|---|---|---|---|
+| 9 | `choosingTheEffectAnAreaHasChangesNothing` | "the black area expected:<Solid(colour=-16777216)> but was:<Solid(colour=-1)>" | `BlurInteraction.setEffect` returns when the selected area has that effect |
+| 7 | `aTapInTheHollowOfAnOutlineLetsGo` | "still selected expected null, but was:<1>" | `BlurInteraction.onSelected`: the centre counts only where it is on the area or within 12 dp of its outline |
+| 7 | `aDragInTheHollowOfAnOutlineDrawsAnother` | "the U has not moved expected:<Cover(id=1, kind=FREEHAND, ..." | the same |
+| 6 | `anOutlineIsJudgedAgainstWhatIsInSight` | "16% of the picture in sight, in a crop of 200 expected null, but was:<TOO_SMALL>" | `BlurInteraction.endDraw` passes `longSideInSight()` |
+| 8 | `aSmallOutlineIsNotMadeLargerByATouchOfSizeAndCanGoBack` | "a touch that did not move expected:<40.0> but was:<80.0>" | `leastShare`, `PanelState.sizeLeast`, a `least` for `BlurGeometry.withSize` |
+| 10, Size | `sizeSlidBackToWhereItBeganIsNoStep` | "0.25 expected:<... halfWidth=750.0 ...> but was:<... halfWidth=750.0000776889561" | `BlurGeometry.withSize` returns the area for its own size to within 0.01% |
+| 14 | `BlurProbeTest.theSessionIsLetGoWhenItLeavesTheComposition` | "the closed editor's session is still held expected null, but was:<...BlurSession@..." | `BlurTool.rememberSession`: the session's effect sets the probe and clears it |
+
+**Not confirmed, nothing repaired:** finding 10 for Length and Strength, and finding 9 for the area under a graded effect (its own
+strength was kept already). `lengthSlidBackToWhereItBeganIsNoStep` (two kinds, six lengths, 99 sizes) and
+`strengthSlidBackToWhereItBeganIsNoStep` (1 to 100) passed on the tree as it was: Length is rounded to 0.1 and Strength to a whole
+number on the way back. `aTinySelectedAreaIsStillTakenByADragNearItsCentre` passed before and after: what the centre rule was for.
+
+`check-task T15 --device --on phone2`: CHECK PASS, JVM 33/33, device 5/5, 113 s. No device case was added.
+Not looked at by hand: no screenshot was taken for M6. Not run: T10's cases, the gate.
 
 **M5's evidence.** The new JVM cases on the code before the change, 21/23: `aTapAwayFromEveryAreaLetsGoAndPlacesNothing`
 "CIRCLE at Vec2(x=100.0, y=250.0) expected null, but was:<2>" (its Freehand round, which comes first, passed: Freehand let
@@ -261,8 +292,19 @@ one must choose it. A tap needs no wait, but a drag that must be a drag has to p
 - `device.mjs host --no-build` often printed "QUALIFY no PB_HOST ready line within 20 s" although the host was up and
   usable each time. Cause not looked into.
 
+- A composition with no window runs in a JVM test (`BlurProbeTest`): a `Recomposer`, an applier with no nodes, and a stand-in for
+  `android.os.Trace` in the test sources, since the SDK stub throws.
+
 ## 10. Decision log
 
+- **2026-12-24 (M6). `CoverGeometry.freehand` uses its long side for two things,** the least area and the least distance between
+  points (0.1%). Both are now a share of what is in sight, so an outline drawn on a crop or zoomed in keeps the points it was
+  drawn with; at fit on an uncropped picture nothing changes. It is never more than the source's long side, so nothing accepted
+  before is refused now.
+- **2026-12-24 (M6). Size's least for a small area is remembered** for the area whose Size was moved last, not worked out from
+  its size alone: else the slider would jump on the lift and the first size be out of reach. Lost when another area's Size is
+  moved, an area is added or the tool is left; the least is then the area's size at that time, or 2%.
+- **2026-12-24 (M6). Choosing the effect the selected area already has does not touch the last used style either.**
 - **2026-12-23. A new Bar is half the picture's short side long** (an eighth across, length 4), not a quarter across:
   §5's share read literally made it as long as the whole side. The other shapes keep §5's quarter.
 - **2026-12-23. A new shape's size is a share of the part of the picture in sight,** not of the whole. At fit the two are the
@@ -295,4 +337,5 @@ input. What stands open is under "Not verified" in Progress. The tool is not in 
 editor's list.
 
 M5 (after the stranger's pass): a tap away from every area lets go of the selected one and places nothing; evidence under Progress.
+M6 (review round 1): findings 6 to 9, 10 for Size, and 14 confirmed and repaired; 10 for Length and Strength not confirmed.
 Not verified for M5: a large font size (the hint is cut after two lines), a real finger, dark colours, the tablet.

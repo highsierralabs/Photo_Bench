@@ -18,6 +18,7 @@ import com.highsierralabs.photobench.feature.blur.BlurGeometry.inset
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** A line shown over the picture for a moment. */
 internal enum class BlurNotice {
@@ -36,6 +37,8 @@ internal data class PanelState(
     val style: BlurStyle,
     /** Of the picture's long side; meaningful only with a selection. */
     val sizeShare: Double,
+    /** The Size slider's least for this area, a share as [sizeShare] is. */
+    val sizeLeast: Double,
     /** Long side over short side; meaningful only for a selected oval or bar. */
     val length: Double,
 )
@@ -92,6 +95,9 @@ internal class BlurInteraction(
     /** The area whose handle was turned last, and where the handle was left. */
     private var lastTurn: Pair<Long, HandlePlace>? = null
 
+    /** The area whose Size slider moved last, and that slider's least. */
+    private var lastLeast: Pair<Long, Double>? = null
+
     val isGestureLive: Boolean get() = gesture != null
 
     var notice by mutableStateOf<BlurNotice?>(null)
@@ -128,8 +134,14 @@ internal class BlurInteraction(
     }
 
     fun panel(): PanelState {
-        val c = selectedShown() ?: return PanelState(false, state.kind, state.style, 0.0, 1.0)
-        return PanelState(true, c.kind, state.style.after(c.effect), BlurGeometry.sizePx(c) / longSide, BlurGeometry.lengthOf(c))
+        val c = selectedShown() ?: return PanelState(false, state.kind, state.style, 0.0, Limits.COVER_MIN_SIZE_SHARE, 1.0)
+        return PanelState(true, c.kind, state.style.after(c.effect), BlurGeometry.sizePx(c) / longSide, leastShare(c), BlurGeometry.lengthOf(c))
+    }
+
+    /** Size's least: the usual one, or for an area drawn smaller than that the size it had, also after it was made larger. */
+    private fun leastShare(c: Cover): Double {
+        val kept = lastLeast?.takeIf { it.first == c.id }?.second ?: Limits.COVER_MIN_SIZE_SHARE
+        return minOf(kept, Limits.COVER_MIN_SIZE_SHARE, BlurGeometry.sizePx(c) / longSide)
     }
 
     /** The output rectangle on the screen. */
@@ -184,15 +196,19 @@ internal class BlurInteraction(
         }
     }
 
-    /** On the selected area, for a drag: inside its outline, close round it, or near its centre. */
+    /**
+     * On the selected area, for a drag: inside its outline, close round it, or near its centre, which gives a small area a whole
+     * touch target. The centre counts only where the area is: that of a U lies in the open.
+     */
     private fun onSelected(at: Vec2): Boolean {
         val c = selectedCover() ?: return false
         val p = toSource(at) ?: return false
         if (CoverGeometry.contains(c, p)) return true
         val s = host.sourceToScreen
-        if ((s.mapPoint(c.centre) - at).length <= dp(TOUCH_DP)) return true
-        val near = BlurGeometry.nearestOnOutline(CoverGeometry.sourceOutline(c), p)
-        return (s.mapPoint(near) - at).length <= dp(BODY_SPARE_DP)
+        val outline = CoverGeometry.sourceOutline(c)
+        fun closeTo(q: Vec2) = (s.mapPoint(BlurGeometry.nearestOnOutline(outline, q)) - s.mapPoint(q)).length <= dp(BODY_SPARE_DP)
+        if ((s.mapPoint(c.centre) - at).length <= dp(TOUCH_DP) && (CoverGeometry.contains(c, c.centre) || closeTo(c.centre))) return true
+        return closeTo(p)
     }
 
     // ------------------------------------------------------------------ pointer
@@ -236,6 +252,7 @@ internal class BlurInteraction(
 
     private fun add(c: Cover) {
         clearNotice()
+        lastLeast = null // an undone area's id is given again
         host.commit(host.committed.copy(covers = host.committed.covers + c))
         select(c.id)
     }
@@ -364,12 +381,16 @@ internal class BlurInteraction(
 
     // ------------------------------------------------------------------ drawing
 
+    /** The long side of the part of the picture in sight, source px: what a drawn outline is judged against, as a new shape's size is. */
+    private fun longSideInSight(): Int =
+        visiblePicture().let { (max(it.width, it.height) / host.sourceToScreen.meanScale).roundToInt().coerceIn(1, longSide) }
+
     /** The outline closed (BL-2): cut to the picture, made an area and selected; or nothing, and a word about it. */
     private fun endDraw(g: Gesture.Draw) {
         val s = host.sourceToScreen
         val inv = s.inverse() ?: return
         val onPicture = BlurGeometry.clipToRect(g.points.map { s.mapPoint(it) }, pictureOnScreen()).map { inv.mapPoint(it) }
-        val c = CoverGeometry.freehand(host.committed.nextCoverId(), onPicture, longSide, state.style.toEffect())
+        val c = CoverGeometry.freehand(host.committed.nextCoverId(), onPicture, longSideInSight(), state.style.toEffect())
         if (c == null) say(BlurNotice.TOO_SMALL) else add(c)
     }
 
@@ -403,9 +424,13 @@ internal class BlurInteraction(
         state = state.copy(kind = k, selectedId = null)
     }
 
-    /** The selected area takes the effect, with its own strength (or the last one) or the last colour; else the next area does. */
+    /**
+     * The selected area takes the effect, with its own strength (or the last one) or the last colour; else the next area does.
+     * The effect the selected area has already changes nothing.
+     */
     fun setEffect(kind: EffectKind) {
         finishPending()
+        if (selectedCover()?.effect?.effectKind == kind) return
         val own = (selectedCover()?.effect as? CoverEffect.Graded)?.strength
         val style = state.style.copy(effect = kind)
         restyle(if (own != null && kind != EffectKind.SOLID) style.copy(strength = own) else style)
@@ -434,7 +459,11 @@ internal class BlurInteraction(
     }
 
     /** The Size slider moves; [share] of the picture's long side. */
-    fun setSize(share: Double) = slide { BlurGeometry.withSize(it, share, longSide) }
+    fun setSize(share: Double) = slide {
+        val least = leastShare(it)
+        lastLeast = it.id to least
+        BlurGeometry.withSize(it, share, longSide, least)
+    }
 
     /** The Length slider moves. */
     fun setLength(length: Double) = slide { BlurGeometry.withLength(it, length) }
