@@ -253,6 +253,16 @@ landscape (the row beside the picture) and the tablet emulator, at the default f
 device case that places four tools and reads each one's bounds inside the row at phone landscape,
 seen to fail once on the row as it was if a change was needed; screenshots opened and described.
 
+Detail (executor, written 2026-12-23 17:58 before any code; 75 minutes at most; emulator `phone`; the tablet
+emulator is not up, so the tablet is not verified):
+- Debug host extra `pb.tools = 4` (androidTest): the rail becomes Crop & turn, a stand-in Markup, a stand-in Blur,
+  Resize. The host has only two tools of its own, so two stand-ins, with the real labels. No product change for this.
+- One device case `FourToolsRowTest`: the editor in sized boxes (phone landscape 914 x 411 dp, the row beside the
+  picture; portrait 411 x 914 dp) at font scale 1.0 and 1.3; each tool's surface inside the rail, 48 dp at least, in
+  order without overlap, its label on one line and as wide as it needs. Run first on the row as it is.
+- Screenshots of the host with four tools, both orientations, both font scales, opened and described.
+- If the row as it is fails: change `ToolRail` only, leaving it as it is wherever its natural width fits.
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T05` exits 0 (compile and JVM tests).
@@ -456,6 +466,27 @@ Failed repairs: none.
 - [x] **2026-12-19, version 1.4, the stranger's pass on the release build:** (2) in landscape the 64 MP cap notice, arriving above the presets when 125% passed the cap, pushed them down under the finger (the next tap hit 50%): the notice now goes above the fields when the panel is under the picture (it grows upward there, so nothing below moves) and below the presets when it is beside (it grows downward), by the shared `toolPlacement` rule. Device `theCapNoticeDoesNotMoveThePresets` (7,000 x 7,000, under and beside, the host's orientation asked through `pb.orientation` and checked): presets unmoved; with the old placement it failed ("no element tagged pb.resize.percent.150 on screen"). Beside the picture the notice is a short scroll down; the result line above shows the capped size. (3) a chosen, unapplied preset was lost on a rotation (the panel moves between under and beside, another place in the composition): the form and the lock choice are `rememberSaveable` with explicit keys (`pb.resize.form`, `pb.resize.lockChoice`); device `aChosenPresetSurvivesARotation` failed first ("Result: 1,200 x 800 px, % 100" after rotating) and passes now ("600 x 400", 50). `check-task T05 --device --on phone3`: JVM 71/71, device 21/21.
 - [x] **2026-12-19, version 1.4.2, the grid (the operator's request: "In the edit a picture add an option to have a grid overlay enabled that would show a 3 x 3, 4 x 4, Golden ratio, or no grid over the image. Always apply the grid when positioning inside a crop (the current behavior, but with the users chosen grid) the user gets the option to enable/disable it in the editing pane. The grid should not be visible in the full screen preview."):** `EditorGrid.kt`: `GridPattern` (3 x 3, 4 x 4, and the phi grid at 1 - 1/phi and 1/phi), `EditorGrid` (shown, pattern; "None" hides it and keeps the pattern), `PrefsGridStore` (file `pb_editor_view`, keys `grid_shown`, `grid_pattern`), `LocalEditorGrid`, `drawGridLines` (the crop's line style: a 1 dp white hair at 0.7 over a 1 dp shadow), the chooser `GridChooser` ("Grid", then None, 3 x 3, 4 x 4, Golden; tags `pb.editor.grid.none|3x3|4x4|golden`) and `CompactChip` (the resize presets' chip, moved here so both use it). `EditorScreen` provides the grid, draws it over the picture in the OUTPUT frame (no tool, Mark up, Resize) after the picture's paint, and puts the chooser under every tool's controls and the no-tool panel. `GeometryTool`: the box shows the chosen pattern while it is dragged (the thirds before) and all the time while the grid is on; the fine grid while the angle turns, as before. The Preview (ui/common's `PreviewPage`) and the export paint the document only: no grid. JVM `EditorGridTest` (5 cases). Device `GridOverlayTest` on a 1200 x 800 neutral card: no lines at first; 4 x 4 chosen: its six lines on 0.99 of their length at the weakest, none at the golden places (0.01); the Preview none (0.00); None none; Crop & turn with None (4 x 4 last): none at rest, the 4 x 4 lines while a held drag from the middle (0.98; no thirds, 0.02), none after the lift; Golden chosen there: its lines (0.99); a new editor keeps Golden (0.99). **Planted** (the crop drag back to the thirds whatever is chosen): FAIL "the crop dragged, grid off: the 4x4 grid is not drawn (0.01)"; (the picture's grid not drawn): FAIL "4 x 4 chosen: ... (0.00)"; both restored by copy, md5 equal to before, rebuilt by the next run. `check-task T05 --device --on phone`: JVM 76/76, device 22/22. **Seen** (`.tmp/T05/grid/`): host portrait, 3 x 3 over the card with no tool, the row under Remove metadata; Crop & turn with Golden; phone landscape Crop & turn (the row is below Reset crop, a short scroll down the side panel) and Resize with 4 x 4 after the scroll (the row fits); the app's debug build: Mark up with 3 x 3 (the row under its panel), its Preview with no grid. Not tried: a real finger, TalkBack on the chips, a tablet, Android 10, a 2x font. Failed repairs: none.
 
+### Version 1.6 (DC-07), M14: the tool row holds four tools (2026-12-23, phone)
+
+- [x] Debug host extra `pb.tools=4` (`StandInTools.kt`: stand-in Markup and Blur with the real labels, `androidTest/res/values/strings.xml`).
+- [x] Device case `FourToolsRowTest.fourToolsAreWholeInTheRow`. **The row did not hold four.** On the row as it was it
+  failed: `914x411 at 1.3x: resize's label is on 2 lines; 914x411 at 1.3x: resize's label is cut` (Resize had 60 dp,
+  its word 35 of 49 dp). The other three cases held. Seen in the real landscape window too: "Resi / ze"
+  (`.tmp/T05/m14/before-land-13.png`).
+- [x] `ToolRail` only (`EditorScreen.kt`): where the tools' own widths fit, the row is as before; else 4 dp edges, gaps
+  and inner padding and a 48 dp minimum; it scrolls only when even that is too wide. After: the case passes; 914 x 411
+  at 1.0x and both portrait cases print the same bounds as before; at 1.3x beside: 4..96, 101..165, 169..217,
+  221..278 dp of 360.
+- [x] Seen (`.tmp/T05/m14/`, opened): `land-10` four tools whole, one line each, as before; `land-13` (Resize open) four
+  whole, tighter, selected fill round Resize; `port-10`, `port-13` (Blur selected) whole, evenly spread; `w320-13`
+  (320 dp box, 1.3x) four whole; `land-20` (2.0x, past what the milestone asks) the row scrolls and "Resize" is cut
+  until swiped, `land-20-swiped` shows it whole.
+- [x] Final: `node scripts/check-task.mjs T05 --device --on phone` (18:03 to 18:06): plans 16 parse, deps-check OK,
+  JVM 76/76, device 23/23, `CHECK PASS T05`; lease released.
+- Failed repairs: none.
+- Not verified: the tablet (its emulator was not up); TalkBack; a real finger; the real Markup and Blur tools in the row
+  (T10 wires them; the Blur icon here is the freehand one, which does not change widths); Android 10.
+
 ## 9. Surprises and discoveries
 
 1. 2026-12-17 `[O]`. Handle exclusion boxes only at the eight handle points were not enough: a left-edge drag started on the left edge 38 dp from its midpoint was taken by the back gesture (the editor's BackHandler then closed the tool). The whole side edge is a target, so the exclusion now covers each side edge's target strip in three rects (all of it when the strip is at most 180 dp tall; else both corners and the middle 84 dp), inside the system's 200 dp per edge. A start outside a handle at the screen edge still goes to the back gesture, as it should.
@@ -536,6 +567,7 @@ Executor's entries (2026-12-17, while building):
 - 2026-12-18 (M10). The tool reaches the painter and the preview through an internal interface on the editor's own host (`EditorPictureHost`), not through `LocalServices` (the app may not provide it) or a contract change; under another host it shows no loupe.
 
 - 2026-12-19 (v1.4.2, the grid). One setting for the whole editor, kept between sessions in the app's own preferences (like the gallery's columns), off at first, so the editor looks as before until a grid is chosen. "None" hides the grid while editing but keeps the pattern for the crop: "Always apply the grid when positioning inside a crop" holds with the grid off, with the last pattern chosen (3 x 3 until another is). The fine grid of the straighten dial stays as it was (it is for levelling, not composing). The chooser is a row under every tool's panel, not in the top bar (an eighth control there would push Save to its icon form on a phone) and not on the picture (a chip there lies under the crop's corner handles). The golden ratio is the phi grid (lines at 0.382 and 0.618), not a spiral.
+- 2026-12-23, v1.6 M14: the tool row tightens before it scrolls (a scrolled row hides a tool). Fit is judged from the labels measured with `TextMeasurer`, not by a subcomposed probe as the top bar does: one row of equal parts needs no second composition. Above about 1.8x beside the picture it scrolls; not designed against, since the milestone asks for 1.3.
 
 ## 11. Contract change requests
 

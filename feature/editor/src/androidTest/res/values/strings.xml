@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Stand-ins for the debug host and FourToolsRowTest: the labels of the two tools other modules own. -->
+    <string name="pb_editor_standin_markup">Markup</string>
+    <string name="pb_editor_standin_blur">Blur</string>
+</resources>

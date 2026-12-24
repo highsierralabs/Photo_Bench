@@ -190,7 +190,7 @@ class HostSetup(app: Application, private val picture: String, private val size:
  * T05's debug host: the real editor (EditorScreen with editorOwnTools()) over real Imaging from T04's factory with a
  * session it creates. `node scripts/device.mjs host T05 --on phone [--extra key=value ...]`. Extras: pb.picture = card
  * (default) | neutral | columns (v1.2: columns numbered by colour, [ColumnCard]) | file:<device path>; pb.size = WxH (default 3000x2000); pb.tool = geometry | resize; pb.scene =
- * straightened | cropped | turned | marked; pb.hostRoom = true (the editor below the Recreate button); pb.probe = true logs one `PB_PROBE {json}` line per layout change (window px); pb.theme and
+ * straightened | cropped | turned | marked; pb.tools = 4 (v1.6: the app's four tools, [fourTools]); pb.hostRoom = true (the editor below the Recreate button); pb.probe = true logs one `PB_PROBE {json}` line per layout change (window px); pb.theme and
  * pb.orientation are the base's.
  */
 class DebugHostActivity : HostActivity() {
@@ -230,7 +230,7 @@ class DebugHostActivity : HostActivity() {
                     val width = extras.string("pb.widthDp")?.toIntOrNull()?.let { Modifier.requiredWidth(it.dp) } ?: Modifier
                     // propagateMinConstraints as the Surface around it, so without pb.widthDp nothing changes.
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart, propagateMinConstraints = true) {
-                        EditorScreen(vm, editorOwnTools(), onEvent = { EditorHostProbe.events += it }, modifier = room.then(width), probe = EditorHostProbe.probe)
+                        EditorScreen(vm, if (extras.string("pb.tools") == "4") fourTools() else editorOwnTools(), onEvent = { EditorHostProbe.events += it }, modifier = room.then(width), probe = EditorHostProbe.probe)
                     }
                 }
                 if (extras.string("pb.probe") == "true") {

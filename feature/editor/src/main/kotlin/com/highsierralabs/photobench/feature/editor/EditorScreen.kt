@@ -1,6 +1,11 @@
 package com.highsierralabs.photobench.feature.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.ui.platform.LocalDensity
@@ -413,31 +418,64 @@ private fun BarRow(
     }
 }
 
+/**
+ * The row of tools. Where the tools fit at their own widths it is as it has always been. Where they do not (v1.6, DC-07:
+ * four tools beside the picture at a 1.3x font, or a narrow window) the row is tightened: less room between and inside the
+ * tools, so every label stays whole on one line. It scrolls only when even that is too wide.
+ */
 @Composable
 private fun ToolRail(tools: List<EditorTool>, activeId: String?, enabled: Boolean, placement: ToolPlacement, onSelect: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = if (placement == ToolPlacement.UNDER) Arrangement.SpaceEvenly else Arrangement.spacedBy(8.dp),
-    ) {
-        for (t in tools) {
-            val selected = t.id == activeId
-            Surface(
-                onClick = { onSelect(t.id) },
-                enabled = enabled,
-                selected = selected,
-                shape = RoundedCornerShape(16.dp),
-                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.widthIn(min = 72.dp).testTag(EditorTags.tool(t.id)),
-            ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(painterResource(t.icon), null)
-                    Text(stringResource(t.label), style = MaterialTheme.typography.labelMedium)
+    val measurer = rememberTextMeasurer()
+    val labelStyle = LocalTextStyle.current.merge(MaterialTheme.typography.labelMedium)
+    val labels = tools.map { stringResource(it.label) }
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val widths = with(density) {
+            labels.sumOf { measurer.measure(it, labelStyle, softWrap = false, maxLines = 1).size.width.let { w -> maxOf(TOOL_MIN.roundToPx(), w + 2 * TOOL_PADDING.roundToPx()) } }
+        }
+        val gaps = if (placement == ToolPlacement.UNDER) 0.dp else TOOL_GAP * (tools.size - 1)
+        val tight = with(density) { widths + (gaps + RAIL_PADDING * 2).roundToPx() } > constraints.maxWidth
+        val scroll = rememberScrollState()
+        Row(
+            Modifier.fillMaxWidth()
+                .then(if (tight) Modifier.horizontalScroll(scroll) else Modifier)
+                .padding(horizontal = if (tight) TIGHT_PADDING else RAIL_PADDING, vertical = 4.dp),
+            horizontalArrangement = if (placement == ToolPlacement.UNDER) {
+                Arrangement.SpaceEvenly
+            } else {
+                Arrangement.spacedBy(if (tight) TIGHT_PADDING else TOOL_GAP)
+            },
+        ) {
+            for (t in tools) {
+                val selected = t.id == activeId
+                Surface(
+                    onClick = { onSelect(t.id) },
+                    enabled = enabled,
+                    selected = selected,
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.widthIn(min = if (tight) TIGHT_TOOL_MIN else TOOL_MIN).testTag(EditorTags.tool(t.id)),
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = if (tight) TIGHT_PADDING else TOOL_PADDING, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(painterResource(t.icon), null)
+                        Text(stringResource(t.label), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
                 }
             }
         }
     }
 }
+
+private val RAIL_PADDING = 8.dp
+private val TOOL_GAP = 8.dp
+private val TOOL_PADDING = 12.dp
+private val TOOL_MIN = 72.dp
+private val TIGHT_PADDING = 4.dp
+private val TIGHT_TOOL_MIN = 48.dp
 
 @Composable
 private fun NoToolControls(cleanable: SourceRef.File?, placement: ToolPlacement, onRemoveMetadata: (SourceRef.File) -> Unit) {
