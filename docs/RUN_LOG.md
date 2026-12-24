@@ -1428,6 +1428,33 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     moved the picture's slot, so some of their fixed rectangles may no longer fit: to be
     read, not assumed.
   Active so far: 7 h 58 min.
+- 01:31 (the clock read 01:31:16): **the saved sessions on candidate 4, and review round 1 sent.**
+  - **Sessions 1 to 5 on candidate 4** (`phone4`, 01:19:21 to 01:29:09; the log is
+    `cand4-sessions.log` beside the sessions, outside the repository; candidate 3's saved
+    pictures were first put in a folder of their own). Polish moved the picture's slot, so
+    a tap at a fixed screen place now lands about 15 to 50 file px from where it did, as
+    foreseen. Held as written: session 2 (place, move by 60 and 100, turn, level, snap to 90;
+    only the bar changed in the file), session 4 (the square follows a quarter turn, a flip, a
+    crop and 50%; four Undos, four Redos and Reset each give a file equal to the one before,
+    0 px differing), session 5 (before the move every one of 5,500 px where the Solid stood
+    is a mix of white and its blue; after it none is, at the rule's tolerance; Undo and Redo
+    0 px differing). **Read again with rectangles moved to where the areas now land,** by
+    the orchestrator: session 1, inside the freehand area 5,000 of 5,000 px black (12,347 of
+    12,350 in a wider one whose edge it crosses), no text or Exif chunk; session 3, inside
+    the Solid 64,516 of 64,516 px its blue; in the white margin left of it (13,462 px, white
+    in the original) **no pure black and no neutral grey in any of seven bands for Frosted,
+    Gaussian or Pixelate** (candidate 1 had 1,165 pure black there). Its colours do leave the
+    straight line from white to the Solid's blue: Pixelate in the top and bottom bands only
+    (578 px), Gaussian and Frosted more, falling off from the top band downward (Gaussian at
+    a tolerance of 8: 1,961 / 1,676 / 585 / 0 / 0 / 0 / 0). The original has black, green and
+    blue patches in sight just above the Solid and others beside and below it, and the
+    strength here is 99, so that is what a blur of what can be seen would give (inferred:
+    the app cannot show the same picture with nothing hidden; the painter's rows and the
+    release set do, and read 0).
+  - **Review round 1 sent at 01:30:47** to Codex Astra, read-only, over packet 16 (`95bab54`;
+    T14's uncommitted change to the gallery's test is not in it). Its header: "model:
+    gpt-6.3-astra", "sandbox: read-only". The Reviews table has the row, open.
+  Active so far: 8 h 10 min.
 
 ## Design changes
 
@@ -1769,6 +1796,7 @@ testing.
 | v1.4 round 2 of 2 (confirmation) | 2026-12-19 15:00 to about 15:20 | Packet 14: `git archive` of `c2b2b64`, plus `REPAIRS.diff` since `3634563` and the round-1 findings as `FINDINGS.md`; request `review-14.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | 6 FIXED, 5 PARTLY, 2 limits honest; 5 regressions (3 COMMITMENT by a rare path, 2 LESSER) | None judged to block the release: recorded as known limits in `docs/BUILD.md` | (not repaired) |
 | v1.4 reserve (the blocker's confirmation) | 2026-12-19 16:40 to about 16:55 | Packet 15: `git archive` of `117ee4e`, plus `BLOCKER.diff` since `c2b2b64` (the gate crash, I-15); request `review-15.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | FIXED; no remaining path; no regression; one LESSER in an opt-in test; the released app judged unaffected | Accepted | `18cc726` |
 | Testing, not a round: the stranger's pass (v1.6) | 2026-12-23 19:40 to 20:20 | The gate's signed release build of `044c6cf` (`photo-bench-1.6.0-candidate-1.apk`, SHA-256 `14ba21cd...7d20e71`) on phone4, with ten generated pictures in `Pictures/Samples`; told what the app promises, the blur tool (BL-1 to BL-8 as text) first; worked in `stranger-6/` outside the repository; asked to leave its sessions as scripts | An Opus subagent, as a first-time user; not wholly a stranger: its session's background text described the project and "the choices behind this tool" (it read no source) | (Claude, testing) | 1 defect (what a Solid hides comes out beside it through an overlapping blur); 7 things that confused it; 6 that looked wrong or unfinished; the weakest Gaussian leaves a card number readable. Four session scripts left | The defect, by the orchestrator's own run of `session-3.sh` at 20:22 (the figures matched exactly). The other 14 not yet triaged | The defect: T04 M13.4, ordered 20:25, not yet built (D-48). The rest: open |
+| v1.6 round 1 of 2 (defect-seeking) | 2026-12-24 01:30, sent; open | Packet 16: `git archive` of `95bab54` without docs, plans and hooks (624 files), plus `V16.diff` since `photo-bench-v1.5.0` (462,006 bytes); scanned for this machine's name, the account name, home paths, tailnet names and passwords: none (generic emulator names in one script test only); request `review-16.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | not yet in | not yet |
 
 ## Planted faults
 
