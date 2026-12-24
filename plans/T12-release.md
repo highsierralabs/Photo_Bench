@@ -1,7 +1,7 @@
 ---
 id: T12-release
 title: Release
-status: in-progress  # draft | ready | in-progress | blocked | done | abandoned
+status: done  # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T11]
 owns:
   - plans/T12-release.md
@@ -671,7 +671,18 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   - Emulators left as found: night mode off, demo mode off, rotation automatic, the pushed photographs and the saved copies
     removed, this build's package uninstalled; none running.
 
-- [ ] M17 Version 1.6.0. **Part 1 done (2026-12-24, 04:20 to 04:50)**, from candidate 6 on `phone4` (installed by the
+- [x] M17 Version 1.6.0. **Part 2 done (2026-12-24, from 04:53)**, after DC-08 (seven limits accepted; released locally, no push):
+  - `docs/release/photo-bench-1.6.0.apk` is candidate 6 byte for byte: 3,631,787 bytes, SHA-256
+    `e1316b53cad07656466f767c36b04d156fff2ba0df6e936c1a29c5392ad84b70`, built by gate 4 from `c533c05` (product as of
+    `49dfe6d`; `git diff --name-only 49dfe6d HEAD` outside documents and plans: one test file, `CoverPaintTest.kt`).
+  - `tools/release-check.mjs` 1.13: 1.6.0 (versionCode 14); self-test 53 of 53 before, 56 of 56 after.
+  - On `phone4`: 1.6.0, then 1.5.0 (the newer uninstalled first), then 1.6.0 over it: four PASS lines each, exit 0; first install
+    time kept (04:54:16), updated 04:54:41. The package was then uninstalled.
+  - Smoke: "SMOKE PASS on tablet (14 cases)"; "SMOKE PASS on api29 (14 cases)", one of them skipped (per-app night mode
+    needs API 31). No smoke case uses the blur tool, so it has not run on Android 10: said in both documents.
+  - README names all seven limits; every PART2 mark is filled. Left for the orchestrator, `grep -n "\[\[ORCH" README.md docs/BUILD.md`:
+    the release gate's row, and the 1.6.0 build cost in both documents.
+- [x] M17, **Part 1 done (2026-12-24, 04:20 to 04:50)**, from candidate 6 on `phone4` (installed by the
   orchestrator; not replaced: its install and update times are unchanged). Part 2 waits for the operator's answer.
   - Stills, each opened: new `blur-freehand-phone` (two screens: an outline held mid-draw round the tower, then the
     tower pixelated, selected, its handle beside it), `blur-effects-phone` (a generated page, a made-up card number five

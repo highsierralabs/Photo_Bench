@@ -1,7 +1,6 @@
 # Photo Bench
 
-<!-- T12 part 2: 1.5.0 to 1.6.0 in the install line, text and link, when the file is in docs/release/ -->
-**Install: open [`docs/release/photo-bench-1.5.0.apk`](docs/release/photo-bench-1.5.0.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
+**Install version 1.6.0: open [`docs/release/photo-bench-1.6.0.apk`](docs/release/photo-bench-1.6.0.apk) from this repository on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
 A small, private picture editor for Android, with a gallery of the folder you choose. Crop, turn, straighten and resize a photo,
 write on it with text you can turn to any angle, arrows, lines, circles and a pen, blur or cover
@@ -149,8 +148,7 @@ font, Save shows as its icon alone.
 
 ## A look around
 
-<!-- T12 part 2: "the release candidate" if the shipped file is not the candidate, else "as shipped" -->
-The pictures of the editor and the home screen on a phone are of version 1.6.0's release candidate, on an Android emulator. The rest
+The pictures of the editor and the home screen on a phone are of version 1.6.0 as shipped, on an Android emulator. The rest
 are older: the two of Preview are of 1.2.0, and the tablet, the joins, the gallery, the save sheet, Remove metadata and Home's
 question are of 1.5.0 (so the tool row on the tablet does not show Blur yet). They are in the Neutral colours unless the caption
 says Pastel.
@@ -195,6 +193,13 @@ says Pastel.
   enlarged. Preview and the editor can show the same.
 - **A JPEG already carries traces.** The visible pixels beside a covered thing hold a little of it
   from when the photo was first saved, whatever an app does: one more reason to leave a margin.
+- **Let two Solids overlap by an amount you can see.** Where they barely touch along a very long edge, a hair-thin line
+  of the picture can show between them.
+- **A join's blur can look slightly different** if the app's window changes size, as in split screen, between two saves.
+- **Resize last.** After a resize with the shape unlocked, a new shape comes out stretched and its rotate handle
+  trails your finger.
+- **A tap in the hollow of a narrow outline,** such as a thin U, keeps the area selected: tap well away from it, or use Done.
+- **A very small freehand area** cannot be made smaller with Size: delete it and draw it again.
 - **Marks stay on top.** Text and arrows are drawn above every area, so a blur does not hide them: delete the
   mark instead.
 - The saved copy is one flat picture with no layer in it. Your original is not changed, so it still shows
@@ -242,8 +247,8 @@ says Pastel.
   and, for version 1.0's saving, cleaning, 50 MP photos and the speed of dragging, on a
   Pixel 9 Pro XL (Android 17), where straightening a 50 MP photo ran a little slower than
   the build's own speed target; the additions of 1.1 to 1.6 only on the emulators, apart from the
-  Pastel colours, which the operator looked at by hand in a test build of 1.5 and found good. <!-- T12 part 2: the operator's own try of 1.6, if there was one -->
-  Not yet tried on a real tablet, on Android 11 to 15, or on phones from other makers. The
+  Pastel colours, which the operator looked at by hand in a test build of 1.5 and found good.
+  The Blur tool has not been run on Android 10. Not yet tried on a real tablet, on Android 11 to 15, or on phones from other makers. The
   things to try first on your own phone and tablet are in
   [the checklist](docs/RUN_LOG.md#closeout).
 - **In a filled grid join, a cut does a little more than the shade shows.** The grid takes
@@ -257,8 +262,6 @@ says Pastel.
   screen's top bar has no room for its title and shows none.
 - **The text's rotate handle** has no TalkBack action yet, so a text cannot be turned with
   a screen reader.
-- **A shape placed after a resize with the shape unlocked** is stretched as the picture was, because
-  areas belong to the picture, and its rotate handle trails your finger. Place areas first, then resize.
 - **A blurred area cannot be reshaped point by point:** move, size or turn it, or draw it again.
 - **The gallery reads a big folder slowly the first time:** on the phone emulator, 2,000
   pictures took 3 to 4 seconds before the first thumbnail, and it then shows at once until the
@@ -286,8 +289,8 @@ and for a join. Mark an area freehand or with one of five shapes, move, size and
 Gaussian blur, Pixelate, Frosted glass or a Solid colour. A blur beside a Solid spreads the Solid's colour, not what the Solid
 hides. Undo, Redo, Reset, Preview and Save treat areas like every other edit, and the saved file shows them where the screen does.
 The home screen and the help text now name it. Nothing was taken away.
-1.6.0 (`photo-bench-1.6.0.apk`) is signed with the key of every earlier version, so that it can install over them as an
-update. <!-- T12 part 2: link the file; "installs over 1.5.0 and every earlier version" once the release check has shown it -->
+[1.6.0](docs/release/photo-bench-1.6.0.apk) installs over 1.5.0 as an update, and is signed with the same key as every
+earlier version.
 
 ## What's new in 1.5
 
@@ -399,7 +402,7 @@ evening, from four more. Versions 1.3.1 to 1.4.0 followed on 2026-12-19 from the
 later requests; 1.4.0 took about 4 h 50 min, with 2 subagents (Opus 5.5) and Codex CLI on
 `gpt-6.3-astra` reviewing in 3 requests. Versions 1.4.1 to 1.5.0 followed on 2026-12-19 and 20, each from one
 request of the operator's, made by the session itself with no subagents and no review round. Their metered cost was
-not measured separately. Version 1.6.0: filled in at the closeout.
+not measured separately. Version 1.6.0: [[ORCH: build cost of 1.6.0, filled in at the closeout]]
 
 | | Version 1.3.0 | Version 1.2.0 | Version 1.1.0 | Version 1.0.0 |
 |---|---|---|---|---|

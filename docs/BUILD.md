@@ -45,26 +45,24 @@ node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rul
 node scripts/gate.mjs                   # the whole gate, below; 16 to 18 min at 1.6.0 with three phone emulators
 node scripts/check-task.mjs T04 --device --on phone3 --class com.highsierralabs.photobench.imaging.SolidLeakLargeJpegTest --arg pb.leak=1   # 1.6's release check on large JPEGs, outside the gate; about 3 min
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
-node tools/release-check.mjs docs/release/photo-bench-1.5.0.apk --on phone4 --task T12   # the release file's four checks; about 10 s
-node tools/release-check.mjs docs/release/photo-bench-1.4.3.apk --on phone4 --task T12   # the same for 1.4.3 (the release is read from the file name), 1.4.2 and every earlier one
+node tools/release-check.mjs docs/release/photo-bench-1.6.0.apk --on phone4 --task T12   # the release file's four checks; about 10 s
+node tools/release-check.mjs docs/release/photo-bench-1.5.0.apk --on phone4 --task T12   # the same for 1.5.0 (the release is read from the file name), 1.4.3 and every earlier one
 node tools/release-check.mjs --selftest # the check's own parsing and judging against recorded and edited tool output
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
 
-<!-- T12 part 2: release-check line for 1.6.0 above; "All fourteen"; the 1.6.0 row linked and "(the current release)" moved to it; the
-update run 1.5.0 then 1.6.0 below; the install line under "Installing it" -->
-
-**The release files.** All thirteen are package `com.highsierralabs.photobench`, signed with
+**The release files.** All fourteen are package `com.highsierralabs.photobench`, signed with
 the same key, and each arrived in the repository in a commit after the one it was built from (a
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
-byte for byte the same.
+byte for byte the same. 1.6.0 was released on 2026-12-24 on the operator's word to release it locally and not push it
+then; it reaches GitHub only with a later push of its own.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
-| `docs/release/photo-bench-1.6.0.apk` (not in the folder yet) | 1.6.0, versionCode 14 | [[PART2: size]] | [[PART2: SHA-256]] | [[PART2: commit]], by the gate's own release build |
-| [`docs/release/photo-bench-1.5.0.apk`](release/photo-bench-1.5.0.apk) (the current release) | 1.5.0, versionCode 13 | 3,536,703 bytes | `b637709837f6f39907c7ea17f6727245274027ece463ad54758fb460304e19a3` | `684f7c1`, by the gate's own release build |
+| [`docs/release/photo-bench-1.6.0.apk`](release/photo-bench-1.6.0.apk) (the current release) | 1.6.0, versionCode 14 | 3,631,787 bytes | `e1316b53cad07656466f767c36b04d156fff2ba0df6e936c1a29c5392ad84b70` | `c533c05`, by the gate's own release build (gate run 4). The product code is as of `49dfe6d`; the commits after `c533c05` up to the release changed tests, tools, plans and documents only |
+| [`docs/release/photo-bench-1.5.0.apk`](release/photo-bench-1.5.0.apk) | 1.5.0, versionCode 13 | 3,536,703 bytes | `b637709837f6f39907c7ea17f6727245274027ece463ad54758fb460304e19a3` | `684f7c1`, by the gate's own release build |
 | [`docs/release/photo-bench-1.4.3.apk`](release/photo-bench-1.4.3.apk) | 1.4.3, versionCode 12 | 3,518,263 bytes | `18bb07a14276894bdc1e5e7a41cc8789c46b1c22d1e4cca4e22a68578d88ba62` | `f05c97e`, by the gate's own release build |
 | [`docs/release/photo-bench-1.4.2.apk`](release/photo-bench-1.4.2.apk) | 1.4.2, versionCode 11 | 3,501,879 bytes | `970b5c576c99fc21c4a1ecdf362614be7e6a14eccd31b6bb44462c4ee704e256` | `e3d3ef4`, by the gate's own release build |
 | [`docs/release/photo-bench-1.4.1.apk`](release/photo-bench-1.4.1.apk) | 1.4.1, versionCode 10 | 3,498,223 bytes | `4a7cd022a16ba556d82ff3ed3a53dbb05ef9a8ce01f06f44d4d8e448921c6f67` | `337089e`, by the gate's own release build |
@@ -78,7 +76,7 @@ byte for byte the same.
 | [`docs/release/photo-bench-1.1.0.apk`](release/photo-bench-1.1.0.apk) | 1.1.0, versionCode 2 | 3,180,431 bytes | `85123ec3a5ff1e2453c1eff88855bd84a86d24c45fe81020b3107b1398aff1d8` | `0c33325e276d03fe3fcd44fb4df0f48b4d61ff72`, by the gate's own release build (`:app:assembleRelease` in its isolated build folder) |
 | [`docs/release/photo-bench-1.0.0.apk`](release/photo-bench-1.0.0.apk) | 1.0.0, versionCode 1 | 3,040,047 bytes | `dce8155002a4d4cad30f464576b4a75e5d2a86c89c16e21f6309b4ae5d1c5d3b` | `6dee13999945175e84bfbb676d984289a594f3eb`, by `:app:assembleRelease` with a clean working tree (a second build in the same folder, every task up to date, gave the same bytes) |
 
-Each installs over the ones before it as an update (1.5.0 over 1.4.3 and the rest; 1.4.3 over 1.4.2 and the rest; 1.4.2 over 1.4.1 and the rest; 1.4.1 over 1.4.0 and the rest; 1.4.0 over 1.3.4 and the rest; 1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
+Each installs over the ones before it as an update (1.6.0 over 1.5.0 and the rest; 1.5.0 over 1.4.3 and the rest; 1.4.3 over 1.4.2 and the rest; 1.4.2 over 1.4.1 and the rest; 1.4.1 over 1.4.0 and the rest; 1.4.0 over 1.3.4 and the rest; 1.3.4 over 1.3.3 and the rest; 1.3.3 over 1.3.2 and the rest; 1.3.2 over 1.3.1 and the rest; 1.3.1 over 1.3.0 and the rest; 1.3.0 over 1.2.0, 1.1.0 or 1.0.0;
 1.2.0 over 1.1.0 or 1.0.0; 1.1.0 over 1.0.0): same package, same key, a higher
 versionCode. For 1.2.0 the release task showed both on a phone emulator: 1.0.0's release
 check, then 1.2.0's over it, and 1.1.0's, then 1.2.0's over it, four PASS lines each, the
@@ -104,6 +102,8 @@ For 1.4.3: 1.4.2's release check, then 1.4.3's over it, four PASS lines each; ve
 first install time kept (2026-12-20 09:01:26) and a later update time (09:01:46).
 For 1.5.0: 1.4.3's release check, then 1.5.0's over it, four PASS lines each; versionCode 13 with the
 first install time kept (2026-12-20 14:43:33) and a later update time (14:43:53).
+For 1.6.0: 1.5.0's release check, then 1.6.0's over it, four PASS lines each; versionCode 14 with the
+first install time kept (2026-12-24 04:54:16) and a later update time (04:54:41). Not installed over the older releases.
 
 **Signing.** The release key is outside the repository, in a `.keystores/photo-bench`
 folder in the user's home folder (`keystore.properties` there names the keystore and its
@@ -116,7 +116,7 @@ accepts an update only when it is signed with the same key, so a new key means u
 first, and the app's sessions and settings go with it.
 
 **Installing it.** Open the APK on the phone or tablet and allow the install, or
-`adb install -r docs/release/photo-bench-1.5.0.apk`. There is no Play Store listing.
+`adb install -r docs/release/photo-bench-1.6.0.apk`. There is no Play Store listing.
 
 ## What was checked, and what was not
 
@@ -143,7 +143,7 @@ release manifest with no Android permission, every module's device cases, both c
 | 2 | `cfedc61` | FAIL, 17 min 12 s | the same case on another emulator: 6,311 ms |
 | 3 | `94690cc` | PASS, 17 min 33 s | nothing; but a repair in that tree was taken out afterwards, so it is not the release's gate |
 | 4 | `c533c05` (the product of `49dfe6d`) | PASS, 16 min 09 s; 941 JVM tests | nothing |
-| The release's | [[PART2: commit]] | [[PART2: result and time]] | |
+| The release's | [[ORCH: the release gate's commit]] | [[ORCH: its result and time]] | |
 
 Version 1.6 does not touch the gallery. Nearly all of the time in that case is one query of Android's own storage provider, which was
 about half again slower on these emulators than when the case was written; why is not known. The case was changed before
@@ -163,6 +163,10 @@ failed that run.
 | BL-6, the screen against the file | A cropped, straightened document with each effect, painted for the screen, as a Preview region and as the file, within a margin; after a flip and a quarter turn too. The "screen" in this case is drawn in software, not by a phone's graphics chip |
 | BL-7, covered means covered | Inside a Solid, more than two pixels from its edge, every pixel of the saved PNG its colour, a later blur over it included; a mark above an area; a blur beside a Solid compared with the same picture with nothing hidden, on PNG and JPEG pages, sideways and mirrored files and a flipped and turned document; two overlapping Solids; the line of caution on the panel |
 | BL-8, part of the edit | Two areas after a recreate and after a killed process, with the same file saved; a 50 MP picture with three areas saved at a peak of 331.9 MB, against 331.7 with none (the worker's figures) |
+
+**The smoke passes**, on 2026-12-24, on a debug build of the release's code: the tablet emulator (Android 16) passed 14 cases; the
+Android 10 emulator passed 13, and one was skipped because per-app dark mode needs Android 12. They cover opening, sharing, joining, saving under a
+name, restoring and saved files without metadata. **None of them uses the blur tool.**
 
 **Large JPEGs, a release check outside the gate.** Generated JPEG pages of 3072 x 4096, 3072 x 4080 and 6144 x 8160 with red, blue, and
 white under black hidden by a Solid; Gaussian, Pixelate and Frosted areas beside it, painted for the screen, as a region and as a saved
@@ -225,17 +229,20 @@ That check was then made, as a measurement with no change to the product, and th
 fraction of a pixel along a nearly upright edge 5,800 px long, 390 of 179,510 pixels inside them are not their colour, the worst 143 levels off,
 the deepest 0.075 px inside (the orchestrator's run). On edges half as long it was 84 pixels, and on the long pair turned level none (the worker's).
 
-The reviewer marked these as commitments not fully met, and they are released as limits only with the operator's
-word: findings 2, 3, 4 and 5, what is left of 7 and 8, and the long edges. [[PART2: the operator's word on them]]
+The reviewer marked these as commitments not fully met, and they were put to the operator:
+findings 2, 3, 4 and 5, what is left of 7 and 8, and the long edges. On 2026-12-24 the operator accepted all seven as limits of
+1.6.0 (DC-08 in [the run log](RUN_LOG.md), D-51 in the design).
 
 **Not checked by anyone here:**
 
-- A real finger drawing an outline or catching the handle; a phone's frame times; a real tablet. [[PART2: what the operator tried on their phone, and what they said]]
+- A real finger drawing an outline or catching the handle; a phone's frame times; a real tablet. The signed candidate, which is
+  the shipped file, was handed to the operator at the checkpoint, and 1.6.0 is released on their word. What they tried was not
+  recorded, so nothing here rests on it.
 - TalkBack on the new controls.
 - HEIC, or a real photograph, under a Solid's edge: the pages were generated, and the JPEG ones of the release check are of quality 92.
 - A phone's own graphics chip compared pixel for pixel with the file.
 - Whether a given strength hides a given text. No check can promise that.
-- The tablet and Android 10 smoke passes had not been run for 1.6 when this was written. [[PART2: run or not]]
+- The blur tool on Android 10: no case and no look ran it there. On the tablet emulator it was only looked at, during the round of polish.
 - One mistake no check would catch: the saved file's second fill used on the screen as well, which would show two Solids
   closer together than the file has them. A comment in the code guards it.
 
@@ -754,7 +761,7 @@ items were repaired.
 - With a large system font the hint under the controls is cut after two lines, and at a font scale of about 2.0 the tool row scrolls.
 - On the emulator (50 MP, debug build; the worker's figures) a drag frame that remakes a blur costs 5 to 8 ms for an ordinary area and 16 to 23 ms
   for one over the whole picture. A phone's times are not known.
-- Not tried on a real phone or tablet by this build. [[PART2: the operator's own try]]
+- Not tried on a real phone or tablet by this build.
 
 **The colours (1.5)**
 
@@ -1339,11 +1346,11 @@ Android 10 smoke passes, TalkBack, a real tablet.
 
 ## Pictures in the screenshots
 
-**For 1.6**, taken on 2026-12-24 on a phone emulator (Android 16, 1080x2400) from the sixth release candidate, the gate's signed build of
-the product at `49dfe6d`: four new stills (an outline drawn with the Blur tool, two screens side by side; its four effects on one page; its five shapes; the same picture on
+**For 1.6**, taken on 2026-12-24 on a phone emulator (Android 16, 1080x2400) from the shipped 1.6.0 file itself, byte for byte
+(it was the sixth release candidate when they were taken): four new stills (an outline drawn with the Blur tool, two screens side by side; its four effects on one page; its five shapes; the same picture on
 its side), nine retaken because the tool row or the home screen's wording changed (Crop & turn, the four colour schemes, the magnifier, the
 circles, the turned text, Resize, Reset and the two home screens) and the moving picture: one scripted run on the courthouse photograph, played 1.3 times
-as fast as recorded, 32.3 s, 1,487,965 bytes, 360 px wide. <!-- T12 part 2: whether the shipped file is that candidate, byte for byte -->
+as fast as recorded, 32.3 s, 1,487,965 bytes, 360 px wide.
 The card number on the page of effects is made up and the page was generated for the picture; the other
 photographs are the public-domain ones below. Outlines, taps and turns are scripted touch input. The rest of the pictures are
 of 1.5.0 or, for the two of Preview, 1.2.0; the tablet still of straightening therefore shows the tool row without Blur.
@@ -1392,7 +1399,7 @@ What to try by hand on the real phone and tablet is in
 
 ### Version 1.6.0
 
-Filled in at the closeout.
+[[ORCH: build cost of 1.6.0]] Filled in at the closeout.
 
 ### Version 1.3.0
 
