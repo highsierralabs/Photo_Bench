@@ -57,7 +57,8 @@ the same key, and each arrived in the repository in a commit after the one it wa
 file cannot be inside the commit it was built from). R8 shrinks them; they needed no keep
 rules. Building again from the same commit gives a working, signed APK; it is not claimed
 byte for byte the same. 1.6.0 was released on 2026-12-24 on the operator's word to release it locally and not push it
-then; it reaches GitHub only with a later push of its own.
+then; it was pushed later the same day at their word, after they had tried it themselves and reported that the
+blur tool works very well (by hand; the device and what was tried were not said, and nothing was measured).
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
