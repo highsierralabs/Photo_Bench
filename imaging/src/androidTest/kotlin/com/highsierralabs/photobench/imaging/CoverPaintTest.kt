@@ -798,6 +798,65 @@ class CoverPaintTest {
                 }
             }
         }
+
+        // Two long edges that nearly meet and nearly stand upright: the whole-px fill can miss a px farther inside than HAIR, by more
+        // the longer the edge. A known limit, not held to HAIR. Measured (M13.7): 5,800 px long, 390 px inside show the page, the worst
+        // 143 levels, the deepest 0.0750 px in; 2,900 px long, 84 and 0.0362 px; the long pair laid level, none. So such an edge is
+        // filled to within about eight hundredths of a px. Judged: nothing deeper than 0.25 px, where an ordinary seam's px lie.
+        val all = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("pb.edges") == "1"
+        val others = listOf("2,900 px long, nearly upright", "5,800 px long, nearly level")
+        for (variant in listOf("5,800 px long, nearly upright") + if (all) others else emptyList()) {
+            val level = variant.endsWith("level")
+            val end = if (variant.startsWith("2")) 2950.0 else 5850.0
+            val tall = IntSize(3072, end.toInt() + 150)
+            val size = if (level) tall.swapped() else tall
+            fun placed(x: Double, y: Double) = if (level) Vec2(tall.height - y, x) else Vec2(x, y) // a quarter turn, clockwise
+            val quads = listOf(
+                listOf(placed(1000.0, 50.0), placed(2000.0, 50.0), placed(2010.0, end), placed(1000.0, end)),
+                listOf(placed(2019.0, 50.0), placed(3000.0, 50.0), placed(3000.0, end), placed(2009.0, end)),
+            )
+            val areas = quads.mapIndexed { i, q ->
+                val centre = Vec2((q.minOf { it.x } + q.maxOf { it.x }) / 2, (q.minOf { it.y } + q.maxOf { it.y }) / 2)
+                val hw = (q.maxOf { it.x } - q.minOf { it.x }) / 2
+                val hh = (q.maxOf { it.y } - q.minOf { it.y }) / 2
+                Cover(i + 1L, CoverKind.FREEHAND, centre, hw, hh, 0.0, q.map { Vec2((it.x - centre.x) / hw, (it.y - centre.y) / hh) }, CoverEffect.Solid(Color.BLACK))
+            }
+            for ((area, q) in areas zip quads) {
+                val outline = CoverGeometry.sourceOutline(area)
+                assertTrue("$variant: the outline is $outline", outline.size == 4 && outline.zip(q).all { (p, w) -> (p - w).length < 1e-6 })
+            }
+            val long = open(parts, session, "long-${size.width}x${size.height}.png", picture(size.width, size.height) { c, _ -> c.drawColor(Color.WHITE) })
+            val b = export(parts, EditDoc.unedited(long).copy(covers = areas))
+            // How far inside one convex area, the nearest edge's distance; both are wound clockwise on the screen.
+            fun inside(q: List<Vec2>, p: Vec2) = q.indices.minOf { i ->
+                val d = q[(i + 1) % 4] - q[i]
+                (d.x * (p.y - q[i].y) - d.y * (p.x - q[i].x)) / d.length
+            }
+            var checked = 0
+            var off = 0
+            var deep = 0
+            var worst = 0
+            var deepest = 0.0
+            for (along in 50 until end.toInt()) for (across in 1990 until 2030) {
+                val p = placed(across + 0.5, along + 0.5)
+                val depth = quads.maxOf { inside(it, p) }
+                if (depth <= 0) continue
+                checked++
+                val c = b.getPixel(p.x.toInt(), p.y.toInt())
+                if (c == Color.BLACK) continue
+                off++
+                if (depth > HAIR) deep++
+                worst = max(worst, far(c, Color.BLACK))
+                deepest = max(deepest, depth)
+            }
+            val at = placed(2009.5, if (end > 5000) 5590.5 else 2820.5)
+            val line = "BL7 two Solids along an edge $variant, PNG: $off of $checked px inside are not their colour, $deep of them more than 1/32 px in, " +
+                "the worst $worst off, the deepest %.4f px in; px (${at.x.toInt()}, ${at.y.toInt()}), %.4f px in one and %.4f in the other, is %08x"
+                    .format(deepest, inside(quads[0], at), inside(quads[1], at), b.getPixel(at.x.toInt(), at.y.toInt()))
+            TestReport.line(line)
+            if (deepest > 0.25 || checked < 50_000) wrong += line
+            b.recycle()
+        }
         return wrong
     }
 

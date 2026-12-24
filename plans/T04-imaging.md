@@ -1021,6 +1021,20 @@ Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve re
   - **Looked at** (`edge.png`, `fit-pair.png`): the screen at fit is as before tonight, place, size and soft edge; so is the region. The export's edge has the same corner and place, its steps a little harder, one or two half-tone px where the region has three or four.
   - **The tree as left** (`final.log`): "imaging: JVM 66/66 passed", "imaging: device 17/18 passed", "CHECK PASS T04", 237 s (210 before M13.7), and again on the final text, a comment re-wrapped (`final2.log`), 230 s. The release set (`release.log`): "LEAK 0 of 90 rows differ", "CHECK PASS T04", 198 s.
 
+- [x] **M13.7, long edges measured, 2026-12-24, 04:11 to 04:25**, role `phone`. A measurement: nothing under `imaging/src/main` changed. The reserve round predicted that the whole-px fill of a saved file can miss a px 0.05 px inside two Solids with long, nearly parallel edges. **It does.** Logs in `.tmp/T04/v174`.
+  - Its case: two black freehand Solids on a white 3,072 x 6,000 page, saved as PNG at that size. Px (2009, 5590), 0.0526 px inside both, is (71,71,71) where it should be black. Over the seam, every px whose centre is inside either:
+
+    | The pair | Px not black | More than 1/32 px in | Worst level | Deepest |
+    |---|---|---|---|---|
+    | Edges 5,800 px long, nearly upright | 390 of 179,510 | 140 | 143 | 0.0750 px |
+    | 2,900 px long, nearly upright | 84 of 89,755 | 3 | 143 | 0.0362 px |
+    | 5,800 px long, turned a quarter, nearly level | 0 of 179,510 | 0 | 0 | none |
+
+    The same place on the shorter edges, 0.0534 px inside both, is black. So the miss grows with the length of a nearly upright edge.
+  - The row is in `coveredMeansCovered`, the long pair in the gate and the other two with `--arg pb.edges=1`. It does not meet the squares' limit of 1/32 px, which was not moved: the row is judged on nothing deeper than 0.25 px showing the page.
+  - The comment on `CoverPainter.drawSolid` ("inside by more than about 0.02 px") and the 0.0208 px of the entry above are what the shorter shapes gave, too small for an edge like this; the comment was left, the product being closed.
+  - `final.log`: "imaging: JVM 66/66 passed", "imaging: device 17/18 passed", "CHECK PASS T04", 248 s (230 before). The two opt-in variants passed in `measure.log`, whose code differs only in a comment and in running all three. The release set was not rerun: no product file changed.
+
 ## 9. Surprises and discoveries
 
 - **A join whose cells are large JPEGs may need more than 4** `[I]`, not tried: a cell the decoder reduces can bring a colour block of up to 4 base px, and the join's two filtered draws reach up to 1 px further each. By what one file showed it would be a level or two of the hidden colour at most, and only just past the growth. (M13.5)
@@ -1195,4 +1209,4 @@ Fixes before review (2026-12-17): F-1 done (Progress). Not verified: the edited-
 
 Retrospective: building the measurement into the real export first paid off: the first full run showed the encoder's buffer, which the prototype could not have shown (its 37 MP case peaks in the draw). Planting the faults together was quick and every message was specific; one fault (source kept through the encode) was invisible to the planned peak bound, which is why the encode-time check exists.
 
-**Version 1.6, M13.7 (2026-12-24).** Done: finding 1 of review round 1 repaired in the saved file (a px whose centre is inside a Solid, by more than about 0.02 px, is a Solid's colour alone, also where two Solids overlap slightly); finding 13 repaired. **A known limit, finding 2:** in a picture saved at another size, straightened or joined, px up to about 1.7 px outside a Solid can hold part of what lies hard against the inside of its edge, up to 171 of 255 levels at 150% on a page made to show it; growing the Solids over them was built and taken out. A reduced JPEG reaches farther, 4.5 px. On the screen and in Preview a seam between two overlapping Solids can still show the page. **Not held by any check:** a whole-px fill given to the screen. Not shown: HEIC, a real photograph, the px of a GPU canvas.
+**Version 1.6, M13.7 (2026-12-24).** Done: finding 1 of review round 1 repaired in the saved file (a px whose centre is inside a Solid, by more than about 0.02 px, is a Solid's colour alone, also where two Solids overlap slightly; along a nearly upright edge 5,800 px long, by more than about 0.08 px); finding 13 repaired. **A known limit, finding 2:** in a picture saved at another size, straightened or joined, px up to about 1.7 px outside a Solid can hold part of what lies hard against the inside of its edge, up to 171 of 255 levels at 150% on a page made to show it; growing the Solids over them was built and taken out. A reduced JPEG reaches farther, 4.5 px. On the screen and in Preview a seam between two overlapping Solids can still show the page. **Not held by any check:** a whole-px fill given to the screen. Not shown: HEIC, a real photograph, the px of a GPU canvas.
