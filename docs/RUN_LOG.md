@@ -788,6 +788,14 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   minutes at most), T15 (the tool, M1 to M3 on the fake painter; Opus; `phone2`; 210), T13 M18
   (icons and the palette; Sonnet; `phone4`; 60), T05 M14 (the tool row; Sonnet; `phone`; 75).
   The briefs are in `.tmp/RUN/v16/briefs/` (ignored). Active so far: 38 minutes.
+- 18:02, T13 M18 reported (its work: 17:58 to 18:02). The orchestrator ran `check-task T13`
+  (CHECK PASS, JVM 72 of 72), opened the debug host's still of the five icons and the nine
+  colours, and committed `b57d3a1`. T15 told by message that the icons are in.
+- 18:07, T05 M14 reported (17:58 to 18:07): four tools did not fit beside the picture at the
+  1.3 font ("Resize" wrapped), so the row tightens where it must and scrolls only past that.
+  The orchestrator ran `check-task T05 --device --on phone` (CHECK PASS, JVM 76 of 76, device
+  23 of 23, 204 s), opened two stills, and committed `9e2ed7a` at 18:10. Not verified: the
+  tablet. T04 and T15 still at work.
 
 ## Design changes
 
