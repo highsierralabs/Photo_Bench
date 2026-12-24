@@ -1095,7 +1095,7 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   channel, with the growth at 0, 2 and 4, and beside the trace the file itself carries in its
   visible pixels (a JPEG's own blocks mix what is hidden into what is seen beside it, whatever
   an app does). Active so far: 4 h 10 min.
-- 21:32, T04's large-JPEG measurement started (Opus; alone in the tree; `phone3`; test files
+- Between 21:31 and 21:32 (no clock was read at the launch; those are the readings either side), T04's large-JPEG measurement started (Opus; alone in the tree; `phone3`; test files
   only; 60 minutes at most; the brief gives the order that matters if the time runs out,
   first a 3072 x 4080 JPEG with hidden content in a saturated colour through the export).
 - 21:32 to 21:33, **candidate 3**: a release build of `6f2aa38` (nothing uncommitted; the
@@ -1117,7 +1117,7 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     [591,927,726,1467] is that last box by the script's own rule. Its check is where pixels
     changed, not what the blur holds.
   - *Session 3* (a Solid and an overlapping blur): its three files are pixel for pixel those
-    of candidate 2 (`img.mjs diff`: 0 each), so the figures measured on candidate 2 at 21:01
+    of candidate 2 (`img.mjs diff`: 0 each), so the figures measured on candidate 2's files, saved by 21:01,
     hold for candidate 3.
   - *Session 4* (a Solid square through Rotate right, a flip, a 4:3 crop, 50%, four Undos, four
     Redos, Reset): the three history files differ from the expected ones by 0 px; after the
