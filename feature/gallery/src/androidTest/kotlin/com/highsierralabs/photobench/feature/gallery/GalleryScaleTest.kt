@@ -1,6 +1,9 @@
 package com.highsierralabs.photobench.feature.gallery
 
+import android.net.Uri
 import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -23,11 +26,17 @@ import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.concurrent.thread
 
 /**
- * GL-7 with 2,000 seeded files (phone AVD): the progress line on the first read and Back while it runs; the listing time
- * and the time to the first drawn thumbnail on the first open (starting budget 6 s) and on a second open in the same
- * process (starting budget 300 ms); and, after browsing, no picture file anywhere in the package's own storage.
+ * GL-7 with 2,000 seeded files (phone AVD): the progress line on the first read and Back while it runs; the first open's
+ * listing and first drawn thumbnail; a second open in the same process (starting budget 300 ms); and, after browsing, no
+ * picture file anywhere in the package's own storage.
+ *
+ * The first open is judged by the app's share (T14's plan, section 14): nearly all of its time is one query of the system's
+ * documents provider, whose speed on an emulator changes from day to day. So the listing is held to the time of the same
+ * query made by the test itself in the same run, and the first thumbnail to the moment the listing ended; the whole time is
+ * reported, and held only to a ceiling past which the device is unfit for the case.
  */
 @RunWith(AndroidJUnit4::class)
 class GalleryScaleTest {
@@ -47,6 +56,8 @@ class GalleryScaleTest {
         GalleryDevice.storeTileDp(tileDp)
         GalleryDevice.clearMemory()
         HostCalls.clear()
+        val rawBefore = rawListingMs()
+        val listed = ListingEnd()
         var visit by mutableIntStateOf(0)
         val t0 = System.nanoTime()
         compose.setContent {
@@ -63,8 +74,12 @@ class GalleryScaleTest {
         compose.waitUntil(60_000) { GalleryProbe.firstThumbDrawnNanos != 0L }
         val firstThumb1 = (GalleryProbe.firstThumbDrawnNanos - t0) / 1_000_000
         val list1 = GalleryProbe.lastListMs
+        val afterList1 = (GalleryProbe.firstThumbDrawnNanos - listed.nanos()) / 1_000_000
         val count = GalleryProbe.lastListCount
         compose.onNodeWithTag(GalleryTags.PROGRESS).assertDoesNotExist()
+        val rawAfter = rawListingMs()
+        val raw = maxOf(rawBefore, rawAfter)
+        val listLimit = raw * RAW_PERCENT / 100 + RAW_PLUS_MS
 
         // Browse: a few pages down and back, and one picture full screen.
         repeat(4) { compose.onNodeWithTag(GalleryTags.GRID).performTouchInput { swipeUp() }; compose.waitForIdle() }
@@ -92,7 +107,8 @@ class GalleryScaleTest {
         TestReport.line("GL7 level $level: ${GalleryProbe.gridColumns} columns")
         TestReport.line("GL7 screen effects resumed off the main thread (since the second open): ${GalleryProbe.effectResumesOffMain.get()} of ${GalleryProbe.effectResumes.get()}")
         TestReport.line("GL7 seeded $seeded files in $seedMs ms")
-        TestReport.line("GL7 first open: listing $count children in $list1 ms; first thumbnail drawn ${firstThumb1} ms after the screen was set (budget 6000 ms); progress line shown, Back during the read left=${leftWhileReading}")
+        TestReport.line("GL7 first open: listing $count children in $list1 ms; first thumbnail drawn ${firstThumb1} ms after the screen was set ($afterList1 ms after the listing ended); progress line shown, Back during the read left=${leftWhileReading}")
+        TestReport.line("GL7 raw query of the same children, every row read: $rawBefore ms before the screen was set, $rawAfter ms after the first thumbnail; the app's listing may take $listLimit ms")
         TestReport.line("GL7 second open, same process: first tile ${firstTile2} ms, first thumbnail ${firstThumb2} ms (budget 300 ms), progress line=${progress2}; quiet re-read ${list2} ms")
         TestReport.line("GL7 thumbnail cache ${GalleryImages.thumbs.size()} thumbnails, ${GalleryImages.thumbs.bytes / 1024} KB of ${GalleryRules.THUMB_CACHE_BYTES / 1024} KB")
         TestReport.line("GL7 picture files in the package's storage after browsing: ${files.size}${if (files.isEmpty()) "" else " " + files.take(5)}")
@@ -104,13 +120,66 @@ class GalleryScaleTest {
         assertTrue("progress line or Back while reading", leftWhileReading)
         assertEquals("GL-7: thumbnails or pictures written to the app's storage: $files", emptyList<String>(), files)
         assertTrue("second open showed the progress line", !progress2)
-        assertTrue("first open: first thumbnail after $firstThumb1 ms (budget 6000)", firstThumb1 <= 6_000)
+        assertTrue("first open: the app's listing took $list1 ms, over $listLimit ms ($RAW_PERCENT% of the raw query's $raw ms plus $RAW_PLUS_MS)", list1 <= listLimit)
+        assertTrue("first open: first thumbnail $afterList1 ms after the listing ended (budget $AFTER_LIST_MS)", afterList1 <= AFTER_LIST_MS)
+        assertTrue("this device is unfit for the case: first thumbnail after $firstThumb1 ms (ceiling $UNFIT_MS), the raw query alone $raw ms", firstThumb1 <= UNFIT_MS)
         assertTrue("second open: first thumbnail after $firstThumb2 ms (budget 300)", firstThumb2 <= 300)
+    }
+
+    /**
+     * The least the app must do to list the folder, timed by the test itself: one query of the same children with the same
+     * columns, every row read. None of the gallery's listing code runs here.
+     */
+    private fun rawListingMs(): Long {
+        val tree = Uri.parse(GalleryDevice.storedTree() ?: error("no stored folder"))
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val columns = arrayOf(
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_FLAGS,
+        )
+        val started = System.nanoTime()
+        var rows = 0
+        GalleryDevice.context.contentResolver.query(children, columns, null, null, null)!!.use { c ->
+            while (c.moveToNext()) {
+                c.getString(0); c.getString(1); c.getString(2); c.getLong(3); c.getInt(4)
+                rows++
+            }
+        }
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertEquals("rows of the raw query", seeded, rows)
+        return ms
+    }
+
+    /**
+     * When the first listing ended, on the clock the probe's drawing times use: the probe keeps only how long the listing
+     * took, so a thread of the test's own watches for it, once a millisecond. Made after the probe's reset.
+     */
+    private class ListingEnd {
+        @Volatile private var ended = 0L
+        private val watcher = thread(name = "pb-listing-end", isDaemon = true, priority = Thread.MAX_PRIORITY) {
+            val limit = System.nanoTime() + 90_000_000_000L
+            while (GalleryProbe.lastListMs < 0 && System.nanoTime() < limit) Thread.sleep(1)
+            ended = System.nanoTime()
+        }
+
+        fun nanos(): Long {
+            watcher.join()
+            return ended
+        }
     }
 
     companion object {
         internal lateinit var folder: SeededFolder
         const val seeded = 2_000
+
+        /** The app's listing against the slower of the two raw queries around it: at most this share of it, plus a constant. */
+        const val RAW_PERCENT = 130
+        const val RAW_PLUS_MS = 300
+
+        /** The first thumbnail after the listing ended: about 100 ms in a module run, up to 390 when the class runs alone (a cold process). */
+        const val AFTER_LIST_MS = 750
+
+        /** The whole first open: over this the device, not the app, is too slow for the case. */
+        const val UNFIT_MS = 15_000
         var seedMs = 0L
         val newest = "pbtest_n%04d.jpg".format(seeded - 1)
 

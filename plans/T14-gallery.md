@@ -18,7 +18,7 @@ reads:
   - plans/T00-foundation.md
   - plans/T13-ui-common.md
   - plans/T10-integration.md
-updated: 2026-12-20
+updated: 2026-12-24
 ---
 
 # T14: The gallery
@@ -314,7 +314,7 @@ The gate failed once in GalleryScaleTest on phone2 with `ComposePausableComposit
 - **D-T14-9** The selection is kept after handing it to Join or Remove metadata (the user returns to the gallery as it
   was). T10 may clear it if the operator wants otherwise: `GalleryViewModel` has no public method for it yet.
 - **D-T14-10** GL-7's timings are asserted against the starting budgets (6 s, 300 ms) in the device case, with the numbers
-  reported each run; they passed with margin on the phone AVD, so the case keeps the budgets as limits.
+  reported each run; they passed with margin on the phone AVD, so the case keeps the budgets as limits. (The 6 s was replaced on 2026-12-24: D-T14-30.)
 
 - **D-T14-11** (R13 #1, #3) The viewer's page is the view model's: a plain `PagerState`, not the saveable one, starts
   at the open id's index, and every new listing sends it back to that index. GL-8 keeps the document, not a page number.
@@ -541,3 +541,103 @@ Not verified / limits:
   frame (1:1 placeholder), as the brief allowed; scrolling back keeps the learned shape.
 - Square crops keep 1.4.0's sizing (a portrait's short side can be under the tile and is upscaled in the crop).
 - For AGENTS.md: the two `[O]` items of 13.5 about lazy layouts (`requestScrollToItem` timing, clipped `boundsInWindow`).
+
+## 14. The 2,000-file case judges the app's share (version 1.6, incident I-17; a check only)
+
+### 14.1 Purpose and plan
+
+`GalleryScaleTest` held the first open's first thumbnail to 6,000 ms, and failed two whole gates on 2026-12-23 and 24 (6,217 and
+6,311 ms) with no file under `feature/gallery` changed: nearly all of that time is one query of the system's documents
+provider, which was slower in those runs, as was the test's own seeding. Milestone **M14**, in the existing case, no new method:
+
+1. The test times a raw query of the same children, same columns, every row read, in the same run (measured both before the
+   screen is set and after the first thumbnail, then the placement chosen).
+2. The app's listing is held to a factor of the raw time plus a constant (start: 1.3 times plus 300 ms; set by measurement).
+3. The first thumbnail is held to 500 ms after the listing (start; set by measurement).
+4. The absolute time is printed and held only to 15 s, with a message that the device is unfit.
+5. Everything else the case asserts stays, the second open's 300 ms included. No file under `src/main` changes.
+
+Proof: two faults planted in a scratch copy under `.tmp/T14/` fail the two new assertions; the real tree passes three times in
+a row; `check-task T14 --device` passes.
+
+### 14.2 Progress
+
+- [x] 2026-12-24 01:18: started on `phone3`; the case first instrumented with both raw timings, the old budget still in place.
+- [x] 2026-12-24 01:23: two instrumented runs (14.4, runs 1 and 2). Both failed the old 6,000 ms budget at one column (6,745 and
+  6,674 ms). The new assertions written from them.
+- [x] 2026-12-24 01:26: a first run with the assertions passed (run 3); then three faults in the scratch copy
+  `.tmp/T14/v16/copy/`, each caught (14.5); then three runs of the real tree passed (runs 4 to 6).
+- [x] 2026-12-24 01:45: the thumbnail's budget moved from 500 to 750 ms (D-T14-32), the thumbnail fault run again and the real tree
+  run three more times on the final code (runs 7 to 9).
+- Failed repairs to one behaviour: 0.
+
+### 14.3 Decision log
+
+- **D-T14-30** The 6,000 ms budget on the first open's first thumbnail is gone. In its place: the app's listing at most 130% of the
+  raw query plus 300 ms; the first thumbnail at most 750 ms after the listing ended; the whole at most 15 s, checked after those
+  two, so its message ("this device is unfit for the case") is only read when the app's own share was in order.
+- **D-T14-31** The raw query is timed **twice**, before the screen is set and after the first thumbnail, and the slower one
+  judges. The first listings after the seeding are slow and later ones faster: in the case that runs first (one column) the raw
+  query took 4,680 to 5,445 ms before and 4,069 to 4,987 ms after, so the one after alone would have failed the unchanged
+  app in runs 4 and 5 (5,941 ms against 5,867 allowed; 5,921 against 5,589). 130% plus 300 ms is kept as the brief started it: over runs 1 to 9 the app's
+  listing was 0.89 to 1.12 times the slower raw time, and the smallest room was 1,130 ms; a listing queried twice fails by
+  2,569 ms or more. The cost is about 9 s a case.
+- **D-T14-32** The first thumbnail's budget is 750 ms, not the brief's starting 500: when the class runs alone its first case
+  is the process's first composition, and the thumbnail then came 270 to 390 ms after the listing (73 to 98 ms in a whole module
+  run). 500 left 110 ms on this emulator on a day it was not at its slowest. A thumbnail held back by one second came at
+  1,151 to 1,306 ms, still well over 750.
+- **D-T14-33** The probe holds how long the listing took, not when it ended, and `src/main` was not to change: a thread of the
+  test's own watches the probe once a millisecond. The end it notes can be late by that much or by a scheduling delay, which
+  makes the thumbnail's figure smaller, never larger. The whole time minus the listing was tried first and does not serve:
+  it includes the composition before the listing starts (about 0.9 s in a cold process).
+
+### 14.4 The runs (2026-12-24, `phone3`, ms)
+
+| Run | Case | Seeding | Raw before / after | Listing (allowed) | First thumbnail, whole | After the listing | Second open |
+|---|---|---|---|---|---|---|---|
+| 1 (class, old budget) | one column | 47,098 | 5,255 / 4,129 | 5,503 (7,131) | 6,745 | not read | 98 |
+| 1 (class, old budget) | start | 47,098 | 4,188 / 4,050 | 3,715 (5,744) | 3,913 | not read | 110 |
+| 2 (class, old budget) | one column | 45,129 | 5,000 / 4,476 | 5,460 (6,800) | 6,674 | not read | 100 |
+| 2 (class, old budget) | start | 45,129 | 4,102 / 4,212 | 3,951 (5,775) | 4,160 | not read | 96 |
+| 3 (class) | one column | 45,377 | 4,895 / 4,354 | 4,537 (6,663) | 5,662 | 304 | 116 |
+| 3 (class) | start | 45,377 | 3,989 / 4,237 | 4,147 (5,808) | 4,362 | 166 | 100 |
+| 4 (module) | one column | 40,747 | 5,312 / 4,283 | 5,941 (7,205) | 6,100 | 98 | 51 |
+| 4 (module) | start | 40,747 | 3,884 / 4,191 | 4,077 (5,748) | 4,213 | 85 | 65 |
+| 5 (class) | one column | 44,030 | 5,392 / 4,069 | 5,921 (7,309) | 7,176 | 305 | 89 |
+| 5 (class) | start | 44,030 | 3,850 / 4,133 | 4,091 (5,672) | 4,300 | 163 | 127 |
+| 6 (class) | one column | 41,945 | 5,445 / 4,987 | 6,047 (7,378) | 7,346 | 390 | 92 |
+| 6 (class) | start | 41,945 | 4,078 / 4,281 | 4,201 (5,865) | 4,404 | 151 | 109 |
+| 7 (module, final) | one column | 42,229 | 4,680 / 4,335 | 5,254 (6,384) | 5,379 | 73 | 54 |
+| 7 (module, final) | start | 42,229 | 3,826 / 3,949 | 3,754 (5,433) | 3,876 | 79 | 68 |
+| 8 (class, final) | one column | 47,768 | 5,034 / 4,103 | 4,610 (6,844) | 5,839 | 279 | 106 |
+| 8 (class, final) | start | 47,768 | 5,116 / 4,353 | 5,548 (6,950) | 5,816 | 205 | 130 |
+| 9 (class, final) | one column | 50,208 | 5,056 / 4,425 | 4,996 (6,872) | 6,246 | 385 | 93 |
+| 9 (class, final) | start | 50,208 | 4,493 / 4,392 | 4,239 (6,140) | 4,460 | 172 | 115 |
+
+"Class" is `--class ...GalleryScaleTest` alone, "module" the whole of `check-task T14 --device`. One column runs first.
+
+### 14.5 Seen to fail (scratch copy; the real `src/main` was not touched)
+
+| Fault | One column | Start level |
+|---|---|---|
+| One extra provider query a child in `list` | "the app's listing took 16009 ms, over 6919 ms (130% of the raw query's 5092 ms plus 300)" | "... took 15971 ms, over 5652 ms (130% of the raw query's 4117 ms plus 300)" |
+| The children queried and read twice | "... took 9831 ms, over 7187 ms (130% of the raw query's 5298 ms plus 300)" | "... took 8023 ms, over 5454 ms (130% of the raw query's 3965 ms plus 300)" |
+| The thumbnail held back 1 s, budget 500 | "first thumbnail 1306 ms after the listing ended (budget 500)" | "... 1151 ms ... (budget 500)" |
+| The same, budget 750 (final) | "first thumbnail 1299 ms after the listing ended (budget 750)" | "... 1156 ms ... (budget 750)" |
+
+### 14.6 Surprises
+
+- **The one-column case is the slower one because it runs first, not because of its column count** `[I]`: the raw query, which
+  knows nothing of columns, shows the same difference between the two cases in eight of the nine runs (not in run 8).
+
+### 14.7 Outcomes
+
+Done. Final code: `check-task T14 --device --on phone3` CHECK PASS (JVM 35/35, device 26/29, the three opt-in cases not run,
+two-phase 1 class), then the class alone twice, CHECK PASS both. Run 7's one-column case would have passed the old budget;
+runs 4, 5, 6 and 9 would have failed it with nothing changed in the app.
+
+Not verified: the case under the gate's load (three emulators at once) or on any emulator but `phone3`; the ceiling's message,
+which no run reached. Limits: a provider that slows down only during the app's own listing would still fail the case; and a
+listing slower by 20 to 50% (the room left in these runs) can pass it. The time
+between setting the screen and the listing's start (about 0.05 s warm, 0.8 to 1 s in a cold process) is held only by the 15 s
+ceiling.
