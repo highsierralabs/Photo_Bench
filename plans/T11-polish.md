@@ -90,6 +90,8 @@ answers join it.
   lighter, or as an outline.
 - At a font scale of about 2.0 beside the picture the tool row scrolls and "Resize" starts cut off
   (T05 M14, `.tmp/T05/m14/land-20.png`): see whether a hint that it scrolls is wanted.
+- The first area placed on a picture costs one long frame (40 to 73 ms on the emulator, T04 M13):
+  look at the first placement on the release build and see whether it shows.
 - (items are added here as they are seen)
 
 ## Progress
