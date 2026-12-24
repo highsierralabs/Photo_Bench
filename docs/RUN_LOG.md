@@ -1288,6 +1288,23 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   queues). `git diff photo-bench-design-6 -- architecture.md`: 0 rows of §7, 0 BL rows.
   The drafted review request (`review-16.md`, outside the repository, not sent) now describes
   the mechanism as built. Next: polish, alone. Active so far: 5 h 38 min.
+- 23:03 (the clock read 23:03:35): two agents started, both Opus.
+  - **Polish (T11)**, begun between the readings 23:00:27 and 23:02:45, alone in the tree at
+    `d12bfc2`, on `phone` and on `tablet` (booted by the orchestrator at 23:00, ready in 32 s;
+    free memory 25.9 GB and four emulator processes before it). Floor 45 min, deadline 90.
+  - **The planted-fault pass**, begun between 23:02:45 and 23:03:35, by an agent that wrote
+    none of the code or the checks, **in a copy** (`git archive d12bfc2` into
+    `.tmp/RUN/v16/ft/tree`, ignored), on `phone2` only, so that it does not wait for polish
+    and cannot touch the tree polish works in. Eight faults, one at a time, in product code:
+    a freehand area not filled; an area's turn ignored by the painter; Length ignored; every
+    Solid black; `renderRegion` without the areas; the Solids painted into a tile's source at
+    the unflipped place; a join's export without the areas; Undo keeping an added area. Of
+    §15.4's eight, the authors planted six themselves (T04 five, T10 one: their plans); the
+    first two here are the two nobody planted in the painter, and the other six are paths
+    added or changed since or not broken by anyone but their author. It repairs nothing: a
+    fault every case passes comes back as a finding. Why now and not after polish: it tests
+    the checks, which polish may not loosen, and the copy is of the committed tree.
+  Active so far: 5 h 42 min.
 
 ## Design changes
 
