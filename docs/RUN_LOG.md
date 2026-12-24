@@ -777,6 +777,17 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
 - 17:41, the approval committed (`19d999c`) and tagged `photo-bench-design-6`. T00 M16 (the
   model, the module, version 1.6.0) started: an Opus executor, alone in the tree, to stop and
   report after 120 minutes at most. The `phone` emulator booted by the orchestrator.
+- 17:44, `phone2` to `phone4` booted; free storage read on all four (1.5, 4.2, 7.0 and 6.1 GB).
+- 17:58, T00's report read (its work: 17:40 to about 17:58). The orchestrator ran
+  `check-task T00` (CHECK PASS; JVM 94 of 94 in `core/model`, 82 of 82 script tests), read
+  `CoverGeometry.kt` and the contract's KDoc diff, and committed `7e28076`. The executor's own
+  runs: `gate.mjs --no-device` GATE PASS in 4 min 18 s (889 JVM tests), the `testing` module's
+  device cases 15 of 15 on `phone`. One incident inside its work, closed there: its first
+  planted-fault run was void (a test file did not compile) and was run again.
+- 17:59, wave 2 started, four executors at once: T04 M13 (the painter; Opus; `phone3`; 180
+  minutes at most), T15 (the tool, M1 to M3 on the fake painter; Opus; `phone2`; 210), T13 M18
+  (icons and the palette; Sonnet; `phone4`; 60), T05 M14 (the tool row; Sonnet; `phone`; 75).
+  The briefs are in `.tmp/RUN/v16/briefs/` (ignored). Active so far: 38 minutes.
 
 ## Design changes
 
@@ -1185,6 +1196,21 @@ say in. One line each, with where the reasoning is.
 | 2026-12-19 (v1.3) | At narrow widths or large fonts the editor's Save becomes an icon button (labelled for TalkBack) and the join's Next a compact button; at 320 dp each editor control gets 45.7 dp, under Material's 48 | `plans/T05-editor.md` M13, `plans/T07-join-screen.md` M14 |
 | 2026-12-19 (v1.3) | The reserve confirmation's three new findings (the fallback rotate knob after a high-zoom turn; a knob on the text's centre; a device case that assumes the phone's viewport) kept as limits, not repaired: each needs a zoom and pan that hides all four knob lines | `triage-11.md`, the Reviews table |
 | 2026-12-19 (v1.3) | The stranger's other items (Undo deselects, markup opens on Arrow, the px bubble, Remove metadata behind the share sheet's arrow, handles over content) left as they are: behaviour before 1.3 | 00:20 line in the clock |
+
+### Version 1.6 (DC-07)
+
+Calls inside design 6 that the operator might have wanted a say in, as they are made (those of
+the design itself are in DC-07's summary, which they approved).
+
+- A freehand outline is filled by the non-zero winding rule, so an outline that crosses itself has
+  no hole, with one exception: where two overlapping loops of one outline run in opposite
+  directions, that overlap is left uncovered (T00, S-27). The screen shows it as the file has it
+  (BL-6), and the area can be drawn again. Covering it would need the outer boundary of a
+  self-crossing polygon worked out; kept as a known limit instead.
+- A strength on a picture whose long side is under 200 px is worked out as for 200, so the
+  weakest Pixelate still does something on a tiny picture (T00, D-T00).
+- A new Bar starts about half the picture's short side long, not the whole short side that §5's
+  two numbers multiplied to (T15's number, logged there).
 
 ## Incidents
 
