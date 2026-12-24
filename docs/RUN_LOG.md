@@ -1256,6 +1256,38 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   the one of the stranger's three weakest states still open). I-17 has a lead added (the
   one-column case's listing alone is slower than the start level's in each of today's runs).
   Active so far: 5 h 14 min.
+- 22:59 (the clock read 22:59:18): **T04 M13.5 committed, `ff1daa5`: the growth is 4 and the
+  large-JPEG class is a release check.** T04 reported at 22:52 (its clock: 22:27 to 22:52).
+  The product change is one constant and its comment (`SolidPaint.GROW` 2.0 to 4.0; read in
+  the diff: nothing else under `imaging/src/main`).
+  By the orchestrator's own runs on `phone3`, over T04's tree before the commit:
+  - `check-task T04 --device --on phone3` (22:52:18 to 22:55:26): JVM 66/66, device 17/18
+    with the opt-in class skipped by name on its QUALIFY line, CHECK PASS.
+  - The release set (`--class ...SolidLeakLargeJpegTest --arg pb.leak=1`, to 22:58:35): 90
+    rows against "seen", 33 lines each for 3072x4096, 3072x4080 and 6144x8160; **90 of 90
+    read "0 of ... differ"**; "LEAK 0 of 90 rows differ from "seen"; took 178 s"; device 1/1;
+    CHECK PASS. The six rows that differed at a growth of 2 by the orchestrator's run of
+    22:20 to 22:26 (3072x4096: the painted base, red 952 px and blue 568; Gaussian 100, 204 px in
+    paint and 865 in the export) read 0 of 786,432, 0 of 215,845 and 0 of 884,452.
+  - `plans-check --unowned`: OK.
+  From T04's logs (`.tmp/T04/v167/`, read for their verdict lines, not rerun): the new check
+  fails with the growth back at 2 ("6 of 90 rows are not the page with nothing hidden"), with
+  no Solid in any base (81 of 90), with `painted` painting nothing (9 of 9 base rows); the JVM
+  case fails at 2; the lighter half of `leakAgainst` fails on white under a dark Solid.
+  Reported by T04 and not reproduced: the sideways 3072x4096 page (0 in 36 rows), the rest of
+  the 6144x8160 rows at 4, peak memory at the 50 MP export 331.9 MB as before, drag frames
+  beside a Solid unchanged within their spread.
+  **Left unshown, T04's inferred gap:** a join of large JPEGs. A cell its decoder reduces can
+  carry a colour block up to 4 base px, and the join's two filtered draws each reach 1 px
+  more, so 4 may fall short there by a level or two in a blur beside a Solid. Not measured.
+  It goes to the known limits and to the list for the operator; it is not made a blocker: on
+  the single page the same shortfall was 1 to 2 levels, against 10 to 22 that the file's own
+  visible pixels carry.
+  `architecture.md` brought up to it (D-49 "Built", §15.2 "four more outward", §15.4 names the
+  release check and what it leaves unshown) and `AGENTS.md` (the growth; the gate's three
+  queues). `git diff photo-bench-design-6 -- architecture.md`: 0 rows of §7, 0 BL rows.
+  The drafted review request (`review-16.md`, outside the repository, not sent) now describes
+  the mechanism as built. Next: polish, alone. Active so far: 5 h 38 min.
 
 ## Design changes
 
@@ -1727,6 +1759,12 @@ the design itself are in DC-07's summary, which they approved).
   margin of 4 measured exactly 0, an exact rule is one a release check can hold, and nothing a
   user would see changes. Ordered before any review round, so it spends none. If the operator
   would rather not have had a product change for this, it is one constant to put back.
+  Built as `ff1daa5`; the release set of 90 rows read 0 in every one by the orchestrator's run.
+- **A join of large JPEGs was not measured for the same margin.** T04 infers that a blur
+  beside a Solid on a join whose pictures the decoder reduces could still carry a level or two
+  of a hidden saturated colour, as the single 4,096 px page did at a margin of 2. Left as a
+  known limit and not chased: the Solid itself hides exactly, and a level or two is far under
+  what the file's visible pixels carry. The reviewer is pointed at this path.
 
 ## Incidents
 

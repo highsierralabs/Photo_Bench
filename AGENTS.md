@@ -349,7 +349,8 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - The phone suite builds and runs the app's `@PhoneSuite` case too and leaves the debug
   app installed on the phone; the orchestrator removes it after a run.
 - The release APK is 3.0 MB; R8 needed no rules. The whole gate takes 12 min 51 s on one
-  emulator with every module's device cases (T00's third follow-up splits them over two).
+  emulator with every module's device cases (T00's third follow-up splits them over two;
+  since 1.6, T00 M17, over three: `phone`, `phone2`, `phone3`).
 
 ### What polish learned `[O: T11]` (2026-12-18)
 
@@ -524,7 +525,8 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - **What a Solid hides must not feed a blur.** A tile made from the picture alone carried what was under a Solid out past
   its edge, into any blur within reach (the first 1.6 build: 1,165 pure black pixels in a white margin). Since M13.4 the
   Solids are painted into a copy of the base before a tile is made: whole reduced pixels, every one an outline comes
-  near and two more outward, never a soft edge (a blended edge pixel is the leak again, one pixel wide), and never into
+  near and four more outward (`SolidPaint.GROW`; two left 1 to 2 levels on a JPEG 4,096 px long, which its decoder
+  halves: D-49), never a soft edge (a blended edge pixel is the leak again, one pixel wide), and never into
   the kept base (`SolidPaint.kt`). Anything new that samples the picture for an effect must sample that painted copy
   `[O: T04, the stranger's pass]`.
 - **A check written from a design shares the design's blind spot.** BL-7's three cases tested the inside of a Solid and
