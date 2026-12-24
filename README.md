@@ -1,14 +1,17 @@
 # Photo Bench
 
+<!-- T12 part 2: 1.5.0 to 1.6.0 in the install line, text and link, when the file is in docs/release/ -->
 **Install: open [`docs/release/photo-bench-1.5.0.apk`](docs/release/photo-bench-1.5.0.apk) on an Android phone or tablet (Android 10 or later) and allow the install when Android asks.**
 
 A small, private picture editor for Android, with a gallery of the folder you choose. Crop, turn, straighten and resize a photo,
-write on it with text you can turn to any angle, arrows, lines, circles and a pen, or join
-two to nine pictures into one; look it over full screen, down to its own pixels, before you save; then save a copy
+write on it with text you can turn to any angle, arrows, lines, circles and a pen, blur or cover
+the parts you would rather not show, or join two to nine pictures into one; look it over full screen, down to its own pixels, before you save; then save a copy
 under the name you choose that carries nothing but the picture: no location, no camera
 details, no dates. It can also show you everything a photo carries, and strip it without
 touching the picture at all, so you can send it on as it is. It works offline, asks for no
 permission, and never changes your original. It wears neutral greys or, if you like, pastels.
+
+![The Blur tool on a phone, two screens: on the left an outline being drawn round the tower behind a courthouse, still under the finger, with the kinds Freehand, Circle, Oval, Square, Bar and Star and the effects Gaussian, Pixelate, Frosted and Solid below; on the right, after the finger lifts, the tower inside the outline is pixelated, with a round rotate handle beside it, Delete, Done, Strength 50 and Size 77](docs/screenshots/blur-freehand-phone.jpg)
 
 ![Straightening a lake photo on a tablet: the fine grid shows while the ruler is dragged, here to -4.8 degrees, the crop box keeps to the largest upright rectangle, and the tools sit beside the picture, with Home beside Reset at the top and the Grid row under the tool](docs/screenshots/straighten-tablet.jpg)
 
@@ -53,6 +56,14 @@ permission, and never changes your original. It wears neutral greys or, if you l
   width. Any mark can be selected, moved, restyled or deleted until you save. A selected
   text has a round handle on a short stem: drag it round to turn the text about its
   centre, and it snaps level, or to an exact quarter turn, when you come within 4 degrees.
+- **Blur or cover a part (new in 1.6):** draw round it with a finger and the outline closes when you
+  lift, or tap to place a circle, an oval, a square, a bar or a star. Give the area a Gaussian blur,
+  Pixelate or Frosted glass, each with a Strength, or cover it with a Solid colour: black or
+  one of eight others. Tap an area to select it, then drag it, make it bigger or smaller with Size, turn it by its
+  round handle, make an oval or a bar longer or shorter with Length, change its effect, or
+  delete it. A picture can carry any number of areas, and so can a join once it is in the editor. They follow the
+  picture through a crop, a turn or a resize, and can be changed until you save. **A blur makes a thing hard to
+  read; only Solid is sure to hide it:** see [Before you rely on a blur](#before-you-rely-on-a-blur).
 - **Undo, redo, Reset and Home:** undo and redo cover every edit. Reset takes the picture
   or the join back to how it was when you opened it, in one step, and Undo brings your
   edits back. Home, right of Reset, takes you straight back to the app's home screen; if
@@ -91,16 +102,15 @@ permission, and never changes your original. It wears neutral greys or, if you l
   app has always worn, or Pastel: the same screens with lavender and mint. Each has a light and
   a dark form, and your system setting still chooses between them. The grey behind a picture is
   the same in both, so the frame does not tint how a photo looks. The choice is remembered.
-- **Small and offline:** an app of about 3 MB with no network access at all.
+- **Small and offline:** an app of under 4 MB with no network access at all.
 
 ## How to use it
 
-![Choosing Pastel on the home screen, opening a lake photo from the gallery, dragging the right edge of the crop box in with the magnifier on the edge, turning on the golden-ratio grid, drawing an arrow, typing "Lake McDonald", turning it by its rotate handle, opening Preview and double-tapping to actual size, then saving with a 1 MB limit](docs/screenshots/in-use.gif)
+![Cropping a courthouse photo from the left with the magnifier on the edge, drawing an arrow, typing "Main entrance" and turning it by its handle, drawing round the tower with the Blur tool, seeing it pixelated, frosted and then covered in solid blue, opening Preview, then saving with a 1 MB limit](docs/screenshots/in-use.gif)
 
-*On a phone: choose the Pastel colours, open a photo from the gallery, crop it with the
-magnifier showing the edge, lay the golden-ratio grid over it, draw an arrow, write a text and
-turn it by its handle, look at it in Preview at full size, and save it under a 1 MB limit. The
-last frame, the saved copy, is a still of the same session.*
+*On a phone: crop a photo with the magnifier showing the edge, draw an arrow, write a text and turn it by its
+handle, draw round a part with Blur and try Pixelate, Frosted and Solid on it, look at it in Preview, and save it under a
+1 MB limit. Played about a third faster than it was recorded.*
 
 | Do this | To |
 |---|---|
@@ -115,6 +125,10 @@ last frame, the saved copy, is a still of the same session.*
 | Tap the picture with Text chosen (Markup) | Start a new text there and type it |
 | Tap a mark, then drag it | Select it, then move it; Delete and Done appear while it is selected |
 | Drag the round handle on the short stem above a selected text (on another side when the top is off the picture) | Turn the text about its centre, the way your finger goes round it; it snaps level, or to a quarter turn, within 4 degrees. One Undo takes the turn back |
+| Drag round a part of the picture with Freehand chosen (Blur) | Draw an area; it closes when you lift |
+| Tap the picture with a shape chosen (Blur) | Place the shape there |
+| Tap an area (Blur), then drag it | Select it, then move it; Size, Length for an oval or a bar, Delete and Done appear while it is selected. Tap away from it to let go |
+| Drag a selected area's round handle | Turn it; it snaps level, or to a quarter turn, when you come near |
 | Tap a picture in a join | Select it: its edges get handles, and Replace, Remove, Swap and Reset crop appear |
 | Drag a seam handle in a join | Shade the part of the picture on that side of the seam to cut; the pictures keep their sizes |
 | Drag a handle on the outer edge of a join | Shade that picture's outer end to cut |
@@ -127,7 +141,7 @@ last frame, the saved copy, is a still of the same session.*
 | Select a picture, tap Swap, tap another | Swap the two |
 
 The tools are in a row under the picture on a phone and beside it on a tablet: Crop &
-turn, Markup and Resize, with Undo, Redo, Reset, Home, Preview and Save at the top. Each
+turn, Markup, Blur and Resize, with Undo, Redo, Reset, Home, Preview and Save at the top. Each
 tool's own settings appear below its name, with the Grid row under them. On a very narrow screen or with a large system
 font, Save shows as its icon alone.
 
@@ -135,8 +149,15 @@ font, Save shows as its icon alone.
 
 ## A look around
 
-Every picture here is of version 1.5.0 as shipped, on Android emulators, except the two of Preview, which are of 1.2.0 (that
-page has not changed since). They are in the Neutral colours unless the caption says Pastel.
+<!-- T12 part 2: "the release candidate" if the shipped file is not the candidate, else "as shipped" -->
+The pictures of the editor and the home screen on a phone are of version 1.6.0's release candidate, on an Android emulator. The rest
+are older: the two of Preview are of 1.2.0, and the tablet, the joins, the gallery, the save sheet, Remove metadata and Home's
+question are of 1.5.0 (so the tool row on the tablet does not show Blur yet). They are in the Neutral colours unless the caption
+says Pastel.
+
+![The five shapes of the Blur tool on a lake photo, each in a Solid colour: a blue circle, a green square, a pink star, a yellow oval and a black bar, which is selected and turned by its round handle; below, Delete and Done, the four effects, the nine colours, Size 37 and Length 4.0x](docs/screenshots/blur-shapes-phone.jpg)
+
+![The same picture with the phone on its side: the picture on the left, and beside it the tools, Delete and Done, the four effects, the nine colours, the line "Blur makes a thing hard to read. Only Solid is sure to hide it.", Size and Length](docs/screenshots/blur-landscape-phone.jpg)
 
 ![Crop & turn on a lake photo, four times: Neutral in light and in dark, then Pastel in light and in dark. The layout is the same in all four, a 3 x 3 grid lies over the picture, and the grey behind the picture is the same in both styles](docs/screenshots/colours-phone.jpg)
 
@@ -146,7 +167,7 @@ page has not changed since). They are in the Neutral colours unless the caption 
 
 | | | | |
 |---|---|---|---|
-| ![Crop & turn on a phone, the right edge of the crop box held mid-drag: the magnifier sits above and to the left of the finger, three times larger, its centre line on the crop edge, with the part to be cropped away shaded and a 3 x 3 grid in the box](docs/screenshots/loupe-crop-phone.jpg) | ![Markup on a phone: the text "Main entrance" in red on a white box, selected and turned about 14 degrees to follow the courthouse's facade, its dashed outline turned with it, and the round rotate handle on a short stem from the outline](docs/screenshots/rotate-text-phone.jpg) | ![Resize on a lake photo: 150% chosen in the second row of presets, "From 4,000 x 2,666", "Result: 6,000 x 3,999 px", with Apply](docs/screenshots/resize-presets-phone.jpg) | ![The save sheet in the Pastel colours with the file name field cleared: the field is empty, and the line under it reads "Left empty, it is saved as horizon-lake_edited.jpg"](docs/screenshots/name-empty-phone.jpg) |
+| ![Crop & turn on a phone, the right edge of the crop box held mid-drag: the magnifier sits above and to the left of the finger, three times larger, its centre line on the crop edge, with the part to be cropped away shaded and a 3 x 3 grid in the box](docs/screenshots/loupe-crop-phone.jpg) | ![Markup on a phone: the text "Main entrance" in white with an outline, selected and turned about 14 degrees to follow the courthouse's facade, its dashed outline turned with it, and the round rotate handle on a short stem from the outline](docs/screenshots/rotate-text-phone.jpg) | ![Resize on a lake photo: 150% chosen in the second row of presets, "From 4,000 x 2,666", "Result: 6,000 x 3,999 px", with Apply](docs/screenshots/resize-presets-phone.jpg) | ![The save sheet in the Pastel colours with the file name field cleared: the field is empty, and the line under it reads "Left empty, it is saved as horizon-lake_edited.jpg"](docs/screenshots/name-empty-phone.jpg) |
 
 | | | | |
 |---|---|---|---|
@@ -159,6 +180,25 @@ page has not changed since). They are in the Neutral colours unless the caption 
 ![Preview on a phone: on the left the marked-up courthouse photo full screen at fit, with nothing over it but the close button; on the right the same Preview after a double-tap at the arrow's tip, at the saved picture's actual size, where the carved inscription beside the door can be read](docs/screenshots/preview-phone.jpg)
 
 ![Part of the Preview screen, at its own size, zoomed to four times the saved pixels on a copy of the courthouse photo resized to 400 pixels wide: the arrow's edge steps in square pixels](docs/screenshots/preview-pixels-phone.jpg)
+
+## Before you rely on a blur
+
+![A page with one made-up card number written five times: not covered, then under a Gaussian blur, Pixelate and Frosted glass at strength 50, and under a black Solid](docs/screenshots/blur-effects-phone.jpg)
+
+- **Blurring is not hiding.** Gaussian, Pixelate and Frosted make a thing hard to read. At a low
+  Strength it may still be made out, and no check here can promise that a given strength hides a given
+  text. For a number, a name or a face that must not be seen, use **Solid**.
+- **Draw a Solid a little larger than what it must hide.** It hides what is inside it. In a picture
+  saved at its own size, not straightened and not part of a join, nothing under a Solid shows outside it. When
+  the picture is resized, straightened or joined, the pixels just outside the Solid's edge can carry a trace
+  of what lies just under that edge: a pixel or two when a picture is made smaller or straightened, more where one is
+  enlarged. Preview and the editor can show the same.
+- **A JPEG already carries traces.** The visible pixels beside a covered thing hold a little of it
+  from when the photo was first saved, whatever an app does: one more reason to leave a margin.
+- **Marks stay on top.** Text and arrows are drawn above every area, so a blur does not hide them: delete the
+  mark instead.
+- The saved copy is one flat picture with no layer in it. Your original is not changed, so it still shows
+  everything: share the copy.
 
 ## Your pictures and your privacy
 
@@ -201,9 +241,9 @@ page has not changed since). They are in the Neutral colours unless the caption 
 - Checked on Android emulators (phones and a tablet on Android 16, a phone on Android 10)
   and, for version 1.0's saving, cleaning, 50 MP photos and the speed of dragging, on a
   Pixel 9 Pro XL (Android 17), where straightening a 50 MP photo ran a little slower than
-  the build's own speed target; the additions of 1.1 to 1.5 only on the emulators, apart from the
-  Pastel colours, which the operator looked at by hand in a test build of 1.5 and found good. Not
-  yet tried on a real tablet, on Android 11 to 15, or on phones from other makers. The
+  the build's own speed target; the additions of 1.1 to 1.6 only on the emulators, apart from the
+  Pastel colours, which the operator looked at by hand in a test build of 1.5 and found good. <!-- T12 part 2: the operator's own try of 1.6, if there was one -->
+  Not yet tried on a real tablet, on Android 11 to 15, or on phones from other makers. The
   things to try first on your own phone and tablet are in
   [the checklist](docs/RUN_LOG.md#closeout).
 - **In a filled grid join, a cut does a little more than the shade shows.** The grid takes
@@ -217,6 +257,9 @@ page has not changed since). They are in the Neutral colours unless the caption 
   screen's top bar has no room for its title and shows none.
 - **The text's rotate handle** has no TalkBack action yet, so a text cannot be turned with
   a screen reader.
+- **A shape placed after a resize with the shape unlocked** is stretched as the picture was, because
+  areas belong to the picture, and its rotate handle trails your finger. Place areas first, then resize.
+- **A blurred area cannot be reshaped point by point:** move, size or turn it, or draw it again.
 - **The gallery reads a big folder slowly the first time:** on the phone emulator, 2,000
   pictures took 3 to 4 seconds before the first thumbnail, and it then shows at once until the
   app is closed. Your phone's speed is not known yet. It shows pictures, not videos; pictures
@@ -236,6 +279,16 @@ metadata viewer work on the file's bytes, never on the picture. The stack, the b
 commands, what was checked and by whom, and the design are in [docs/BUILD.md](docs/BUILD.md), [architecture.md](architecture.md) and the
 [run log](docs/RUN_LOG.md).
 
+## What's new in 1.6
+
+A blur tool, asked for in one message: Blur sits between Markup and Resize in the editor, for a single picture
+and for a join. Mark an area freehand or with one of five shapes, move, size and turn it, and give it a
+Gaussian blur, Pixelate, Frosted glass or a Solid colour. A blur beside a Solid spreads the Solid's colour, not what the Solid
+hides. Undo, Redo, Reset, Preview and Save treat areas like every other edit, and the saved file shows them where the screen does.
+The home screen and the help text now name it. Nothing was taken away.
+1.6.0 (`photo-bench-1.6.0.apk`) is signed with the key of every earlier version, so that it can install over them as an
+update. <!-- T12 part 2: link the file; "installs over 1.5.0 and every earlier version" once the release check has shown it -->
+
 ## What's new in 1.5
 
 An optional second set of colours, asked for because dark mode looked a little too much of one
@@ -246,7 +299,7 @@ chosen tool, chosen chips, the fine-step buttons and the gallery's folder tiles.
 a dark form; the system's setting still chooses between them. Nothing was moved or reworded: only the
 colours change, and the grey behind a picture stays the same grey in both. The choice applies at once
 to every screen and is remembered. [1.5.0](docs/release/photo-bench-1.5.0.apk) installs over 1.4.3
-and every earlier version. The pictures on this page were retaken for it.
+and every earlier version.
 
 ## What's new in 1.4
 
@@ -346,7 +399,7 @@ evening, from four more. Versions 1.3.1 to 1.4.0 followed on 2026-12-19 from the
 later requests; 1.4.0 took about 4 h 50 min, with 2 subagents (Opus 5.5) and Codex CLI on
 `gpt-6.3-astra` reviewing in 3 requests. Versions 1.4.1 to 1.5.0 followed on 2026-12-19 and 20, each from one
 request of the operator's, made by the session itself with no subagents and no review round. Their metered cost was
-not measured separately.
+not measured separately. Version 1.6.0: filled in at the closeout.
 
 | | Version 1.3.0 | Version 1.2.0 | Version 1.1.0 | Version 1.0.0 |
 |---|---|---|---|---|

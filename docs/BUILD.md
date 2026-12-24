@@ -42,7 +42,8 @@ Every Gradle command needs `JAVA_HOME` set to Android Studio's `jbr` folder firs
 ./gradlew :app:assembleRelease          # the signed release APK; about 2 min from cold, 6 s when nothing changed
 ./gradlew :app:assembleDebug            # the debug APK
 node scripts/check-task.mjs T05 [--device]   # one module: plans, dependency rules, its JVM tests (and device cases); 5 to 75 s
-node scripts/gate.mjs                   # the whole gate, below; 7 to 10 min with two phone emulators
+node scripts/gate.mjs                   # the whole gate, below; 16 to 18 min at 1.6.0 with three phone emulators
+node scripts/check-task.mjs T04 --device --on phone3 --class com.highsierralabs.photobench.imaging.SolidLeakLargeJpegTest --arg pb.leak=1   # 1.6's release check on large JPEGs, outside the gate; about 3 min
 node scripts/device-suite.mjs --avd tablet --smoke | --avd api29 --smoke | --phone   # the release smoke passes and the phone suite
 node tools/release-check.mjs docs/release/photo-bench-1.5.0.apk --on phone4 --task T12   # the release file's four checks; about 10 s
 node tools/release-check.mjs docs/release/photo-bench-1.4.3.apk --on phone4 --task T12   # the same for 1.4.3 (the release is read from the file name), 1.4.2 and every earlier one
@@ -50,6 +51,9 @@ node tools/release-check.mjs --selftest # the check's own parsing and judging ag
 node tools/notices.mjs --check          # THIRD_PARTY_NOTICES.md matches the build; a few seconds
 node tools/docs-check.mjs               # every link and picture in README.md and this page resolves
 ```
+
+<!-- T12 part 2: release-check line for 1.6.0 above; "All fourteen"; the 1.6.0 row linked and "(the current release)" moved to it; the
+update run 1.5.0 then 1.6.0 below; the install line under "Installing it" -->
 
 **The release files.** All thirteen are package `com.highsierralabs.photobench`, signed with
 the same key, and each arrived in the repository in a commit after the one it was built from (a
@@ -59,6 +63,7 @@ byte for byte the same.
 
 | File | Version | Size | SHA-256 | Built from |
 |---|---|---:|---|---|
+| `docs/release/photo-bench-1.6.0.apk` (not in the folder yet) | 1.6.0, versionCode 14 | [[PART2: size]] | [[PART2: SHA-256]] | [[PART2: commit]], by the gate's own release build |
 | [`docs/release/photo-bench-1.5.0.apk`](release/photo-bench-1.5.0.apk) (the current release) | 1.5.0, versionCode 13 | 3,536,703 bytes | `b637709837f6f39907c7ea17f6727245274027ece463ad54758fb460304e19a3` | `684f7c1`, by the gate's own release build |
 | [`docs/release/photo-bench-1.4.3.apk`](release/photo-bench-1.4.3.apk) | 1.4.3, versionCode 12 | 3,518,263 bytes | `18bb07a14276894bdc1e5e7a41cc8789c46b1c22d1e4cca4e22a68578d88ba62` | `f05c97e`, by the gate's own release build |
 | [`docs/release/photo-bench-1.4.2.apk`](release/photo-bench-1.4.2.apk) | 1.4.2, versionCode 11 | 3,501,879 bytes | `970b5c576c99fc21c4a1ecdf362614be7e6a14eccd31b6bb44462c4ee704e256` | `e3d3ef4`, by the gate's own release build |
@@ -120,7 +125,119 @@ behaviours were changed: a join closes up when a cut is accepted, not during the
 (1.2); a cleared name field stays empty, and the join's X and checkmark are smaller and
 sit beside the picture, with room kept for them (1.3). Everything checked for the earlier
 versions below still stands for the code it covered; each version's part says what was
-done for it.
+done for it. Versions 1.3.1 to 1.5.0 have sections of their own further down; version 1.6, which
+was built with a review as 1.0 to 1.4 were, comes first here.
+
+### Version 1.6
+
+One addition, the blur tool (BL-1 to BL-8 in [architecture.md](../architecture.md) §1, the design in its §15). "The
+orchestrator" below is the session that ran the build and repeated its workers' checks; where only a worker's own run
+stands behind a figure, the line says so. Everything ran on emulators.
+
+**The gate** (plans, dependency rules, the scripts' tests, every JVM test, the debug and release builds, the API lint, the
+release manifest with no Android permission, every module's device cases, both checks that kill the app's process and restore it):
+
+| Run | Tree | Result | Failed on |
+|---|---|---|---|
+| 1 | the tool in the app, before its commit `044c6cf` | FAIL, 20 min 31 s | `GalleryScaleTest#twoThousandFilesAtOneColumn`: first thumbnail after 6,217 ms, budget 6,000 |
+| 2 | `cfedc61` | FAIL, 17 min 12 s | the same case on another emulator: 6,311 ms |
+| 3 | `94690cc` | PASS, 17 min 33 s | nothing; but a repair in that tree was taken out afterwards, so it is not the release's gate |
+| 4 | `c533c05` (the product of `49dfe6d`) | PASS, 16 min 09 s; 941 JVM tests | nothing |
+| The release's | [[PART2: commit]] | [[PART2: result and time]] | |
+
+Version 1.6 does not touch the gallery. Nearly all of the time in that case is one query of Android's own storage provider, which was
+about half again slower on these emulators than when the case was written; why is not known. The case was changed before
+run 3: it now judges the app's listing against a raw query made in the same run, and the first thumbnail against the
+end of the listing. In run 4 the listing took 7,526 ms and the thumbnail came 141 ms after it; the old budget would have
+failed that run.
+
+**The device cases, by commitment**, on the phone emulator (Android 16). Each new case was seen to fail once on a planted fault.
+
+| | What was read |
+|---|---|
+| BL-1, the tool in the row | Crop & turn, Markup, Blur and Resize in order on a picture and on a join; Blur opens its controls |
+| BL-2, freehand | A scripted outline round a patch: covered on the screen and in the saved file, nothing changed outside; a tiny drag adds nothing; an outline drawn round twice is covered where it overlaps itself |
+| BL-3, shapes | Each of the five placed by a tap, plain and on a turned, straightened and cropped picture: a point inside and one outside, on the screen and in the file; Length |
+| BL-4, changing an area | Select, drag, Size, the rotate handle and its snap, Delete: one undo step each; the saved file has the area where it was left |
+| BL-5, effects | Over a striped card, contrast in the saved file falls, and further at a higher strength; Pixelate gives flat blocks; Solid gives its colour; changing the effect changes the file |
+| BL-6, the screen against the file | A cropped, straightened document with each effect, painted for the screen, as a Preview region and as the file, within a margin; after a flip and a quarter turn too. The "screen" in this case is drawn in software, not by a phone's graphics chip |
+| BL-7, covered means covered | Inside a Solid, more than two pixels from its edge, every pixel of the saved PNG its colour, a later blur over it included; a mark above an area; a blur beside a Solid compared with the same picture with nothing hidden, on PNG and JPEG pages, sideways and mirrored files and a flipped and turned document; two overlapping Solids; the line of caution on the panel |
+| BL-8, part of the edit | Two areas after a recreate and after a killed process, with the same file saved; a 50 MP picture with three areas saved at a peak of 331.9 MB, against 331.7 with none (the worker's figures) |
+
+**Large JPEGs, a release check outside the gate.** Generated JPEG pages of 3072 x 4096, 3072 x 4080 and 6144 x 8160 with red, blue, and
+white under black hidden by a Solid; Gaussian, Pixelate and Frosted areas beside it, painted for the screen, as a region and as a saved
+PNG. All 90 rows equal, pixel for pixel, the same page with nothing hidden (the orchestrator's run on the tree of
+`49dfe6d`). It fails with the Solids left out of what a blur is made from (81 rows), and with a narrower margin round them (6 rows);
+those two are the worker's runs.
+
+**The stranger's pass.** An agent used the first signed release build for about 40 minutes on an emulator, with generated pictures.
+It read no source, but its session's background text had described the project, so it was not wholly a stranger. No crash. It found
+**one serious defect: what a Solid hid came out beside it, through a blur that overlapped the Solid.** The orchestrator repeated it: a
+patch of white margin held 1,165 pure black pixels. The fault was in the design, and three device cases had passed over it because
+they looked only inside the Solid. Every blur is now made from a picture with the Solids already painted in; the same session on the
+repaired app shows none of those pixels. Of its 14 other items: one was changed at once (a tap away from a selected area now lets go;
+it used to place another shape); eight went to a round of polish; three were left with a reason; two are of Remove metadata,
+which 1.6 does not touch. Polish also made the weakest Gaussian and Pixelate stronger, because a bold card number could still be read
+at the weakest Gaussian.
+
+**The planted faults.** Before the review an agent that wrote none of the code or the checks broke the product in eight places, one at a time,
+in a copy:
+
+| Fault | What happened |
+|---|---|
+| A freehand outline that overlaps itself is left open there | **Every case passed.** Closed: rows with an outline drawn round twice |
+| The painter ignores an area's turn | Caught (2 imaging and 2 blur cases) |
+| An oval and a bar painted with equal sides | Caught (4 and 2) |
+| Every Solid painted black | Caught (2 and 1) |
+| Preview's renderer leaves the areas out | Caught (3 imaging cases) |
+| Solids painted in the wrong place for a blur, on a flipped or turned picture | Caught once, by accident; two variants **passed every case**. Closed: rows for sideways and mirrored files and a flipped and turned document |
+| A join's file leaves the areas out | Caught (2 imaging cases) |
+| Undo keeps an added area | **Every case run passed.** Closed: five JVM cases on the editor's real history |
+
+The three gaps were closed as checks and the unbroken product passed them. That the first two groups of new rows fail on their
+faults is the worker's report; the orchestrator repeated it for Undo (4 of 81 failed).
+
+**The review.** Codex CLI, read-only; its own header named the model `gpt-6.3-astra`. Three requests, the agreed count. It
+read source and ran nothing. Round 1 gave 16 findings, 8 of them marked as touching a commitment; "Limits" are under
+[Known limits](#known-limits):
+
+| # | Finding | What became of it |
+|---|---|---|
+| 1 | Two overlapping Solids leave the picture showing in their seam | Confirmed on a device and repaired: in a saved file each Solid is filled a second time in whole pixels |
+| 2 | In a resized, straightened or joined picture, the pixels just outside a Solid carry what it hides | Confirmed. A repair that grew the Solid was built, found faulty by round 2 and taken out. A limit |
+| 3 | A join's blur can differ after the window changes size | A limit |
+| 4, 5 | After a resize with the shape unlocked, a new shape is stretched and its handle lags | Limits |
+| 6 | A freehand outline refused after a tight crop | Repaired |
+| 7 | The hollow of a U-shaped area takes a tap or a drag | Repaired for a wide hollow; a narrow one is a limit |
+| 8 | A very small freehand area cannot be made smaller | Repaired so that it no longer jumps in size; what is left is a limit |
+| 9 | Tapping the effect an area already has changes its colour | Repaired |
+| 10 | A slider moved away and back adds an undo step | Repaired for Size; a sequence for Length is a limit |
+| 11, 12, 15 | A first look at a 50 MP PNG in Preview is heavy; dragging a Solid remakes every blur; the saved session grows with many edits | Limits |
+| 13, 14 | Finished blurs kept in memory after Reset; a test hook that kept the last session | Repaired |
+| 16 | Two gaps in the checks: the "screen" of BL-6's case is software-drawn; the killed-process check does not undo areas one by one | Left, and said here |
+
+Round 2, the confirmation, said to hold the release: it called 1, 6, 9, 13, 14 and 10 for Size fixed, and found new
+defects in the growth that repaired finding 2, and one in finding 1's repair as the screen showed it. The growth was taken out and the second fill
+kept for the saved file only. The last request confirmed both and asked for one more device check, of two Solids whose very long edges cross
+at a shallow angle (below). The orchestrator judged that it does not block the release. No review followed, and the product has not changed since.
+
+That check was then made, as a measurement with no change to the product, and the prediction held. On two Solids that overlap by a small
+fraction of a pixel along a nearly upright edge 5,800 px long, 390 of 179,510 pixels inside them are not their colour, the worst 143 levels off,
+the deepest 0.075 px inside (the orchestrator's run). On edges half as long it was 84 pixels, and on the long pair turned level none (the worker's).
+
+The reviewer marked these as commitments not fully met, and they are released as limits only with the operator's
+word: findings 2, 3, 4 and 5, what is left of 7 and 8, and the long edges. [[PART2: the operator's word on them]]
+
+**Not checked by anyone here:**
+
+- A real finger drawing an outline or catching the handle; a phone's frame times; a real tablet. [[PART2: what the operator tried on their phone, and what they said]]
+- TalkBack on the new controls.
+- HEIC, or a real photograph, under a Solid's edge: the pages were generated, and the JPEG ones of the release check are of quality 92.
+- A phone's own graphics chip compared pixel for pixel with the file.
+- Whether a given strength hides a given text. No check can promise that.
+- The tablet and Android 10 smoke passes had not been run for 1.6 when this was written. [[PART2: run or not]]
+- One mistake no check would catch: the saved file's second fill used on the screen as well, which would show two Solids
+  closer together than the file has them. A comment in the code guards it.
 
 ### Version 1.3
 
@@ -596,6 +713,48 @@ signed release build on an emulator for 47 minutes with generated pictures; 28 o
 items were repaired.
 
 ## Known limits
+
+**The blur tool (1.6)**
+
+- **Blurring is not hiding.** The weakest settings change a thing visibly, and text can stay readable; how much depends on the text
+  and the strength. Only a Solid is sure to hide.
+- **A Solid hides what is inside it: draw it a little larger than what it must hide.** In a file saved at the picture's own size,
+  not straightened and not a join, nothing under a Solid lies outside it. When a picture is resized, straightened or joined, the pixels
+  just outside a Solid's edge are an average that can include what lies just under that edge. The reach is about one and
+  a half of the pixels the picture is drawn from: a pixel or two of the file when it is made smaller or straightened, more in
+  proportion where a picture, or a small picture in a join, is enlarged. A join can do this without changing the file's size.
+  Measured by the worker on lossless pages, saved as PNG: 28 levels of 255, half a pixel out, on a stripe reduced to 512 px; 171 levels, 1.7 px
+  out, at 150%; none at the picture's own size. Calculated by the reviewer: 8.5 px beside a join's picture enlarged 32 times.
+  The screen and Preview can show the same. A repair was built and taken out (D-50 in the design says why); the right one is a
+  change for a later version.
+- **A JPEG's own pixels beside a covered thing already carry traces of it,** whatever an app does: on generated pages, 10 to 22
+  levels at 4 px from the edge with no area on the picture at all.
+- **Where two Solids overlap by a pixel or more,** the saved file shows none of the picture between them, while the screen and Preview can
+  show a faint seam the file does not have.
+- **Two Solids that overlap by less than about a sixth of a pixel along a very long, nearly upright edge** can leave a thin line of the
+  picture between them in the file (measured on edges 5,800 px long; the figures are under
+  [Version 1.6](#version-16)). Let two Solids overlap by an amount you can see.
+- **A join of large JPEGs** was not measured for what a blur beside a Solid carries (a level or two of 255 at most, inferred).
+- **A faint, slow ripple** can show in a Gaussian over fine, regular, high-contrast stripes: a few levels of 255 at some strengths,
+  sized by arithmetic and not on a photograph.
+- **A shape placed after a resize with the shape unlocked** is stretched as the picture was, and its rotate handle lags
+  the finger: areas live on the picture, as marks do.
+- **A join's blur can differ slightly** between two saves if the window's size changed in between.
+- **Dragging a Solid with several blurred areas on the picture is slower,** because each blur is made again.
+- **A freehand outline that crosses itself has no hole,** except where two of its loops, drawn in opposite directions, overlap: that part
+  is left uncovered. The screen shows it as the file has it.
+- **A tap in the hollow of a narrow outline** keeps that area selected instead of letting go.
+- **A freehand area drawn very small** (under 2% of the picture's long side) cannot be made smaller than it was drawn,
+  and after other edits not smaller than that 2%.
+- Moving Length away and back can still add an undo step in one sequence (found by arithmetic).
+- The first look in Preview at a 50 MP PNG or WebP with an area decodes the whole picture. The saved session grows quickly when the first
+  of many areas is edited many times; no failure was found.
+- There are no soft edges; an area cannot be reshaped point by point; areas are edited only while Blur is open; marks
+  stay sharp above every area. The join screen and the gallery have no blur of their own.
+- With a large system font the hint under the controls is cut after two lines, and at a font scale of about 2.0 the tool row scrolls.
+- On the emulator (50 MP, debug build; the worker's figures) a drag frame that remakes a blur costs 5 to 8 ms for an ordinary area and 16 to 23 ms
+  for one over the whole picture. A phone's times are not known.
+- Not tried on a real phone or tablet by this build. [[PART2: the operator's own try]]
 
 **The colours (1.5)**
 
@@ -1180,7 +1339,17 @@ Android 10 smoke passes, TalkBack, a real tablet.
 
 ## Pictures in the screenshots
 
-Every still but two, and the moving picture, are of the shipped 1.5.0 file itself (`docs/release/photo-bench-1.5.0.apk`),
+**For 1.6**, taken on 2026-12-24 on a phone emulator (Android 16, 1080x2400) from the sixth release candidate, the gate's signed build of
+the product at `49dfe6d`: four new stills (an outline drawn with the Blur tool, two screens side by side; its four effects on one page; its five shapes; the same picture on
+its side), nine retaken because the tool row or the home screen's wording changed (Crop & turn, the four colour schemes, the magnifier, the
+circles, the turned text, Resize, Reset and the two home screens) and the moving picture: one scripted run on the courthouse photograph, played 1.3 times
+as fast as recorded, 32.3 s, 1,487,965 bytes, 360 px wide. <!-- T12 part 2: whether the shipped file is that candidate, byte for byte -->
+The card number on the page of effects is made up and the page was generated for the picture; the other
+photographs are the public-domain ones below. Outlines, taps and turns are scripted touch input. The rest of the pictures are
+of 1.5.0 or, for the two of Preview, 1.2.0; the tablet still of straightening therefore shows the tool row without Blur.
+What follows describes the 1.5.0 set as it was taken.
+
+Every still but two, and the moving picture, were of the shipped 1.5.0 file itself (`docs/release/photo-bench-1.5.0.apk`),
 retaken on 2026-12-20: 22 stills on the phone emulator (1080x2400) and the tablet emulator (2560x1600), with the status bar
 in Android's demo mode. The two Preview stills are from 1.2.0 (the Preview page has not changed; it was not opened again as
 a still, though the moving picture passes through it). The colours: Neutral in light mode unless a caption says otherwise;
@@ -1192,7 +1361,7 @@ The pictures were opened through the app's own gallery, from a folder on the emu
 below (two are the same lake photograph, one scaled and one as downloaded), or shared in singly. The magnifier, the
 straighten ruler and the join seam were held down by scripted touch input while the picture was taken; the rotate handle
 was turned by a scripted drag; the pinch that changes the gallery's columns cannot be scripted here and is not shown. The
-moving picture is one scripted run of 31.6 s (1,085,091 bytes, 360 px wide, 10 frames a second, 128 colours); its last 2.2 s
+moving picture of 1.5.0, since replaced, was one scripted run of 31.6 s (1,085,091 bytes, 360 px wide, 10 frames a second, 128 colours); its last 2.2 s
 are a still of the same session, because the recorder stops at the last change on the screen. The square-pixel still is a
 part of the Preview screen at its own size, on a copy of the courthouse photo resized in the app to 400 pixels wide, so that
 a double-tap reaches the 4x limit (the emulator's scripted input has no two-finger pinch).
@@ -1207,8 +1376,8 @@ holds no location). Nothing in them is made up and no real person's location is 
 
 | Shown | Source | Author or institution | Licence |
 |---|---|---|---|
-| Lake McDonald at sunrise, Glacier National Park (straighten, crop and Reset, the magnifier, Resize, the four colour schemes, the two save sheets, the gallery, the moving picture, the metadata viewer and Remove metadata) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lake_McDonald_Sunrise_4_12_16_(26171445740).jpg) | National Park Service, Glacier National Park; photo by Jacob W. Frank | Public domain, `{{PD-USGov-NPS}}`: a work of a National Park Service employee made in the course of official duties |
-| The Joseph P. Kinneary U.S. Courthouse, Columbus, Ohio (circles and markup, the turned text, Home's question, the gallery and its viewer, Remove metadata, Preview) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Exterior,_Joseph_P._Kinnerary_U.S._Courthouse,_Columbus,_Ohio_LCCN2010719605.jpg) (Library of Congress, LCCN 2010719605) | Carol M. Highsmith, Carol M. Highsmith Archive, Library of Congress | Public domain, `{{PD-Highsmith}}`: the photographer placed her photographs in the public domain |
+| Lake McDonald at sunrise, Glacier National Park (straighten, crop and Reset, the magnifier, Resize, the four colour schemes, the blur tool's shapes, the two save sheets, the gallery, the metadata viewer and Remove metadata) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lake_McDonald_Sunrise_4_12_16_(26171445740).jpg) | National Park Service, Glacier National Park; photo by Jacob W. Frank | Public domain, `{{PD-USGov-NPS}}`: a work of a National Park Service employee made in the course of official duties |
+| The Joseph P. Kinneary U.S. Courthouse, Columbus, Ohio (circles and markup, the turned text, the blur tool's outline, the moving picture, Home's question, the gallery and its viewer, Remove metadata, Preview) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Exterior,_Joseph_P._Kinnerary_U.S._Courthouse,_Columbus,_Ohio_LCCN2010719605.jpg) (Library of Congress, LCCN 2010719605) | Carol M. Highsmith, Carol M. Highsmith Archive, Library of Congress | Public domain, `{{PD-Highsmith}}`: the photographer placed her photographs in the public domain |
 | Arches National Park, a red rock overhang, a sandstone fin and desert scrub (the joins, the gallery, Remove metadata) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(35303679382).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
 | Arches National Park, slickrock and balanced rocks framed by an arch (the joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(35430398476).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
 | Arches National Park, a low arch glowing orange (the joins) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Arches_National_Park_(34660651503).jpg) | National Park Service; photo by M. Reed | Public domain, `{{PD-USGov-NPS}}` |
@@ -1220,6 +1389,10 @@ What to try by hand on the real phone and tablet is in
 [the run log's closeout](RUN_LOG.md#closeout).
 
 ## Build cost
+
+### Version 1.6.0
+
+Filled in at the closeout.
 
 ### Version 1.3.0
 

@@ -1,7 +1,7 @@
 ---
 id: T12-release
 title: Release
-status: done  # draft | ready | in-progress | blocked | done | abandoned
+status: in-progress  # draft | ready | in-progress | blocked | done | abandoned
 depends_on: [T11]
 owns:
   - plans/T12-release.md
@@ -20,7 +20,7 @@ reads:
   - plans/*.md
   - plans/T00-foundation.md
   - scripts/lib/manifest-check.mjs
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # T12: Release
@@ -219,6 +219,24 @@ the detail before its first change. Two parts, because of the checkpoint.
 
 Proof: the four PASS lines of the release check for each file; every link and picture path in both
 documents resolves; no line states what no check or look showed.
+
+**M17 in detail** (2026-12-24, before the first change). *Part 1, while the operator tries candidate 6:*
+- README: Blur in "What it does", the gesture table and the tool row's sentence; a section "Before you rely on
+  a blur" (blur is not hiding; a Solid a little larger than the thing; the limits met first); "What's new in 1.6";
+  "Good to know". BUILD.md: the 1.6.0 row, "Known limits" for the blur tool, "Version 1.6.0", "Pictures in the
+  screenshots", "Build cost" with "Filled in at the closeout."
+- What part 2 fills is marked `[[PART2: ...]]` (visible text) or `<!-- T12 part 2: ... -->`, as M9; the install
+  line and links stay on 1.5.0, the newest file that exists, so `docs-check` passes. One grep:
+  `grep -n "PART2\|T12 part 2" README.md docs/BUILD.md`.
+- Stills on `phone4` from candidate 6, through `device.mjs` only (`.tmp/T12/s16/`), on M3's public-domain
+  pictures and one generated page; the app's data is not cleared and nothing is installed. New: an outline
+  being drawn and after (the lead of the tool), the four effects on one page, the five shapes, the tool in
+  landscape. Retaken because the tool row or the home's wording changed: `crop`, `colours`, `loupe-crop`,
+  `circle`, `rotate-text`, `resize-presets`, `reset`, `home-dark`, `home-pastel`, and the moving picture. Not
+  retaken: the two tablet stills (that emulator is not this part's), the joins, the gallery, Remove metadata, the save
+  sheets, Home's question, Preview.
+
+*Part 2, after the operator's answer:* the APK, the release check over 1.5.0 then 1.6.0, every mark above.
 
 ## 6. Validation and acceptance
 
@@ -653,6 +671,24 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   - Emulators left as found: night mode off, demo mode off, rotation automatic, the pushed photographs and the saved copies
     removed, this build's package uninstalled; none running.
 
+- [ ] M17 Version 1.6.0. **Part 1 done (2026-12-24, 04:20 to 04:50)**, from candidate 6 on `phone4` (installed by the
+  orchestrator; not replaced: its install and update times are unchanged). Part 2 waits for the operator's answer.
+  - Stills, each opened: new `blur-freehand-phone` (two screens: an outline held mid-draw round the tower, then the
+    tower pixelated, selected, its handle beside it), `blur-effects-phone` (a generated page, a made-up card number five
+    times: uncovered, Gaussian, Pixelate, Frosted at 50, Solid black), `blur-shapes-phone` (five shapes in five Solid
+    colours, the black bar selected and turned about 20 degrees, Size 37, Length 4.0x), `blur-landscape-phone` (the same in
+    phone landscape, every row through Length in view). Retaken: `crop`, `colours`, `loupe-crop`, `circle`,
+    `rotate-text` (now white with an outline), `resize-presets`, `reset`, `home-dark`, `home-pastel`. `in-use.gif`: 32.3 s, 323
+    frames, 1,487,965 bytes, a new story without the gallery and the colours, with the Blur tool. COM segments dropped.
+  - README and BUILD.md as the milestone's detail lists. Marks for part 2: `grep -n "PART2\|T12 part 2" README.md docs/BUILD.md`.
+  - The long-edge measurement (T04, `6db7f9e`; the run log, 04:29) came in while this part ran: BUILD.md states its result, so
+    no line is left open for it. If the operator does not accept a DC-08 limit, its lines in both documents change.
+  - For part 2 as well: `tools/release-check.mjs` does not know 1.6.0 yet (`RELEASES` needs '1.6.0': '14' and its self-test cases).
+  - `phone4` left as found: demo mode off, rotation automatic, light, Neutral, the pushed pictures and this task's saves
+    removed (106 picture rows before and after), PNG again the remembered format, two system notifications dismissed, lease released.
+  - `docs-check`: 76 relative links, 29 pictures, all resolve. `notices --check`: current, 110 modules. `plans-check --unowned`: OK.
+    Byte scan (`scan.mjs`) over README, BUILD.md, this plan and every picture: CLEAN.
+
 Failed repairs: none
 
 ## 9. Surprises and discoveries
@@ -706,6 +742,9 @@ Failed repairs: none
 - 2026-12-19 (v1.3). The 1.2 release left the 1.2.0 release build installed on the tablet, and the 1.3 tablet smoke
   pass failed before its first case (the debug install refused: signatures differ) until the orchestrator removed
   it. From 1.3 on this task uninstalls the release build from every emulator it used, at its end.
+- 2026-12-24 (v1.6). The save sheet remembers the format only when a save is made, not when it is chosen; the saved sessions on
+  `phone4` had left PNG. A script that looks for a control for a minute can press the same control in a later run: end one
+  before starting the next (a rehearsal of the moving picture did this; only this task's own saved picture was affected).
 - 2026-12-19 (v1.3). A drag shorter than the touch slop (about 21 px on the phone emulator) on a crop edge shows no
   magnifier: a held "re-drag" for a still must move past the slop and back.
 
@@ -791,6 +830,12 @@ All numbers are starting values the executor may move with an entry here.
   colours menu and the gallery and still ends with the save. Its size, 1.1 MB, is far under the 10 MB limit.
 - 2026-12-20 (1.5.0). Stills mix the two colour styles on purpose (Neutral in light mode for most, Pastel for five and a
   four-way comparison), each caption saying which; the lead still stays Neutral because it is what a new install shows.
+
+- 2026-12-24 (1.6). The Blur tool's still leads the README and the tablet stills stay at 1.5.0. Why: the tablet emulator is not
+  this part's, and a first picture whose tool row lacks Blur would show the older app. The captions' section says which are older.
+- 2026-12-24 (1.6). The moving picture starts in the editor: clearing the app's data or choosing another gallery folder, as 1.5's
+  story did, would have broken the saved sessions on that emulator.
+- 2026-12-24 (1.6). The card number in the effects still is on a generated page that says it is made up.
 
 ## 11. Contract change requests
 
