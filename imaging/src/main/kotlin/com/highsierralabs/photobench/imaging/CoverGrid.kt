@@ -91,10 +91,43 @@ internal object CoverGrid {
             is CoverEffect.Frosted -> {
                 val reach = max(1.0, scale.reachPx / grid.cell)
                 val m = ceil(reach).toInt()
-                frosted(cells(grid.grown(m), 2), reach, m, grid.i0, grid.j0, cover.id)
+                val wide = grid.grown(m)
+                frosted(softened(wide, reach * FROST_SOFTENING) { cells(it, 2) }, reach, m, grid.i0, grid.j0, cover.id)
             }
         }
         return grid to out
+    }
+
+    /**
+     * The frost's softening, a Gaussian's sigma as a share of the reach. Without it each grain has the picture's own colours,
+     * and a face reads through the speckle as it does through a dither (M13.3).
+     */
+    const val FROST_SOFTENING: Double = 0.75
+
+    /**
+     * [grid]'s cells blurred by a Gaussian of [sigma] cells. Worked out on cells a whole number of times larger, two or more
+     * to a sigma and anchored at the area's centre as [grid]'s are, and read back between them. [cells]: a grid's averages.
+     */
+    fun softened(grid: TileGrid, sigma: Double, cells: (TileGrid) -> Raster): Raster {
+        val f = max(1, floor(sigma / 2.0).toInt())
+        val i0 = Math.floorDiv(grid.i0, f)
+        val j0 = Math.floorDiv(grid.j0, f)
+        val i1 = Math.floorDiv(grid.i0 + grid.nx - 1, f) + 1
+        val j1 = Math.floorDiv(grid.j0 + grid.ny - 1, f) + 1
+        val coarse = TileGrid(i0, j0, i1 - i0, j1 - j0, grid.cell * f).grown(1) // 1: read between the outermost cells
+        val m = kernelRadius(sigma / f)
+        val soft = gaussian(cells(coarse.grown(m)), sigma / f, m)
+        if (f == 1) return cut(soft, 1)
+        val toCoarse = Affine.translate(grid.i0.toDouble(), grid.j0.toDouble()) then Affine.scale(1.0 / f) then
+            Affine.translate(-coarse.i0.toDouble(), -coarse.j0.toDouble())
+        return sample(Pyramid(listOf(soft)), toCoarse, grid.nx, grid.ny, 1, RectD(0.0, 0.0, soft.width.toDouble(), soft.height.toDouble()))
+    }
+
+    /** [r] less a border of [margin] cells a side. */
+    private fun cut(r: Raster, margin: Int): Raster {
+        val nx = r.width - 2 * margin
+        val ny = r.height - 2 * margin
+        return Raster(nx, ny, IntArray(nx * ny) { r.px[(it / nx + margin) * r.width + it % nx + margin] })
     }
 
     /** The picture's own rectangle in base px (a base with an odd side halved reaches a little past it). */
@@ -204,7 +237,7 @@ internal object CoverGrid {
     }
 
     /**
-     * Frosted glass: each cell of [src] less a border of [margin] takes the value of the cell a pseudo-random step of up to
+     * Frosted glass: each cell of [src] (the [softened] picture) less a border of [margin] takes the value of the cell a pseudo-random step of up to
      * [reach] cells away. The step depends on the cell's place in the area's frame ([i0], [j0]: the first kept cell's) and
      * the area's [id] alone, so it is the same on every run and at every size. Values are only moved, never mixed.
      */

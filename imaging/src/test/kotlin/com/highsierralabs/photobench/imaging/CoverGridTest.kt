@@ -101,7 +101,41 @@ class CoverGridTest {
     }
 
     @Test
-    fun frostOnlyMovesValuesTheSameWayEveryTime() {
+    fun everyFrostedCellIsTheSoftenedValueOfACellWithinTheReach() {
+        // The picture blurred at full size, its cells' means, then the scatter, which frostScattersValuesTheSameWayEveryTime shows stays in reach.
+        val rnd = Random(8)
+        val patches = IntArray(40 * 30) { rnd.nextInt(256) }
+        val pic = raster(800, 600) { x, y -> grey(patches[y / 20 * 40 + x / 20]) }
+        val worst = listOf(1, 50, 100).map { strength ->
+            val c = cover(CoverEffect.Frosted(strength), 60.0)
+            val scale = CoverGeometry.scale(c.effect as CoverEffect.Graded, 800)
+            val (g, r) = tile(c, pyramid(pic))
+            assertEquals(2.0, g.cell, 1e-9)
+            val blurred = CoverGrid.gaussian(pic, CoverGrid.FROST_SOFTENING * scale.reachPx, 0)
+            val m = kotlin.math.ceil(scale.reachPx / 2).toInt()
+            val cells = raster(g.nx + 2 * m, g.ny + 2 * m) { i, j ->
+                val x = 400 + 2 * (g.i0 - m + i)
+                val y = 300 + 2 * (g.j0 - m + j)
+                grey((0..3).sumOf { value(blurred.px[(y + it / 2) * 800 + x + it % 2]) } / 4)
+            }
+            val want = CoverGrid.frosted(cells, scale.reachPx / 2, m, g.i0, g.j0, c.id)
+            r.px.indices.maxOf { abs(value(r.px[it]) - value(want.px[it])) }
+        }
+        assertTrue("the worst cells at 1, 50 and 100 are $worst off", worst.all { it <= 8 })
+    }
+
+    @Test
+    fun frostLeavesNoGrainOfASmallDarkSpotsOwnColour() {
+        // An eye: 3% of the long side across, 20 on 200. Scattered unsoftened, its grains are 20.
+        val eye = pyramid(raster(800, 600) { x, y -> grey(if ((x - 400) * (x - 400) + (y - 300) * (y - 300) <= 144) 20 else 200) })
+        for (strength in listOf(50, 100)) {
+            val darkest = tile(cover(CoverEffect.Frosted(strength)), eye).second.px.minOf { value(it) }
+            assertTrue("strength $strength leaves a grain of $darkest", darkest in 150..199)
+        }
+    }
+
+    @Test
+    fun frostScattersValuesTheSameWayEveryTime() {
         val src = raster(60, 50) { x, y -> y * 60 + x }
         val a = CoverGrid.frosted(src, 5.0, 5, -25, -20, 7)
         assertEquals(50, a.width)

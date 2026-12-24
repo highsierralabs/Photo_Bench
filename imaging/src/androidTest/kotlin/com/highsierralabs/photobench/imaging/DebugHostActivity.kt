@@ -63,7 +63,8 @@ import kotlin.math.min
  * `card` (default): a test card opened through open, painted at screen size by paint in the OUTPUT frame with BoxMarkPainter,
  * a document with a crop, a quarter turn, +7.3 degrees and four marks; `frame`: the same in the TURNED frame; `export`: the
  * screen painting beside the document exported as PNG; `covers` (v1.6): the same pair for a page of text with an area of each
- * effect; `glass`: that page with a see-through background.
+ * effect; `glass`: that page with a see-through background; `frost`: a face and lines of text, plain and under Frosted 1, 50,
+ * 100 and Gaussian 50, painted; `frostpair`: that page beside its export.
  */
 class DebugHostActivity : HostActivity() {
     @Composable
@@ -78,12 +79,13 @@ class DebugHostActivity : HostActivity() {
         LaunchedEffect(Unit) {
             val session = parts.sessions.create()
             services = Services(parts.imaging, parts.mediaSaver, parts.sessions, FakePicturePicker(emptyList()), session)
-            val areas = scene == "covers" || scene == "glass"
-            val card = if (areas) page(scene == "glass") else TestPictures.card(1200, 800)
+            val frost = scene.startsWith("frost")
+            val areas = scene == "covers" || scene == "glass" || scene == "frostpair"
+            val card = if (frost) faces() else if (areas) page(scene == "glass") else TestPictures.card(1200, 800)
             val fx = FixtureUris.png(context, "host-card.png", card)
             card.recycle()
             val ref = (parts.imaging.open(fx.uri, session) as OpenResult.Opened).ref
-            val d = if (areas) coversDoc(ref) else hostDoc(ref)
+            val d = if (frost) frostDoc(ref) else if (areas) coversDoc(ref) else hostDoc(ref)
             preview = parts.imaging.loadPreview(ref, 2048)
             doc = d
             if (scene == "export" || areas) {
@@ -106,7 +108,7 @@ class DebugHostActivity : HostActivity() {
                         val p = preview
                         if (d != null && p != null) {
                             val frame = if (scene == "frame") ToolFrame.TURNED else ToolFrame.OUTPUT
-                            if (scene == "export" || scene == "covers" || scene == "glass") {
+                            if (scene == "export" || scene == "covers" || scene == "glass" || scene == "frostpair") {
                                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Painted(Modifier.weight(1f).fillMaxSize(), s, d, p, frame)
                                     exported?.let {
@@ -116,7 +118,7 @@ class DebugHostActivity : HostActivity() {
                                 Text("left: paint (screen, from the preview); right: export (PNG, full resolution)")
                             } else {
                                 Painted(Modifier.weight(1f).fillMaxSize(), s, d, p, frame)
-                                Text("${frame.name}: ${d.outputPixelSize()} from ${d.sourceSize}, 4 box marks")
+                                Text("${frame.name}: ${d.outputPixelSize()} from ${d.sourceSize}, ${d.marks.size} box marks")
                             }
                         }
                     }
@@ -155,6 +157,42 @@ class DebugHostActivity : HostActivity() {
             }
             return b
         }
+
+        private val FROST_ROWS = listOf(null, CoverEffect.Frosted(1), CoverEffect.Frosted(50), CoverEffect.Frosted(100), CoverEffect.Gaussian(50))
+        private const val ROW = 320f
+
+        /** A row for each of [FROST_ROWS]: a face 300 px across (a quarter of the width), and text 24 px tall (1.5% of the long side). */
+        fun faces(): Bitmap {
+            val b = Bitmap.createBitmap(1200, 1600, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b)
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            c.drawColor(0xFFF4F1E8.toInt())
+            for (i in FROST_ROWS.indices) {
+                val y = i * ROW
+                p.color = 0xFF6FA0D8.toInt()
+                c.drawRect(0f, y, 400f, y + ROW, p)
+                p.color = 0xFFEBBE9F.toInt()
+                c.drawCircle(200f, y + 160f, 150f, p)
+                p.color = 0xFF202020.toInt()
+                for (x in listOf(145f, 255f)) c.drawCircle(x, y + 130f, 20f, p)
+                p.color = 0xFFB02828.toInt()
+                c.drawOval(140f, y + 205f, 260f, y + 245f, p)
+                p.color = 0xFF1A1A1A.toInt()
+                p.textSize = 33f // capitals 24 px tall
+                listOf("CODE ${809214 + 137 * i}  Jordan Example", "17 Sample Lane, Exampleton", "0123 4567 8901 2345", "PIN 4826  exp 09/31").forEachIndexed { n, t ->
+                    c.drawText(t, 440f, y + 70f + 65f * n, p)
+                }
+            }
+            return b
+        }
+
+        fun frostDoc(ref: SourceRef): EditDoc = EditDoc.unedited(ref).copy(covers = FROST_ROWS.flatMapIndexed { i, e ->
+            val y = i * ROW + 160.0
+            if (e == null) emptyList() else listOf(
+                Cover(2L * i, CoverKind.CIRCLE, Vec2(200.0, y), 155.0, 155.0, 0.0, emptyList(), e),
+                Cover(2L * i + 1, CoverKind.BAR, Vec2(800.0, y), 385.0, 140.0, 0.0, emptyList(), e),
+            )
+        })
 
         fun coversDoc(ref: SourceRef): EditDoc {
             fun area(id: Long, kind: CoverKind, x: Double, y: Double, hw: Double, hh: Double, angle: Double, e: CoverEffect) =

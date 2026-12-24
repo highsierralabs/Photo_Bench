@@ -217,6 +217,25 @@ the part of the picture its band happens to hold. A join source works the same w
   transparent canvas: the region's, the PNG's, a layer on the screen, and for a JPEG a transparent
   output flattened onto white after painting.
 
+### Version 1.6, M13.3: a frost that hides
+
+Follow-up to M13 (2026-12-23), from a look at the real app: Frosted at 50 left a face recognisable,
+its eyes and mouth clusters of speckle. Each grain took its colour from the **unblurred** grid, so the
+speckle kept the picture's own contrast and read as a dither does. Wanted: at 50 a face a quarter of the
+picture across and a line of text 1.5% of the long side tall are no longer made out, the grain still
+shows, 1 still visibly changes the area, 100 leaves nothing. BL-5 as worded is unchanged.
+
+- `CoverGrid.build`, Frosted: the grid's cells are softened by a Gaussian whose sigma is
+  `FROST_SOFTENING` x the reach (started at a half; built at three quarters), then scattered by `frosted` as before. The softened copy
+  is worked out on a grid of whole multiples of the cell, anchored at the area's centre like the cells
+  (sigma stays at least two of its cells wide where the multiple is over 1), and read back between them:
+  a Gaussian of up to 12 cells on the fine grid would cost far more in a drag (PF-3).
+- Unchanged: the grid, its cap, the step's hash, the store and its key, `core/model`.
+- Unit: each frosted cell is the softened value of a cell within the reach; a dark spot smaller than the
+  reach leaves no grain near its own colour. Device: BL-5's case with its new figures; BL-6 as it is.
+- Debug host scene `frost`: a face and lines of text, plain, Frosted 1, 50, 100 and Gaussian 50; `frostpair`:
+  the same page beside its export. Judged by looking.
+
 ## 6. Validation and acceptance
 
 Commands (each Gradle call preceded in the same shell call by `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
@@ -427,6 +446,18 @@ After restoring: no `PLANTED` marker in `imaging/src/main`; the final run below 
   - Looked at (debug host, new scenes `covers` and `glass`, hardware canvas beside the exported PNG, portrait): the same areas in the same places on both, block for block in a 6x crop of the pixelated one; the star black with the yellow mark above it; on the see-through page no letter shows through an area. On the page of text (type of 26 to 54 px on a 1,600 px page) I could read no word under Gaussian 1, Pixelate 1 or Frosted 1 in crops enlarged four to six times; word lengths and line places show. One look at one page, not a promise.
   - Final: `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 62/62 passed", "imaging: device 15/15 passed", "CHECK PASS T04" (67 s). `deps-check`: OK. Lease released.
 
+- [x] **M13.3 A frost that hides, 2026-12-23, 19:40 to 19:45**, role `phone3`.
+  - `CoverGrid.softened` and `FROST_SOFTENING` = 0.75; `frosted`, the grid, the hash, the store and `core/model` unchanged.
+  - Looked at (host scene `frost`, a 1200 x 1600 page; a drawn face 300 px across, capitals 24 px tall), stills in `.tmp/T04/v163/`:
+    - Softening 0.5 (`s05.png`): at 50 no letter, but two faint dark patches where the eyes were, and the mouth. Not kept.
+    - 0.75 (`frost-paint.png`, `frost-landscape.png`, enlarged in `frost50-over-gauss50-2x.png`). At 1: plainly changed; the face's eyes and mouth still show as soft speckled patches; no letter could be read, the four lines still show as lines. At 50: no eyes, no mouth's shape, a grainy skin-coloured disc with a redder lower part; the text is one grey patch with no lines. At 100: a mottled disc and a faint wash. Gaussian 50 beside it still shows two eye patches and a mouth. The grain shows wherever the colour changes; in the middle of an evenly grey patch it nearly vanishes.
+    - Paint beside the export (`frost-pair.png`): the same picture on both, at every strength.
+  - JVM: "frost only moves values" is now `frostScattersValuesTheSameWayEveryTime` (the scatter alone, unchanged) and two new cases: `everyFrostedCellIsTheSoftenedValueOfACellWithinTheReach` (against the picture blurred at full size: worst cell 5, 4 and 3 levels off at 1, 50 and 100, margin 8) and `frostLeavesNoGrainOfASmallDarkSpotsOwnColour` (a spot of 20 on 200, 3% of the long side: no grain under 150).
+  - Planted fault, the softening left out: both new cases failed, "the worst cells at 1, 50 and 100 are [119, 130, 137] off", "strength 50 leaves a grain of 20". Restored, SHA-256 equal.
+  - BL-5's device case, Frosted: 58.8, 18.6, 0.8 of 95.0 at 1, 50, 100 (M13: 76.5, 53.0, 9.1); its assertions unchanged; Gaussian and Pixelate as in M13. BL-6, Frosted, screen against file: mean 0.00 for a file, 0.43 (p95 1) for the join. BL-8's peak 331.9 MB, as before.
+  - Tile times this run, a frost over the whole picture 23.1 ms at 1 and 13.9 at 100, a quarter across 3.9 (M13: 15.1 to 18.9, 17.0 to 17.2, 2.6). The untouched Gaussian 1 over the whole picture also rose, 14.4 against 9.0 to 12.7, so the machine was busier; whether the frost at 1 itself became slower is not separated.
+  - Final: `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 64/64 passed", "imaging: device 15/15 passed", "CHECK PASS T04". `deps-check`: OK. Lease released. Failed repairs: none.
+
 Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve repair above). Otherwise none (M11, M12: none). (The (c) bound failure was a check whose starting value did not count the encoder's own buffer; it was re-set once with evidence, §10, not repaired twice.)
 
 ## 9. Surprises and discoveries
@@ -516,10 +547,13 @@ Made while executing (2026-12-17):
 - 2026-12-23 (M13). **A tile missing at the export, or belonging to another area, is an exception, not a skipped area** (BL-7). On the screen an area is skipped only when the preview has been released, when the picture is not drawn either.
 - 2026-12-23 (M13). **Opening a file forgets tiles kept under its key.** Why: a deleted copy's name can be given again in a session.
 - 2026-12-23 (M13). **Margins of `CoverPaintTest`:** screen against file, mean 2.0 and p95 8 at the cells' centres (measured at most 1.57 and 7, the join's frost; a control one cell aside must fail them); a JPEG's Solid within 60 from 2 to 24 px in and 3 past that (measured 18 and 1); a PNG's exact.
+- 2026-12-23 (M13.3). **The frost scatters a softened picture; sigma 0.75 of the reach.** Why: unsoftened grains keep the picture's contrast and a face reads through them. A half still hinted at the eyes at 50; three quarters did not and kept the grain. Past the brief's "a third to a half", as it allowed. `Limits`' reach is unchanged. Lost: strong grain over evenly coloured parts.
+- 2026-12-23 (M13.3). **Softened on cells a whole number of times larger, read back between them.** Why: at 100 the sigma is 18 cells; on the fine grid that is a kernel of 109 taps each way on every frame of a drag. It costs at most 5 levels against a full-size blur.
+- 2026-12-23 (M13.3). **The new unit case's margin is 8 levels**, first guessed 4. Why: right code measured 5, 4, 3 on random patches (the larger cells widen the blur slightly); the planted fault gives 119 and more.
 
 ## 11. Contract change requests
 
-Version 1.6: none. `CoverGeometry`, `CoverScale` and `Limits` gave all that was needed.
+Version 1.6: none. `CoverGeometry`, `CoverScale` and `Limits` gave all that was needed. M13.3 needs no number moved either; two texts elsewhere now say less than is true: the KDoc of `CoverEffect.Frosted` (`Cover.kt`, "each showing the picture a fixed pseudo-random step away": the softened picture) and `architecture.md` §15.2 ("each cell takes the average of a cell a fixed pseudo-random step away") with §5's row for Frosted (add: from a copy softened by 0.75 of that distance).
 
 Filed at planning; T00's plan folded all five (2026-12-17). Each request's fate is at its start. None open.
 
@@ -552,5 +586,7 @@ Fixes before review (2026-12-17): F-1 done (Progress). Not verified: the edited-
 **Version 1.2 review repairs, M12 (2026-12-18).** Done: findings 10 and 11 repaired, each shown by a test that failed first (Progress). Not verified: the fallback's refusal on a device (no device here makes `BitmapRegionDecoder` refuse a file; the decision is a JVM case, the wiring read); the coarse sample's pixels on a device (no device case renders an unlocked resize); joins' per-cell coarsening (by reading; it is the file rule applied per cell); the contract's default body still discards a result on cancel until T00's repair.
 
 **Version 1.6, M13 (2026-12-23).** Done: the areas are painted between the picture and the marks on the screen, in the export and in the region renderer, from one tile an area; 4 device cases and 7 JVM cases, eight planted faults each caught. For T15 and T10: nothing to call; put the areas in `EditDoc.covers` and paint. Not verified: the phone (frame times, the 40 to 73 ms once a source when its first area is painted); Android 10 and the tablet (the new cases are not `@Smoke` and ran on API 36 only); two threads painting at once (the store is synchronised and tiles never change; read, not run); HEIC, WebP and a source past 100 MP with areas; the region renderer's fallback with areas (no device here refuses a file); that a given strength hides a given text.
+
+**Version 1.6, M13.3 (2026-12-23).** Done: Frosted scatters a softened picture; at 50 the drawn face and 1.5% text are no longer made out. Not verified: a photograph of a real face (the stills use a drawn one); the installed app; the phone; that a given strength hides a given thing (only Solid is sure).
 
 Retrospective: building the measurement into the real export first paid off: the first full run showed the encoder's buffer, which the prototype could not have shown (its 37 MP case peaks in the draw). Planting the faults together was quick and every message was specific; one fault (source kept through the encode) was invisible to the planned peak bound, which is why the encode-time check exists.
