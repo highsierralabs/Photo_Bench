@@ -262,6 +262,27 @@ document is already painted.** The drawing order does not change.
   turns, and the kept base untouched. `LargeCoverTest` prints a frame's cost for dragging a blur beside a
   Solid and for dragging the Solid. Debug host scene `solids`.
 
+### Version 1.6, M13.4 follow-up: the leak case on JPEG pages and across the strengths
+
+Ordered 2026-12-23 after M13.4 was committed. Tests and this plan only; nothing under `imaging/src/main`.
+A JPEG mixes a hidden dark patch into its own 8 px blocks (16 px for colour), and a small JPEG's base is hardly
+reduced, so a block can reach further past a Solid than `GROW`. Two things can then be beside the Solid, to be told apart:
+
+- **The page's own ringing**: grey px of the JPEG outside the Solid. They are in the file, shown beside the Solid with or
+  without a blur. A blur of them is not a leak.
+- **A leak**: anything in the blur that depends on px that lie *under* the Solid.
+
+So a JPEG page is compared with **the same decoded page with the Solids' own colour painted over what they hide, at full size,
+saved as a PNG** ("the clean page"), through the same areas and the same way out. Beside the Solids the two pages
+are equal px for px, ringing included; they differ only underneath. A px darker than the clean page's by more than 2 levels
+is a leak (the case's margin, with the page itself as its white). The px darker than the Solid's colour, which on a JPEG
+can be ringing alone, are printed too, not asserted.
+
+- Pages: 900, 1,600, 2,400 and 4,000 px, quality 92 and 50, the case's scene to scale, plus an upright Solid whose
+  edges are off the 8 px blocks with an area of each effect across it. The reduction each got is printed.
+- Strengths 1, 50 and 100 of each effect on the PNG page; 100 on the JPEGs (1 and 50 there too in the first run; then left out for the gate's time).
+- The fault (no Solid in any base) is planted in a scratch copy of the tree under `.tmp/T04/`: every new row must fail.
+
 ## 6. Validation and acceptance
 
 Commands (each Gradle call preceded in the same shell call by `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
@@ -527,7 +548,77 @@ Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve re
   - Looked at (host scene `solids`, `.tmp/T04/v164/solids-portrait.png` and `solids-landscape.png`): a pale green Solid over a black patch with Frosted 99, Pixelate 60 and Gaussian 70 across its right edge. Beside it only green that fades to white: a speckle, a pale strip of blocks, a soft glow. No grey or black. Paint and export show the same picture.
   - Final: `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 66/66 passed", "imaging: device 17/17 passed", "CHECK PASS T04". `deps-check`: OK. Lease released.
 
+- [x] **M13.4 follow-up: JPEG pages and strengths, 2026-12-23, 21:04 to 21:27**, role `phone3`. No leak found; nothing under `imaging/src/main` changed; repairs: none.
+  - `CoverPaintTest.nothingFromUnderASolidComesOutBesideIt` gained 126 rows (36 rows of 162 are M13.4's): the PNG page at 1, 50 and 100 with coloured and with white Solids, and eight JPEG pages at 100.
+  - What each JPEG page got (printed). Up to 2,048 px the preview is decoded whole; the 4,000 px page's preview is asked for at 2,000 px so that the decoder itself halves it, the case's only such row:
+
+    | Page | Preview decoded at | Base | Reduced by | An 8 px block, base px | The page's own darkest px beside a Solid, q92 / q50 |
+    |---|---|---|---|---|---|
+    | 900 x 600 | 1/1 | 900 x 600 | 1 | 8 | 166 / 165 |
+    | 1600 x 1066 | 1/1 | 800 x 533 | 2 | 4 | 168 / 163 |
+    | 2400 x 1600 | 1/1 | 600 x 400 | 4 | 2 | 169 / 163 |
+    | 4000 x 2666 | 1/2 (paint); 1/1 (region, PNG) | 1000 x 667 | 4 | 2 | 170 / 161 |
+
+  - Every row, px over the limit in paint / region / PNG and the worst, in levels (`.tmp/T04/v165/final.log`, `fault-no-solid-in-any-base.log`):
+
+    | Page, effect, strength | As built | No Solid in any base |
+    |---|---|---|
+    | a file at 1, Frosted | 0 / 0 / 0, worst 0 / 0 / 0| 14472 / 43040 / 59765, worst 227 / 227 / 227|
+    | a file at 1, Pixelate | 0 / 0 / 0, worst 0 / 0 / 0| 5930 / 24171 / 27325, worst 238 / 249 / 249|
+    | a file at 1, Gaussian | 0 / 0 / 0, worst 0 / 0 / 0| 13095 / 54720 / 54720, worst 151 / 165 / 165|
+    | a file at 1, white Solids, Frosted | 0 / 0 / 0, worst 0 / 0 / 0| 14472 / 43040 / 59765, worst 227 / 227 / 227|
+    | a file at 1, white Solids, Pixelate | 0 / 0 / 0, worst 0 / 0 / 0| 5930 / 24171 / 27325, worst 238 / 249 / 249|
+    | a file at 1, white Solids, Gaussian | 0 / 0 / 0, worst 0 / 0 / 0| 13095 / 54720 / 54720, worst 151 / 165 / 165|
+    | a file at 50, Frosted | 0 / 0 / 0, worst 0 / 0 / 0| 25176 / 74172 / 102541, worst 224 / 224 / 224|
+    | a file at 50, Pixelate | 0 / 0 / 0, worst 0 / 0 / 0| 14319 / 53302 / 60938, worst 240 / 237 / 240|
+    | a file at 50, Gaussian | 0 / 0 / 0, worst 0 / 0 / 0| 31250 / 127176 / 127176, worst 161 / 166 / 166|
+    | a file at 50, white Solids, Frosted | 0 / 0 / 0, worst 0 / 0 / 0| 25176 / 74172 / 102541, worst 224 / 224 / 224|
+    | a file at 50, white Solids, Pixelate | 0 / 0 / 0, worst 0 / 0 / 0| 14319 / 53302 / 60938, worst 240 / 237 / 240|
+    | a file at 50, white Solids, Gaussian | 0 / 0 / 0, worst 0 / 0 / 0| 31250 / 127176 / 127176, worst 161 / 166 / 166|
+    | a file at 100, Frosted | 0 / 0 / 0, worst 0 / 0 / 0| 30350 / 91440 / 123431, worst 203 / 203 / 203|
+    | a file at 100, Pixelate | 0 / 0 / 0, worst 0 / 0 / 0| 32365 / 122938 / 133103, worst 240 / 240 / 240|
+    | a file at 100, Gaussian | 0 / 0 / 0, worst 0 / 0 / 0| 56443 / 227204 / 228067, worst 132 / 134 / 134|
+    | a file at 100, white Solids, Frosted | 0 / 0 / 0, worst 0 / 0 / 0| 30350 / 91440 / 123431, worst 203 / 203 / 203|
+    | a file at 100, white Solids, Pixelate | 0 / 0 / 0, worst 0 / 0 / 0| 32365 / 122938 / 133103, worst 240 / 240 / 240|
+    | a file at 100, white Solids, Gaussian | 0 / 0 / 0, worst 0 / 0 / 0| 56443 / 227204 / 228067, worst 132 / 134 / 134|
+    | page-900-q92, Frosted 100 | 0 / 0 / 0, worst 0 / 0 / 0| 26445 / 26445 / 26445, worst 201 / 201 / 201|
+    | page-900-q92, Pixelate 100 | 0 / 0 / 0, worst 0 / 0 / 0| 21011 / 21011 / 21011, worst 244 / 244 / 244|
+    | page-900-q92, Gaussian 100 | 0 / 0 / 0, worst 0 / 0 / 0| 41089 / 41089 / 41089, worst 129 / 129 / 129|
+    | page-900-q50, Frosted 100 | 0 / 0 / 0, worst 0 / 0 / 0| 26445 / 26445 / 26445, worst 201 / 201 / 201|
+    | page-900-q50, Pixelate 100 | 0 / 0 / 0, worst 0 / 0 / 0| 21009 / 21009 / 21009, worst 244 / 244 / 244|
+    | page-900-q50, Gaussian 100 | 0 / 0 / 0, worst 0 / 0 / 0| 41089 / 41089 / 41089, worst 128 / 128 / 128|
+    | page-1600-q92, Frosted 100 | 0 / 0 / 0, worst 0 / 0 / 0| 20564 / 84089 / 84089, worst 201 / 201 / 201|
+    | page-1600-q92, Pixelate 100 | 0 / 0 / 0, worst 0 / 0 / 0| 16405 / 68777 / 68777, worst 243 / 243 / 243|
+    | page-1600-q92, Gaussian 100 | 0 / 0 / 0, worst 0 / 0 / 0| 32149 / 130482 / 130482, worst 130 / 131 / 131|
+    | page-1600-q50, Frosted 100 | 0 / 0 / 0, worst 0 / 0 / 0| 20564 / 84089 / 84089, worst 201 / 201 / 201|
+    | page-1600-q50, Pixelate 100 | 0 / 0 / 0, worst 0 / 0 / 0| 16405 / 68775 / 68775, worst 243 / 243 / 243|
+    | page-1600-q50, Gaussian 100 | 0 / 0 / 0, worst 0 / 0 / 0| 32150 / 130482 / 130482, worst 130 / 131 / 131|
+    | page-2400-q92, Frosted 100 | 0 / 0 / 0, worst 0 / 0 / 0| 46936 / 190386 / 190386, worst 203 / 203 / 203|
+    | page-2400-q92, Pixelate 100 | 0 / 0 / 0, worst 0 / 0 / 0| 42720 / 175699 / 175699, worst 240 / 240 / 240|
+    | page-2400-q92, Gaussian 100 | 0 / 0 / 0, worst 0 / 0 / 0| 73014 / 294963 / 294963, worst 132 / 134 / 134|
+    | page-2400-q50, Frosted 100 | 0 / 0 / 0, worst 0 / 0 / 0| 46936 / 190386 / 190386, worst 203 / 203 / 203|
+    | page-2400-q50, Pixelate 100 | 0 / 0 / 0, worst 0 / 0 / 0| 42720 / 175699 / 175699, worst 240 / 240 / 240|
+    | page-2400-q50, Gaussian 100 | 0 / 0 / 0, worst 0 / 0 / 0| 73014 / 294963 / 294963, worst 132 / 134 / 134|
+    | page-4000-q92, Frosted 100 | 0 / 0 / 0, worst 0 / 0 / 0| 131771 / 531491 / 531491, worst 202 / 202 / 202|
+    | page-4000-q92, Pixelate 100 | 0 / 0 / 0, worst 0 / 0 / 0| 78808 / 324279 / 324252, worst 245 / 245 / 245|
+    | page-4000-q92, Gaussian 100 | 0 / 0 / 0, worst 0 / 0 / 0| 204318 / 822093 / 822094, worst 135 / 136 / 136|
+    | page-4000-q50, Frosted 100 | 0 / 0 / 0, worst 0 / 0 / 0| 131771 / 531491 / 531491, worst 202 / 202 / 202|
+    | page-4000-q50, Pixelate 100 | 0 / 0 / 0, worst 0 / 0 / 0| 78808 / 324279 / 324252, worst 245 / 245 / 245|
+    | page-4000-q50, Gaussian 100 | 0 / 0 / 0, worst 0 / 0 / 0| 204318 / 822093 / 822094, worst 135 / 136 / 136|
+
+    As built 0 of 162 rows have a px over the limit; under the fault all 162 do, the least 5,930 of 53,713 px, worst 238.
+  - **Equal, not only within the margin**: beside white Solids, 0 px not exactly white. On the JPEG pages, 0 px differ at all from the clean page, but for 2 to 4 px of 131,988 to 204,439 in the 4,000 px page's paint, none darker (taken for the areas' own soft edges, where the page shows and the two were halved by different means; not traced `[I]`).
+  - The first run had strengths 1, 50 and 100 on all eight JPEG pages (306 rows, `run1.log`): 0 over the limit everywhere, and under the fault (`fault-all-strengths.log`) all 306 failed.
+  - **With `GROW` at 0** (`fault-no-growth.log`, strengths 1, 50, 100): on the pages decoded whole still 0 px differ. On the 4,000 px page's paint, where the decoder halves, up to 13,523 px differ from the clean page, none darker; with the growth 2 to 4. So the growth is needed for a page the decoder reduces, and only there among these.
+  - The faults were planted in a scratch copy of the tree (`.tmp/T04/v165/tree`), since T15 was building against `imaging`. That copy's `SolidPaintTest` was emptied so that the device run was reached.
+  - Time added to the case: 83 s on `phone3` (strengths 26, JPEG pages 57).
+  - Final: `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 66/66 passed", "imaging: device 17/17 passed", "CHECK PASS T04" (189 s).
+
 ## 9. Surprises and discoveries
+
+- **A small JPEG's blocks do not carry what a Solid hides past the growth** (2026-12-23, M13.4 follow-up). Up to 2,048 px long it is decoded whole and halved by exact means, so a base px clear of the outline is made only of px the page shows beside the Solid. The block's mixing happened in the encoder: it is grey in the page itself (down to 161 of 255 here), there without any blur. Only a decode at a half or less mixes px in the app. `[O]` for the counts, `[I]` for the reason.
+- **M13.4's "before" figures belong to an earlier scene** (the black 3 px inside the edge; 0.7 px since). The same fault on the scene as committed gives slightly more: a file, Frosted, 25,499 / 87,315 / 104,040, worst 223, not 25,253 / 86,870 / 103,052, worst 219. `[O]`
+- **At 4,000 px an export and a whole-picture region of the same document differ by 1 or 2 levels in 1 to 245 px** beside the Solids (seen with `GROW` at 0, JPEG against PNG page). So the case compares like with like: export with export, region with region. `[O]`
 
 - **The JPEG encoder holds its own copy of the picture.** In the 64 MP join export the native heap stood at 249 MB with the output alone, then peaked at 428 MB during `Bitmap.compress(JPEG)`: 179 MB more, 0.73 of the output's bytes (consistent with one 3-byte-per-pixel buffer `[I]`). In the 37 MP single export the draw peak (source plus output) is higher than this, so it did not show there. At the 64 MP cap on the phone an export peaks near output x 1.75 (about 450 MB) plus one cell. `[O]`
 - **An unedited 50 MP export holds two full-size bitmaps** (source and output, 190 MB each): 381 MB peak on the emulator. Within §5's rule (one source, one output); noted for T08's expectations. `[O]`
@@ -621,6 +712,8 @@ Made while executing (2026-12-17):
 - 2026-12-23 (M13.4). **The colour goes 2 base px past the outline** (`SolidPaint.GROW`), on top of taking every pixel the outline touches. Why: a reduced pixel can hold colour from beyond its own square (a join's two filtered draws; a JPEG decoded small). The need is arithmetic, shown in the JVM case with bases built to reach that far; on the device, with one join and a PNG, no growth passed too. Kept: it errs outward, 0.2% of a 1,024 px long side.
 - 2026-12-23 (M13.4). **The painted base is a kept copy, two at most (about 4 MB each on the Java heap)**, its reductions worked out again only under the Solids. Why: a blur's drag then costs no more than before.
 - 2026-12-23 (M13.4). **Beside white Solids on a white page the leak case asks for exactly white.** Why: a soft edge came to 1 or 2 levels, inside the margin of 2 that the coloured Solids' check has. A mean of equal values is that value, and as built all 18 counts were 0.
+- 2026-12-23 (M13.4 follow-up). **A JPEG page's limit is the same decoded page with the Solids' colour over what they hide, px by px**, not one level for "white". Why: the ringing reaches 161 of 255 beside a Solid; one limit that low would let a leak of 90 levels pass, and pure white would report the page's own grey. The two pages are equal wherever the picture shows, so a difference can only come from underneath. Rows made by the same steps on both must be equal; the 4,000 px paint, halved by the decoder on one side and by the app on the other, has the case's margin of 2.
+- 2026-12-23 (M13.4 follow-up). **JPEG pages at strength 100 only.** Why: 1 and 50 showed the same (0 as built, all failing under the fault) and cost about 90 s more of the gate.
 
 ## 11. Contract change requests
 
@@ -663,5 +756,7 @@ Fixes before review (2026-12-17): F-1 done (Progress). Not verified: the edited-
 **Version 1.6, M13.3 (2026-12-23).** Done: Frosted scatters a softened picture; at 50 the drawn face and 1.5% text are no longer made out. Not verified: a photograph of a real face (the stills use a drawn one); the installed app; the phone; that a given strength hides a given thing (only Solid is sure).
 
 **Version 1.6, M13.4 (2026-12-23).** Done: every tile is made from a copy of the base with the document's Solids painted in, so a blur beside a Solid spreads the Solid's colour and nothing it hides. Not verified: the phone (above all the frames of a Solid dragged beside blurs); a JPEG or HEIC source in the leak case (its pages are PNGs, alone and in a join); the installed app and the tool's own screen; Android 10 and the tablet. Unchanged and outside this: the Solid's own outline is anti-aliased, so the one output pixel on it is a blend with the picture.
+
+**Version 1.6, M13.4 follow-up (2026-12-23).** The leak case now covers strengths 1, 50 and 100 and JPEG pages of 900 to 4,000 px at quality 92 and 50; no row leaks. Not verified: a real photograph; hidden colour (the hidden patch is black, so the encoder's coarser colour blocks are not tried); a JPEG over 4,096 px, where the export's and the region's own base is decoded reduced too (only paint was tried on such a decode, at 1/2, not 1/4 or 1/8); a join of JPEGs; HEIC and WebP; a JPEG stored on its side; the phone.
 
 Retrospective: building the measurement into the real export first paid off: the first full run showed the encoder's buffer, which the prototype could not have shown (its 37 MP case peaks in the draw). Planting the faults together was quick and every message was specific; one fault (source kept through the encode) was invisible to the planned peak bound, which is why the encode-time check exists.

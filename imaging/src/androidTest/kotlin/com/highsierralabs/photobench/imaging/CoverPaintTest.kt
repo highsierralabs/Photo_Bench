@@ -490,10 +490,136 @@ class CoverPaintTest {
             val both = covers.map { placed(it, 0.0) } + covers.map { placed(it, 900.0) }
             look("a join", EditDoc.unedited(join).copy(covers = both), colour)
             look("a join, white Solids", EditDoc.unedited(join).copy(covers = white(both)), Color.WHITE)
+
+            val before = android.os.SystemClock.elapsedRealtime()
+            // Every effect at its weakest, middle and strongest.
+            for (strength in listOf(1, 50, 100)) {
+                look("a file at $strength", EditDoc.unedited(ref).copy(covers = covers.map { at(it, strength) }), colour)
+                look("a file at $strength, white Solids", EditDoc.unedited(ref).copy(covers = white(covers).map { at(it, strength) }), Color.WHITE)
+            }
+            val pngs = android.os.SystemClock.elapsedRealtime()
+            for (long in listOf(900, 1600, 2400, 4000)) for (quality in listOf(92, 50)) wrong += jpegPage(parts, session, long, quality, colour, 100)
+            TestReport.line("BL7 beside a Solid: the strengths took ${(pngs - before) / 1000.0} s, the JPEG pages ${(android.os.SystemClock.elapsedRealtime() - pngs) / 1000.0} s")
             assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
         } finally {
             parts.sessions.delete(session)
         }
+    }
+
+    private fun at(c: Cover, strength: Int): Cover = when (c.effect) {
+        is CoverEffect.Gaussian -> c.copy(effect = CoverEffect.Gaussian(strength))
+        is CoverEffect.Pixelate -> c.copy(effect = CoverEffect.Pixelate(strength))
+        is CoverEffect.Frosted -> c.copy(effect = CoverEffect.Frosted(strength))
+        else -> c
+    }
+
+    /**
+     * The scene as a JPEG, [long] px long. The encoder spreads the hidden black over its blocks, so the page itself is grey in
+     * places beside a Solid, blur or no blur. What may come out is told from what may not by a second page: the same decoded px
+     * with the Solids' colour over all they hide, so the two are equal wherever the picture shows and differ only underneath.
+     */
+    private suspend fun jpegPage(parts: ImagingParts, session: SessionId, long: Int, quality: Int, colour: Int, strength: Int): List<String> {
+        val f = long / 2400.0
+        val size = IntSize(long, (1600 * f).toInt())
+        // An upright Solid too, its edges in the middle of the encoder's 8 px blocks, one area of each effect across its corner.
+        fun off(v: Double) = floor(v * f / 8) * 8
+        val box = RectD(off(120.0) + 3, off(1150.0) + 5, off(560.0) + 4, off(1450.0) + 3)
+        val upright = Cover(20, CoverKind.BAR, Vec2(box.centerX, box.centerY), box.width / 2, box.height / 2, 0.0, emptyList(), CoverEffect.Solid(colour))
+        val across = listOf(CoverEffect.Gaussian(1), CoverEffect.Pixelate(1), CoverEffect.Frosted(1)).mapIndexed { i, e ->
+            Cover(21L + i, CoverKind.BAR, Vec2(box.right, box.top), 150 * f, 150 * f, 0.0, emptyList(), e)
+        }
+        val covers = solidsAndBlurs(colour).map { it.copy(centre = it.centre * f, halfWidth = it.halfWidth * f, halfHeight = it.halfHeight * f) } + upright + across
+        val solids = covers.filter { it.effect is CoverEffect.Solid }
+        val drawn = picture(size.width, size.height) { c, p ->
+            c.drawColor(Color.WHITE)
+            p.color = Color.BLACK
+            for (s in solids) {
+                val k = 1 - 0.7 / minOf(s.halfWidth, s.halfHeight)
+                c.drawPath(pathOf(s.copy(halfWidth = s.halfWidth * k, halfHeight = s.halfHeight * k)), p)
+            }
+        }
+        val bytes = java.io.ByteArrayOutputStream().also { drawn.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+        drawn.recycle()
+        val name = "page-$long-q$quality"
+        val ref = (T04.openBytes(parts, session, "$name.jpg", bytes, "image/jpeg") as OpenResult.Opened).ref
+        val shown = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inMutable = true })
+        val c = Canvas(shown)
+        for (s in solids) c.drawPath(pathOf(s), Paint().apply { color = colour })
+        c.setBitmap(null)
+        val doc = EditDoc.unedited(ref).copy(covers = covers)
+        val besideAny = beside(doc.copy(covers = solids + Cover(99, CoverKind.BAR, Vec2(size.width / 2.0, size.height / 2.0), size.width / 2.0, size.height / 2.0, 0.0, emptyList(), CoverEffect.Gaussian(1))), 0.0)
+        var darkest = 255
+        val row = IntArray(size.width)
+        for (y in 0 until size.height) {
+            shown.getPixels(row, 0, size.width, 0, y, size.width, 1)
+            for (x in row.indices) if (besideAny(x, y)) darkest = minOf(darkest, channels(row[x]).min())
+        }
+        val clean = open(parts, session, "$name-clean.png", shown)
+        val side = if (long == 4000) 2000 else 2048 // 2000: the only size here at which the preview is the decoder's own half
+        val p = parts.imaging.loadPreview(ref, side)
+        val base = CoverTiles.baseOf(ref, p)!!
+        p.release()
+        TestReport.line(
+            "BL7 $name: ${size.width}x${size.height}, preview decoded at 1/${ReductionPlan.plan(size, ref.format, minOf(1.0, side.toDouble() / long)).sampleSize}, " +
+                "base ${base.pyramid.levels[0].width}x${base.pyramid.levels[0].height}, reduced by ${base.toSource.sx}; the page's own darkest beside a Solid $darkest",
+        )
+        val wrong = ArrayList<String>()
+        val k = if (long == 900) 1.0 else 0.5
+        for (effect in listOf(CoverEffect.Frosted::class, CoverEffect.Pixelate::class, CoverEffect.Gaussian::class)) {
+            val one = doc.copy(covers = covers.filter { it.effect is CoverEffect.Solid || effect.isInstance(it.effect) }.map { at(it, strength) })
+            val same = one.copy(source = clean)
+            val what = "$name, ${effect.simpleName} $strength"
+            val a = screen(T04.parts(), one, k, side)
+            val b = screen(T04.parts(), same, k, side)
+            wrong += listOfNotNull(leakAgainst("$what, paint", one, colour, a, b, k, exact = long != 4000))
+            val rect = RectD(0.0, 0.0, size.width.toDouble(), size.height.toDouble())
+            val ra = T04.parts().imaging.renderRegion(one, ToolFrame.OUTPUT, rect, 1.0)
+            val rb = T04.parts().imaging.renderRegion(same, ToolFrame.OUTPUT, rect, 1.0)
+            wrong += listOfNotNull(leakAgainst("$what, region", one, colour, ra.bitmap, rb.bitmap, 1.0))
+            ra.release()
+            rb.release()
+            val fa = export(T04.parts(), one)
+            val fb = export(T04.parts(), same)
+            wrong += listOfNotNull(leakAgainst("$what, PNG", one, colour, fa, fb, 1.0))
+            for (x in listOf(a, b, fa, fb)) x.recycle()
+        }
+        return wrong
+    }
+
+    /**
+     * As [leak], for a page that is not pure white: each px of [b] against the same px of [clean], where nothing is hidden. [exact]:
+     * both came by the same steps, so they may not differ at all; else (a JPEG halved by its decoder, a PNG by the app) by the 2 levels.
+     */
+    private fun leakAgainst(what: String, doc: EditDoc, colour: Int, b: Bitmap, clean: Bitmap, k: Double, exact: Boolean = true): String? {
+        val inside = beside(doc, 2 / k)
+        val floor = channels(colour)
+        var n = 0
+        var bad = 0
+        var worst = 0
+        var differ = 0
+        var ringing = 0
+        val rowB = IntArray(b.width)
+        val rowC = IntArray(b.width)
+        for (y in 0 until b.height) {
+            b.getPixels(rowB, 0, b.width, 0, y, b.width, 1)
+            clean.getPixels(rowC, 0, b.width, 0, y, b.width, 1)
+            for (x in 0 until b.width) if (inside(((x + 0.5) / k).toInt(), ((y + 0.5) / k).toInt())) {
+                n++
+                if (rowB[x] != rowC[x]) {
+                    differ++
+                    val got = channels(rowB[x])
+                    val may = channels(rowC[x])
+                    val under = (0..3).maxOf { may[it] - got[it] }
+                    if (under > 2) bad++
+                    worst = max(worst, under)
+                }
+                val c = channels(rowC[x])
+                if ((0..3).any { floor[it] - c[it] > 2 }) ringing++
+            }
+        }
+        val line = "BL7 beside a Solid, $what: $bad of $n px darker than with nothing hidden, the worst by $worst; $differ differ; $ringing below the colour by the page's ringing"
+        TestReport.line(line)
+        return if (n > 5_000 && bad == 0 && (differ == 0 || !exact)) null else line
     }
 
     @Test
