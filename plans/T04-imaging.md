@@ -283,6 +283,26 @@ can be ringing alone, are printed too, not asserted.
 - Strengths 1, 50 and 100 of each effect on the PNG page; 100 on the JPEGs (1 and 50 there too in the first run; then left out for the gate's time).
 - The fault (no Solid in any base) is planted in a scratch copy of the tree under `.tmp/T04/`: every new row must fail.
 
+### Version 1.6, M13.4 second follow-up: large JPEGs, colour, both directions
+
+Ordered 2026-12-23. A measurement with no verdict; tests and this plan only. `SolidLeakLargeJpegTest` (opt-in):
+
+- The page: a JPEG (quality 92) with two upright Solids whose edges lie off the 8 and the 16 px grid, a turned bar and a freehand loop, each
+  over the hidden colour to 0.7 px inside its edge, and an area across an edge or corner of each. Hidden red or blue under a grey Solid on
+  mid grey, white under a black one on mid grey, black under a light one on white.
+- Against **seen**: the page's own decoded px with the Solids' colour over what they hide, as a PNG. A difference is more than the
+  visible px carry; where the decoder reduces the JPEG, also the difference between its reduction and the app's halving.
+- Against **never**: a JPEG of the bare page. Same decode, so a difference is the whole trace of the hidden thing, the file's own included.
+- **The floor**: the page's px outside the Solids, no area on it, against the bare page.
+- **The painted base**: the same two comparisons on the reduced copy every tile is made from, before an effect averages anything away.
+- Looked at: px in an area, more than 2 px of the result from a Solid's edge and 2 inside the area's own edge (whose soft px show the page itself).
+- `GROW` at 2, 0 and 4 in the scratch copy `.tmp/T04/v165/tree`; scripts and logs in `.tmp/T04/v166`.
+
+To run it: `node scripts/check-task.mjs T04 --device --on phone3 --class com.highsierralabs.photobench.imaging.SolidLeakLargeJpegTest --arg pb.leak=1`
+(3072 x 4080, four hidden colours, Gaussian 100 and Pixelate 50, paint and export: 46 s on the device, 57 s in all). Further `--arg pb.leak.<name>=<value>`, lists joined by `_`: `page=6144x8160`, `hidden=red_white_black_blue`,
+`effects=g100_p50_f1` (g, p, f and a strength), `paths=paint_export_region` or `none`, `side=2040` (the preview `paint` gets),
+`base=2048_2040_1020` (previews the base is made from), `against=seen_never`, `export=jpeg` (else PNG), `turned=1` (stored sideways), `floor=0`.
+
 ## 6. Validation and acceptance
 
 Commands (each Gradle call preceded in the same shell call by `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
@@ -614,7 +634,194 @@ Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve re
   - Time added to the case: 83 s on `phone3` (strengths 26, JPEG pages 57).
   - Final: `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 66/66 passed", "imaging: device 17/17 passed", "CHECK PASS T04" (189 s).
 
+- [x] **M13.4 second follow-up: large JPEGs, colour, both directions, 2026-12-23, 21:32 to 22:19**, role `phone3`. A measurement; nothing under `imaging/src/main` changed; repairs: none.
+  - The decoder's reduction, printed: 3072 x 4080 is decoded **whole** (1/1) on every path, not reduced: it is under 4,096 px and the preview is asked for at 2,048. 3072 x 4096 and 6144 x 8160 get 1/2, 6144 x 8192 gets 1/4. 1/4 and 1/8 on 6144 x 8160 were reached by asking `paint` for a 2,040 and a 1,020 px preview, which the app never does; 1/8 in the app needs a side of 16,384 px (not run). All files 4:2:0 (sampling factors 22 11 11).
+  - **As built (growth 2), the largest difference beside a Solid in any area, against either page, any channel, either direction: 1 level.** At 3072 x 4080 and at 6144 x 8160 (1/2, 1/4, 1/8) every row equals the "seen" page exactly. At 3072 x 4096 two pairs of rows differ from it by 1 level (Gaussian 100, red and blue, 204 px in paint, 865 in the export, up to 38 px from the edge).
+  - **The painted base** says more: at 4096, 952 px (red) and 568 (blue) of 786,432 differ from "seen" by at most 2 levels, up to 21 px from the edge, and by at most 5 from "never"; 0 at growth 4. At 8160 and 8192: 0 against both, all four colours.
+  - **Growth 0**: the base at 4096 is up to 7 levels (red) and 9 (blue) from "seen", up to 5 at 8160 and 8192; the areas still by 1 level at most, over more px (up to 50,479 in an export). **Growth 4**: 0 in every row, against "never" too.
+  - The planted fault (no Solid in any base): red at 3072 x 4080 up 93 / down 157, white under black up 251, red at 6144 x 8160 up 93 / down 157 against "seen": the measurement sees a leak, in both directions.
+  - Decode of a cell: px that differ (of them by more than 2 levels); the largest up and down in R/G/B; the farthest from a Solid's edge, source px. "seen, 2" = against seen, growth 2.
+
+    | Page | Hidden | Px outside the Solids that differ, of within 40 px (by more than 2) | Up R/G/B | Down R/G/B | Farthest, px (by more than 2) | Worst within 2 / 4 / 8 / 16 px / beyond |
+    |---|---|---|---|---|---|---|
+    | 3072x4080 | red | 118466 of 597422 (66516) | 92/11/12 | 14/88/95 | 20.6 (19.3) | 95 / 18 / 14 / 12 / 7 |
+    | 3072x4080 | white | 35556 of 597422 (10649) | 96/96/96 | 11/11/11 | 9.6 (9.5) | 96 / 10 / 9 / 6 / 0 |
+    | 3072x4080 | black | 28838 of 597422 (8435) | 0/0/0 | 196/196/196 | 9.7 (9.2) | 196 / 10 / 10 / 7 / 0 |
+    | 3072x4080 | blue | 113100 of 597422 (64194) | 13/10/103 | 94/95/17 | 20.6 (19.3) | 103 / 18 / 17 / 14 / 9 |
+    | 3072x4096 | red | 120109 of 599095 (66437) | 86/12/15 | 16/85/88 | 20.6 (19.8) | 88 / 15 / 14 / 11 / 7 |
+    | 3072x4096 | white | 35342 of 599095 (10479) | 97/97/97 | 11/11/11 | 9.6 (9.4) | 97 / 10 / 9 / 6 / 0 |
+    | 3072x4096 | black | 26663 of 599095 (8215) | 0/0/0 | 197/197/197 | 9.7 (9.6) | 197 / 11 / 9 / 5 / 0 |
+    | 3072x4096 | blue | 114001 of 599095 (66343) | 14/11/107 | 94/97/22 | 20.6 (19.8) | 107 / 22 / 16 / 14 / 9 |
+    | 6144x8160 | red | 231845 of 1168492 (130987) | 96/11/15 | 16/87/86 | 21.0 (20.2) | 96 / 16 / 15 / 12 / 8 |
+    | 6144x8160 | white | 71083 of 1168492 (21276) | 98/98/98 | 12/12/12 | 9.6 (9.6) | 98 / 11 / 11 / 6 / 0 |
+    | 6144x8160 | black | 60534 of 1168492 (16786) | 0/0/0 | 195/195/195 | 9.6 (9.6) | 195 / 13 / 11 / 8 / 0 |
+    | 6144x8160 | blue | 224507 of 1168492 (128924) | 12/11/120 | 96/96/19 | 21.0 (20.2) | 120 / 18 / 19 / 14 / 11 |
+    | 6144x8192 | red | 233780 of 1170865 (129490) | 95/9/14 | 15/90/92 | 21.2 (20.6) | 95 / 15 / 14 / 12 / 8 |
+    | 6144x8192 | white | 71346 of 1170865 (21342) | 99/99/99 | 12/12/12 | 9.7 (9.6) | 99 / 12 / 10 / 5 / 0 |
+    | 6144x8192 | black | 55154 of 1170865 (16865) | 0/0/0 | 204/204/204 | 9.6 (9.6) | 204 / 12 / 11 / 7 / 0 |
+    | 6144x8192 | blue | 224876 of 1170865 (130174) | 13/12/109 | 98/106/18 | 21.2 (20.6) | 109 / 18 / 16 / 13 / 11 |
+
+    | Page | Hidden | Way | Px looked at | seen, 2 | seen, 0 | seen, 4 | never, 2 | never, 0 | never, 4 |
+    |---|---|---|---|---|---|---|---|---|---|
+    | 3072x4080 | red | base 1/1 | 783360 | 0 | 0 | 0 | 1043 (16); +2/1/2 -3/2/3; 21 | 6670 (705); +9/2/6 -6/5/9; 21 | 0 |
+    | 3072x4080 | white | base 1/1 | 783360 | 0 | 3; +1/1/1 -0/0/0; 3 | 0 | 0 | 929; +0/0/0 -2/2/2; 8 | 0 |
+    | 3072x4080 | black | base 1/1 | 783360 | 0 | 0 | 0 | 0 | 1535 (10); +0/0/0 -3/3/3; 8 | 0 |
+    | 3072x4080 | blue | base 1/1 | 783360 | 0 | 0 | 0 | 657 (17); +2/0/3 -2/2/3; 21 | 6596 (701); +3/1/12 -4/3/7; 21 | 0 |
+    | 3072x4096 | red | base 1/2 | 786432 | 952; +2/2/2 -1/1/1; 21 | 5865 (137); +3/4/4 -7/1/3; 21 | 0 | 481 (41); +3/1/5 -3/2/4; 19 | 4755 (1056); +7/3/8 -7/4/8; 19 | 0 |
+    | 3072x4096 | white | base 1/2 | 786432 | 0 | 439; +1/1/1 -0/0/0; 8 | 0 | 0 | 464; +0/0/0 -1/1/1; 8 | 0 |
+    | 3072x4096 | black | base 1/2 | 786432 | 0 | 1343; +2/2/2 -0/0/0; 8 | 0 | 0 | 619; +0/0/0 -1/1/1; 8 | 0 |
+    | 3072x4096 | blue | base 1/2 | 786432 | 568; +1/1/2 -1/1/1; 21 | 5698 (173); +3/2/4 -2/1/9; 21 | 0 | 236 (43); +2/1/4 -2/2/4; 19 | 4469 (998); +5/3/8 -5/3/9; 19 | 0 |
+    | 6144x8160 | red | base 1/2 | 783360 | 0 | 2616 (3); +1/2/2 -3/0/1; 24 | 0 | 0 | 1517 (4); +1/0/1 -2/2/3; 16 | 0 |
+    | 6144x8160 | red | base 1/4 | 783360 | 0 | 3212 (3); +2/2/3 -3/0/1; 24 | 0 | 0 | 898; +1/1/2 -2/1/2; 16 | 0 |
+    | 6144x8160 | red | base 1/8 | 783360 | 0 | 3242 (6); +2/3/3 -3/0/1; 24 | 0 | 0 | 297; +1/1/2 -1/1/2; 15 | 0 |
+    | 6144x8160 | blue | base 1/2 | 783360 | 0 | 2982 (9); +1/1/1 -1/1/4; 24 | 0 | 0 | 1497 (9); +1/0/2 -2/2/3; 16 | 0 |
+    | 6144x8160 | blue | base 1/4 | 783360 | 0 | 3665 (7); +2/2/2 -0/0/4; 24 | 0 | 0 | 853 (1); +1/1/2 -1/1/3; 15 | 0 |
+    | 6144x8160 | blue | base 1/8 | 783360 | 0 | 3687 (13); +2/2/3 -0/0/4; 24 | 0 | 0 | 264; +1/1/2 -1/1/2; 15 | 0 |
+    | 6144x8192 | red | base 1/4 | 786432 | 0 | 3202 (2); +2/2/2 -3/0/1; 26 | 0 | 0 | 892; +1/1/2 -2/1/2; 16 | 0 |
+    | 6144x8192 | blue | base 1/4 | 786432 | 0 | 3668 (5); +2/2/2 -0/0/5; 26 | 0 | 0 | 869 (2); +1/1/2 -2/1/3; 16 | 0 |
+    | 3072x4080 | red | g100 export | 878190 | 0 | 0 | 0 | 6646; +0/0/1 -1/0/0; 284 | 10276; +0/0/0 -0/1/0; 179 | 0 |
+    | 3072x4080 | red | f100 export | 878190 | 0 | 0 | 0 | 16658; +0/0/1 -0/0/0; 284 | 6996; +0/0/0 -1/1/1; 316 | 0 |
+    | 3072x4080 | red | p100 export | 878190 | 0 | 0 | 0 | 9555; +0/0/0 -1/0/0; 249 | 1980; +0/0/0 -1/0/0; 56 | 0 |
+    | 3072x4080 | red | g100 paint | 215827 | 0 | 0 | 0 | 1645; +0/0/1 -1/0/0; 282 | 2538; +0/0/0 -0/1/0; 178 | 0 |
+    | 3072x4080 | red | f100 paint | 215827 | 0 | 0 | 0 | 4099; +0/0/1 -0/0/0; 282 | 1685; +0/0/0 -1/1/1; 315 | 0 |
+    | 3072x4080 | red | p100 paint | 215827 | 0 | 0 | 0 | 2337; +0/0/0 -1/0/0; 248 | 459; +0/0/0 -1/0/0; 54 | 0 |
+    | 3072x4080 | red | g100 region | 240828 | 0 | 0 | 0 | 387; +0/0/0 -1/0/0; 233 | 0 | 0 |
+    | 3072x4080 | red | f100 region | 240828 | 0 | 0 | 0 | 0 | 3891; +0/0/0 -1/1/1; 316 | 0 |
+    | 3072x4080 | red | p100 region | 240828 | 0 | 0 | 0 | 9555; +0/0/0 -1/0/0; 249 | 0 | 0 |
+    | 3072x4080 | black | g100 export | 878190 | 0 | 0 | 0 | 0 | 6557; +0/0/0 -1/1/1; 100 | 0 |
+    | 3072x4080 | black | p50 export | 878190 | 0 | 0 | 0 | 0 | 10400; +0/0/0 -1/1/1; 109 | 0 |
+    | 3072x4080 | black | g100 paint | 215827 | 0 | 0 | 0 | 0 | 1527; +0/0/0 -1/1/1; 100 | 0 |
+    | 3072x4080 | black | p50 paint | 215827 | 0 | 0 | 0 | 0 | 2495; +0/0/0 -1/1/1; 107 | 0 |
+    | 3072x4080 | blue | g100 export | 878190 | 0 | 0 | 0 | 391; +0/0/0 -0/0/1; 233 | 33773; +0/0/0 -1/1/0; 274 | 0 |
+    | 3072x4080 | blue | p50 export | 878190 | 0 | 0 | 0 | 0 | 18725; +0/0/0 -1/0/0; 109 | 0 |
+    | 3072x4080 | blue | f100 export | 878190 | 0 | 0 | 0 | 0 | 17603; +0/0/1 -1/1/1; 316 | 0 |
+    | 3072x4080 | blue | p100 export | 878190 | 0 | 0 | 0 | 9555; +0/0/0 -0/0/1; 249 | 11457; +0/0/0 -1/0/1; 245 | 0 |
+    | 3072x4080 | blue | g100 paint | 215827 | 0 | 0 | 0 | 89; +0/0/0 -0/0/1; 233 | 8357; +0/0/0 -1/1/0; 273 | 0 |
+    | 3072x4080 | blue | p50 paint | 215827 | 0 | 0 | 0 | 0 | 4524; +0/0/0 -1/0/0; 108 | 0 |
+    | 3072x4080 | blue | f100 paint | 215827 | 0 | 0 | 0 | 0 | 4287; +0/0/1 -1/1/1; 315 | 0 |
+    | 3072x4080 | blue | p100 paint | 215827 | 0 | 0 | 0 | 2337; +0/0/0 -0/0/1; 248 | 2739; +0/0/0 -1/0/1; 244 | 0 |
+    | 3072x4080 | blue | g100 region | 240828 | 0 | 0 | 0 | 387; +0/0/0 -0/0/1; 233 | 23503; +0/0/0 -1/0/0; 274 | 0 |
+    | 3072x4080 | blue | p50 region | 240828 | 0 | 0 | 0 | 0 | 18725; +0/0/0 -1/0/0; 109 | 0 |
+    | 3072x4080 | blue | f100 region | 240828 | 0 | 0 | 0 | 0 | 14339; +0/0/0 -1/1/1; 316 | 0 |
+    | 3072x4080 | blue | p100 region | 240828 | 0 | 0 | 0 | 9555; +0/0/0 -0/0/1; 249 | 9477; +0/0/0 -1/0/0; 245 | 0 |
+    | 3072x4080 | red | g1 export | 878190 | 0 | 0 | 0 | 697; +0/0/1 -1/0/0; 73 | 2233; +0/0/0 -1/1/1; 75 | 0 |
+    | 3072x4080 | red | f1 export | 878190 | 0 | 0 | 0 | 0 | 32; +0/0/0 -0/1/1; 6 | 0 |
+    | 3072x4080 | red | g1 paint | 215827 | 0 | 0 | 0 | 170; +0/0/1 -1/0/0; 73 | 550; +0/0/0 -1/1/1; 73 | 0 |
+    | 3072x4080 | red | f1 paint | 215827 | 0 | 0 | 0 | 0 | 3; +0/0/0 -0/1/1; 6 | 0 |
+    | 3072x4080 | black | g1 export | 878190 | 0 | 0 | 0 | 0 | 5818; +0/0/0 -1/1/1; 67 | 0 |
+    | 3072x4080 | black | p1 export | 878190 | 0 | 0 | 0 | 0 | 2451; +0/0/0 -1/1/1; 56 | 0 |
+    | 3072x4080 | black | f1 export | 878190 | 0 | 0 | 0 | 0 | 3277; +0/0/0 -1/1/1; 102 | 0 |
+    | 3072x4080 | black | g1 paint | 215827 | 0 | 0 | 0 | 0 | 1305; +0/0/0 -1/1/1; 67 | 0 |
+    | 3072x4080 | black | p1 paint | 215827 | 0 | 0 | 0 | 0 | 553; +0/0/0 -1/1/1; 54 | 0 |
+    | 3072x4080 | black | f1 paint | 215827 | 0 | 0 | 0 | 0 | 797; +0/0/0 -1/1/1; 102 | 0 |
+    | 3072x4080 | blue | g1 export | 878190 | 0 | 0 | 0 | 393; +0/0/0 -0/0/1; 73 | 8082; +0/0/0 -1/1/1; 75 | 0 |
+    | 3072x4080 | blue | p1 export | 878190 | 0 | 0 | 0 | 0 | 26304; +0/0/0 -1/1/0; 56 | 0 |
+    | 3072x4080 | blue | f1 export | 878190 | 0 | 0 | 0 | 0 | 7480; +0/0/0 -1/1/1; 103 | 0 |
+    | 3072x4080 | blue | g1 paint | 215827 | 0 | 0 | 0 | 104; +0/0/0 -0/0/1; 73 | 1854; +0/0/0 -1/1/1; 74 | 0 |
+    | 3072x4080 | blue | p1 paint | 215827 | 0 | 0 | 0 | 0 | 6154; +0/0/0 -1/1/0; 54 | 0 |
+    | 3072x4080 | blue | f1 paint | 215827 | 0 | 0 | 0 | 0 | 1781; +0/0/0 -1/1/1; 104 | 0 |
+    | 3072x4096 | red | g100 export | 884452 | 865; +1/0/0 -0/0/0; 38 | 47333; +0/0/1 -0/0/0; 275 | 0 | 14528; +0/0/1 -0/0/0; 285 | 36993; +0/0/1 -0/0/0; 275 | 0 |
+    | 3072x4096 | red | f1 export | 884452 | 0 | 4463; +1/1/1 -0/0/0; 143 | 0 | 0 | 1151; +0/0/1 -1/0/0; 66 | 0 |
+    | 3072x4096 | red | g100 paint | 215845 | 204; +1/0/0 -0/0/0; 37 | 11627; +0/0/1 -0/0/0; 273 | 0 | 3522; +0/0/1 -0/0/0; 283 | 9090; +0/0/1 -0/0/0; 273 | 0 |
+    | 3072x4096 | red | f1 paint | 215845 | 0 | 1059; +1/1/1 -0/0/0; 141 | 0 | 0 | 290; +0/0/1 -1/0/0; 66 | 0 |
+    | 3072x4096 | black | g100 export | 884452 | 0 | 4293; +1/1/1 -0/0/0; 100 | 0 | 0 | 7361; +0/0/0 -1/1/1; 230 | 0 |
+    | 3072x4096 | black | f1 export | 884452 | 0 | 2021; +1/1/1 -0/0/0; 130 | 0 | 0 | 1691; +0/0/0 -1/1/1; 92 | 0 |
+    | 3072x4096 | black | g100 paint | 215845 | 0 | 1021; +1/1/1 -0/0/0; 99 | 0 | 0 | 1813; +0/0/0 -1/1/1; 229 | 0 |
+    | 3072x4096 | black | f1 paint | 215845 | 0 | 478; +1/1/1 -0/0/0; 130 | 0 | 0 | 416; +0/0/0 -1/1/1; 91 | 0 |
+    | 3072x4096 | blue | g100 export | 884452 | 865; +0/0/1 -0/0/0; 38 | 21291; +0/1/0 -0/0/0; 275 | 0 | 0 | 28229; +0/1/0 -0/1/0; 275 | 0 |
+    | 3072x4096 | blue | p50 export | 884452 | 0 | 0 | 0 | 0 | 4489; +0/0/0 -0/1/0; 101 | 0 |
+    | 3072x4096 | blue | f1 export | 884452 | 0 | 11293; +1/1/1 -0/0/0; 156 | 0 | 0 | 1267; +1/0/0 -0/0/1; 91 | 0 |
+    | 3072x4096 | blue | g100 paint | 215845 | 204; +0/0/1 -0/0/0; 37 | 5292; +0/1/0 -0/0/0; 273 | 0 | 0 | 6986; +0/1/0 -0/1/0; 273 | 0 |
+    | 3072x4096 | blue | p50 paint | 215845 | 0 | 0 | 0 | 0 | 1024; +0/0/0 -0/1/0; 98 | 0 |
+    | 3072x4096 | blue | f1 paint | 215845 | 0 | 2705; +1/1/1 -0/0/0; 157 | 0 | 0 | 302; +1/0/0 -0/0/1; 90 | 0 |
+    | 3072x4096 sideways | red | g100 paint | 215845 | 0 | not run | not run | 3522; +0/0/1 -0/0/0; 283 | not run | not run |
+    | 3072x4096 sideways | red | g100 export | 884452 | 0 | not run | not run | 14528; +0/0/1 -0/0/0; 285 | not run | not run |
+    | 3072x4096 sideways | red | g100 region | 242531 | 0 | not run | not run | 8219; +0/0/1 -0/0/0; 251 | not run | not run |
+    | 6144x8160 | red | f1 export | 3547632 | 0 | 840; +1/1/1 -0/0/0; 168 | 0 | 0 | 0 | 0 |
+    | 6144x8160 | red | f1 paint | 215691 | 0 | 55; +1/1/1 -0/0/0; 166 | 0 | 0 | 0 | 0 |
+    | 6144x8160 | blue | g100 export | 3547632 | 0 | 50479; +1/0/0 -0/0/0; 535 | 0 | 0 | 0 | 0 |
+    | 6144x8160 | blue | f1 export | 3547632 | 0 | 36818; +1/1/1 -0/0/0; 224 | 0 | 0 | 0 | 0 |
+    | 6144x8160 | blue | g100 paint | 215691 | 0 | 3120; +1/0/0 -0/0/0; 533 | 0 | 0 | 0 | 0 |
+    | 6144x8160 | blue | f1 paint | 215691 | 0 | 2179; +1/1/1 -0/0/0; 221 | 0 | 0 | 0 | 0 |
+    | 6144x8160 | red | f1 paint (1/4) | 215691 | 0 | 55; +1/1/1 -0/0/0; 166 | 0 | 0 | 0 | 0 |
+    | 6144x8160 | red | f1 paint (1/8) | 215691 | 0 | 55; +1/1/1 -0/0/0; 166 | 0 | 0 | 0 | 0 |
+
+    Rows with 0 px different, against both pages:
+
+    | Page | Way | Growths | Hidden |
+    |---|---|---|---|
+    | 6144x8160 | base 1/2 | all three growths | white, black |
+    | 6144x8160 | base 1/4 | all three growths | white, black |
+    | 6144x8160 | base 1/8 | all three growths | white, black |
+    | 6144x8192 | base 1/4 | all three growths | white, black |
+    | 3072x4080 | p50 export | all three growths | red, white |
+    | 3072x4080 | p50 paint | all three growths | red, white |
+    | 3072x4080 | p50 region | all three growths | red, white, black |
+    | 3072x4080 | g100 export | all three growths | white |
+    | 3072x4080 | f100 export | all three growths | white, black |
+    | 3072x4080 | p100 export | all three growths | white, black |
+    | 3072x4080 | g100 paint | all three growths | white |
+    | 3072x4080 | f100 paint | all three growths | white, black |
+    | 3072x4080 | p100 paint | all three growths | white, black |
+    | 3072x4080 | g100 region | all three growths | white, black |
+    | 3072x4080 | f100 region | all three growths | white, black |
+    | 3072x4080 | p100 region | all three growths | white, black |
+    | 3072x4080 | p1 export | all three growths | red, white |
+    | 3072x4080 | p1 paint | all three growths | red, white |
+    | 3072x4080 | g1 export | all three growths | white |
+    | 3072x4080 | f1 export | all three growths | white |
+    | 3072x4080 | g1 paint | all three growths | white |
+    | 3072x4080 | f1 paint | all three growths | white |
+    | 3072x4096 | p50 export | all three growths | red, white, black |
+    | 3072x4096 | p50 paint | all three growths | red, white, black |
+    | 3072x4096 | g100 export | all three growths | white |
+    | 3072x4096 | f1 export | all three growths | white |
+    | 3072x4096 | g100 paint | all three growths | white |
+    | 3072x4096 | f1 paint | all three growths | white |
+    | 3072x4096 sideways | p50 paint | not all three growths | red, white, black, blue |
+    | 3072x4096 sideways | f1 paint | not all three growths | red, white, black, blue |
+    | 3072x4096 sideways | p50 export | not all three growths | red, white, black, blue |
+    | 3072x4096 sideways | f1 export | not all three growths | red, white, black, blue |
+    | 3072x4096 sideways | p50 region | not all three growths | red, white, black, blue |
+    | 3072x4096 sideways | f1 region | not all three growths | red, white, black, blue |
+    | 3072x4096 sideways | g100 paint | not all three growths | white, black, blue |
+    | 3072x4096 sideways | g100 export | not all three growths | white, black, blue |
+    | 3072x4096 sideways | g100 region | not all three growths | white, black, blue |
+    | 6144x8160 | g100 export | all three growths | red, white, black |
+    | 6144x8160 | p50 export | all three growths | red, white, black, blue |
+    | 6144x8160 | g100 paint | all three growths | red, white, black |
+    | 6144x8160 | p50 paint | all three growths | red, white, black, blue |
+    | 6144x8160 | f1 export | all three growths | white, black |
+    | 6144x8160 | f1 paint | all three growths | white, black |
+    | 6144x8160 | f100 region | not all three growths | red, white |
+    | 6144x8160 | p100 region | not all three growths | red, white |
+    | 6144x8160 | f100 paint | not all three growths | red, white |
+    | 6144x8160 | p100 paint | not all three growths | red, white |
+    | 6144x8160 | f100 export | not all three growths | red, white |
+    | 6144x8160 | p100 export | not all three growths | red, white |
+    | 6144x8160 | g100 region | not all three growths | blue, black |
+    | 6144x8160 | p50 region | not all three growths | blue, black |
+    | 6144x8160 | f1 region | not all three growths | blue, black |
+    | 6144x8160 sideways | p50 paint | not all three growths | red, white |
+    | 6144x8160 sideways | f1 paint | not all three growths | red, white |
+    | 6144x8160 sideways | p50 region | not all three growths | red, white |
+    | 6144x8160 sideways | f1 region | not all three growths | red, white |
+    | 6144x8160 sideways | p50 export | not all three growths | red, white |
+    | 6144x8160 sideways | f1 export | not all three growths | red, white |
+    | 6144x8160 | p50 paint (1/4) | all three growths | red, white |
+    | 6144x8160 | f1 paint (1/4) | all three growths | white |
+    | 6144x8160 | p50 paint (1/8) | all three growths | red, white |
+    | 6144x8160 | f1 paint (1/8) | all three growths | white |
+
+    218 rows, 1124 comparisons
+
+  - Exports are PNG at every size (3 to 4 s for three at 12 MP, about 9.5 s at 50 MP). Not run: growth 0 and 4 on the sideways pages and on the region, Frosted 100 and Pixelate 100 rows of 6144 x 8160; there Frosted 100 and Pixelate 100 and the sideways page with black or blue hidden; a JPEG export (the argument is there, never used); areas on the 6144 x 8192 page (its base only); a page of 16,384 px.
+  - `CoverPaintTest.leakAgainst` now counts a difference of more than the margin either way and prints both directions. The 4,000 px paint row passes with it: 2 to 4 px differ, none darker, the most lighter by 2. No fault was planted for the lighter side alone. Final: `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 66/66 passed", "imaging: device 17/18 passed" and a QUALIFY line for the opt-in case, "CHECK PASS T04" (190 s; 189 before).
+
 ## 9. Surprises and discoveries
+
+- **A 3072 x 4080 photograph is not reduced by the decoder**: 2048 / 4080 is just over a half, so the sample is 1 and the app does all the halving. The growth is tightest at a long side of exactly 4,096 px (3072 x 4096): there the decoder halves and a base px is 4 source px, so 2 of them are 8, less than the 16 px a colour block covers. At 6144 x 8160 a base px is 8, so 2 are 16. `[O]` for the reductions, `[I]` for the reason. (M13.4 second follow-up)
+- **An area's own anti-aliased edge shows the page under it**: near a Solid that px carries the file's own trace (up to 3 levels). A comparison of areas has to leave it out. `[O]`
 
 - **A small JPEG's blocks do not carry what a Solid hides past the growth** (2026-12-23, M13.4 follow-up). Up to 2,048 px long it is decoded whole and halved by exact means, so a base px clear of the outline is made only of px the page shows beside the Solid. The block's mixing happened in the encoder: it is grey in the page itself (down to 161 of 255 here), there without any blur. Only a decode at a half or less mixes px in the app. `[O]` for the counts, `[I]` for the reason.
 - **M13.4's "before" figures belong to an earlier scene** (the black 3 px inside the edge; 0.7 px since). The same fault on the scene as committed gives slightly more: a file, Frosted, 25,499 / 87,315 / 104,040, worst 223, not 25,253 / 86,870 / 103,052, worst 219. `[O]`
@@ -714,6 +921,7 @@ Made while executing (2026-12-17):
 - 2026-12-23 (M13.4). **Beside white Solids on a white page the leak case asks for exactly white.** Why: a soft edge came to 1 or 2 levels, inside the margin of 2 that the coloured Solids' check has. A mean of equal values is that value, and as built all 18 counts were 0.
 - 2026-12-23 (M13.4 follow-up). **A JPEG page's limit is the same decoded page with the Solids' colour over what they hide, px by px**, not one level for "white". Why: the ringing reaches 161 of 255 beside a Solid; one limit that low would let a leak of 90 levels pass, and pure white would report the page's own grey. The two pages are equal wherever the picture shows, so a difference can only come from underneath. Rows made by the same steps on both must be equal; the 4,000 px paint, halved by the decoder on one side and by the app on the other, has the case's margin of 2.
 - 2026-12-23 (M13.4 follow-up). **JPEG pages at strength 100 only.** Why: 1 and 50 showed the same (0 as built, all failing under the fault) and cost about 90 s more of the gate.
+- 2026-12-23 (M13.4 second follow-up). **Two pages to compare with, and the painted base beside the areas.** Why: the PNG page alone mixes a leak with the difference between two ways of halving, the bare JPEG alone mixes it with the file's own trace; and a strong effect averages a base px's few levels to under one. Against both, and before the averaging, each can be told.
 
 ## 11. Contract change requests
 
@@ -758,5 +966,7 @@ Fixes before review (2026-12-17): F-1 done (Progress). Not verified: the edited-
 **Version 1.6, M13.4 (2026-12-23).** Done: every tile is made from a copy of the base with the document's Solids painted in, so a blur beside a Solid spreads the Solid's colour and nothing it hides. Not verified: the phone (above all the frames of a Solid dragged beside blurs); a JPEG or HEIC source in the leak case (its pages are PNGs, alone and in a join); the installed app and the tool's own screen; Android 10 and the tablet. Unchanged and outside this: the Solid's own outline is anti-aliased, so the one output pixel on it is a blend with the picture.
 
 **Version 1.6, M13.4 follow-up (2026-12-23).** The leak case now covers strengths 1, 50 and 100 and JPEG pages of 900 to 4,000 px at quality 92 and 50; no row leaks. Not verified: a real photograph; hidden colour (the hidden patch is black, so the encoder's coarser colour blocks are not tried); a JPEG over 4,096 px, where the export's and the region's own base is decoded reduced too (only paint was tried on such a decode, at 1/2, not 1/4 or 1/8); a join of JPEGs; HEIC and WebP; a JPEG stored on its side; the phone.
+
+**Version 1.6, M13.4 second follow-up (2026-12-23).** Measured: on JPEGs of 3072 x 4080, 3072 x 4096 and 6144 x 8160 with red, blue, white or black hidden, nothing beside a Solid is more than 1 level from the page with nothing hidden, in either direction, where the file's own px beside the Solid are up to 11 levels off at 4 to 8 px (black, white) and 19 (colour). Growth 2 is not quite enough to make the 4,096 px page's base equal (2 levels at most); 4 is, everywhere tried. Whether those 2 levels are hidden colour or the two ways of halving is not separated; in the areas, where blue differs from "seen" by 1 level it equals the bare page exactly, so there it is not the hidden colour. At 6144 x 8160 every area row equals the bare page exactly even at growth 0. Not verified: a real photograph (these pages are flat, so nothing masks or adds to a trace); a page of 16,384 px (1/8 on the app's own path); other qualities than 92; 4:4:4 files; HEIC; the phone's decoder; a join of large JPEGs.
 
 Retrospective: building the measurement into the real export first paid off: the first full run showed the encoder's buffer, which the prototype could not have shown (its 37 MP case peaks in the draw). Planting the faults together was quick and every message was specific; one fault (source kept through the encode) was invisible to the planned peak bound, which is why the encode-time check exists.

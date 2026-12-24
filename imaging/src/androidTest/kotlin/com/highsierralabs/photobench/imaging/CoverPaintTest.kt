@@ -596,6 +596,7 @@ class CoverPaintTest {
         var n = 0
         var bad = 0
         var worst = 0
+        var lighter = 0
         var differ = 0
         var ringing = 0
         val rowB = IntArray(b.width)
@@ -609,15 +610,18 @@ class CoverPaintTest {
                     differ++
                     val got = channels(rowB[x])
                     val may = channels(rowC[x])
+                    // Either way: under a dark Solid the hidden thing may be the lighter one.
                     val under = (0..3).maxOf { may[it] - got[it] }
-                    if (under > 2) bad++
+                    val over = (0..3).maxOf { got[it] - may[it] }
+                    if (max(under, over) > 2) bad++
                     worst = max(worst, under)
+                    lighter = max(lighter, over)
                 }
                 val c = channels(rowC[x])
                 if ((0..3).any { floor[it] - c[it] > 2 }) ringing++
             }
         }
-        val line = "BL7 beside a Solid, $what: $bad of $n px darker than with nothing hidden, the worst by $worst; $differ differ; $ringing below the colour by the page's ringing"
+        val line = "BL7 beside a Solid, $what: $bad of $n px off from with nothing hidden, the worst darker by $worst, lighter by $lighter; $differ differ; $ringing below the colour by the page's ringing"
         TestReport.line(line)
         return if (n > 5_000 && bad == 0 && (differ == 0 || !exact)) null else line
     }
