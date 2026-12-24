@@ -8,7 +8,7 @@
     <string name="home_open_gallery">Open gallery</string>
     <string name="home_open_gallery_sub">The pictures in a folder you choose</string>
     <string name="home_open_one">Edit a picture</string>
-    <string name="home_open_one_sub">Crop, turn, straighten, resize, mark up</string>
+    <string name="home_open_one_sub">Crop, turn, straighten, mark up, blur, resize</string>
     <string name="home_open_several">Join pictures</string>
     <string name="home_open_several_sub">Two to nine, in a row, column or grid</string>
     <string name="home_remove_metadata">Remove metadata</string>
