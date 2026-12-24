@@ -21,7 +21,7 @@ reads:
   - plans/T01-geometry.md
   - plans/T04-imaging.md
   - plans/T06-markup.md
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # T05: The editor screen
@@ -263,6 +263,15 @@ emulator is not up, so the tablet is not verified):
 - Screenshots of the host with four tools, both orientations, both font scales, opened and described.
 - If the row as it is fails: change `ToolRail` only, leaving it as it is wherever its natural width fits.
 
+### Version 1.6, M14.2: Undo with areas, through the real holder (a JVM check only)
+
+Written 2026-12-24 00:27 before any code; 30 minutes at most; no emulator; `src/main` unchanged. A planted fault in
+`EditorStateHolder.commit` (an added area written into the step Undo returns to) passed every case the run had: no
+test of this module named `covers`. New JVM class `AreaHistoryTest` over the real `EditorStateHolder`: an added area
+is one step, undone and redone; a second area, a move and a restyle undone in order; area, mark and turn leave each
+other alone; Reset leaves no area and Undo brings them back; a commit that changes nothing adds no step. Seen to fail
+on that plant (`.tmp/RUN/v16/ft/plant.mjs 8`, in the scratch copy only).
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T05` exits 0 (compile and JVM tests).
@@ -486,6 +495,15 @@ Failed repairs: none.
 - Failed repairs: none.
 - Not verified: the tablet (its emulator was not up); TalkBack; a real finger; the real Markup and Blur tools in the row
   (T10 wires them; the Blur icon here is the freehand one, which does not change widths); Android 10.
+
+### Version 1.6, M14.2: Undo with areas (2026-12-24, no emulator)
+
+- [x] `AreaHistoryTest` (5 JVM cases). The product holds on each: `check-task T05` JVM 81/81 (was 76), `CHECK PASS`.
+- [x] Seen to fail, in the scratch copy with plant 8: `CHECK FAIL`, JVM 77/81. `anAddedAreaIsOneStep...`: `adding an
+  area is one step expected:<2> but was:<1>`; the second-area and the area, mark and turn cases: `one step a commit
+  expected:<5> but was:<3>`; `resetLeavesNoArea...`: the `canReset` assertion after two areas. The no-change case
+  passed, as it should. Restored: the copy passes 81/81.
+- Failed repairs: none. Not verified: no device run (no product or device case changed).
 
 ## 9. Surprises and discoveries
 
