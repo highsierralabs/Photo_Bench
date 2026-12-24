@@ -1017,7 +1017,7 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   picture has black that is not under the Solid (a strip above it, y 200 to 248, 102 px from
   the patch; a wedge under its lower left corner, about 60 px wide and 60 tall, hard against
   the bottom of the margin) and, in that strip above, green and light blue (each read from the
-  original's own pixels at 21:06, after the orchestrator had first written them from the
+  original's own pixels at 21:05, after the orchestrator had first written them from the
   stranger's contact sheet). At 99 all
   three effects reach that far, so a build with no leak still darkens the margin there. Over
   the whole margin beside the Solid, in seven row bands from its top to its bottom, pixels off
