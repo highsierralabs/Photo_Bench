@@ -22,7 +22,7 @@ reads:
   - plans/T08-save.md
   - plans/T09-clean.md
   - .tmp/proto/app/src/androidTest/kotlin/com/highsierralabs/photobench/proto/BenchTest.kt
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # T04: Imaging: decode, paint, export, save
@@ -69,7 +69,7 @@ Implementations of T00 §4.4, plus a factory. What later plans may rely on:
   - `openInput(ref)`: the stored copy, unchanged, as an `InputStream` (not on the main thread; the caller closes it). T09 reads the original's bytes through it.
   - `source(ref): PictureSource` and `PictureSource.prepare(scale, purpose): PreparedPicture` (T00 §4.4.2): for `SourceRef.File`, a prepared picture decoded by the reduction chain for that scale; for `SourceRef.Join`, one that draws each `CellPlacement` from its cell's file, one cell at a time (M5). `PreparedPicture.draw(canvas, sourceToCanvas)` draws under the matrix with no allocation; `release()` frees its bitmaps.
   - `loadPreview(source, maxLongSide): Preview`: a `PreparedPicture` for the screen whose bitmap has the gain map dropped and mip maps on (`setHasMipMap(true)`, so a zoomed-out hardware draw does not alias); `sourceSize` is the upright full-resolution size; its internal source-to-bitmap map is applied inside `draw`.
-  - `paint(canvas, doc, preview, frame, frameToCanvas)`: the document painter (D-01), one call for both frames. The source-to-canvas matrix is `doc.sourceToOutput() then frameToCanvas` for `ToolFrame.OUTPUT`, clipped to the output rectangle, and `doc.geometry.sourceToTurned(doc.sourceSize) then frameToCanvas` for `ToolFrame.TURNED`, unclipped (the whole straightened picture); the preview is drawn under it, then `markPainter.draw(canvas, doc.marks, sourceToCanvas)` with the same matrix, in both frames. No I/O, no decode, no bitmap allocation; one scratch `Matrix` per thread.
+  - `paint(canvas, doc, preview, frame, frameToCanvas)`: the document painter (D-01), one call for both frames. The source-to-canvas matrix is `doc.sourceToOutput() then frameToCanvas` for `ToolFrame.OUTPUT`, clipped to the output rectangle, and `doc.geometry.sourceToTurned(doc.sourceSize) then frameToCanvas` for `ToolFrame.5.4`, unclipped (the whole straightened picture); the preview is drawn under it, then `markPainter.draw(canvas, doc.marks, sourceToCanvas)` with the same matrix, in both frames. No I/O, no decode, no bitmap allocation; one scratch `Matrix` per thread.
   - `plan(doc): OutputPlan(size, uncapped, capped)`: pure, any thread, the export's own sizes: `uncapped = doc.outputPixelSize()`, `size = Limits.capToPixels(uncapped)`, `capped = size != uncapped`. For a `SourceRef.Join` whose `layout.capped`, `uncapped` is the layout's own `natural` size carried through the document's geometry and scale (the turned frame's output scaled per axis by natural / canvas, exactly `layout.natural` for an unedited join) and `capped` is true, so the save sheet's notice shows the same two numbers as the join screen (F-1, 2026-12-17; it was the size divided by `layout.scale`, which ignores that the cap keeps gap and border).
   - `export(doc, request, onProgress)`: full resolution from the original through `source(doc.source).prepare(scale, Purpose.EXPORT)` with the same draw calls as `paint` in the `OUTPUT` frame, at `plan(doc).size`, JPEG flattened on white, the output bitmap in the source's colour space, encoded into a file in the export cache (`cacheDir/export/`), then `stripper.strip(encoded, stripped, StripPolicy.EXPORT)` as the last step (D-05; the unstripped file deleted; `Refused` becomes `Failed`). `ExportRequest.Quality(format, quality)` gives `Encoded(EncodedFile(stripped, format, size, quality))`; `JpegTarget(maxBytes)` runs the size search of M6, whose `Encoded` is the very stripped encode it measured (D-06), or gives `Unreachable(floorBytes, offer)` with the offer's own `Encoded` at `DOWNSCALE_OFFER_QUALITY` (null when no downscale of 16 px or more fits); `PngTarget(maxBytes)` gives the full-size PNG when it fits, else the downscaled PNG that fits (M6), else `Unreachable(floorBytes, null)`. `onProgress(ExportProgress(phase, fraction, step, of, lastQuality, lastBytes))` from any thread. Held results are the caller's to `delete()`.
   - `loadPixels(ref, maxLongSide): Pixels` (upright, reduced by the reduction chain with a filtered last step) and `loadRegionPixels(ref, uprightRect): Pixels` (full resolution, by `BitmapRegionDecoder` on the stored rectangle that the orientation maps the upright one to, in the heavy lane only when the region is over 16 MP), for T07's empty-space detection.
@@ -319,6 +319,23 @@ off the page with nothing hidden, 4 leaves nothing. Decided by the orchestrator:
 
 To run the release set: `node scripts/check-task.mjs T04 --device --on phone3 --class com.highsierralabs.photobench.imaging.SolidLeakLargeJpegTest --arg pb.leak=1`.
 The arguments are the second follow-up's, with `page` now a list too; `--arg pb.leak.turned=1 --arg pb.leak.page=3072x4096` is the sideways page.
+
+### Version 1.6, M13.6: three gaps the planted-fault pass found
+
+Ordered 2026-12-24. Rows in two existing cases of `CoverPaintTest` and this plan only; nothing under `imaging/src/main`, no
+new method or class. An outside agent planted faults in a copy; three passed every case: (1) a freehand area filled by the
+even-odd rule, (6b) the map from source to base ignoring a stored orientation, (6c) the Solids taken through the document's
+flip and turns before that map, with the wrong map in the store's key.
+
+- `coveredMeansCovered`: a FREEHAND loop drawn round twice, the second turn inside the first and the same way round, so its middle
+  is wound twice. As a Solid on noise: every px of the middle is the colour by `paint`, `renderRegion` and in the PNG. As a
+  Gaussian on the see-through stripes: the same measure as the square there, by PNG, region and screen. The probed points are asked of
+  `CoverGeometry.contains` in the case, and of a winding count of their own in a JVM check in the scratch copy first.
+- `nothingFromUnderASolidComesOutBesideIt`: a 1,200 x 800 white page, black under one white Solid, an area of each effect across the Solid's
+  corner; stored with EXIF orientation 6, 5 and 2 (PNG with an eXIf chunk, so the page is exact), and upright under a flip and a
+  quarter turn. Beside the Solid everything must be exactly white, which is that page with nothing hidden. The Solid lies where
+  no turned or mirrored placement meets it. `beside` and `look` work in the output's frame now; for an unedited document that is the source's.
+- Seen to fail: faults 1, 6b and 6c, each planted in the scratch copy `.tmp/T04/v165/tree` brought level with the tree.
 
 ## 6. Validation and acceptance
 
@@ -863,6 +880,22 @@ Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve re
   - **A drag frame beside a Solid**, median ms, M13.4's final / the second follow-up's / now: the blur dragged, Gaussian 1 5.7 / 5.6 / 5.7, Gaussian 50 4.1 / 4.2 / 4.2, Pixelate 1 3.8 / 3.9 / 3.8, Frosted 1 7.4 / 7.2 / 7.0, Frosted 50 6.2 / 6.6 / 6.1; the Solid dragged 12.6 / 13.1 / 13.8, 9.6 / 11.4 / 12.1, 9.9 / 10.8 / 10.7, 15.2 / 14.6 / 14.5, 13.7 / 13.3 / 13.3; four Frosted 1 beside a large Solid 29.6 / 30.3 / 30.0. Within what runs at growth 2 differ by among themselves (M13.4's follow-up had 15.5, 14.6, 11.6, 16.3, 14.3): no measurable change.
   - Final (`final.log`): `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 66/66 passed", "imaging: device 17/18 passed", "QUALIFY skipped: ...SolidLeakLargeJpegTest#nothingFromUnderASolidComesOutBesideItOnLargeJpegs (... run only on request (--arg pb.leak=1))", "CHECK PASS T04" (189 s; 190 before). Afterwards only `SolidPaint.GROW`'s comment was reworded; `check-task T04` without a device passed on it. Lease released.
 
+- [x] **M13.6 Three gaps closed by rows, 2026-12-24, 00:26 to 00:53**, role `phone3`. Repairs: none made. Nothing under `imaging/src/main` changed. Scripts and logs in `.tmp/T04/v168`.
+  - The probed points first, in the JVM (`TwiceProbeTest`, scratch copy only): "54952 px and 280 points: wound twice, contains = true", the turns counted by the angle swept, not by `CoverGeometry`.
+  - `coveredMeansCovered`, 6 rows. As built: Solid, 0 of 54952 px off its colour by paint, region and PNG; Gaussian 50 on the stripes, worst 3 (limit 8) by PNG, region and screen.
+  - `nothingFromUnderASolidComesOutBesideIt`, 4 pages of 9 rows (three effects, three ways): stored with orientation 2, 5 and 6, and flipped and turned. As built: 0 px darker and 0 not white in all 36, 21393 to 86418 px a row.
+  - **Seen to fail**, scratch copy, the outside agent's own replacements, `CoverPaintTest` (4/5 passed, CHECK FAIL each time):
+
+    | Planted | Printed |
+    |---|---|
+    | 1, even-odd (`fault-1.log`) | all 6 new rows: "a loop drawn twice, Solid, paint: 54952 of 54952 px wound twice are not its colour", region and PNG the same; "a loop drawn twice, PNG: the stripes show through their blur, 100 off", region 100, screen 79 |
+    | 6b, stored orientation ignored (`fault-6b.log`) | all 27 rows of orientation 2, 5 and 6: "stored with orientation 6, Frosted, PNG: 21599 of 86417 px darker than its colour, the worst by 220; 27458 not white"; Pixelate 10903, Gaussian 24873. The flipped and turned rows stay at 0 |
+    | 6c, the document's flip and turn applied, in the key (`fault-6c.log`) | all 9 rows of the flipped and turned document: "Frosted, PNG: 21555 of 86418 px darker than its colour, the worst by 220; 27459 not white"; Pixelate 10904, Gaussian 23892. The stored rows stay at 0 |
+
+  - The Solid was first at (880, 200), which is on the page's anti-diagonal; moved to (1020, 300), clear of its seven turned and mirrored places (worked out by `edit3.mjs`), and 6b, 6c and the final check run again: the figures above are the second ones. Fault 1 was not run again: its rows did not change.
+  - The older 189 rows beside a Solid look at the same px as before `beside` moved to the output's frame, with the same verdicts.
+  - Final (`final.log`), on the tree: "imaging: JVM 66/66 passed", "imaging: device 17/18 passed", the release check's QUALIFY line, "CHECK PASS T04", 202 s in all (199 before the Solid was moved; M13.5: 189; the outside agent's unplanted runs: 222 and 205). The turned pages took TURNED s by the case's own clock; the loop rows are not timed apart. The release set was not run.
+
 ## 9. Surprises and discoveries
 
 - **A join whose cells are large JPEGs may need more than 4** `[I]`, not tried: a cell the decoder reduces can bring a colour block of up to 4 base px, and the join's two filtered draws reach up to 1 px further each. By what one file showed it would be a level or two of the hidden colour at most, and only just past the growth. (M13.5)
@@ -973,6 +1006,9 @@ Made while executing (2026-12-17):
 - 2026-12-23 (M13.5). **The release check has no margin on any row.** Why: all 90 are equal at 4, though a JPEG is halved by its decoder and "seen" by the app (these pages are flat beside the Solids); the differences growth 2 leaves are of 1 and 2 levels, so any margin would hide them. "never" is not judged: it carries the file's own trace too.
 - 2026-12-23 (M13.5). **The sideways page is not in the release set.** Why: at growth 2 no area row of it differed, so it holds nothing the upright one does not; 86 s more. It is two arguments away.
 
+- 2026-12-24 (M13.6). **PNG pages with an eXIf chunk, and white Solids.** Why: a lossless white page with nothing hidden is exactly white, so the rows need no second page and no margin; the way from stored to upright is the same code for every format.
+- 2026-12-24 (M13.6). **Four pages, not three.** Why: orientation 2 only mirrors, 5 mirrors and turns, 6 only turns, and each page costs about 1.3 s.
+
 ## 11. Contract change requests
 
 Version 1.6: none. `CoverGeometry`, `CoverScale` and `Limits` gave all that was needed. M13.3 needs no number moved either; two texts elsewhere now say less than is true: the KDoc of `CoverEffect.Frosted` (`Cover.kt`, "each showing the picture a fixed pseudo-random step away": the softened picture) and `architecture.md` §15.2 ("each cell takes the average of a cell a fixed pseudo-random step away") with §5's row for Frosted (add: from a copy softened by 0.75 of that distance).
@@ -1020,5 +1056,7 @@ Fixes before review (2026-12-17): F-1 done (Progress). Not verified: the edited-
 **Version 1.6, M13.4 second follow-up (2026-12-23).** Measured: on JPEGs of 3072 x 4080, 3072 x 4096 and 6144 x 8160 with red, blue, white or black hidden, nothing beside a Solid is more than 1 level from the page with nothing hidden, in either direction, where the file's own px beside the Solid are up to 11 levels off at 4 to 8 px (black, white) and 19 (colour). Growth 2 is not quite enough to make the 4,096 px page's base equal (2 levels at most); 4 is, everywhere tried. Whether those 2 levels are hidden colour or the two ways of halving is not separated; in the areas, where blue differs from "seen" by 1 level it equals the bare page exactly, so there it is not the hidden colour. At 6144 x 8160 every area row equals the bare page exactly even at growth 0. Not verified: a real photograph (these pages are flat, so nothing masks or adds to a trace); a page of 16,384 px (1/8 on the app's own path); other qualities than 92; 4:4:4 files; HEIC; the phone's decoder; a join of large JPEGs.
 
 **Version 1.6, M13.5 (2026-12-23).** Done: the growth is 4 base px, and `SolidLeakLargeJpegTest` is a release check that fails at 2, and with the Solids left out in both directions. Every row run at 4 is exactly equal. Not verified: a join of large JPEGs (see Surprises); a real photograph; other qualities than 92, 4:4:4 files, HEIC; a page of 16,384 px; the phone, its decoder and its frames; the look of the slightly wider rim of the Solid's colour (no still was taken for this change).
+
+**Version 1.6, M13.6 (2026-12-24).** Done: BL-7's cases now fail for an even-odd fill, for a stored orientation ignored and for the document's turns applied where a tile's source is painted. Not verified: orientations 3, 4, 7 and 8; a turned JPEG in these rows (they are PNG); a document of a turned file that is itself turned; the freehand loop inside a tile's source (`SolidPaint`, which `SolidPaintTest` covers with other outlines).
 
 Retrospective: building the measurement into the real export first paid off: the first full run showed the encoder's buffer, which the prototype could not have shown (its 37 MP case peaks in the draw). Planting the faults together was quick and every message was specific; one fault (source kept through the encode) was invisible to the planned peak bound, which is why the encode-time check exists.

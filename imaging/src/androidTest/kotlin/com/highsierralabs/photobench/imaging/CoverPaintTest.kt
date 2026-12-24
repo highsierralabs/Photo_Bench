@@ -12,6 +12,7 @@ import com.highsierralabs.photobench.contracts.OpenResult
 import com.highsierralabs.photobench.contracts.OutputFormat
 import com.highsierralabs.photobench.contracts.SessionId
 import com.highsierralabs.photobench.contracts.ToolFrame
+import com.highsierralabs.photobench.contracts.toMatrix
 import com.highsierralabs.photobench.core.model.Affine
 import com.highsierralabs.photobench.core.model.CellPlacement
 import com.highsierralabs.photobench.core.model.Cover
@@ -30,6 +31,8 @@ import com.highsierralabs.photobench.core.model.Mark
 import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.SourceRef
 import com.highsierralabs.photobench.core.model.Vec2
+import com.highsierralabs.photobench.core.model.fixtures.FabricatedMeta
+import com.highsierralabs.photobench.testing.FixtureFormat
 import com.highsierralabs.photobench.testing.FixtureUris
 import com.highsierralabs.photobench.testing.Fixtures
 import com.highsierralabs.photobench.testing.PixelProbe
@@ -328,6 +331,29 @@ class CoverPaintTest {
                 b.recycle()
             }
 
+            // A loop drawn round twice, the second turn inside the first: its middle is wound twice, and is inside all the same.
+            val wrong = ArrayList<String>()
+            val turns = List(48) { i -> Vec2(kotlin.math.cos(i * Math.PI / 12), kotlin.math.sin(i * Math.PI / 12)) * (if (i < 24) 1.0 else 0.6) }
+            val twice = Cover(1, CoverKind.FREEHAND, Vec2(600.0, 450.0), 260.0, 200.0, 20.0, turns, CoverEffect.Solid(colour))
+            val twiceDoc = EditDoc.unedited(ref).copy(covers = listOf(twice))
+            val toUnit = CoverGeometry.unitToSource(twice).inverse()!!
+            val region = T04.parts().imaging.renderRegion(twiceDoc, ToolFrame.OUTPUT, RectD(0.0, 0.0, 1200.0, 900.0), 1.0)
+            for ((name, b) in listOf("paint" to screen(parts, twiceDoc, 1.0, 2048), "region" to region.bitmap, "PNG" to export(parts, twiceDoc))) {
+                var checked = 0
+                var off = 0
+                for (y in 0 until b.height) for (x in 0 until b.width) {
+                    val p = Vec2(x + 0.5, y + 0.5)
+                    if (toUnit.mapPoint(p).length >= 0.58) continue // the inner turn's sides come to 0.595: 3 px clear of its edge
+                    if (checked++ % 97 == 0) assertTrue("$p is not inside by the model's rule", CoverGeometry.contains(twice, p))
+                    if (b.getPixel(x, y) != colour) off++
+                }
+                val line = "BL7 a loop drawn twice, Solid, $name: $off of $checked px wound twice are not its colour"
+                TestReport.line(line)
+                if (off > 0 || checked < 50_000) wrong += line
+                if (name != "region") b.recycle()
+            }
+            region.release()
+
             // A see-through picture: its blurred stripes are see-through too, and must not lie over the stripes themselves.
             val glass = open(parts, session, "glass.png", picture(800, 600) { c, p ->
                 p.color = Color.argb(200, 0, 0, 0)
@@ -336,18 +362,26 @@ class CoverPaintTest {
             val blurred = EditDoc.unedited(glass).copy(
                 covers = listOf(Cover(1, CoverKind.SQUARE, Vec2(400.0, 300.0), 150.0, 150.0, 0.0, emptyList(), CoverEffect.Gaussian(50))),
             )
+            val twiceBlurred = blurred.copy(covers = listOf(twice.copy(centre = Vec2(400.0, 300.0), halfWidth = 250.0, angle = 0.0, effect = CoverEffect.Gaussian(50))))
+            assertTrue((260 until 540).all { CoverGeometry.contains(twiceBlurred.covers[0], Vec2(it + 0.5, 300.5)) })
+            val twiceRegion = T04.parts().imaging.renderRegion(twiceBlurred, ToolFrame.OUTPUT, RectD(0.0, 0.0, 800.0, 600.0), 1.0)
             // Black at half the stripes' 200 / 255, over nothing, over white, and over the screen's own grey.
             val pictures = listOf(
                 Triple("PNG", export(parts, blurred), Color.argb(100, 0, 0, 0)),
                 Triple("JPEG", export(parts, blurred, OutputFormat.JPEG), Color.rgb(155, 155, 155)),
                 Triple("screen", screen(parts, blurred, 1.0, 2048, Color.rgb(200, 200, 200)), Color.rgb(122, 122, 122)),
+                Triple("a loop drawn twice, PNG", export(parts, twiceBlurred), Color.argb(100, 0, 0, 0)),
+                Triple("a loop drawn twice, region", twiceRegion.bitmap.copy(Bitmap.Config.ARGB_8888, false), Color.argb(100, 0, 0, 0)),
+                Triple("a loop drawn twice, screen", screen(parts, twiceBlurred, 1.0, 2048, Color.rgb(200, 200, 200)), Color.rgb(122, 122, 122)),
             )
+            twiceRegion.release()
             for ((name, b, want) in pictures) {
                 val worst = (260 until 540).maxOf { x -> far(b.getPixel(x, 300), want) }
                 TestReport.line("BL7 see-through picture, $name: worst $worst off %08x".format(want))
-                assertTrue("$name: the stripes show through their blur, $worst off", worst <= 8)
+                if (worst > 8) wrong += "$name: the stripes show through their blur, $worst off"
                 b.recycle()
             }
+            assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
 
             // A wide-gamut picture keeps its colour inside an area.
             val p3 = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
@@ -373,11 +407,12 @@ class CoverPaintTest {
         close()
     }
 
-    /** Source px, a byte each: 1 inside a blurred area, more than [clear] source px from every Solid of [others] too; else 0. */
+    /** Px of [doc]'s output at its full size: whether inside a blurred area and more than [clear] px from every Solid, those of [others] too. */
     private fun beside(doc: EditDoc, clear: Double, others: EditDoc = doc): (Int, Int) -> Boolean {
-        val s = doc.sourceSize
+        val s = doc.outputPixelSize()
         val b = Bitmap.createBitmap(s.width, s.height, Bitmap.Config.ALPHA_8)
         val c = Canvas(b)
+        c.concat(doc.sourceToOutput().toMatrix())
         val p = Paint()
         for (x in doc.covers) if (x.effect is CoverEffect.Graded) c.drawPath(pathOf(x), p)
         p.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
@@ -393,7 +428,7 @@ class CoverPaintTest {
     }
 
     /**
-     * The px of [b] (px of an unedited [doc] from ([left], [top]), [k] to one) that lie in a blurred area more than two px
+     * The px of [b] (px of [doc]'s output from ([left], [top]), [k] to one) that lie in a blurred area more than two px
      * clear of the Solids. On a white page whose only dark parts lie under Solids of [colour], none can be darker in any
      * channel than that colour; and beside white ones none can be anything but white, exactly: a mean of equal values is that
      * value, and a hidden black seen through an edge one reduced px wide comes to a level or two. Returns what is wrong, or null.
@@ -460,7 +495,7 @@ class CoverPaintTest {
             })
             val wrong = ArrayList<String>()
             suspend fun look(what: String, doc: EditDoc, colour: Int) {
-                val s = doc.sourceSize
+                val s = doc.outputPixelSize()
                 for ((name, effect) in listOf("Frosted" to CoverEffect.Frosted::class, "Pixelate" to CoverEffect.Pixelate::class, "Gaussian" to CoverEffect.Gaussian::class)) {
                     val one = doc.copy(covers = doc.covers.filter { it.effect is CoverEffect.Solid || effect.isInstance(it.effect) })
                     screen(T04.parts(), one, 0.5, 2048).let { wrong += listOfNotNull(leak("$what, $name, paint", one, colour, it, 0.5)); it.recycle() }
@@ -492,6 +527,36 @@ class CoverPaintTest {
             look("a join, white Solids", EditDoc.unedited(join).copy(covers = white(both)), Color.WHITE)
 
             val before = android.os.SystemClock.elapsedRealtime()
+            // The Solid's place in the reduced copy: a file stored turned or mirrored, and a document that turns and flips. The Solid
+            // lies off the centre and both diagonals, so that painted anywhere but in its own place it misses the black.
+            val one = Cover(1, CoverKind.BAR, Vec2(1020.0, 300.0), 110.0, 50.0, 12.0, emptyList(), CoverEffect.Solid(Color.WHITE))
+            val page = listOf(one) + listOf(CoverEffect.Gaussian(50), CoverEffect.Pixelate(50), CoverEffect.Frosted(50)).mapIndexed { i, e ->
+                Cover(2L + i, CoverKind.BAR, Vec2(950.0, 400.0), 180.0, 150.0, 0.0, emptyList(), e)
+            }
+            val upright = IntSize(1200, 800)
+            // Upright px to stored px, by EXIF's own definition of each value.
+            val toStored = mapOf(
+                1 to Affine.IDENTITY, 2 to Affine(-1.0, 0.0, 1200.0, 0.0, 1.0, 0.0), 5 to Affine(0.0, 1.0, 0.0, 1.0, 0.0, 0.0), 6 to Affine(0.0, 1.0, 0.0, -1.0, 0.0, 1200.0),
+            )
+            for ((orientation, m) in toStored) {
+                val stored = if (orientation >= 5) upright.swapped() else upright
+                val drawn = picture(stored.width, stored.height) { c, p ->
+                    c.drawColor(Color.WHITE)
+                    c.concat(m.toMatrix())
+                    c.drawPath(pathOf(one.copy(halfWidth = one.halfWidth - 0.7, halfHeight = one.halfHeight - 0.7)), p.apply { color = Color.BLACK })
+                }
+                val png = Fixtures.encode(drawn, FixtureFormat.PNG)
+                drawn.recycle()
+                val bytes = if (orientation == 1) png else Fixtures.withMeta(png, FixtureFormat.PNG, FabricatedMeta.NONE.copy(exif = true, orientation = orientation))
+                val file = (T04.openBytes(parts, session, "stored$orientation.png", bytes, "image/png") as OpenResult.Opened).ref
+                assertEquals("stored with orientation $orientation", upright, file.size)
+                val doc = EditDoc.unedited(file).copy(covers = page)
+                if (orientation > 1) look("stored with orientation $orientation", doc, Color.WHITE)
+                else look("flipped and turned", doc.copy(geometry = Geometry(1, true, 0.0, RectD(0.0, 0.0, 800.0, 1200.0), true)), Color.WHITE)
+            }
+            val placed = android.os.SystemClock.elapsedRealtime()
+            TestReport.line("BL7 beside a Solid: the turned pages took ${(placed - before) / 1000.0} s")
+
             // Every effect at its weakest, middle and strongest.
             for (strength in listOf(1, 50, 100)) {
                 look("a file at $strength", EditDoc.unedited(ref).copy(covers = covers.map { at(it, strength) }), colour)
@@ -499,7 +564,7 @@ class CoverPaintTest {
             }
             val pngs = android.os.SystemClock.elapsedRealtime()
             for (long in listOf(900, 1600, 2400, 4000)) for (quality in listOf(92, 50)) wrong += jpegPage(parts, session, long, quality, colour, 100)
-            TestReport.line("BL7 beside a Solid: the strengths took ${(pngs - before) / 1000.0} s, the JPEG pages ${(android.os.SystemClock.elapsedRealtime() - pngs) / 1000.0} s")
+            TestReport.line("BL7 beside a Solid: the strengths took ${(pngs - placed) / 1000.0} s, the JPEG pages ${(android.os.SystemClock.elapsedRealtime() - pngs) / 1000.0} s")
             assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
         } finally {
             parts.sessions.delete(session)
