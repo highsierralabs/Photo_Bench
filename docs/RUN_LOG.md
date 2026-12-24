@@ -1563,6 +1563,43 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     caution, and this build's rule is that two failed repairs to one behaviour end the
     patching.
   Active so far: 8 h 52 min.
+- 02:39 (the clock read 02:39:44): **the corrected repair reached every check, and the
+  orchestrator narrowed it: its own order was wrong on one point.** T04's clock for the
+  second repair: 02:13 to 02:38.
+  - **What T04 reported** (its runs): with each Solid drawn smooth and then in whole pixels,
+    not antialiased, last, both grown by the reach of the resampling on every path, all 59
+    judged rows equal the page with nothing hidden, px for px, joins included (finding 1:
+    18 of 18 failed before, worst 139, none after; finding 2, PNG: the stripe 72 px / 28
+    levels before, 0 after; 150%: 10,828 / 171, 0 after; straightened: 6,187 / 152, 0
+    after; a join: 4,925 / 114, 0 after). JPEG pages the decoder reduces, printed and not
+    judged: 4 levels 4.46 px outside at 0.5 (107 before). Full device run CHECK PASS, 221 s;
+    the release set 0 of 90; `screenRegionAndFileAgree` untouched and passing. Planted, in a
+    scratch copy: without the whole-pixel pass, or without the growth, the rows fail.
+  - **What T04 flagged, and the orchestrator saw on its stills** (`.tmp/T04/v170/`:
+    `fit-pair.png`, `after-edge.png`): on the screen at fit a Solid is now 4 to 5 screen
+    px larger than its outline on every side, with rounded corners and a stair on slanting
+    edges, because the screen's preview is mip-mapped and the reach allows for that; the
+    file at scale 1 does not grow at all.
+  - **Why that cannot stand.** The screen would show as covered about 10 source px round
+    the edge (more on a larger photograph) that the saved file leaves in sight. For a tool
+    that hides things the screen must never show more hidden than the file holds. The
+    orchestrator's order had said "on every path", the screen named among them: that was the
+    mistake. A fringe of averaged pixels on the screen is shared with nobody; the file is
+    what leaves the phone. BL-6's device case did not catch it (it compares by mean and
+    95th percentile).
+  - **The narrowing, ordered at once** (the same agent; not a third repair of a failed
+    one: the repair passed, and this takes part of it off): both passes stay everywhere, so
+    finding 1's rule holds on every path; **the growth applies only when painting for an
+    export.** The screen and a region draw a Solid at its outline, as before tonight.
+    Finding 2's rows are judged for the saved PNG and printed for paint and region. One new
+    judged row for the direction: a Solid on the screen or in a region reaches no more than
+    1 px past its outline, and the file's is never smaller than theirs. If BL-6's case
+    then fails with its thresholds as they are, T04 stops and reports.
+  What this leaves, to be said in the limits: on the screen and in Preview, the pixel or two
+  beside a Solid on a resampled picture can hold an average that includes what is under its
+  edge; in the saved file it cannot (lossless sources: exact; a JPEG's own pixels beside a
+  covered thing already carry it, whatever an app does); and the file's Solid can be up to
+  about two output px larger than the screen showed. Active so far: 9 h 22 min.
 
 ## Design changes
 
