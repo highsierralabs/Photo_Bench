@@ -847,6 +847,29 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   softened copy; Opus; `phone3`; 60 minutes at most). **T00 M17** (a third phone emulator
   for the gate's device work, since 20 min 31 s is over A11's 20; Sonnet; no emulator; 60
   minutes at most). Active so far: 2 h 19 min.
+- 19:41, T00 M17 reported (19:40 to 19:41, 115 s of work): the gate wants `phone`, `phone2`
+  and `phone3`; each absent extra gets its own QUALIFY line. The orchestrator ran the scripts'
+  tests (85 of 85), read the gate's changed lines, and committed `40a13de`. Not verified by
+  anyone: the gate with three devices; the planned 11 minutes a queue is worked out from
+  times measured on two. Left as it is: the gate still prints "over budget" against §5's 10
+  minutes, not A11's 20.
+- 19:45, the gallery module's device cases run again alone on `phone2`: CHECK PASS T14, JVM 35
+  of 35, device 26 of 29 (this module's usual three opt-in cases not run; this run's own skip
+  lines were filtered out by the orchestrator's command, so that reading rests on the plan's
+  earlier "18/21 (3 opt-in cases skipped)" and on gate 1's log). **The case that failed gate
+  1 passed by 51 ms:** `twoThousandFilesAtOneColumn`, first thumbnail 5,949 ms against 6,000
+  (listing 5,790 ms). The orchestrator first reported 5,294 ms to the operator, which is the
+  other case, `twoThousandFiles`; corrected in the next message. T14's plan has the same case
+  at 4,032, 4,305, 4,424, 3,340 and 3,705 ms in 1.4's runs: it is 1.5 to 2 s slower today,
+  with no file under `feature/gallery` changed since `photo-bench-v1.5.0` (`git diff
+  --name-only`: none). I-17 has the two causes not yet told apart.
+- 19:45, T04 M13.3 reported (19:40 to 19:45): the frost scatters a copy softened by 0.75 of
+  its reach (the brief had suggested a third to a half; 0.5 still showed eye patches). Not
+  committed yet: the orchestrator's own `check-task T04 --device --on phone3` is running. Its
+  stills opened (`.tmp/T04/v163/frost-paint.png`, `frost-pair.png`): at 50 no eyes, a reddish
+  patch where the mouth was, the text one grey patch; at 1 eyes and mouth still show as soft
+  patches; Gaussian 50 beside it shows more. One drawn face and one page of text, no
+  photograph. The stranger's candidate was built before this change.
 
 ## Design changes
 
@@ -1299,7 +1322,7 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
-| I-17 | 2026-12-23, 19:37 | The first whole gate over the 1.6 tree failed on `GalleryScaleTest#twoThousandFilesAtOneColumn` (feature/gallery, which 1.6 does not touch): "first thumbnail after 6217 ms (budget 6000)" on `phone2`. Nine emulators were running on the PC at the time (this run's four and another run's five), and the gate's two queues were both full | One gate run that did not end green; a rerun of the gallery module alone | Open: the module's rerun and the next gate say whether it repeats |
+| I-17 | 2026-12-23, 19:37 | The first whole gate over the 1.6 tree failed on `GalleryScaleTest#twoThousandFilesAtOneColumn` (feature/gallery, which 1.6 does not touch): "first thumbnail after 6217 ms (budget 6000)" on `phone2`. Nine emulators were running on the PC at the time (this run's four and another run's five), and the gate's two queues were both full | One gate run that did not end green; a rerun of the gallery module alone | Open. Alone on `phone2` at 19:45 the case passed by 51 ms (5,949 of 6,000; listing 5,790). In 1.4's runs it read 3,340 to 4,424 ms, so it is 1.5 to 2 s slower today on source that has not changed, and is likely to fail again. Two causes not told apart: the PC's load (nine emulators against two to four then), or `phone2`'s own state (5.5 GB of test data kept across installs, as in I-16). What would tell: the same cases on `phone3`, which has the most free storage. The budget is not raised to pass: it was met with margin when it was set |
 | I-16 | 2026-12-20, about 13:27 | The second gate over the colours change (version 1.5) failed on `OpenTest#heicOpensPreviewsAndExports` (imaging, which the change does not touch): "expected Encoded, got Failed(message=The picture could not be written (IOException).)". The `phone` emulator had 6% of its data partition free (388 MB of 5.8 GB), and its log held "DeviceStorageMonitorService: Failed to free 622811544 on storage device at /data" at that minute. This build's own 13 packages (the debug app and the modules' test packages) had been installed over themselves for three days and kept their data: uninstalling them freed 1.3 GB on `phone` and 1.8 GB on `phone2`. The case passed alone before the clean-up (2/2) | One gate run of 16 minutes. The first gate of that change had failed for another reason, the app's device run reaching its 8-minute limit (`plans/T00-foundation.md`, D-T00-60) | Closed: both emulators cleaned, the third gate passed (14m55s). The link between the low storage and the one failed write is by time and by the message, not shown by a repeat. `AGENTS.md` says to uninstall this build's packages from an emulator when its free space is low |
 | I-15 | 2026-12-19, 15:33 | The third 1.4 gate failed once with a process crash in `GalleryScaleTest#twoThousandFiles` on phone2 (a Compose pausable-composition error while the 2,000-file grid reused a tile). It passed alone right after; the orchestrator had cleared phone2's log before that rerun, so the exception's root cause was lost | A crash in the test process: handled as a blocker (the reserve repair round). T14 reproduced it under load with a full chain ("calling recordModificationsOf and applyChanges concurrently is not supported"): a thumbnail and viewer decode resumed the composition's coroutine on a worker, and under compose-ui-test the Recomposer then ran there | Closed: `onWorker` hands results back on the main thread; off-main resumptions in the stress case 1,522 of 3,193 before, 0 after; 0 failures in 14 loaded runs after against 2 in 15 before. That the released app was unaffected is inferred (its dispatcher posts to the main thread), not tested |
 | I-14 | 2026-12-19, 15:15 | The second 1.4 gate failed on `MarkupPlaceTest#eachKindPlacedThroughTheUi` on phone2 ("nothing tagged pb.markup.done"), in a module 1.4 did not touch. It failed again alone on phone2 and passed on phone; after a cold restart of phone2 it passed. The stranger's session had just used phone2 (keyboard input, rotation, dark mode, all put back); what state it left is not known | One gate run (15 min 37 s) and three short runs | Closed: phone2 restarted; the next gate passed the case. A stranger's emulator is restarted before the next gate |
