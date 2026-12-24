@@ -1663,6 +1663,17 @@ the design itself are in DC-07's summary, which they approved).
   counts as on it and does not let go.
 - The frost takes its colours from a copy softened by 0.75 of its reach (D-47), more than the
   third to a half first suggested, on T04's look at one drawn face.
+- **The margin round a Solid, in the picture a blur is made from, is raised from 2 reduced
+  pixels to 4 (D-49).** Not the repair of something visible. At a margin of 2 the operator's
+  two photograph sizes (3072 x 4080, 6144 x 8160) were exact; on a JPEG exactly 4,096 px long,
+  with a saturated colour hidden, a Gaussian at full strength differed from the same picture
+  with nothing hidden by 1 level of 255 in up to 865 of 884,452 pixels, and whether that level
+  was hidden colour was settled for blue (it was not) and left open for red. The file's own
+  visible pixels beside a covered thing carry 10 to 22 levels of it whatever an app does.
+  Raised all the same, because the rule is that a blur never carries what a Solid hides, a
+  margin of 4 measured exactly 0, an exact rule is one a release check can hold, and nothing a
+  user would see changes. Ordered before any review round, so it spends none. If the operator
+  would rather not have had a product change for this, it is one constant to put back.
 
 ## Incidents
 
