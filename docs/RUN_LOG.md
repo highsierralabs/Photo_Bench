@@ -1369,6 +1369,65 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     product file changes in either.
   `architecture.md` §5 brought up to the new weakest strengths; 0 agreed rows changed.
   Active so far: 7 h 05 min.
+- 01:19 (the clock read 01:19:29): **the three gaps closed and committed; gate 2 failed on
+  the gallery's timing case alone; candidate 4 taken from it.**
+  - **T05 M14.2, `8bea1e4`** (Sonnet; reported 00:28): `AreaHistoryTest`, five JVM cases
+    driving the real `EditorStateHolder` with areas through Undo, Redo and Reset. Its report
+    held three Gradle runs in about 90 seconds, so the orchestrator ran the evidence again:
+    with fault 8 planted in the pass's copy, `check-task T05` there read "JVM 77/81", CHECK
+    FAIL (four assertion errors in `AreaHistoryTest`); restored (the copy's holder equal to the
+    real one by hash); the real tree "JVM 81/81", CHECK PASS; nothing changed under
+    `feature/editor/src/main`.
+  - **T04 M13.6, `cfedc61`** (Opus; its clock 00:26 to 00:53): rows in two existing cases of
+    `CoverPaintTest`, no new case. A freehand loop drawn round twice: as a Solid, by paint,
+    region and PNG, "0 of 54952 px wound twice are not its colour"; as Gaussian 50 over
+    see-through stripes, worst 3 off of 8 allowed. Beside a Solid, 36 rows: files stored with
+    EXIF orientation 6, 5 and 2 and an upright file under a flip and a quarter turn, three
+    effects by paint, region and PNG, all 0. By the orchestrator's own run on `phone3`
+    (00:53:32 to 00:56:58): JVM 66/66, device 17/18 (the opt-in class skipped by name), CHECK
+    PASS, 206 s (189 s at M13.5, 205 and 222 s in the pass's unplanted runs on `phone2`);
+    the 3 Solid loop rows and the 36 turned rows are in the log.
+    **From T04's report, not rerun:** the new rows fail on faults 1 (all 6 loop rows:
+    "54952 of 54952 px wound twice are not its colour"), 6b (the 27 stored-orientation rows)
+    and 6c (the 9 flipped-and-turned rows).
+    **Rerun by the orchestrator, because T04 reworked two helpers the older rows use**
+    (`beside` and `look` now work in the output's frame): the original leak (no Solid in any
+    base) planted in T04's scratch copy, `CoverPaintTest` alone on `phone3`: device 3/5, CHECK
+    FAIL, 198 "beside a Solid" rows non-zero (the first: "a file, Frosted, PNG: 104040 of
+    123996 px darker than its colour, the worst by 223"). The copy restored, equal by hash.
+    A first try at this was void: the copy had no SDK location and Gradle stopped in 2 s.
+  - **Gate 2** (`.tmp/RUN/v16/gate-2.log`), over `cfedc61` with nothing uncommitted, 01:00:18
+    to 01:17:30, the first with three queues and devices: **GATE FAIL, 17 min 12 s.** Passed:
+    plans-check, deps-check and 85/85 script tests, 931/931 JVM, the builds, API lint, the
+    release manifest (no Android permission), app 27/27, testing 15/15, ui/common 9/10,
+    imaging 17/18, editor 23/23, markup 9/9, join 16/17, save 11/11, clean 8/8, blur 5/5
+    (each short count is a case skipped by name on a QUALIFY line), both restore checks.
+    Queues: `phone` 13 min 57 s (app, ui/common, imaging), `phone2` 11 min 42 s, `phone3`
+    12 min 39 s. **Failed: `GalleryScaleTest#twoThousandFilesAtOneColumn`, "first thumbnail
+    after 6311 ms (budget 6000)"**, on `phone3` this time (gate 1: 6,217 on `phone2`):
+    listing 6,157 ms, seeding 45,429 ms (45,752 in gate 1; 30,395 in the plan's run of
+    1.4.0), quiet re-read 4,751; the start-level case passed at 5,641 (listing 5,504). Five
+    emulator processes were running, all this run's (counted at 01:00:11); `phone` began at
+    1.4 GB free. I-17 stands as expected, on a second emulator.
+  - **T14 started at 01:18** (Opus, `phone3`; brief `.tmp/RUN/v16/briefs/T14-gallery-timing.md`):
+    the case is to judge the app's share. The app lists a folder with one query of the
+    system's provider, which is nearly all of the time (6,157 of 6,311 ms), and the test's own
+    seeding was 1.5 times slower in both gates. So: the app's listing against a raw query the
+    test times in the same run; the first thumbnail within a short time of the listing's end;
+    the absolute time printed and held only to a loose ceiling; the second open's 300 ms and
+    everything else as they are; seen to fail on a slowed listing and a held-back thumbnail,
+    in a scratch copy. GL-7 as agreed holds no number (§14.4's 6 s is a starting budget), so
+    nothing agreed moves. No product file changes.
+  - **Candidate 4** is the release APK gate 2 built from `cfedc61`
+    (`.tmp/gate/b/app/outputs/apk/release/app-release.apk`, 01:01:51), copied outside the
+    repository: 3,631,787 bytes, SHA-256 `c842266e...03e2e6af`, 1.6.0 (14), no Android
+    permission, the same signing certificate as candidate 3 and as the released 1.5.0 (read
+    with `apksigner`). (A first copy was of `app/build/...`, which was candidate 3's own file
+    from 21:33; seen by its hash and removed.) Installed over candidate 3 on `phone4`; the five
+    saved sessions are running on it. They tap the picture at fixed screen places and polish
+    moved the picture's slot, so some of their fixed rectangles may no longer fit: to be
+    read, not assumed.
+  Active so far: 7 h 58 min.
 
 ## Design changes
 
