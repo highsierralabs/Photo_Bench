@@ -92,6 +92,13 @@ answers join it.
   (T05 M14, `.tmp/T05/m14/land-20.png`): see whether a hint that it scrolls is wanted.
 - The first area placed on a picture costs one long frame (40 to 73 ms on the emulator, T04 M13):
   look at the first placement on the release build and see whether it shows.
+- The first area placed after a cold start gave one frame near 450 ms and one near 150 ms in the
+  tool's debug host on the emulator (T15, `dumpsys gfxinfo`), more than the painter's 40 to 73 ms:
+  find what the rest is (the selected-state controls composing for the first time is T15's guess)
+  and whether warming it when the tool opens helps.
+- A tap away from every area places another shape while one is selected (T15's decision log): try
+  it by hand; if stray shapes are easy to make, say so (changing it is T15's, not polish's).
+- The caution line wraps to two lines beside the picture in phone landscape (T15).
 - (items are added here as they are seen)
 
 ## Progress
