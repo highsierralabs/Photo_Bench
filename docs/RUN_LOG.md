@@ -767,6 +767,13 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   No idle wait to take out.
 - 16:53, a prototype of the effect tiles started (a Sonnet subagent, Node only, in
   `.tmp/PROTO-blur/`), while the orchestrator read the painter, the export and the codec.
+  Its report came back by 16:57; the orchestrator opened four of its sheets.
+- 17:03, design 6 committed (`42f7c7a`): `architecture.md` §1, §3 to §5, §7 to §10 and §15, a
+  "Version 1.6 (DC-07)" milestone in T00, T04, T05, T10, T11, T12 and T13, the new
+  `plans/T15-blur.md`; `plans-check --unowned` OK (16 plans). 17:04, the summary sent and the
+  approval asked.
+- 17:39, the approval read. The run stood idle from 17:04 to 17:39 (35 minutes, nothing of
+  the run working): taken out of the active time. Active so far: 18 minutes.
 
 ## Design changes
 
@@ -781,7 +788,7 @@ a section below the table for each.
 | DC-04 | 2026-12-18, by the operator | A2 (OUT-7 and JN-9 carry v1.3 notes; new rows ED-12, ED-13, as A2d), A10 (a 1.3.0 release file), A11 (a review count of its own for 1.3) | Version 1.3: an empty name field that stays empty, a rotate handle on text, Home, a smaller X and checkmark off the join picture | Approved 2026-12-18, between 22:39 and 22:40 | `photo-bench-design-4` |
 | DC-05 | 2026-12-19, by the operator | A10 (delivery: private, nothing public, no licence file) | The repository public under the MIT License, the help screen naming its maker | Agreed and done: public since 2026-12-19, version 1.3.4 | none (no design change beyond A10) |
 | DC-06 | 2026-12-19, by the operator | A1 (a seventh heading), A2e (new rows GL-1 to GL-8), A3 (the gallery's limits), A10 (a 1.4.0 release file), A11 (a review count of its own for 1.4) | Version 1.4: a read-only gallery of one folder the user chooses, through the folder picker, no permission | Approved 2026-12-19 12:51 | `photo-bench-design-5` |
-| DC-07 | 2026-12-23, by the operator | A1 (an eighth heading), A2f (new rows BL-1 to BL-8), A3 (the blur tool's limits), A10 (a 1.6.0 release file, pushed after the checkpoint), A11 (a review count of its own for 1.6), A12 (the checkpoint) | Version 1.6: a blur tool in the editor: freehand or shaped areas, blurred, pixelated, frosted or covered in a solid colour | Design 6 being written | (pending) |
+| DC-07 | 2026-12-23, by the operator | A1 (an eighth heading), A2f (new rows BL-1 to BL-8), A3 (the blur tool's limits), A10 (a 1.6.0 release file, pushed after the checkpoint), A11 (a review count of its own for 1.6), A12 (the checkpoint) | Version 1.6: a blur tool in the editor: freehand or shaped areas, blurred, pixelated, frosted or covered in a solid colour | Approved 2026-12-23, asked 17:04, answered by 17:39 | `photo-bench-design-6` |
 
 ### DC-07: version 1.6, the blur tool
 
@@ -874,6 +881,16 @@ and the ranges of §5 start higher; frost gets a fine grain.
   by Codex Astra; no ceiling; the gate held under 20 minutes: it has run 15 to 19 since 1.4,
   over the 10 of §5); A12 (the checkpoint on your phone before the tag and the push).
 - *A guess, not a measurement:* six to ten hours to the candidate.
+
+Approval, 2026-12-23, asked 17:04 and answered by 17:39 (the clock read on the answer's arrival):
+the question "Photo Bench 1.6 blur tool, design 6 (architecture.md section 15, BL-1 to BL-8 in
+section 1, plans/T15-blur.md, commit 42f7c7a): approve it? Approving starts the build: I commit
+each finished unit locally, hand you a signed 1.6.0 candidate APK to try on your phone, and tag
+and push to the public repo only after your OK." with the options "Approve and build
+(Recommended)", "Change something", "Stop here"; the answer: **"Approve and build
+(Recommended)"**. That is the operator's standing request, for version 1.6 only, that the
+orchestrator commit each finished unit; the tag and the push wait for their OK at the
+checkpoint (A12), and the request ends with the 1.6.0 release.
 
 ### DC-06: version 1.4, the gallery
 
