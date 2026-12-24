@@ -1247,6 +1247,23 @@ no area, so such a session is byte for byte what 1.5 wrote. `feature/blur` gets 
 showed that a module configures and builds without one). Tests: `CoverTest` (the types and the geometry), additions to
 `EditDocTest`, `SessionCodecTest` and `LimitsTest`, one device case for the fake painter in `RegionRenderTest`.
 
+### Version 1.6 (DC-07), M17: a third queue for the gate
+
+The gate over the 1.6 tree took 20 min 31 s (`.tmp/RUN/v16/gate-1.log`: device suite 17 min 27 s on two full
+queues), over the under-20-minutes of `architecture.md` §7 A11. No case is dropped: the device work is spread
+over a third phone emulator.
+
+- `scripts/lib/device-queues.mjs`: `GATE_ROLES` = `phone`, `phone2`, `phone3` (the gate's wanted roles, in one
+  place) and a pure `absenceLines(wanted, missing)`: one QUALIFY line for each absent role, naming it, the reason
+  and how many queues ran; nothing when every role was had or when none was (the failed members say why then).
+  `planQueues` is unchanged: it already splits three by longest item first onto the lightest queue.
+- `scripts/gate.mjs`: wants `GATE_ROLES` (`--serial`: `phone` alone). `phone3` is taken, leased, started and
+  stopped by the same code as `phone2`: `phone` is waited for 20 minutes, every other role 1 minute.
+- Comments, usage text and `scripts/lib/README.md` brought up to date.
+- Proof: `node --test "scripts/test/*.test.mjs"` with new three-role cases; `node scripts/check-task.mjs T00`; a
+  dry print of the three queues from `.tmp/gate/times.json` (`.tmp/T00/v16/plan3.mjs`). No emulator, no whole gate
+  (the orchestrator's, after the siblings are done).
+
 ## 6. Validation and acceptance
 
 Commands, each must exit 0:
@@ -1457,6 +1474,23 @@ Failed repairs (M11): none.
   total 4m18s
 GATE PASS
 ```
+
+### Version 1.6 (DC-07), M17 (2026-12-23)
+
+- [x] `GATE_ROLES` and `absenceLines` (`device-queues.mjs` 1.1); `gate.mjs` 1.3 wants three roles and takes,
+  leases, starts and stops `phone3` by the code `phone2` already used; comments, `scripts/lib/README.md`, one
+  comment in `device.mjs`.
+- [x] Proof, no emulator used:
+  - `node --test "scripts/test/*.test.mjs"`: "tests 85", "pass 85", "fail 0" (three new: the three-queue split
+    with the 1.6 times, the QUALIFY lines for one and two absent extras, the report's three queue lines).
+  - `node scripts/check-task.mjs T00`: "core/model: JVM 94/94 passed", "scripts: 85/85 script tests passed",
+    "CHECK PASS T00".
+  - `node .tmp/T00/v16/plan3.mjs` over `.tmp/gate/times.json`, 14 items: two queues 16m44s and 16m44s; three
+    queues phone 11m07s (app, ui/common, imaging), phone2 11m11s (testing, testing-ui, feature/editor,
+    feature/markup, feature/blur, restore), phone3 11m10s (feature/join, feature/save, feature/clean,
+    feature/gallery, restore-v11).
+- Not verified: the gate with devices (the orchestrator's). The 11 minutes are planned from times measured
+  with two queues; three emulators at once on this PC may run each item slower.
 
 Failed repairs to any one behaviour: none.
 

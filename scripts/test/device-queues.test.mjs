@@ -1,11 +1,11 @@
-// Unit tests of the gate's split of the device work over two emulators (scripts/lib/device-queues.mjs), with fake runners.
+// Unit tests of the gate's split of the device work over the emulators (scripts/lib/device-queues.mjs), with fake runners.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  DEFAULT_WEIGHTS, checksNote, deviceMembers, deviceSuiteNote, planQueues, qualifyLines, queueLines, readWeights, runQueues, writeTimes,
+  DEFAULT_WEIGHTS, GATE_ROLES, absenceLines, checksNote, deviceMembers, deviceSuiteNote, planQueues, qualifyLines, queueLines, readWeights, runQueues, writeTimes,
 } from '../lib/device-queues.mjs';
 import { fmt, summarize } from '../gate.mjs';
 
@@ -52,6 +52,65 @@ test('three devices: longest first, every item placed once', () => {
   const qs = planQueues(its, ['phone', 'phone2', 'phone3'], DEFAULT_WEIGHTS);
   assert.deepEqual(qs.flatMap(keys).sort(), its.map((i) => i.key).sort());
   assert.ok(qs.every((q) => q.items.length > 0));
+});
+
+// Measured seconds of the two-queue gate over the 1.6 tree (.tmp/gate/times.json, 2026-12-23).
+const V16 = {
+  app: 564, testing: 16.3, 'ui/common': 41.8, 'testing-ui': 15.1, imaging: 60.7, 'feature/editor': 199.1,
+  'feature/markup': 97.2, 'feature/join': 146, 'feature/save': 58.2, 'feature/clean': 31.6, 'feature/gallery': 217.1,
+  'feature/blur': 93.6, 'check:restore': 250, 'check:restore-v11': 217.3,
+};
+const items16 = () => Object.keys(V16).map((key) => (key.startsWith('check:')
+  ? { key, kind: 'check', label: key.slice(6) }
+  : { key, kind: 'module', label: key }));
+
+test('three devices with the 1.6 times: balanced within the smallest item, the long items apart, the order kept', () => {
+  assert.deepEqual(GATE_ROLES, ['phone', 'phone2', 'phone3']);
+  const its = items16();
+  const qs = planQueues(its, GATE_ROLES, V16);
+  assert.deepEqual(qs.map((q) => q.role), GATE_ROLES);
+  assert.deepEqual(qs.flatMap(keys).sort(), its.map((i) => i.key).sort());
+  const loads = qs.map((q) => q.load);
+  assert.ok(Math.max(...loads) - Math.min(...loads) <= Math.min(...Object.values(V16)), loads.join(' / '));
+  const two = planQueues(its, ['phone', 'phone2'], V16);
+  assert.ok(Math.max(...loads) < 0.75 * Math.max(...two.map((q) => q.load)), 'the longest queue is well under two queues\' longest');
+  const home = (k) => qs.findIndex((q) => keys(q).includes(k));
+  assert.equal(new Set([home('app'), home('check:restore'), home('check:restore-v11')]).size, 3);
+  for (const q of qs) {
+    const idx = keys(q).map((k) => its.findIndex((i) => i.key === k));
+    assert.deepEqual(idx, [...idx].sort((x, y) => x - y));
+  }
+});
+
+test('absent extras: one QUALIFY line each, saying how many queues ran', () => {
+  assert.deepEqual(absenceLines(GATE_ROLES, []), []);
+  assert.deepEqual(absenceLines(['phone'], []), []);
+  assert.deepEqual(absenceLines(GATE_ROLES, [{ role: 'phone3', why: 'the AVD did not start' }]),
+    ['QUALIFY no phone3 (the AVD did not start): device suite ran on 2 queues of 3 (phone, phone2)']);
+  assert.deepEqual(absenceLines(GATE_ROLES, [{ role: 'phone2', why: 'held' }, { role: 'phone3', why: 'gone' }]), [
+    'QUALIFY no phone2 (held): device suite ran serially on 1 queue of 3 (phone)',
+    'QUALIFY no phone3 (gone): device suite ran serially on 1 queue of 3 (phone)',
+  ]);
+  assert.deepEqual(absenceLines(GATE_ROLES, GATE_ROLES.map((role) => ({ role, why: 'x' }))), [], 'none ran: the members fail instead');
+});
+
+test('three devices: the report names each queue with its role and its time', async () => {
+  const its = items16();
+  const queues = planQueues(its, GATE_ROLES, V16);
+  let t = 0;
+  const run = await runQueues(queues, { items: its, runItem: fakeRunner().runItem, log: () => {}, now: () => (t += 1000) });
+  assert.equal(run.ok, true);
+  const [suite, checks] = deviceMembers(run, { roles: GATE_ROLES });
+  assert.equal(suite.name, 'device suite on the phone AVDs (phone, phone2, phone3)');
+  assert.equal(suite.secs, Math.max(...run.queues.map((q) => q.secs)), 'the wall time of the longest queue');
+  assert.match(checks.note, /beside the device suite$/);
+  const lines = queueLines(run.queues, fmt);
+  assert.equal(lines.length, 3);
+  GATE_ROLES.forEach((role, i) => {
+    assert.equal(lines[i], `queue ${role} (${fmt(run.queues[i].secs)}): ${keys(queues[i]).join(', ')}`);
+  });
+  const s = summarize([suite, checks], [], 100, 600, lines);
+  for (const l of lines) assert.ok(s.text.includes(`  ${l}\n`));
 });
 
 test('unknown items and a times file: the file overrides the defaults', () => {

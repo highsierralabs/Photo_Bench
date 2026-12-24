@@ -1,10 +1,11 @@
-// device-queues 1.0: the gate's device work split over two phone emulators (plans/T00-foundation.md, Follow-up 3).
+// device-queues 1.1: the gate's device work split over up to three phone emulators (plans/T00-foundation.md, Follow-up 3
+// and M17).
 //
 // The device members of the gate (each Android module's test APK with its @TwoPhase classes, and each checks/*.mjs) are
 // items. planQueues puts every item on exactly one device so that the queues end at about the same time, by the items'
 // last known times (DEFAULT_WEIGHTS, overridden by .tmp/gate/times.json, which the gate writes after each run).
 // runQueues runs the queues at the same time, each item after the other on its own device; an item's output is held and
-// printed as one block when it ends, so two devices' lines never interleave. A failed item whose device no longer answers
+// printed as one block when it ends, so different devices' lines never interleave. A failed item whose device no longer answers
 // ends that queue: the items left on it are failed as "not run" with a line saying so. The report functions are pure
 // and depend only on the results, in item order, never on which device finished first.
 
@@ -22,6 +23,21 @@ export const DEFAULT_WEIGHTS = {
   'check:restore': 122,
 };
 export const UNKNOWN_WEIGHT = 60;
+
+/** The emulator roles the gate wants. The first is waited for; the others are extras the gate runs without. */
+export const GATE_ROLES = ['phone', 'phone2', 'phone3'];
+
+/**
+ * One QUALIFY line for each wanted role that could not be had ({ role, why } in missing), saying how many queues ran.
+ * None when nothing is missing, or when no role at all was had (the gate then fails the device members with the
+ * reasons). Pure.
+ */
+export function absenceLines(wanted, missing) {
+  const ran = wanted.filter((r) => !missing.some((m) => m.role === r));
+  if (ran.length === 0) return [];
+  const how = ran.length === 1 ? 'serially on 1 queue' : `on ${ran.length} queues`;
+  return missing.map((m) => `QUALIFY no ${m.role} (${m.why}): device suite ran ${how} of ${wanted.length} (${ran.join(', ')})`);
+}
 
 /** The weights: the defaults, overridden by a times file ({ key: secs }) when it exists and parses. */
 export function readWeights(file, defaults = DEFAULT_WEIGHTS) {

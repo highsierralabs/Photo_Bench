@@ -1,4 +1,4 @@
-// gate 1.2: the whole check (architecture.md §6, plans/T00-foundation.md M7). The orchestrator's, not a task's.
+// gate 1.3: the whole check (architecture.md §6, plans/T00-foundation.md M7). The orchestrator's, not a task's.
 //
 // USAGE: node scripts/gate.mjs [--no-device] [--serial]
 // Members, in order, each timed: (1) plans-check --unowned; (2) deps-check and the scripts' own tests; (3) every JVM unit
@@ -7,14 +7,14 @@
 // the release APK; (7) the device suite: each Android module's test APK without @PhoneSuite and @TwoPhase, then that
 // APK's @TwoPhase classes; (8) the external checks: every checks/*.mjs (scripts/lib/external-checks.mjs), with
 // --build-root .tmp/gate/b, 5 minutes each ("QUALIFY no external checks" when there are none).
-// (7) and (8) run on two phone AVDs at once, phone and phone2 (1.2, Follow-up 3): each module and each check on one of
+// (7) and (8) run on three phone AVDs at once, phone, phone2 and phone3 (1.3, M17): each module and each check on one of
 // them, split by their last known times (scripts/lib/device-queues.mjs; .tmp/gate/times.json, written after each run).
-// Each AVD is started and stopped by the gate if it was not running, under the gate's lease (task "gate"). When phone2
-// cannot be had, everything runs on phone with "QUALIFY one emulator only: device suite ran serially"; --serial runs on
-// phone alone on purpose. A failure on either device fails the gate; a device that stops answering fails the rest of its
-// queue, each item with a line.
+// Each AVD is started and stopped by the gate if it was not running, under the gate's lease (task "gate"). phone is
+// waited for; phone2 and phone3 are extras: for each that cannot be had the others take its work, with a QUALIFY line
+// naming it and how many queues ran. --serial runs on phone alone on purpose. A failure on any device fails the gate; a
+// device that stops answering fails the rest of its queue, each item with a line.
 // --no-device skips (7) and (8) with QUALIFY lines. No test is retried; a failed install is retried once, with a QUALIFY line.
-// OUTPUT: each member's verdict and time (with two devices the device suite's time is the device phase's wall time and the
+// OUTPUT: each member's verdict and time (with several devices the device suite's time is the device phase's wall time and the
 // checks ran beside it), each device's queue, every QUALIFY line again, the total time; GATE PASS or GATE FAIL.
 // Exit 0 pass, 1 fail, 2 bad usage.
 
@@ -32,7 +32,7 @@ import { runLintCore } from './lib/lint-core.mjs';
 import { checkReleaseManifest } from './lib/manifest-check.mjs';
 import { ANN } from './lib/instrument.mjs';
 import { acquireLease, adbSync, deviceFor, keepLease, releaseLeases } from './lib/devices.mjs';
-import { deviceMembers, planQueues, qualifyLines, queueLines, readWeights, runQueues, writeTimes } from './lib/device-queues.mjs';
+import { GATE_ROLES, absenceLines, deviceMembers, planQueues, qualifyLines, queueLines, readWeights, runQueues, writeTimes } from './lib/device-queues.mjs';
 import { runModuleTests, runTwoPhase, twoPhaseClasses } from './device.mjs';
 import { runScriptTests } from './check-task.mjs';
 import { down as emuDown, running as emuRunning, up as emuUp } from './emu.mjs';
@@ -187,12 +187,12 @@ async function main(argv) {
     say('QUALIFY device suite skipped (--no-device)');
     say('QUALIFY external checks skipped (--no-device)');
   } else {
-    // The device members (each module's test APK with its @TwoPhase classes, and each external check) run on two phone
-    // AVDs at once (phone and phone2), split by their last known times; with --serial, or when only one can be had, on
-    // phone alone, in the old order. The gate holds its lease on each device across the whole device phase and stops
+    // The device members (each module's test APK with its @TwoPhase classes, and each external check) run on the phone
+    // AVDs of GATE_ROLES at once, split by their last known times; with --serial, or when only one can be had, on one
+    // alone, in the old order. The gate holds its lease on each device across the whole device phase and stops
     // at the end only an AVD it started itself.
     console.log(`\n-- device suite and external checks${serial ? ' (--serial)' : ''}`);
-    const wanted = serial ? ['phone'] : ['phone', 'phone2'];
+    const wanted = serial ? ['phone'] : GATE_ROLES;
     const started = [];
     const stops = [];
     const devs = {};
@@ -205,20 +205,19 @@ async function main(argv) {
         return { role, ok: u.ok };
       }));
       for (const u of ups) {
-        if (!u.ok) { missing.push(`${u.role}: the AVD did not start`); continue; }
+        if (!u.ok) { missing.push({ role: u.role, why: 'the AVD did not start' }); continue; }
         try {
           const dev = deviceFor(u.role);
-          // phone: wait for the lease as before; phone2 is an extra: a short wait, then run without it.
+          // phone: wait for the lease as before; the others are extras: a short wait, then run without the one.
           await acquireLease(u.role, ID, { log: (l) => say(`  ${l}`), waitMin: u.role === 'phone' ? 20 : 1 });
           stops.push(keepLease(u.role, ID));
           devs[u.role] = dev;
         } catch (e) {
-          missing.push(`${u.role}: ${e.message}`);
+          missing.push({ role: u.role, why: e.message });
         }
       }
       const roles = wanted.filter((r) => devs[r]);
-      for (const m of missing) say(`  no ${m}`);
-      if (!serial && roles.length === 1) say('QUALIFY one emulator only: device suite ran serially');
+      for (const l of absenceLines(wanted, missing)) say(l);
 
       const items = [];
       for (const m of android) {
@@ -232,7 +231,8 @@ async function main(argv) {
       for (const f of checkFiles) items.push({ key: `check:${checkName(f)}`, kind: 'check', label: checkName(f), file: f });
 
       if (roles.length === 0) {
-        const why = missing.join('; ') || 'no phone AVD';
+        const why = missing.map((m) => `${m.role}: ${m.why}`).join('; ') || 'no phone AVD';
+        for (const m of missing) say(`  no ${m.role}: ${m.why}`);
         members.push({ name: 'device suite on the phone AVD', ok: false, secs: 0, note: why });
         members.push(checkFiles.length ? { name: 'external checks (checks/*.mjs)', ok: false, secs: 0, note: why } : { name: 'external checks (checks/*.mjs)', ok: true, secs: 0, note: 'none' });
         if (!checkFiles.length) say('QUALIFY no external checks');

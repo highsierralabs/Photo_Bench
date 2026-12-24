@@ -13,16 +13,16 @@ node checks/<name>.mjs --on <role> --task <id> --build-root <dir>
 
 - Working folder: the repository root. `--build-root` is the isolated Gradle build root of the
   caller (`.tmp/gate/b` from the gate, `.tmp/<id>/b` from `check-task <id> --device`); the app's
-  debug APK is already built there. `--on` is an emulator role (`phone` from the gate; the task's
-  `--on`, default `phone`, from check-task).
+  debug APK is already built there. `--on` is an emulator role (`phone`, `phone2` or `phone3` from
+  the gate; the task's `--on`, default `phone`, from check-task).
 - Exit **0** pass, **1** fail, **3** skipped: print why on the last line (the runner repeats it as
   `QUALIFY external check <name> skipped: <that line>`). Any other exit is a fail.
 - Every line it prints (stdout and stderr) is passed through as it comes. A line starting
   `QUALIFY` is repeated in the caller's summary: say there what a pass does not cover.
 - Time limit: 5 minutes a check; then it is killed and failed.
 - Who runs them: `node scripts/gate.mjs` (member "external checks", after the device suite, under
-  the gate's lease on `phone`) and `node scripts/check-task.mjs <id> --device` for a plan that owns
-  `checks/**` (after its device cases, under the task's lease). Both run every `checks/*.mjs` at the
+  the gate's lease on whichever of `phone`, `phone2` and `phone3` it put the check on) and
+  `node scripts/check-task.mjs <id> --device` for a plan that owns `checks/**` (after its device cases, under the task's lease). Both run every `checks/*.mjs` at the
   folder's top level, in name order. A helper module a check imports must therefore not end in
   `.mjs` at that level: put helpers in `checks/lib/`.
 - The runner is `external-checks.mjs` (`listChecks`, `runCheck`, `runChecks`).

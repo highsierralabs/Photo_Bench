@@ -156,7 +156,7 @@ export function installApk(dev, apk, { retry = false, log = console.log } = {}) 
 }
 
 /**
- * installApk without blocking Node while adb copies the APK (the gate installs on two devices at once). Same rules,
+ * installApk without blocking Node while adb copies the APK (the gate installs on several devices at once). Same rules,
  * same retry, same errors.
  */
 export async function installApkAsync(dev, apk, { retry = false, log = console.log } = {}) {
