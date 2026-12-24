@@ -26,6 +26,10 @@ data class SessionState(
  *
  * v1.1 added the mark type "circle" (radius, filled) and nothing else: VERSION stays 1, so a session written by 1.0 decodes
  * unchanged (D-T00-50).
+ *
+ * v1.6 added the areas (D-45): `covers` (every distinct area once) and `coverLists` (as `markLists`) at the top level, and
+ * `covers`, a list's index, in a document. A session without areas has none of the three and is written byte for byte as
+ * before; all three are optional when reading (absent: no areas). VERSION stays 1.
  */
 object SessionCodec {
     const val VERSION: Int = 1
@@ -58,6 +62,10 @@ object SessionCodec {
         private val markJson = ArrayList<String>()
         private val listIndex = HashMap<List<Mark>, Int>()
         private val listJson = ArrayList<String>()
+        private val coverIndex = HashMap<Cover, Int>()
+        private val coverJson = ArrayList<String>()
+        private val coverListIndex = HashMap<List<Cover>, Int>()
+        private val coverListJson = ArrayList<String>()
         private val refIndex = HashMap<SourceRef, Int>()
         private val refJson = ArrayList<String>()
 
@@ -67,6 +75,10 @@ object SessionCodec {
             append(",\"kind\":").append(str(kind))
             append(",\"marks\":[").append(markJson.joinToString(",")).append(']')
             append(",\"markLists\":[").append(listJson.joinToString(",")).append(']')
+            if (coverListJson.isNotEmpty()) {
+                append(",\"covers\":[").append(coverJson.joinToString(",")).append(']')
+                append(",\"coverLists\":[").append(coverListJson.joinToString(",")).append(']')
+            }
             append(",\"sources\":[").append(refJson.joinToString(",")).append(']')
             append(",\"value\":").append(value)
             append('}')
@@ -94,6 +106,7 @@ object SessionCodec {
             append(",\"scaleX\":").append(dbl(d.scaleX))
             append(",\"scaleY\":").append(dbl(d.scaleY))
             append(",\"marks\":").append(markList(d.marks))
+            if (d.covers.isNotEmpty()) append(",\"covers\":").append(coverList(d.covers))
             append('}')
         }
 
@@ -140,19 +153,39 @@ object SessionCodec {
             return i
         }
 
-        fun markList(list: List<Mark>): Int {
-            listIndex[list]?.let { return it }
+        fun markList(list: List<Mark>): Int = tabled(list, listIndex, listJson, ::mark)
+        fun coverList(list: List<Cover>): Int = tabled(list, coverListIndex, coverListJson, ::cover)
+
+        /** The index of list in its table: written as the list before it plus one item where that one is already there. */
+        private fun <T> tabled(list: List<T>, index: HashMap<List<T>, Int>, table: ArrayList<String>, item: (T) -> Int): Int {
+            index[list]?.let { return it }
             val json = if (list.isEmpty()) {
                 "{\"base\":-1,\"add\":[]}"
             } else {
                 val prefix = list.subList(0, list.size - 1)
-                val base = listIndex[prefix]
-                if (base != null) "{\"base\":$base,\"add\":[${mark(list.last())}]}"
-                else "{\"base\":-1,\"add\":[${list.joinToString(",") { mark(it).toString() }}]}"
+                val base = index[prefix]
+                if (base != null) "{\"base\":$base,\"add\":[${item(list.last())}]}"
+                else "{\"base\":-1,\"add\":[${list.joinToString(",") { item(it).toString() }}]}"
             }
-            val i = listJson.size
-            listJson.add(json)
-            listIndex[list.toList()] = i
+            val i = table.size
+            table.add(json)
+            index[list.toList()] = i
+            return i
+        }
+
+        fun cover(c: Cover): Int {
+            coverIndex[c]?.let { return it }
+            val effect = when (val e = c.effect) {
+                is CoverEffect.Gaussian -> "{\"type\":\"gaussian\",\"strength\":${e.strength}}"
+                is CoverEffect.Pixelate -> "{\"type\":\"pixelate\",\"strength\":${e.strength}}"
+                is CoverEffect.Frosted -> "{\"type\":\"frosted\",\"strength\":${e.strength}}"
+                is CoverEffect.Solid -> "{\"type\":\"solid\",\"colour\":${e.colour}}"
+            }
+            val json = "{\"kind\":${str(c.kind.name)},\"id\":${c.id},\"centre\":${vec(c.centre)},\"halfWidth\":${dbl(c.halfWidth)}," +
+                "\"halfHeight\":${dbl(c.halfHeight)},\"angle\":${dbl(c.angle)},\"outline\":[${points(c.outline)}],\"effect\":$effect}"
+            val i = coverJson.size
+            coverJson.add(json)
+            coverIndex[c] = i
             return i
         }
 
@@ -162,7 +195,7 @@ object SessionCodec {
             val json = when (m) {
                 is Mark.Line -> "{\"type\":\"line\",$head,\"start\":${vec(m.start)},\"end\":${vec(m.end)}}"
                 is Mark.Arrow -> "{\"type\":\"arrow\",$head,\"start\":${vec(m.start)},\"end\":${vec(m.end)}}"
-                is Mark.Freehand -> "{\"type\":\"freehand\",$head,\"points\":[${m.points.joinToString(",") { dbl(it.x) + "," + dbl(it.y) }}]}"
+                is Mark.Freehand -> "{\"type\":\"freehand\",$head,\"points\":[${points(m.points)}]}"
                 is Mark.Text -> "{\"type\":\"text\",$head,\"content\":${str(m.content)},\"size\":${dbl(m.size)},\"backing\":${str(m.backing.name)}}"
                 is Mark.Circle -> "{\"type\":\"circle\",$head,\"radius\":${dbl(m.radius)},\"filled\":${m.filled}}"
             }
@@ -173,6 +206,7 @@ object SessionCodec {
         }
 
         fun affine(a: Affine) = "[${dbl(a.sx)},${dbl(a.kx)},${dbl(a.tx)},${dbl(a.ky)},${dbl(a.sy)},${dbl(a.ty)}]"
+        fun points(ps: List<Vec2>) = ps.joinToString(",") { dbl(it.x) + "," + dbl(it.y) }
         fun vec(v: Vec2) = "[${dbl(v.x)},${dbl(v.y)}]"
         fun rectD(r: RectD) = "[${dbl(r.left)},${dbl(r.top)},${dbl(r.right)},${dbl(r.bottom)}]"
         fun intRect(r: IntRect) = "[${r.left},${r.top},${r.right},${r.bottom}]"
@@ -229,24 +263,34 @@ object SessionCodec {
 
     private class Dec(root: Map<*, *>) {
         private val marks = ArrayList<Mark>()
-        private val lists = ArrayList<List<Mark>>()
+        private val lists: List<List<Mark>>
+        private val covers = ArrayList<Cover>()
+        private val coverLists: List<List<Cover>>
         private val refs = ArrayList<SourceRef>()
 
         init {
             arr(root["marks"], "marks").forEachIndexed { i, m -> marks.add(markOf(m, "marks[$i]")) }
-            arr(root["markLists"], "markLists").forEachIndexed { i, l ->
-                val p = "markLists[$i]"
+            lists = listsOf(root["markLists"], "markLists", ::markAt)
+            if (root.containsKey("covers")) arr(root["covers"], "covers").forEachIndexed { i, c -> covers.add(coverOf(c, "covers[$i]")) }
+            coverLists = if (root.containsKey("coverLists")) listsOf(root["coverLists"], "coverLists", ::coverAt) else emptyList()
+            arr(root["sources"], "sources").forEachIndexed { i, r -> refs.add(refOf(r, "sources[$i]")) }
+        }
+
+        private fun <T> listsOf(v: Any?, name: String, item: (Any?, String) -> T): List<List<T>> {
+            val out = ArrayList<List<T>>()
+            arr(v, name).forEachIndexed { i, l ->
+                val p = "$name[$i]"
                 val o = obj(l, p)
                 val base = int(o, "base", p)
-                val add = arr(field(o, "add", p), "$p.add").mapIndexed { j, x -> markAt(x, "$p.add[$j]") }
+                val add = arr(field(o, "add", p), "$p.add").mapIndexed { j, x -> item(x, "$p.add[$j]") }
                 val start = when {
                     base == -1 -> emptyList()
-                    base in 0 until lists.size -> lists[base]
+                    base in 0 until out.size -> out[base]
                     else -> fail("$p.base", "refers to a list not yet defined")
                 }
-                lists.add(start + add)
+                out.add(start + add)
             }
-            arr(root["sources"], "sources").forEachIndexed { i, r -> refs.add(refOf(r, "sources[$i]")) }
+            return out
         }
 
         fun state(v: Any?): SessionState {
@@ -277,12 +321,15 @@ object SessionCodec {
             val o = obj(v, p)
             val listIdx = int(o, "marks", p)
             if (listIdx !in 0 until lists.size) fail("$p.marks", "refers to no mark list")
+            val coverIdx = if (o.containsKey("covers")) int(o, "covers", p) else null
+            if (coverIdx != null && coverIdx !in 0 until coverLists.size) fail("$p.covers", "refers to no area list")
             return EditDoc(
                 source = refAt(field(o, "source", p), "$p.source"),
                 geometry = geometry(field(o, "geometry", p), "$p.geometry"),
                 scaleX = double(o, "scaleX", p),
                 scaleY = double(o, "scaleY", p),
                 marks = lists[listIdx],
+                covers = if (coverIdx == null) emptyList() else coverLists[coverIdx],
             )
         }
 
@@ -376,11 +423,7 @@ object SessionCodec {
             return when (string(o, "type", p)) {
                 "line" -> Mark.Line(id, affine, colour, sw, vec(field(o, "start", p), "$p.start"), vec(field(o, "end", p), "$p.end"))
                 "arrow" -> Mark.Arrow(id, affine, colour, sw, vec(field(o, "start", p), "$p.start"), vec(field(o, "end", p), "$p.end"))
-                "freehand" -> {
-                    val xs = arr(field(o, "points", p), "$p.points").mapIndexed { i, x -> num(x, "$p.points[$i]").toDouble() }
-                    if (xs.size % 2 != 0) fail("$p.points", "has an odd count")
-                    Mark.Freehand(id, affine, colour, sw, List(xs.size / 2) { Vec2(xs[2 * it], xs[2 * it + 1]) })
-                }
+                "freehand" -> Mark.Freehand(id, affine, colour, sw, points(field(o, "points", p), "$p.points"))
                 "text" -> {
                     val b = string(o, "backing", p)
                     Mark.Text(id, affine, colour, sw, string(o, "content", p), double(o, "size", p),
@@ -392,6 +435,39 @@ object SessionCodec {
                     Mark.Circle(id, affine, colour, sw, r, bool(o, "filled", p))
                 }
                 else -> fail("$p.type", "is not a mark type")
+            }
+        }
+
+        private fun coverAt(v: Any?, p: String): Cover {
+            val i = (v as? Num)?.raw?.toIntOrNull() ?: fail(p, "is not an area index")
+            if (i !in 0 until covers.size) fail(p, "refers to no area")
+            return covers[i]
+        }
+
+        private fun coverOf(v: Any?, p: String): Cover {
+            val o = obj(v, p)
+            val kind = string(o, "kind", p)
+            val ep = "$p.effect"
+            val e = obj(field(o, "effect", p), ep)
+            return try {
+                Cover(
+                    id = long(o, "id", p),
+                    kind = CoverKind.entries.firstOrNull { it.name == kind } ?: fail("$p.kind", "is not an area kind"),
+                    centre = vec(field(o, "centre", p), "$p.centre"),
+                    halfWidth = double(o, "halfWidth", p),
+                    halfHeight = double(o, "halfHeight", p),
+                    angle = double(o, "angle", p),
+                    outline = points(field(o, "outline", p), "$p.outline"),
+                    effect = when (string(e, "type", ep)) {
+                        "gaussian" -> CoverEffect.Gaussian(int(e, "strength", ep))
+                        "pixelate" -> CoverEffect.Pixelate(int(e, "strength", ep))
+                        "frosted" -> CoverEffect.Frosted(int(e, "strength", ep))
+                        "solid" -> CoverEffect.Solid(int(e, "colour", ep))
+                        else -> fail("$ep.type", "is not an effect")
+                    },
+                )
+            } catch (x: IllegalArgumentException) {
+                fail(p, x.message ?: "is not an area")
             }
         }
 
@@ -421,6 +497,11 @@ object SessionCodec {
             val a = arr(v, p)
             if (a.size != n) fail(p, "needs $n integers")
             return a.mapIndexed { i, x -> num(x, "$p[$i]").toIntOrNull() ?: fail("$p[$i]", "is not an integer") }
+        }
+        fun points(v: Any?, p: String): List<Vec2> {
+            val xs = arr(v, p).mapIndexed { i, x -> num(x, "$p[$i]").toDouble() }
+            if (xs.size % 2 != 0) fail(p, "has an odd count")
+            return List(xs.size / 2) { Vec2(xs[2 * it], xs[2 * it + 1]) }
         }
         fun vec(v: Any?, p: String): Vec2 = doubles(v, p, 2).let { Vec2(it[0], it[1]) }
         fun rectD(v: Any?, p: String): RectD = doubles(v, p, 4).let { RectD(it[0], it[1], it[2], it[3]) }

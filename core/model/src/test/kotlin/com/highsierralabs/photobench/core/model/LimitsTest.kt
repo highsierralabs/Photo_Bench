@@ -39,6 +39,14 @@ class LimitsTest {
         assertEquals(Limits.MAX_SIDE, out.width)
     }
 
+    /** v1.6: the starting values of the blur tool hang together. */
+    @Test fun areaDefaultsAreInsideTheirRanges() {
+        assertTrue(Limits.COVER_STRENGTH_DEFAULT in Limits.COVER_STRENGTH_MIN..Limits.COVER_STRENGTH_MAX)
+        for (l in listOf(Limits.COVER_OVAL_LENGTH, Limits.COVER_BAR_LENGTH)) assertTrue(l in Limits.COVER_MIN_LENGTH..Limits.COVER_MAX_LENGTH)
+        assertTrue(Limits.COVER_FREEHAND_MIN_SIDE < Limits.COVER_MIN_SIZE_SHARE)
+        assertTrue(Limits.COVER_TILE_MAX_CELLS.toLong() * Limits.COVER_TILE_MAX_CELLS * 4 <= Limits.COVER_TILE_STORE_BYTES)
+    }
+
     @Test fun presetsAreDecimal() {
         assertEquals(500_000L, Limits.TARGET_PRESETS_BYTES.first())
     }

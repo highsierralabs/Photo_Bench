@@ -104,7 +104,7 @@ class SessionCodecTest {
     }
 
     @Test fun fiveHundredRandomCorruptionsNeverThrowAnythingElse() {
-        val good = SessionCodec.encode(SessionState("editor", History.of(doc).push(EditDoc.unedited(joinRef)), History.of(joinDoc), listOf(file)))
+        val good = SessionCodec.encode(SessionState("editor", History.of(doc.copy(covers = areas)).push(EditDoc.unedited(joinRef)), History.of(joinDoc), listOf(file)))
         val rnd = Random(20261217)
         val alphabet = "{}[]\",:0123456789.-eEtrufalsn \\x"
         repeat(500) { i ->
@@ -200,6 +200,73 @@ class SessionCodecTest {
         assertEquals("opened", opened, decoded.editor!!.first)
         // 1.1 writes a session without circles byte for byte as 1.0 did.
         assertEquals(v10Session, SessionCodec.encode(expected))
+    }
+
+    // ------------------------------------------------------------------ v1.6: areas (T00 M16)
+
+    private val lasso = Cover(1, CoverKind.FREEHAND, Vec2(1.0 / 3.0, 700.1), 0.1, 1e3 / 7, -179.9,
+        listOf(Vec2(-1.0, -1.0), Vec2(1.0, 1.0 / 3.0), Vec2(-0.0, 1.0)), CoverEffect.Gaussian(1))
+    private val areas = listOf(
+        lasso,
+        Cover(2, CoverKind.CIRCLE, Vec2(-5.0, 6.0), 12.5, 12.5, 180.0, emptyList(), CoverEffect.Pixelate(100)),
+        Cover(3, CoverKind.OVAL, Vec2(100.0, 6.0), 30.0, 12.5, 0.0, emptyList(), CoverEffect.Frosted(50)),
+        Cover(4, CoverKind.SQUARE, Vec2(100.0, 6.0), 30.0, 30.0, 45.0, emptyList(), CoverEffect.Solid(Argb.BLACK)),
+        Cover(5, CoverKind.BAR, Vec2(100.0, 6.0), 30.0, 3.0, 12.25, emptyList(), CoverEffect.Solid(Argb.of(255, 1, 2, 3))),
+        Cover(6, CoverKind.STAR, Vec2(100.0, 6.0), 30.0, 30.0, 0.0, emptyList(), CoverEffect.Gaussian(77)),
+    )
+
+    @Test fun areasRoundTripBitForBit() {
+        val d = doc.copy(covers = areas)
+        val back = SessionCodec.decodeEditDoc(SessionCodec.encodeEditDoc(d))
+        assertEquals(d, back)
+        assertEquals(java.lang.Double.doubleToRawLongBits(1e3 / 7), java.lang.Double.doubleToRawLongBits(back.covers[0].halfHeight))
+        assertEquals(java.lang.Double.doubleToRawLongBits(-0.0), java.lang.Double.doubleToRawLongBits(back.covers[0].outline[2].x))
+        // A history where areas come, change and go, beside documents with none.
+        val h = History.of(doc).push(doc.copy(covers = areas.take(1))).push(d).push(d.copy(covers = areas.drop(1)))
+            .push(d.copy(covers = listOf(lasso.copy(centre = Vec2.ZERO)) + areas.drop(1))).push(doc).push(d).undo()
+        assertEquals(h, SessionCodec.decodeEditHistory(SessionCodec.encodeEditHistory(h)))
+        val state = SessionState("editor", h, null, listOf(file))
+        assertEquals(state, SessionCodec.decode(SessionCodec.encode(state)))
+    }
+
+    @Test fun eachAreaAndListIsWrittenOnce() {
+        val a = doc.copy(covers = areas)
+        val b = a.copy(scaleX = 0.25)
+        val text = SessionCodec.encodeEditHistory(History.of(a).push(b).push(a.copy(covers = areas + lasso.copy(id = 9))))
+        assertEquals(areas.size + 1, Regex("\"halfWidth\"").findAll(text).count())
+        assertEquals("the longer list is the first plus one", 1, Regex("\"base\":0,\"add\":\\[6]").findAll(text.substringAfter("coverLists")).count())
+    }
+
+    /** A session of 1.0 to 1.5 has no area field at all: it reads back with none, and one without areas is written as it was. */
+    @Test fun aSessionFromBeforeAreasHasNone() {
+        assertTrue(!v10Session.contains("cover"))
+        val s = SessionCodec.decode(v10Session)
+        for (d in s.editor!!.past + s.editor.present) assertEquals(emptyList<Cover>(), d.covers)
+        assertEquals(v10Session, SessionCodec.encode(s))
+        assertTrue(!SessionCodec.encodeEditDoc(doc).contains("cover"))
+    }
+
+    @Test fun aBadAreaIsASessionFormatException() {
+        val good = SessionCodec.encodeEditDoc(doc.copy(covers = listOf(areas[4], areas[0])))
+        val bad = mapOf(
+            good.replace("\"kind\":\"BAR\"", "\"kind\":\"HEART\"") to "covers[0].kind",
+            good.replace("\"kind\":\"BAR\"", "\"kind\":\"CIRCLE\"") to "covers[0]",
+            good.replace("\"halfHeight\":3.0,", "") to "covers[0].halfHeight",
+            good.replace("\"halfHeight\":3.0", "\"halfHeight\":-3.0") to "covers[0]",
+            good.replace("\"angle\":12.25", "\"angle\":360.0") to "covers[0]",
+            good.replace("\"type\":\"solid\"", "\"type\":\"smear\"") to "covers[0].effect.type",
+            good.replace("\"colour\":-16711165}", "\"colour\":7}") to "covers[0]",
+            good.replace("\"strength\":1}", "\"strength\":0}") to "covers[1]",
+            good.replace("\"outline\":[-1.0,-1.0,", "\"outline\":[-1.0,") to "covers[1].outline",
+            good.replace("\"covers\":0", "\"covers\":7") to "value.covers",
+            good.replace("\"coverLists\"", "\"otherLists\"") to "value.covers",
+        )
+        for ((b, field) in bad) {
+            assertTrue("the replacement for $field took", b != good)
+            val e = assertThrows(field, SessionFormatException::class.java) { SessionCodec.decodeEditDoc(b) }
+            assertTrue("${e.message} names $field", e.message!!.contains("\"$field\""))
+        }
+        assertEquals(11, bad.size)
     }
 
     @Test fun encodeRefusesNaN() {

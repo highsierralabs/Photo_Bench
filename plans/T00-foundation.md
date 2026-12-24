@@ -1210,6 +1210,43 @@ read back with none, `isUnedited`. `node scripts/check-task.mjs T00` and `node -
 "scripts/test/*.test.mjs"` pass; `node scripts/gate.mjs --no-device` passes over the tree (the empty
 `feature/blur` module builds; every other module still compiles against the changed `EditDoc`).
 
+**M16 in detail (the executor's, written before the code, 2026-12-23).** The signatures settled on, where
+the stub above left them open or this differs from it (the files are the authority once written):
+
+```kotlin
+enum class CoverKind { FREEHAND, CIRCLE, OVAL, SQUARE, BAR, STAR }
+
+sealed interface CoverEffect {
+    sealed interface Graded : CoverEffect { val strength: Int }        // the three that have a strength
+    data class Gaussian(override val strength: Int) : Graded
+    data class Pixelate(override val strength: Int) : Graded
+    data class Frosted(override val strength: Int) : Graded
+    data class Solid(val colour: Int) : CoverEffect
+}
+
+data class Cover(val id: Long, val kind: CoverKind, val centre: Vec2, val halfWidth: Double, val halfHeight: Double,
+    val angle: Double, val outline: List<Vec2>, val effect: CoverEffect)   // exactly the stub's fields and order
+
+data class CoverScale(val cellPx: Double, val sigmaPx: Double, val reachPx: Double, val drawSmooth: Boolean)
+
+object CoverGeometry {
+    fun localToSource(cover: Cover): Affine          // turn and move only: 1 local unit is 1 source px (T04's grid frame)
+    fun unitToSource(cover: Cover): Affine           // the half-extents' scale, then localToSource
+    fun sourceOutline(cover: Cover): List<Vec2>
+    fun bounds(cover: Cover): RectD
+    fun contains(cover: Cover, p: Vec2): Boolean
+    fun freehand(id: Long, sourcePoints: List<Vec2>, sourceLongSide: Int, effect: CoverEffect): Cover?
+    fun scale(effect: CoverEffect.Graded, sourceLongSide: Int): CoverScale
+    fun paintOrder(covers: List<Cover>): List<Cover> // D-43, once, for the painter, the fake and the hit test
+    fun wrapDegrees(degrees: Double): Double         // into (-180, 180], never -0.0
+}
+```
+
+`EditDoc` gains `covers` after `marks` and `nextCoverId()`. The codec's new fields are left out of a session with
+no area, so such a session is byte for byte what 1.5 wrote. `feature/blur` gets a build file and no `src` at all (M1
+showed that a module configures and builds without one). Tests: `CoverTest` (the types and the geometry), additions to
+`EditDocTest`, `SessionCodecTest` and `LimitsTest`, one device case for the fake painter in `RegionRenderTest`.
+
 ## 6. Validation and acceptance
 
 Commands, each must exit 0:
@@ -1388,6 +1425,41 @@ Failed repairs (M11): none.
 
 - [x] **2026-12-20, version 1.5 (the colours choice, T13 M15 and T10):** `scripts/lib/instrument.mjs`: `TIMEOUT_MS`, the limit on one module's device run, 8 to 12 minutes (D-T00-60). Found by the gate: with T10's new colours case the app's run printed 23 passes and then "FAIL no result for ...WysiwygTest#screenAgreesWithTheSavedFile (crash?)", "FAIL timed out"; the case passes alone (`check-task T10 --device --on phone --class ...WysiwygTest`: 1/1, 56 s). With the new limit the app's whole run passed, `app: device 24/24 passed`, in about 484 s for install and run (`check-task T10 --device --on phone`: 903 s, less the two external checks' 172 s and 236 s and an 11 s build): the old limit was 480 s. `node --test "scripts/test/*.test.mjs"`: 82/82.
 
+### Version 1.6 (DC-07), M16 (2026-12-23)
+
+- [x] The model: `Cover.kt`, `CoverGeometry.kt`, `EditDoc.covers`, the `COVER_*` constants in `Limits`, the codec's three optional fields.
+  - `./gradlew :core:model:test`: BUILD SUCCESSFUL (94 tests, 16 of them in the new `CoverTest`).
+  - Ten faults planted one at a time in `core/model` (`.tmp/T00/v16/plant.mjs`, scratch), each caught: even-odd inside; only positive winding counted; the turn ignored; strengths spaced linearly; a coarser ellipse (0.5 px); no thinning; Solid painted first; `isUnedited` without areas; areas dropped when read; the empty tables written ("10/10 caught"). The first run of that script proved nothing (a test file did not compile, so every fault "failed" the build): fixed and run again.
+- [x] Contracts: KDoc only, on `Imaging.paint` and `renderRegion`. No signature changed.
+- [x] `FakeImaging` fills each area flat; one device case, `RegionRenderTest#theFakePaintsAreasFlatBetweenThePictureAndTheMarks`, seen to fail on three faults: list order instead of paint order ("a Solid made first is above a blurred area made later"), an even-odd fill ("no hole in a self-crossing outline"), areas over the marks ("the mark is above the area").
+- [x] The module `feature/blur`: `settings.gradle.kts`, its build file, `:app` depends on it, a weight in `device-queues.mjs`, `modules.test.mjs` counts seventeen. No file under `feature/blur/src`. `scripts/deps-check.mjs` needed no edit (it reads the modules from the settings): "OK: 17 modules follow R1 to R8".
+- [x] Version 1.6.0, versionCode 14.
+- [x] Proof, 2026-12-23:
+  - `node scripts/check-task.mjs T00 --device --on phone` (69 s): "core/model: JVM 94/94 passed", "testing: device 15/15 passed, two-phase 1 class(es)", "scripts: 82/82 script tests passed", "CHECK PASS T00".
+  - `node --test "scripts/test/*.test.mjs"`: "tests 82", "pass 82", "fail 0".
+  - `node scripts/check-task.mjs T15` (38 s, on the module with no `src`): "feature/blur: JVM 0/0 passed", "CHECK PASS T15".
+  - `node scripts/gate.mjs --no-device`:
+
+```
+== gate summary
+  pass  (    0s)  plans-check --unowned: OK
+  pass  (    2s)  deps-check and the scripts' tests: R1 to R8 OK; 82/82 script tests passed (deps-check, device-queues, device-suite, devices, externa
+  pass  (   51s)  JVM unit tests: 889/889 passed
+  pass  ( 1m55s)  debug, release and test APK builds: 15 tasks
+  pass  ( 1m29s)  API lint (NewApi, minSdk 29): app clean (50s), core modules clean (39s)
+  pass  (    0s)  release manifest: permissions: com.highsierralabs.photobench.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION; min 29, target 36
+  QUALIFY no JVM tests in :contracts
+  QUALIFY no JVM tests in :testing
+  QUALIFY no JVM tests in :testing-ui
+  QUALIFY no JVM tests in :feature:blur
+  QUALIFY device suite skipped (--no-device)
+  QUALIFY external checks skipped (--no-device)
+  total 4m18s
+GATE PASS
+```
+
+Failed repairs to any one behaviour: none.
+
 ## 9. Surprises and discoveries
 
 All `[O]`, 2026-12-17.
@@ -1419,6 +1491,10 @@ All `[O]`, 2026-12-17.
 - **S-23** (M9) Adding a `Mark` subtype is a compile error, not a silent gap, wherever a `when` over `Mark` has no `else` (Kotlin 2.3 requires exhaustive `when` on a sealed subject, statements included): the compiler lists every site T06 and T04 must extend (Progress, M9).
 - **S-24** (2026-12-18, M10) The same straightened picture painted through the same map into a 200x200 bitmap and into a 440x640 one (translated the same) differed in 2 of 40,000 px, on the rotated picture's unsmoothed edge, 0 against fully opaque: Skia's edge rasterisation is not exactly independent of the target bitmap. Compare regions with an allowance for a few edge pixels when the frame is straightened; whole-pixel translations of axis-aligned content (every OUTPUT case here) matched within 1 a channel. T04's renderer-against-export comparison should expect the same at a straightened edge.
 - **S-25** (M10) `TURNED` is unclipped: at any straighten angle the picture's corners leave the turned frame (negative coordinates included), so a TURNED region near the frame's edge holds picture outside `0,0 .. turnedFrameSize`.
+
+- **S-26** (2026-12-23, M16) The signed (shoelace) area of a figure of eight is zero, and one of any outline can be negative: `CoverGeometry.freehand` measures the area inside by the non-zero rule, row by row. Anyone who computes an outline's area or direction elsewhere meets the same trap.
+- **S-27** (M16) The non-zero rule leaves one kind of gap: where two loops of one freehand outline overlap while running in opposite directions they cancel, and that overlap is outside. The painter, the tool and `contains` agree on it (one rule), so the screen shows it. Not an ordinary lasso.
+- **S-28** (M16) A freehand area carries its points through every change: each distinct value (a move, a size, a strength) is written whole in the session, at most about 40 characters a point `[I]`. The thinning step bounds it: an outline as long as three quarters of the long side is at most 750 points, about 30 KB a history step `[I]`. Marks behave the same. If T10 sees slow session writes, tabling the outlines is a codec-only change.
 
 ## 10. Decision log
 
@@ -1489,6 +1565,17 @@ During execution, 2026-12-17:
 - **D-T00-45** (follow-up) `device-suite --avd` accepts only `tablet` and `api29` (it refused `phone` before; the new phones likewise). `--smoke` builds only modules with `@Smoke` sources: a sibling's half-written module without smoke cases no longer stops the release smoke pass.
 
 - **D-T00-60** (2026-12-20, v1.5) One module's device run may take 12 minutes, not 8. The limit guards against a hung `am instrument`; it is not a budget (the gate's budget line is separate and already reads "over budget"). The app's suite grew with every version to 24 cases and reached the 8 minutes on the emulator: the run was cut off before its last case reported. Splitting the app's suite over two runs was the other way; it would double the install and start-up for the same cases. Lost: a hung run is noticed four minutes later.
+
+2026-12-23, M16 (version 1.6):
+
+- **D-T00-61** `freehand` takes `sourceLongSide` (the stub had none): the thinning step (0.1% of the long side) and the least area (a square of 0.5%) are shares of the picture, as every other size of the tool is (D-31, D-44); a distance in bare source px would thin a small picture to nothing. The least area is small so that an outline drawn zoomed in still counts.
+- **D-T00-62** `CoverScale` is in source px (`cellPx`, `sigmaPx`, `reachPx`), not in cells: when a tile's cells grow past 512 a side, a sigma or a reach in cells would silently change the look. Gaussian cells are half a sigma, as the prototype's were.
+- **D-T00-63** `CoverEffect.Graded`, a sealed interface over the three effects with a strength: `scale` takes it, so asking for a Solid's scale does not compile, and the strength slider has one type to ask for.
+- **D-T00-64** `CoverGeometry.paintOrder` (D-43) and `localToSource` (the frame of T04's grid) added beside the stub's functions: the painter, the fake and the hit test would each have written them. `wrapDegrees` because `Cover` refuses an angle outside (-180, 180].
+- **D-T00-65** Two floors in `scale`: a long side under 200 px counts as 200 and a cell is at least 1 px. Without them the weakest Pixelate on a picture of 80 px or less is a 1 px block, which changes nothing (BL-5).
+- **D-T00-66** A shape's size is `2 * halfHeight` (the short side of an Oval or a Bar), so Length changes the long side only, as §15.4 checks. A consequence of §5's values read literally: a new Bar is as long as the picture's short side (a quarter of it, times 4). T15 may move either number.
+- **D-T00-67** An ellipse of more than 26,000 px half-extent exceeds the 0.25 px chord error at 720 points (0.32 px at 33,000): the stub's two bounds conflict there and the point count wins.
+- **D-T00-68** The area fields are left out of a session with no area, so it is written byte for byte as 1.5 wrote it, and a 1.0 text still re-encodes to itself.
 
 ## 11. Contract change requests
 
@@ -1674,6 +1761,10 @@ Not verified: the default body against the real `AndroidImaging` (not run on it;
 ### Version 1.2 review repairs, M11 (2026-12-18)
 
 Done: findings 11 and 12 (Progress, M11). Not verified: the real renderer's own cancellation gap (T04's `AndroidImaging.renderBands`, not this contract); `draw` on a hardware-accelerated canvas still not seen (the cases draw into software bitmaps); the native-heap probe on the tablet or api29 (phone2 only); the allocation count of the whole Compose draw that calls `draw` (only `draw` itself is counted).
+
+### Version 1.6, M16 (2026-12-23)
+
+Done: what the milestone lists (Progress, M16). Not verified: `feature/blur` holds nothing yet, so its debug host and device run are T15's to prove; the freehand step and least area under a real finger (T15, A12); whether §5's strengths look right, which only T04's painter can show; `contains` and `sourceOutline` were not timed (they allocate a list a call: a caller that draws every frame keeps the outline by the area's value); the whole gate with devices.
 
 ### Retrospective
 

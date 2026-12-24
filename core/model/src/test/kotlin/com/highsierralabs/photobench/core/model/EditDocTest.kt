@@ -88,6 +88,20 @@ class EditDocTest {
         assertFalse(u.copy(geometry = u.geometry.copy(quarterTurns = 1, crop = RectD(0.0, 0.0, 300.0, 400.0))).isUnedited)
     }
 
+    /** v1.6: an area is an edit, with ids of its own. */
+    @Test fun anAreaIsAnEdit() {
+        val u = EditDoc.unedited(ref)
+        assertEquals(emptyList<Cover>(), u.covers)
+        assertEquals(1L, u.nextCoverId())
+        val area = Cover(4, CoverKind.CIRCLE, Vec2(50.0, 50.0), 10.0, 10.0, 0.0, emptyList(), CoverEffect.Solid(Argb.BLACK))
+        val covered = u.copy(covers = listOf(area, area.copy(id = 2)))
+        assertFalse(covered.isUnedited)
+        assertEquals(5L, covered.nextCoverId())
+        assertEquals(1L, covered.nextMarkId())
+        assertEquals(1L, u.copy(marks = listOf(line)).nextCoverId())
+        assertTrue(covered.copy(covers = emptyList()).isUnedited)
+    }
+
     @Test fun joinRefSizeIsItsCanvas() {
         val layout = JoinLayout(IntSize(800, 300), IntSize(1600, 600), 0.5, true, emptyList(), emptyList())
         val join = SourceRef.Join(JoinDoc(listOf(JoinCell("a", ref)), JoinGrid(1, 2)), layout)

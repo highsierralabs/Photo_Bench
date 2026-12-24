@@ -10,6 +10,10 @@ import com.highsierralabs.photobench.contracts.ToolFrame
 import com.highsierralabs.photobench.contracts.toRectF
 import com.highsierralabs.photobench.core.model.Affine
 import com.highsierralabs.photobench.core.model.Argb
+import com.highsierralabs.photobench.core.model.Cover
+import com.highsierralabs.photobench.core.model.CoverEffect
+import com.highsierralabs.photobench.core.model.CoverGeometry
+import com.highsierralabs.photobench.core.model.CoverKind
 import com.highsierralabs.photobench.core.model.EditDoc
 import com.highsierralabs.photobench.core.model.Geometry
 import com.highsierralabs.photobench.core.model.IntSize
@@ -17,6 +21,7 @@ import com.highsierralabs.photobench.core.model.Mark
 import com.highsierralabs.photobench.core.model.PictureFormat
 import com.highsierralabs.photobench.core.model.RectD
 import com.highsierralabs.photobench.core.model.SourceRef
+import com.highsierralabs.photobench.core.model.Vec2
 import android.os.Debug
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -212,6 +217,29 @@ class RegionRenderTest {
         assertEquals("a draw after release draws nothing", 0, PixelProbe.countOf(after, 0, 0).let { 170 * 220 - it })
     }
 
+    /** v1.6 (T00 M16): the fake's areas: where the geometry puts them, grey under Solid (D-43), under the marks, winding filled. */
+    @Test
+    fun theFakePaintsAreasFlatBetweenThePictureAndTheMarks() = runBlocking {
+        val solid = Cover(1, CoverKind.BAR, Vec2(300.0, 200.0), 80.0, 20.0, 0.0, emptyList(), CoverEffect.Solid(CYAN))
+        val blurred = Cover(2, CoverKind.SQUARE, Vec2(300.0, 200.0), 50.0, 50.0, 0.0, emptyList(), CoverEffect.Gaussian(1))
+        val underMark = Cover(3, CoverKind.CIRCLE, Vec2(120.0, 120.0), 40.0, 40.0, 0.0, emptyList(), CoverEffect.Solid(CYAN))
+        val pentagram = CoverGeometry.freehand(4, List(5) { i -> Vec2(480 + 60 * kotlin.math.sin(4 * Math.PI * i / 5), 100 - 60 * kotlin.math.cos(4 * Math.PI * i / 5)) }, 600, CoverEffect.Solid(CYAN))!!
+        // A quarter turn clockwise: source (x, y) is output (400 - y, x).
+        val turned = EditDoc(ref, Geometry(1, false, 0.0, RectD(0.0, 0.0, 400.0, 600.0)), covers = listOf(solid, blurred, underMark, pentagram))
+        val region = imaging.renderRegion(turned, ToolFrame.OUTPUT, RectD(0.0, 0.0, 400.0, 600.0), 1.0)
+        val plain = imaging.renderRegion(turned.copy(covers = emptyList()), ToolFrame.OUTPUT, RectD(0.0, 0.0, 400.0, 600.0), 1.0)
+        fun at(r: RenderedRegion, x: Int, y: Int) = r.bitmap.getPixel(400 - y, x)
+        assertEquals("a Solid made first is above a blurred area made later", CYAN, at(region, 300, 200))
+        assertEquals("the bar's end", CYAN, at(region, 375, 200))
+        assertEquals("the blurred square beside the bar", FakeImaging.COVER_GREY, at(region, 300, 240))
+        assertEquals("the mark is above the area", MAGENTA, at(region, 120, 120))
+        assertEquals("the area beside the mark", CYAN, at(region, 120, 90))
+        assertEquals("no hole in a self-crossing outline", CYAN, at(region, 480, 100))
+        for ((x, y) in listOf(300 to 260, 375 to 230, 120 to 165, 480 to 170)) assertEquals("untouched at $x, $y", at(plain, x, y), at(region, x, y))
+        region.release()
+        plain.release()
+    }
+
     @Test
     fun aCancelledRequestIsRecordedAndLeavesNothing() = runBlocking {
         val gate = CompletableDeferred<Unit>()
@@ -321,5 +349,6 @@ class RegionRenderTest {
 
     private companion object {
         val MAGENTA: Int = 0xFFFF00FF.toInt()
+        val CYAN: Int = 0xFF00FFFF.toInt()
     }
 }

@@ -3,6 +3,7 @@ package com.highsierralabs.photobench.testing
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import com.highsierralabs.photobench.contracts.ExportProgress
 import com.highsierralabs.photobench.contracts.ExportRequest
 import com.highsierralabs.photobench.contracts.ExportResult
@@ -17,6 +18,8 @@ import com.highsierralabs.photobench.contracts.SessionId
 import com.highsierralabs.photobench.contracts.ToolFrame
 import com.highsierralabs.photobench.contracts.copyInto
 import com.highsierralabs.photobench.core.model.Affine
+import com.highsierralabs.photobench.core.model.CoverEffect
+import com.highsierralabs.photobench.core.model.CoverGeometry
 import com.highsierralabs.photobench.core.model.EditDoc
 import com.highsierralabs.photobench.core.model.IntRect
 import com.highsierralabs.photobench.core.model.IntSize
@@ -56,9 +59,14 @@ class FakePreview(private val bitmap: Bitmap, override val sourceSize: IntSize) 
  * An Imaging over pictures held in memory, for screens' device tests (version 1.2: Preview, the loupe, the join's cut;
  * T13, T05, T07). Real: [loadPreview] (a [FakePreview] of `pictures(source)` over the source's upright size), [paint]
  * (the order and clip of T04's painter: OUTPUT through `doc.sourceToOutput()` clipped to the output rectangle, TURNED
- * through `geometry.sourceToTurned` unclipped; the picture, then the marks through [markPainter], under one
+ * through `geometry.sourceToTurned` unclipped; the picture, then the areas, then the marks through [markPainter], under one
  * source-to-canvas map), [plan], and [renderRegion] through Imaging's own default (`renderRegionByPainting`), so a region
  * has exactly the pixels this fake's [paint] gives that rectangle. Everything else throws UnsupportedOperationException.
+ *
+ * **The areas are a stand-in** (v1.6): each is its `CoverGeometry.sourceOutline` filled flat, in `CoverGeometry.paintOrder`
+ * as the real painter's: a Solid in its colour, any other in opaque mid grey ([COVER_GREY]) whatever its effect and strength.
+ * Place, size, turn and order are right; nothing is blurred. It is there so that the blur tool can be built and seen
+ * without T04's painter.
  *
  * A join is a source like any other here: `pictures` returns the join's picture for a SourceRef.Join.
  *
@@ -105,8 +113,25 @@ class FakeImaging(
             }
         }
         preview.draw(canvas, sourceToCanvas)
+        paintCovers(canvas, doc, sourceToCanvas)
         markPainter.draw(canvas, doc.marks, sourceToCanvas)
         canvas.restoreToCount(saved)
+    }
+
+    private fun paintCovers(canvas: Canvas, doc: EditDoc, sourceToCanvas: Affine) {
+        if (doc.covers.isEmpty()) return
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (cover in CoverGeometry.paintOrder(doc.covers)) {
+            val path = Path() // fill type WINDING, CoverGeometry's rule
+            CoverGeometry.sourceOutline(cover).forEachIndexed { i, p ->
+                val x = sourceToCanvas.mapX(p.x, p.y).toFloat()
+                val y = sourceToCanvas.mapY(p.x, p.y).toFloat()
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            fill.color = (cover.effect as? CoverEffect.Solid)?.colour ?: COVER_GREY
+            canvas.drawPath(path, fill)
+        }
     }
 
     override suspend fun renderRegion(doc: EditDoc, frame: ToolFrame, frameRect: RectD, scale: Double): RenderedRegion {
@@ -132,4 +157,9 @@ class FakeImaging(
     override suspend fun loadPixels(ref: SourceRef.File, maxLongSide: Int): Pixels = throw UnsupportedOperationException("FakeImaging.loadPixels")
     override suspend fun loadRegionPixels(ref: SourceRef.File, uprightRect: IntRect): Pixels =
         throw UnsupportedOperationException("FakeImaging.loadRegionPixels")
+
+    companion object {
+        /** What [paint] fills a Gaussian, Pixelate or Frosted area with. */
+        const val COVER_GREY: Int = 0xFF808080.toInt()
+    }
 }

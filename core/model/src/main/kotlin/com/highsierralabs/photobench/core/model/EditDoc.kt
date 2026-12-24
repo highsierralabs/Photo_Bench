@@ -13,6 +13,11 @@ data class EditDoc(
     val scaleY: Double = 1.0,
     /** Drawing order: later on top. */
     val marks: List<Mark> = emptyList(),
+    /**
+     * (v1.6) The blur tool's areas, in the order made, each id once. Drawn between the picture and the marks, in
+     * [CoverGeometry.paintOrder] (D-43), not simply in this order.
+     */
+    val covers: List<Cover> = emptyList(),
 ) {
     init {
         require(scaleX.isFinite() && scaleX > 0.0) { "scaleX must be finite and > 0, got $scaleX" }
@@ -38,18 +43,22 @@ data class EditDoc(
         return geometry.sourceToOutput(sourceSize) then Affine.scale(out.width / crop.width, out.height / crop.height)
     }
 
-    /** geometry.isIdentity, scales 1, no marks. */
-    val isUnedited: Boolean get() = geometry.isIdentity(sourceSize) && scaleX == 1.0 && scaleY == 1.0 && marks.isEmpty()
+    /** geometry.isIdentity, scales 1, no marks, no areas. */
+    val isUnedited: Boolean
+        get() = geometry.isIdentity(sourceSize) && scaleX == 1.0 && scaleY == 1.0 && marks.isEmpty() && covers.isEmpty()
 
     /** 1 + the largest id, 1 when there is no mark. */
     fun nextMarkId(): Long = (marks.maxOfOrNull { it.id } ?: 0L) + 1L
+
+    /** 1 + the largest area id, 1 when there is no area. Marks have their own series. */
+    fun nextCoverId(): Long = (covers.maxOfOrNull { it.id } ?: 0L) + 1L
 
     companion object {
         /** IntSize(max(1, round(base.width * scaleX)), max(1, round(base.height * scaleY))). For T01's resize arithmetic. */
         fun outputPixelSize(base: IntSize, scaleX: Double, scaleY: Double): IntSize =
             IntSize(max(1, (base.width * scaleX).roundToInt()), max(1, (base.height * scaleY).roundToInt()))
 
-        /** Geometry.identity(source.size), scales 1, no marks. */
+        /** Geometry.identity(source.size), scales 1, no marks, no areas. */
         fun unedited(source: SourceRef): EditDoc = EditDoc(source, Geometry.identity(source.size))
     }
 }

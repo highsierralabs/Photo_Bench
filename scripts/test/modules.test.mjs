@@ -16,10 +16,10 @@ test('kindOf and namespaceOf', () => {
   assert.equal(namespaceOf('android {\n    namespace = "a.b.c"\n}'), 'a.b.c');
 });
 
-test('the real tree: sixteen modules with their kinds and test packages', () => {
+test('the real tree: seventeen modules with their kinds and test packages', () => {
   const ms = readModules();
-  // v1.4: feature/gallery (T14) is the sixteenth.
-  assert.equal(ms.length, 16);
+  // v1.4: feature/gallery (T14) is the sixteenth. v1.6: feature/blur (T15) is the seventeenth.
+  assert.equal(ms.length, 17);
   const by = Object.fromEntries(ms.map((m) => [m.dir, m]));
   assert.equal(by['core/model'].kind, 'jvm');
   assert.equal(by['testing'].kind, 'library');
@@ -27,6 +27,7 @@ test('the real tree: sixteen modules with their kinds and test packages', () => 
   assert.equal(by['testing-ui'].testPackage, 'com.highsierralabs.photobench.testing.ui.test');
   assert.equal(by['feature/join'].testPackage, 'com.highsierralabs.photobench.feature.join.test');
   assert.equal(by['feature/gallery'].testPackage, 'com.highsierralabs.photobench.feature.gallery.test');
+  assert.equal(by['feature/blur'].testPackage, 'com.highsierralabs.photobench.feature.blur.test');
 });
 
 test('a plan owns the modules whose src its owns list covers', () => {

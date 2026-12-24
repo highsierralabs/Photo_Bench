@@ -79,9 +79,18 @@ interface Imaging {
     suspend fun loadPreview(source: SourceRef, maxLongSide: Int): Preview
 
     /**
-     * Main thread or any thread owning the canvas; no I/O, no bitmap allocation per call. The picture, then the marks through the
-     * MarkPainter the implementation was built with, under one source-to-canvas matrix. OUTPUT: doc.sourceToOutput() then frameToCanvas,
-     * clipped to the output rectangle. TURNED: doc.geometry.sourceToTurned(sourceSize) then frameToCanvas, unclipped.
+     * Main thread or any thread owning the canvas; no I/O. The picture, then the areas (v1.6), then the marks through the
+     * MarkPainter the implementation was built with, all under one source-to-canvas matrix. OUTPUT: doc.sourceToOutput() then
+     * frameToCanvas, clipped to the output rectangle. TURNED: doc.geometry.sourceToTurned(sourceSize) then frameToCanvas,
+     * unclipped.
+     *
+     * The areas ([EditDoc.covers], D-43) are painted in CoverGeometry.paintOrder: the blurred, pixelated and frosted ones in
+     * list order, each worked out from the picture alone, then the Solid ones in list order, each inside
+     * CoverGeometry.sourceOutline (non-zero winding).
+     *
+     * No bitmap allocation per call, with one exception: the call that first paints an area that is not Solid, or paints one
+     * whose value has changed, may build that area's small effect tile (D-42) and so allocate and take longer. Later calls with
+     * the same area reuse it.
      */
     fun paint(canvas: android.graphics.Canvas, doc: EditDoc, preview: Preview, frame: ToolFrame, frameToCanvas: Affine)
 
@@ -103,7 +112,8 @@ interface Imaging {
      * map it gives [paint]) and must release ([RenderedRegion.release]).
      *
      * - **Frame and units** as [paint] takes them: OUTPUT is output px (`0,0 .. doc.outputPixelSize()`, the picture
-     *   clipped to it), TURNED is turned-frame px (unclipped). The marks are drawn in both. [scale] is bitmap px per frame
+     *   clipped to it), TURNED is turned-frame px (unclipped). The areas and the marks are drawn in both, in [paint]'s
+     *   order; an area whose tile is missing may have it built by this call, from a reduced copy of the whole source. [scale] is bitmap px per frame
      *   unit: in OUTPUT, 1 is the saved picture's own pixels (the caller caps there; past actual size it draws the result
      *   unfiltered). Where the frame has nothing the bitmap is transparent. A join is the [EditDoc] whose source is a
      *   [SourceRef.Join] (JN-5), with no other call.
