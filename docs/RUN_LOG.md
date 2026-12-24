@@ -956,6 +956,24 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   Solid's edge in the reduced copy taking its colour entirely; the Solids never painted into
   the kept copy. A case for each, to fail first. First repair to this behaviour. Polish, the
   gate and the review round wait for it. Active so far: 3 h 04 min.
+- 20:28, the stranger's other fourteen items triaged from its report (`4758370`, the 1.6 list
+  in `plans/T11-polish.md` has each with its evidence). One goes to its owner as a change
+  before the review round: **a tap on the picture away from every area, with an area
+  selected, placed another shape** (it wanted to let go and got a black circle it had not
+  asked for; with Freehand chosen the same tap lets go). T15 had built that on purpose from
+  BL-3's wording; the orchestrator, who wrote the wording, changes the reading: that tap lets
+  go, the next one places. Brief written (`.tmp/RUN/v16/briefs/T15-tapaway.md`); **not
+  started**: T15's device cases compile the painter T04 is rewriting, so it runs when T04
+  reports. Other plans' checks that place two areas were looked at by `grep`, not read whole:
+  `checks/restore-v11.mjs` taps Done between its two (line 300); `V16Test` taps Done at two
+  places and picks a kind for each shape, which needs nothing selected; whether every second
+  placement there follows a Done was not established, and T15's brief has it run T10's check
+  and report, not edit. Nine items to the polish list; three looked at and left with a reason
+  each; two are of the "Remove metadata" screen, which 1.6 does not touch (`git diff
+  --name-only photo-bench-v1.5.0 HEAD -- feature/clean`: none), and are for after the release.
+  The weakest Gaussian leaving a bold card number readable on the stranger's screenshot is on
+  the polish list as evidence about §5's starting value; BL-5 asks for a visible change,
+  which there is.
 
 ## Design changes
 
@@ -1401,6 +1419,18 @@ the design itself are in DC-07's summary, which they approved).
 - A blurred area on a picture with see-through parts replaces what is under it, the see-through
   parts included, so nothing of the original shows through the blur (T04; the design had not
   named the case).
+- **The Solid leak (D-48) was treated as a repair inside design 6, not as a change to what
+  was agreed, and no question was put.** A blur overlapping a Solid showed, beside the Solid,
+  colour from under it; the cause was the orchestrator's own design (D-42, D-43). The repair
+  ordered (every blur worked out from a picture with the Solids painted in) keeps A2f's order,
+  Solid above the other effects and marks above all, and makes BL-7 true in its meaning. It was
+  held to block the release although BL-7's sentences are each met to the letter. If the
+  operator reads A2f's order as having promised something this changes, that is theirs to say.
+- With an area selected, a tap on the picture away from every area lets go and places nothing;
+  the next tap places (changed from T15's first build after the stranger's pass; BL-3 is read as
+  being about the tap that places).
+- The frost takes its colours from a copy softened by 0.75 of its reach (D-47), more than the
+  third to a half first suggested, on T04's look at one drawn face.
 
 ## Incidents
 
