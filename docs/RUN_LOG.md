@@ -1736,6 +1736,44 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   - **The reserve request, the third and last of the agreed count, sent at 04:03:20** to
     Codex Astra over packet 18; its header: "model: gpt-6.3-astra", "sandbox: read-only".
   Active so far: 10 h 43 min.
+- 04:11 (the clock read 04:11:55): **the reserve request answered; the review count is used up, 3 of
+  3; the product does not change from here.** Codex Astra, 04:03:20 to 04:10:15 ("model:
+  gpt-6.3-astra", read-only; 148,027 tokens by its own count; source only).
+  - **Confirmed:** the growth is gone from every final rendering path (the separate
+    four-pixel growth in a tile's source, D-49, is as it was); finding 1 is fixed for the
+    original seam, the turned and two-colour pairs, on every export path; the screen and a
+    region draw a Solid as at `95bab54`; both of R5's rows are corrected.
+  - **One new finding, marked COMMITMENT (BL-7), by arithmetic and not run:** two
+    freehand Solids with edges 5,800 px long that cross at a very shallow angle; near the
+    crossing a pixel whose centre is 0.0526 px inside both is, by Skia's edge arithmetic,
+    missed by both whole-pixel fills (their boundaries land at 2009.4678 and 2009.5166 for
+    a centre at 2009.5); the rim of 1/16 px that went out with the growth had covered it.
+    It asks to "hold release for one focused device check".
+    **Judged by the orchestrator not to block**, and named as such: there is no
+    reproduction; it is not ordinary use (two outlines whose long edges cross within a
+    tenth of a pixel); and what it would show is one pixel, lying within a twentieth of a
+    pixel of both edges at the tip of a wedge where the page really is uncovered, holding
+    about a fifth of the page. The statement is narrowed instead: in a saved file a pixel
+    inside a Solid by more than a small fraction of a pixel holds only a Solid's colour.
+    **The device check it asks for is being made** (T04, a row in the existing case, no
+    product file): the fact goes to the operator in place of the prediction, whatever it
+    is. The rim is not put back: that is a product change after the last round.
+  - **Finding 2's limit was worded too narrowly by the orchestrator** ("the pixel or two
+    outside"): beside a join's cell enlarged 32 times the reviewer calculates about 23% of
+    a hidden column still present 8.5 px outside, and a file of unchanged size is still
+    resampled when a join enlarges or reduces a cell. Corrected in `architecture.md` D-50,
+    `AGENTS.md` and the release documents' brief: the fringe is about one and a half of
+    the pixels the picture is drawn from, which is a pixel or two of the file when a
+    picture is reduced or straightened and more, in proportion, when a picture or a join's
+    cell is enlarged.
+  - **Marked COMMITMENT by the reviewer and to be released as limits only if the operator
+    accepts them** (each goes by name into the checkpoint's question and the closeout):
+    finding 2 (the fringe beside a Solid in a resampled file); 3 (a join's blur after its
+    reduced copy is rebuilt at another window size); 4 and 5 (a shape placed after an
+    unlocked resize, and its handle); what is left of 7 (a tap in the hollow of a narrow
+    outline); what is left of 8, with R4 (a freehand area drawn under the Size slider's
+    floor); and the reserve's long-edge pixel.
+  Active so far: 10 h 51 min.
 
 ## Design changes
 
@@ -2079,7 +2117,7 @@ testing.
 | Testing, not a round: the stranger's pass (v1.6) | 2026-12-23 19:40 to 20:20 | The gate's signed release build of `044c6cf` (`photo-bench-1.6.0-candidate-1.apk`, SHA-256 `14ba21cd...7d20e71`) on phone4, with ten generated pictures in `Pictures/Samples`; told what the app promises, the blur tool (BL-1 to BL-8 as text) first; worked in `stranger-6/` outside the repository; asked to leave its sessions as scripts | An Opus subagent, as a first-time user; not wholly a stranger: its session's background text described the project and "the choices behind this tool" (it read no source) | (Claude, testing) | 1 defect (what a Solid hides comes out beside it through an overlapping blur); 7 things that confused it; 6 that looked wrong or unfinished; the weakest Gaussian leaves a card number readable. Four session scripts left | The defect, by the orchestrator's own run of `session-3.sh` at 20:22 (the figures matched exactly). The other 14 not yet triaged | The defect: T04 M13.4, ordered 20:25, not yet built (D-48). The rest: open |
 | v1.6 round 1 of 2 (defect-seeking) | 2026-12-24 01:30:47 to 01:44:27 | Packet 16: `git archive` of `95bab54` without docs, plans and hooks (624 files), plus `V16.diff` since `photo-bench-v1.5.0` (462,006 bytes); scanned for this machine's name, the account name, home paths, tailnet names and passwords: none (generic emulator names in one script test only); request `review-16.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | 16 numbered: 8 marked COMMITMENT (two overlapping Solids leave the picture in their seam; a resampled picture carries what a Solid hides just outside its edge; a join's blur after a window resize; a Circle stretched, and the handle lagging, after an unlocked resize; a freehand outline refused after a tight crop; the hollow of a U-shaped area taking a drag; a small freehand area that cannot shrink), 8 LESSER (two of them gaps in the checks). It read source only and ran nothing | Not yet on a device. Triage (`triage-16.md`, 01:45 to 01:50): 9 to confirm by a failing check and repair once (1, 2, 6, 7, 8, 9, 10, 13, 14); 3 marked COMMITMENT to put before the operator as limits (3, 4, 5); 4 LESSER recorded as limits (11, 12, 15, 16) | T15 M6 `9d4c399` (6, 7, 8, 9, 14, and 10 for Size; 10 for Length and Strength not confirmed); T04 M13.7 `3e7a2ca` (1, 13, and 2 for the saved file) |
 | v1.6 round 2 of 2 (confirmation) | 2026-12-24 03:15:23 to 03:26:14 | Packet 17: `git archive` of `94690cc` without docs, plans and hooks (627 files), plus `REPAIRS.diff` since `95bab54` (76,584 bytes, 16 files) and round 1's report as `FINDINGS.md`; scanned for this machine's name, the account name, home paths, tailnet names and passwords: none; request `review-17.md` names each repair, its test and each stated limit, and asks whether any path saves a file without the growth | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | "I would hold the release." Of round 1's sixteen: FIXED 1, 6, 9, 13, 14 and 10 for Size; PARTLY 2, 7, 8; NOT FIXED and honest as limits 3, 4, 5, 11, 12, 15, 16. In the repairs: a join's reach under the truth (COMMITMENT); R1, every Solid in a join grown by its farthest cell's reach, about 48 px beside a small picture (COMMITMENT); R2, the whole-pixel pass closing a real gap on the screen (COMMITMENT); R3, the growth's stroke painting a retraced outline (COMMITMENT); R4, a small area's least forgotten (COMMITMENT); R5 and R6, three checks that can accept a wrong result (LESSER). Every export path paints for a file: none omits it. Source only; nothing run | Not on a device. Triage (`triage-17.md`): the growth is taken out, not patched a third time (it removes the join findings, R1 and R3); R2 and R5 to repair; finding 2, 7's and 8's remainders and R4 to the operator as limits; R6 a verification limit | T04 M13.7 `49dfe6d` (the growth out, which removes the join findings, R1 and R3; the whole-pixel fill in a file only, R2; the two rows, R5) |
-| v1.6 reserve (the confirmation of what was done about round 2) | 2026-12-24 04:03:20, sent; open | Packet 18: `git archive` of `c533c05` without docs, plans and hooks (627 files), plus `RESERVE.diff` since `94690cc` (32,499 bytes, 6 files, all under `imaging`) and round 2's report as `CONFIRMATION.md`; scanned as before: none; request `review-18.md` asks whether the growth is wholly gone, whether finding 1 holds in the saved file on every export path, for regressions from this change only, and whether the limit stated for finding 2 is honest | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | not yet in | not yet | not yet |
+| v1.6 reserve (the confirmation of what was done about round 2), 3 of 3 | 2026-12-24 04:03:20 to 04:10:15 | Packet 18: `git archive` of `c533c05` without docs, plans and hooks (627 files), plus `RESERVE.diff` since `94690cc` (32,499 bytes, 6 files, all under `imaging`) and round 2's report as `CONFIRMATION.md`; scanned as before: none; request `review-18.md` asks whether the growth is wholly gone, whether finding 1 holds in the saved file on every export path, for regressions from this change only, and whether the limit stated for finding 2 is honest | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | "I would hold release for one focused device check." The growth: gone from every final rendering path. Finding 1: fixed for the original seam, the turned and two-colour variants and every export path, subject to the rasterizer's rounding; the screen and a region as at `95bab54`; both R5 rows corrected. **New, marked COMMITMENT (BL-7), a calculation:** two freehand Solids whose long edges (5,800 px) cross at a very shallow angle; a pixel whose centre is 0.0526 px inside both is missed by both whole-pixel fills, which the removed 1/16 px rim had covered. Finding 2's limit: honest in mechanism and figures, too narrow as worded ("a pixel or two"): about 8.5 px outside beside a join's cell enlarged 32 times; an unchanged output size does not exclude resampling. Source only; nothing run | Judged by the orchestrator not to block (the Clock, 04:11): no reproduction, not ordinary use, a pixel within a twentieth of a pixel of both edges at the tip of a real gap. Being measured on a device by T04 as a row, no product change. The wording of finding 2's limit corrected in the documents | The count is used up: the product does not change. Marked unmet, released as limits if the operator accepts them: listed in the Clock entry and at the checkpoint |
 
 ## Planted faults
 

@@ -592,7 +592,9 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
   less covered than the file holds, never more. **No check holds that for the whole-pixel fill** (T04 planted it on the
   screen and every row passed: the direction row compares at the file's own scale): it is held by this note and by the
   comment in the painter `[O: T04 M13.7; the reviewer]`.
-- **A known limit of 1.6, not repaired: resampling carries what is under a Solid's edge into the pixel or two outside it.**
+- **A known limit of 1.6, not repaired: resampling carries what is under a Solid's edge into the pixels just outside it**
+  (about one and a half of the pixels the picture is drawn from: a pixel or two of a reduced or straightened file, more in
+  proportion beside an enlarged picture or an enlarged cell of a join; an unchanged output size does not mean no resampling).
   A picture reduced, enlarged, straightened or joined is resampled before the Solid is painted (measured on lossless
   pages, saved PNG: 28 levels half a pixel out on a stripe reduced to 512 px; 171 levels, 1.7 px out, at 150%; a file at
   its own size, unturned, none). **Growing the Solid by the resampling's reach was built and taken out again:** it made
