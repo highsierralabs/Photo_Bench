@@ -1806,6 +1806,33 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     edge, filled in whole pixels now).
   Waiting on T04's measurement of the reserve's long-edge case; then the checkpoint.
   Active so far: 10 h 59 min.
+- 04:29 (the clock read 04:29:25): **the reserve's long-edge case measured: its prediction holds.**
+  T04 (its clock 04:11 to 04:25), a row in `coveredMeansCovered`, `6db7f9e`; no product
+  file changed. **By the orchestrator's own run** on `phone3` (to 04:28:58; JVM 66/66,
+  device 17/18 with the opt-in class skipped by name, CHECK PASS, 239 s): "two Solids along
+  an edge 5,800 px long, nearly upright, PNG: 390 of 179510 px inside are not their colour,
+  140 of them more than 1/32 px in, the worst 143 off, the deepest 0.0750 px in". From T04's
+  report, not rerun: pixel (2009, 5590) is (71,71,71) where the model has its centre 0.0526
+  px inside both areas; a pair half as long, 84 px, deepest 0.0362; the long pair turned a
+  quarter (nearly level), none.
+  - **What it means, in plain terms:** along a very long, nearly upright edge the
+    whole-pixel fill follows the outline only to within about eight hundredths of a pixel,
+    so where two Solids overlap by less than about a sixth of a pixel a thin line of the
+    picture still shows between them in the file. Two Solids that overlap by a pixel or
+    more, which is what a person can see and intend, are closed (the six judged rows).
+  - **Still judged not to block**, now with a reproduction: it is not ordinary use (an
+    overlap nobody can see or make on purpose), and BL-7's words are met wherever a pixel
+    is inside a Solid by more than that fraction. It is **named, with the reviewer's mark
+    and its figures, among the limits put before the operator**, not folded into a list.
+    The row is judged only for a pixel deeper than a quarter of a pixel; the squares' limit
+    of 1/32 px was not moved.
+  - The figure "about 0.02 px" in `AGENTS.md` and D-50 is corrected to say that it
+    depends on the edge (0.075 px here). **The comment on `CoverPainter.drawSolid` still
+    says 0.02:** `imaging/src/main` is closed since the last round, and a comment is left
+    wrong, with this note, sooner than the reviewed source is touched.
+  - T12 started at 04:20 (Opus, `phone4`): the README, `docs/BUILD.md` and the stills for
+    1.6, from candidate 6; no release file in this part.
+  Active so far: 11 h 10 min.
 
 ## Design changes
 

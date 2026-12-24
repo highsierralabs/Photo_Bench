@@ -586,8 +586,13 @@ a number in §5 may move, a commitment may not be weakened. The run's record is
 - **In a saved file a Solid is filled twice: smooth, then in whole pixels (not anti-aliased), last; on the screen and in
   a region once, smooth** (`CoverPainter.drawSolid(..., forFile)`, true from `Exporter` alone; review round 1, finding 1).
   One anti-aliased fill each left the picture showing in the pixels where two Solids overlap slightly (16 levels at the
-  reviewer's seam, more on a turned pair); in the file a pixel whose centre is inside any Solid by more than about 0.02 px
-  now holds a Solid's colour exactly. **Not on the screen:** seen at a quarter, two Solids two source px apart each took a
+  reviewer's seam, more on a turned pair); in the file a pixel whose centre is inside any Solid by more than a small
+  fraction of a pixel now holds a Solid's colour exactly. **How small depends on the edge:** 0.02 px on the shapes first
+  measured; up to 0.075 px along an edge 5,800 px long and nearly upright (the canvas steps along an edge in fixed point,
+  and the error grows with its length; a nearly level edge of that length showed none). So two Solids that overlap by
+  less than about a sixth of a pixel along such an edge still show a line of the picture between them (390 px, up to 143
+  levels, on the reserve round's pair). The comment on `drawSolid` still says 0.02: it was written before that
+  measurement and `imaging/src/main` was closed by then. **Not on the screen:** seen at a quarter, two Solids two source px apart each took a
   whole screen pixel and the gap the file keeps vanished from the screen (the confirmation round, R2). The screen may show
   less covered than the file holds, never more. **No check holds that for the whole-pixel fill** (T04 planted it on the
   screen and every row passed: the direction row compares at the file's own scale): it is held by this note and by the
