@@ -96,8 +96,11 @@ answers join it.
   tool's debug host on the emulator (T15, `dumpsys gfxinfo`), more than the painter's 40 to 73 ms:
   find what the rest is (the selected-state controls composing for the first time is T15's guess)
   and whether warming it when the tool opens helps.
-- A tap away from every area places another shape while one is selected (T15's decision log): try
-  it by hand; if stray shapes are easy to make, say so (changing it is T15's, not polish's).
+- A tap away from every area places another shape while one is selected (T15's decision log).
+  **Answered by the stranger's pass, 20:20:** it tapped away to let go and got a second black circle
+  it did not want; with Freehand chosen the same tap lets go. Sent to T15 as a change before the
+  review round (the tap lets go; the next one places). Not polish's: leave it, and try the changed
+  behaviour by hand.
 - The caution line wraps to two lines beside the picture in phone landscape (T15).
 - Phone landscape with an area selected (T10, `.tmp/T10/v16/look/l2-selected.png`): the Length
   slider is below the fold with only the tip of its thumb showing, and the caution wraps with "it."
@@ -111,7 +114,55 @@ answers join it.
 - Frosted at 50 leaves a face plainly recognisable, eyes and mouth as clusters of speckle (T10,
   `p7-face-frosted.png`; the orchestrator's look at `p8-turned.png`). Not polish's to change: sent to
   T04 as a follow-up before the review round (the frost takes its colours from an already blurred
-  copy). Look at the result at 1, 50 and 100.
+  copy). **Done, `4d53bca` (D-47):** on a drawn face at 50 the eyes are gone and a reddish patch is
+  left where the mouth was; at 1 eyes and mouth still show as soft patches. Seen on one drawn face
+  and one page of text only: look at 1, 50 and 100 on a photograph. The stranger's build was made
+  before this change, so what it says of Frosted is of the old one.
+
+From the stranger's pass (20:20; its pictures are in `stranger-6/` of the review folder, outside the
+repository, named as below):
+
+- **Not on this list, and not polish's to touch:** what a Solid hides came out beside it through an
+  overlapping blur (D-48; T04 M13.4). After that repair a blur beside a Solid shows the Solid's own
+  colour spreading into it, on purpose.
+- The weakest Gaussian left a bold card number ("4929 1187 3306") and a small name plainly readable
+  on a 1080 x 2000 screenshot (`s-t-*.png`, `s-u-*.png`), where T04's own page of 26 to 54 px type
+  showed no readable word at that setting. Pixelate's weakest: the number partly guessable. Frosted's
+  weakest (the old frost): digit positions visible. BL-5 asks only that the weakest visibly changes
+  the area, which it does; whether §5's weakest Gaussian (0.8% of the long side) should start
+  higher is the first item of this list with this as its evidence.
+- A drag with a shape chosen does nothing and says nothing, where Freehand explains itself ("Nothing
+  was enclosed, so nothing was added"); a drag on an area that is not yet selected is ignored the
+  same way. A word in the hint would do.
+- "Size 13%" is drawn with the slider near the middle (the slider moves evenly by ratio, T15), and
+  nothing says what it is a percentage of.
+- Inside the editor the first hint names only Crop & turn.
+- The "Drag the area to move it, or its handle to turn it" hint is missing for Oval and Bar, where
+  Length takes its place.
+- The Solid colour row: the ring round black starts about 2 px from the screen's edge where
+  everything else starts at 32 to 42 px, and in landscape it touches the divider (`h2.png`,
+  `v2.png`). Markup's row lines up. (The same item as T10's above.)
+- Landscape with a Bar or Oval selected: Length is below the fold with a sliver of its handle
+  showing, and Grid is hidden; both are reached by scrolling (`v2.png`, `s-w.png`). (T10's item.)
+- The picture changes size when the tool changes (about 1,010 px tall in Blur, 860 in Markup), so
+  the thing being looked at jumps. Each tool's panel has its own height; see whether Blur's can
+  match its neighbours' without hiding a control.
+
+Looked at by the orchestrator and left as they are, each with its reason:
+
+- A new shape cannot be placed on top of an existing area, because the tap selects the area under
+  it: place it beside and drag it over. Changing it would change what a tap on an area means (BL-4).
+- The rotate handle sits above, beside or below the area by where there is room, and off a corner
+  of a self-crossing outline: T15 built it so, to keep the handle in sight at every zoom and edge.
+- The shape row gives way to Delete and Done while an area is selected, so that the panel keeps one
+  height and the picture does not move (T15's decision log).
+
+Not version 1.6's (the "Remove metadata" screen, `feature/clean`, which this version does not
+touch); for after the release, not this run: a garbled phrase in what a picture carries ("extra
+description data (XMP), some or all hidden by Android, content credentials"), with "location" not
+in the list for a picture whose name says it has one; and that text running to its card's right
+border with no padding (`s-ba.png`).
+
 - (items are added here as they are seen)
 
 ## Progress
