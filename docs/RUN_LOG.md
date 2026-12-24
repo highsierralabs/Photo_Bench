@@ -1600,6 +1600,51 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   edge; in the saved file it cannot (lossless sources: exact; a JPEG's own pixels beside a
   covered thing already carry it, whatever an app does); and the file's Solid can be up to
   about two output px larger than the screen showed. Active so far: 9 h 19 min.
+- 03:16 (the clock read 03:16:14): **the Solid repair committed, `3e7a2ca`; gate 3 running; the
+  confirmation round sent.**
+  - **T04 M13.7 as committed** (its clock for the narrowing 02:40 to 03:00, and 03:00 to
+    03:07 for a limit): a Solid is drawn smooth and then in whole pixels, not antialiased,
+    last, on every path (finding 1); when painting for an export (`paintDoc(..., forFile =
+    true)`, from `Exporter` alone) both passes also go outward by the reach of the
+    picture's resampling (finding 2, for the saved file); the screen and a region draw it at
+    its outline, as before tonight; `CoverTiles.forPaint` trims on its early returns
+    (finding 13). Seven files under `imaging/src/main`.
+  - **By the orchestrator's own runs.** On `phone`, 03:07:23 to 03:11:32: JVM 66/66,
+    device 17/18 (the opt-in class skipped by name), CHECK PASS, 249 s (another run was
+    building beside it; T04's own: 230 s; 206 s before tonight). In that log: 18 seam
+    rows; 44 rows "under a Solid's edge", every PNG row "0 of ... px differ"; the stripe
+    reduced to 512 px: the saved PNG 0 of 262,144, the region 72 px by up to 28 levels,
+    printed "(not judged: not shared)"; "how far a Solid is drawn": on the screen and in a
+    region 0.00 to 0.80 px past its outline, the file up to 2.92, "0 px more covered than in
+    the file" on every page. The release set to 03:14:49: "LEAK 0 of 90 rows differ from
+    "seen"", CHECK PASS. **Planted by the orchestrator** on `phone2`, in a fresh copy
+    with the repaired `imaging` and the export painting without the growth: JVM 66/66,
+    device 4/5, CHECK FAIL, "the stripe to 512, PNG: 72 of 262144 px differ (0 inside), the
+    worst by 28, up to 0.50 px outside", and the rows at 0.37, 0.5, 0.2, 1.5 and 0.6 by 0.35
+    likewise. Seen on T04's stills (`.tmp/T04/v171/fit-pair.png`): at fit the Solid is in
+    the same place and of the same size as before tonight, a slanting edge stepping a
+    little harder.
+    From T04's report, not rerun: the opt-in table (`--arg pb.edges=1`) 96 judged rows,
+    CHECK PASS; with the growth back on every path the new direction row fails ("4.33 px
+    past its outline ... 5844 px more covered than in the file"); with the whole-pixel pass
+    out, finding 1's rows fail (13 of 18, "837 of 222841 px inside show the page").
+  - **A limit set and then moved the same night, said plainly:** the new row first allowed
+    a Solid on the screen 1 px past its outline, the orchestrator's round guess; the painter
+    from before tonight reaches 1.04 on a join shown at 0.3 (T04's measurement), and the
+    fault the row exists for reaches 4.33; it is 1.25, with those figures beside it in the
+    case. No older threshold was touched.
+  - **What ships as limits from finding 2:** on the screen and in Preview the pixel beside
+    a Solid on a resampled picture can hold an average of what is under its edge (not
+    shared); a JPEG its decoder reduces was measured at up to 4 levels, 4.5 px outside, and
+    is not judged, since such a file's own pixels beside a covered thing carry it without
+    any area (10 to 22 levels at 4 px, M13.5); HEIC and a real photograph were not
+    measured; in a resampled file a Solid reaches up to about three output px past its
+    outline where it reached under one.
+  - **Gate 3** started at 03:15 over `94690cc` with nothing uncommitted (running).
+  - **Review round 2 of 2, the confirmation, sent at 03:15:23** to Codex Astra over packet
+    17; its header: "model: gpt-6.3-astra", "sandbox: read-only". The Reviews table has the
+    row, open; round 1's row has what was fixed in which commit.
+  Active so far: 9 h 55 min.
 
 ## Design changes
 
@@ -1941,7 +1986,8 @@ testing.
 | v1.4 round 2 of 2 (confirmation) | 2026-12-19 15:00 to about 15:20 | Packet 14: `git archive` of `c2b2b64`, plus `REPAIRS.diff` since `3634563` and the round-1 findings as `FINDINGS.md`; request `review-14.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | 6 FIXED, 5 PARTLY, 2 limits honest; 5 regressions (3 COMMITMENT by a rare path, 2 LESSER) | None judged to block the release: recorded as known limits in `docs/BUILD.md` | (not repaired) |
 | v1.4 reserve (the blocker's confirmation) | 2026-12-19 16:40 to about 16:55 | Packet 15: `git archive` of `117ee4e`, plus `BLOCKER.diff` since `c2b2b64` (the gate crash, I-15); request `review-15.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | FIXED; no remaining path; no regression; one LESSER in an opt-in test; the released app judged unaffected | Accepted | `18cc726` |
 | Testing, not a round: the stranger's pass (v1.6) | 2026-12-23 19:40 to 20:20 | The gate's signed release build of `044c6cf` (`photo-bench-1.6.0-candidate-1.apk`, SHA-256 `14ba21cd...7d20e71`) on phone4, with ten generated pictures in `Pictures/Samples`; told what the app promises, the blur tool (BL-1 to BL-8 as text) first; worked in `stranger-6/` outside the repository; asked to leave its sessions as scripts | An Opus subagent, as a first-time user; not wholly a stranger: its session's background text described the project and "the choices behind this tool" (it read no source) | (Claude, testing) | 1 defect (what a Solid hides comes out beside it through an overlapping blur); 7 things that confused it; 6 that looked wrong or unfinished; the weakest Gaussian leaves a card number readable. Four session scripts left | The defect, by the orchestrator's own run of `session-3.sh` at 20:22 (the figures matched exactly). The other 14 not yet triaged | The defect: T04 M13.4, ordered 20:25, not yet built (D-48). The rest: open |
-| v1.6 round 1 of 2 (defect-seeking) | 2026-12-24 01:30:47 to 01:44:27 | Packet 16: `git archive` of `95bab54` without docs, plans and hooks (624 files), plus `V16.diff` since `photo-bench-v1.5.0` (462,006 bytes); scanned for this machine's name, the account name, home paths, tailnet names and passwords: none (generic emulator names in one script test only); request `review-16.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | 16 numbered: 8 marked COMMITMENT (two overlapping Solids leave the picture in their seam; a resampled picture carries what a Solid hides just outside its edge; a join's blur after a window resize; a Circle stretched, and the handle lagging, after an unlocked resize; a freehand outline refused after a tight crop; the hollow of a U-shaped area taking a drag; a small freehand area that cannot shrink), 8 LESSER (two of them gaps in the checks). It read source only and ran nothing | Not yet on a device. Triage (`triage-16.md`, 01:45 to 01:50): 9 to confirm by a failing check and repair once (1, 2, 6, 7, 8, 9, 10, 13, 14); 3 marked COMMITMENT to put before the operator as limits (3, 4, 5); 4 LESSER recorded as limits (11, 12, 15, 16) | In progress: T04 M13.7 and T15 M6, started between the clock readings 01:47:34 and 01:49:22 |
+| v1.6 round 1 of 2 (defect-seeking) | 2026-12-24 01:30:47 to 01:44:27 | Packet 16: `git archive` of `95bab54` without docs, plans and hooks (624 files), plus `V16.diff` since `photo-bench-v1.5.0` (462,006 bytes); scanned for this machine's name, the account name, home paths, tailnet names and passwords: none (generic emulator names in one script test only); request `review-16.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | 16 numbered: 8 marked COMMITMENT (two overlapping Solids leave the picture in their seam; a resampled picture carries what a Solid hides just outside its edge; a join's blur after a window resize; a Circle stretched, and the handle lagging, after an unlocked resize; a freehand outline refused after a tight crop; the hollow of a U-shaped area taking a drag; a small freehand area that cannot shrink), 8 LESSER (two of them gaps in the checks). It read source only and ran nothing | Not yet on a device. Triage (`triage-16.md`, 01:45 to 01:50): 9 to confirm by a failing check and repair once (1, 2, 6, 7, 8, 9, 10, 13, 14); 3 marked COMMITMENT to put before the operator as limits (3, 4, 5); 4 LESSER recorded as limits (11, 12, 15, 16) | T15 M6 `9d4c399` (6, 7, 8, 9, 14, and 10 for Size; 10 for Length and Strength not confirmed); T04 M13.7 `3e7a2ca` (1, 13, and 2 for the saved file) |
+| v1.6 round 2 of 2 (confirmation) | 2026-12-24 03:15:23, sent; open | Packet 17: `git archive` of `94690cc` without docs, plans and hooks (627 files), plus `REPAIRS.diff` since `95bab54` (76,584 bytes, 16 files) and round 1's report as `FINDINGS.md`; scanned for this machine's name, the account name, home paths, tailnet names and passwords: none; request `review-17.md` names each repair, its test and each stated limit, and asks whether any path saves a file without the growth | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | not yet in | not yet | not yet |
 
 ## Planted faults
 
