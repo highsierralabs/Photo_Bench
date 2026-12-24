@@ -128,7 +128,7 @@ internal object RegionDecode {
         }
         val toUpright = Affine.scale(fx, fy) then Affine.translate(plan.rect.left.toDouble(), plan.rect.top.toDouble()) then
             OrientationMatrix.storedToUpright(ref.orientation, plan.stored)
-        return BitmapPicture(ref.size, o, toUpright, Resampling.held(plan.reduction))
+        return BitmapPicture(ref.size, o, toUpright)
     }
 
     private fun ceilDiv(a: Int, b: Int) = (a + b - 1) / b

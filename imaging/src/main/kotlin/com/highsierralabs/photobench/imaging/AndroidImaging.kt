@@ -187,9 +187,8 @@ internal class AndroidImaging(
      * The one painter, for the screen (a preview) and the export (a full-resolution prepared picture): the picture, the
      * areas from [tiles] and the Solid ones above them (D-43), the marks. [transparentCanvas]: the canvas holds nothing yet
      * where the frame lies. A see-through tile (of a see-through picture) must take the picture's place, not lie over it; on
-     * a canvas that already holds a backdrop that needs a layer. [forFile]: the picture is on its way to a saved file, where a
-     * Solid also covers the px beside it that the resampling mixed something hidden into (M13.7). The screen and a region draw it
-     * at its outline: they must never show more covered than the file covers.
+     * a canvas that already holds a backdrop that needs a layer. [forFile]: the picture is on its way to a saved file,
+     * where every px whose centre is inside a Solid is made its colour whole ([CoverPainter.drawSolid]).
      */
     fun paintDoc(
         canvas: Canvas, doc: EditDoc, picture: PreparedPicture, tiles: TileSet, frame: ToolFrame, frameToCanvas: Affine, transparentCanvas: Boolean,
@@ -215,7 +214,7 @@ internal class AndroidImaging(
         picture.draw(canvas, sourceToCanvas)
         coverPainter.drawGraded(canvas, doc, tiles, sourceToCanvas, replacing)
         if (layer >= 0) canvas.restoreToCount(layer)
-        coverPainter.drawSolid(canvas, doc, sourceToCanvas, if (forFile) (picture as? Resampled)?.reach(sourceToCanvas) ?: 0.0 else 0.0)
+        coverPainter.drawSolid(canvas, doc, sourceToCanvas, forFile)
         markPainter.draw(canvas, doc.marks, sourceToCanvas)
         canvas.restoreToCount(saved)
     }
