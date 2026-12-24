@@ -968,7 +968,7 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   `checks/restore-v11.mjs` taps Done between its two (line 300); `V16Test` taps Done at two
   places and picks a kind for each shape, which needs nothing selected; whether every second
   placement there follows a Done was not established, and T15's brief has it run T10's check
-  and report, not edit. Nine items to the polish list; three looked at and left with a reason
+  and report, not edit. Eight items to the polish list (one of them filed there as two lines); three looked at and left with a reason
   each; two are of the "Remove metadata" screen, which 1.6 does not touch (`git diff
   --name-only photo-bench-v1.5.0 HEAD -- feature/clean`: none), and are for after the release.
   The weakest Gaussian leaving a bold card number readable on the stranger's screenshot is on
