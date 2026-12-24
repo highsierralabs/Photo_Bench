@@ -190,6 +190,31 @@ fun IconsScene() {
     }
 }
 
+/** Version 1.6 (M18): the blur tool's icons at 24 dp beside their neighbours, and the Solid colour row, black selected. */
+@Composable
+fun BlurScene() {
+    var solid by rememberSaveable { mutableIntStateOf(CoverPalette[0]) }
+    SceneColumn("Blur (v1.6)") {
+        val rows = listOf(
+            listOf("Crop" to BenchIcons.Crop, "Markup" to BenchIcons.Markup, "Blur" to BenchIcons.Blur, "Resize" to BenchIcons.Resize),
+            listOf("Freehand" to BenchIcons.Freehand, "Circle" to BenchIcons.Circle, "Oval" to BenchIcons.Oval),
+            listOf("Square" to BenchIcons.Square, "Bar" to BenchIcons.Bar, "Star" to BenchIcons.Star),
+        )
+        for (row in rows) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                for ((name, res) in row) {
+                    Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton(onClick = {}) { Icon(painterResource(res), null) }
+                        Text(name, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        Text("Solid colour", style = MaterialTheme.typography.labelLarge)
+        ColourRow(CoverPalette, solid, { solid = it }, tagPrefix = "pb.cover.")
+    }
+}
+
 @Composable
 fun FormatsScene() {
     val lines = listOf(

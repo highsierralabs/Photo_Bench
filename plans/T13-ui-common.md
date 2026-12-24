@@ -420,6 +420,19 @@ do not run an icon generator over the folder (incident I-07). Proof: `node scrip
 T13`; the five icons shown in the module's debug host at light and dark, neutral and pastel, the
 screenshot opened and described; `ColourRow` with `CoverPalette` shows black selected first.
 
+**M18 detail (executor, written before code, 2026-12-23).**
+
+- Five new files by hand in `ui/common/src/main/res/drawable/`, no existing one touched: `pb_ic_blur.xml`
+  (a disc dissolving into dots: the left half solid, the right half dots that shrink outward),
+  `pb_ic_oval.xml` (ellipse 19 x 12), `pb_ic_square.xml` (16 x 16, corners as `LayoutGrid`'s), `pb_ic_bar.xml`
+  (18 x 6), `pb_ic_star.xml` (five points, first straight up, inner radius 0.5 as `Limits.COVER_STAR_INNER_RADIUS`).
+  2 dp strokes, round caps and joins, 24 viewport.
+- `Icons.kt`: `BenchIcons.Blur`, `Oval`, `Square`, `Bar`, `Star`, and their pairs at the end of `all`.
+- `Pickers.kt`: `CoverPalette` = black, white, mid grey, then `MarkPalette.drop(2)`. All have names already
+  (`colourNameRes`), so no new string.
+- Debug host: a `blur` scene (the tool row, the kind row, `ColourRow(CoverPalette)` with black selected) and
+  `pb.style=pastel` for this module's host. JVM case for the palette (order, opaque, distinct, named).
+
 ## 6. Validation and acceptance
 
 - `node scripts/check-task.mjs T13` exits 0 (both modules: compile and JVM tests).
@@ -530,6 +543,17 @@ Failed repairs: none (to product behaviour). Check-side corrections: three (the 
   - One change after looking: in the first dark scheme the containers (lightness 0.38 to 0.40) read as a heavy forest green beside the lavender; raised to 0.45 and 0.46 with paler on-colours (6.2 to 6.7 to 1). Failed repairs: none.
   - The gate over the working tree, third run: `GATE PASS`, 14m55s, `JVM unit tests: 867/867 passed`, every module's device cases (app 24/24), both external checks. The first two runs failed, neither on a colour: the app's run reached its time limit (T10's plan, T00 D-T00-60), then one imaging case could not write a file on an emulator with 6% of its storage free (the run log, I-16).
   - Not done: the tablet, Android 10, a real phone, TalkBack, a cold start watched for a flash of the neutral window background (see the Decision log).
+- [x] **2026-12-23, M18, version 1.6 (DC-07), 17:58 to 18:03.** Five vector files written by hand (`pb_ic_blur`, `_oval`,
+  `_square`, `_bar`, `_star`; no generator, no existing icon touched); `BenchIcons.Blur`, `Oval`, `Square`, `Bar`,
+  `Star` (46 icons in `all`); `CoverPalette` in `Pickers.kt`; a `blur` host scene and `pb.style=pastel` for this host;
+  `CoverPaletteTest`. `node scripts/check-task.mjs T13`: `ui/common: JVM 72/72 passed`, `testing-ui: JVM 0/0`,
+  `CHECK PASS T13`, 36 s. Looked at on `phone4` (`.tmp/T13/m18/blur-{light,dark}-{neutral,pastel}.png`,
+  `blur-landscape.png` light neutral): each icon is distinct at 24 dp and the outlines match `Freehand` and `Circle`
+  in weight; Blur (half disc and two columns of shrinking dots) reads beside Crop, Markup and Resize, and is visibly
+  heavier than them because of the filled half; `ColourRow(CoverPalette)` shows black first, ringed and checked, nine
+  in one line in both orientations, white and black visible in light and dark. The pastel shots differ from the
+  neutral ones only faintly in this scene (background tint). Lease released. No failed repairs. No device case was
+  added or run (no behaviour changed; `ColourRow` is untouched).
 
 ## 9. Surprises and discoveries
 
@@ -554,6 +578,11 @@ Failed repairs: none (to product behaviour). Check-side corrections: three (the 
 - 2026-12-17. **A screenshot right after `waitForIdle` can predate the frame**: the first scaffold case read `FAFAFA` (the bare window) at the picture's centre. Wait about 500 ms after idle before `Screen.capture()`.
 - 2026-12-17. **The debug host's window theme follows the system, not `pb.theme`**: with `pb.theme=dark` on a light system the status-bar icons stay dark (`icons-dark.png`). Only the host shows this; the app follows the system for both.
 - 2026-12-17. **The left screen edge belongs to the back gesture.** On the phone emulator (gesture navigation) a drag starting within about 20 dp of the left edge goes back and finishes the activity, even when the overlay claimed the pointer. A feature that puts a handle near the edge needs `Modifier.systemGestureExclusion` over it (T05 plans this). The device case keeps its two-finger case away from the edges.
+- 2026-12-23 (M18). Nine colours do not fit one line of `ColourRow` under 360 dp of width (it wraps below 40 dp a
+  swatch; read from the code, not seen). The 360 dp side panel with 16 dp padding a side gives 328 dp, so T15 should
+  expect two lines of 48 dp there, and on a 360 dp phone. The 411 dp emulator shows one line.
+- 2026-12-23 (M18). `phone4` showed "System UI isn't responding" over the first four shots; dismissed with Wait and
+  retaken (AGENTS.md, T00).
 
 ## 10. Decision log
 
@@ -613,6 +642,9 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-20 (M15). **Three hues by role, in OKLCH:** lavender (hue 290) for the primary roles, mint (165) for the secondary ones, peach (55) for the tertiary ones; the error roles are the neutral scheme's red. Light: accents at lightness 0.45 to 0.47 (chroma 0.075 to 0.11) with white on them, containers at 0.895 to 0.915 (chroma 0.055 to 0.065). Dark: accents at 0.83 to 0.86 (chroma 0.07 to 0.085), containers at 0.45 to 0.46. Every surface, outline and on-surface colour keeps the lightness of the neutral scheme's colour for that role and takes chroma 0.004 to 0.03 at hue 290, so the tonal steps between surfaces are the neutral design's. Which component uses which role is not changed (the request was not a redesign), so mint is what a user sees most (tonal buttons, chosen chips, slider tracks) and peach is not used yet. A first choice, looked at on the emulator and not compared with other hues: the operator's eye on the phone decides.
 - 2026-12-20 (M15). **`BenchPalette.Light` and `.Dark` became `BenchRoles` values** so one contrast case and one scheme builder serve four palettes; the names other modules' tests read (`BenchPalette.Dark.background`, `.backdrop`) still compile. The schemes are built by `copy` over Material's baseline scheme with every role the app set before; the values of the neutral schemes are the same.
 - 2026-12-20 (M15). **The window theme (`themes.xml`) stays neutral.** Its background shows before Compose draws; it differs from the pastel background by at most 7 of 255 in one channel (F6F6F6 against F6F5FD, 121212 against 121118). Not watched on a cold start; if a flash is ever seen, the activity can set the window's background from the chosen roles.
+- 2026-12-23 (M18). Blur is a disc dissolving into dots, not a drop: a drop reads as water or a colour picker,
+  the half disc with dots shows sharp turning into broken up. Its filled half makes it the heaviest icon of the tool
+  row. Only this one was drawn; no drop was compared on screen.
 
 ## 11. Contract change requests
 
@@ -633,3 +665,5 @@ Done 2026-12-17, in about 45 minutes of wall time from start to the final check 
 - Version 1.2 follow-up (M10, 2026-12-18): the loupe's first-frame stall measured and removed in this module's bench (303 -> 22 ms, the same as no loupe); on T05's screen it is down from 300-350 to 125-250 ms and needs T05's one-line `primeLoupe` call to go further (verified with an editor-like scene here, not on T05's screen). Preview closes with one back gesture; `ColourRow` has `enabled`. Not verified: the warm-up and priming on a real phone (the compile cost there is unknown) and on API 29 and 30; `BEHAVIOR_DEFAULT` on API 29 and 30.
 - Version 1.3 (M13, 2026-12-18, about 15 minutes): `BenchIcons.Home` (a house outline with a door) and `R.string.pb_home` ("Home"), for T05's and T07's Home buttons right of Reset; `CHECK PASS T13` (JVM 69/69); looked at on `phone4` in the icons scene's top-bar row, light, dark and landscape. Not verified: the icon in the editor's or the join's own top bar (T05, T07 place it); a real screen; a stranger's reading (human check).
 - For the next tasks: read "As built" above before writing against §4; use `isSyntheticCancel(event)` in any own `pointerInput` (read before you consume the change); keep handles off the left edge or exclude it from system gestures; wait about 500 ms after idle before a screenshot.
+- Version 1.6 (M18, 2026-12-23): `BenchIcons.Blur`, `Oval`, `Square`, `Bar`, `Star` and `CoverPalette`, for T15.
+  Not verified: the icons in the real tool row (T15), the colour row in the 360 dp side panel, TalkBack, a real screen.

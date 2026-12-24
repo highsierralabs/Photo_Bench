@@ -96,3 +96,14 @@ class FormatsTest {
         }
     }
 }
+
+class CoverPaletteTest {
+    @Test fun blackFirstThenWhiteGreyAndTheMarkColoursAllOpaqueAndNamed() {
+        assertEquals(
+            listOf(0xFF000000, 0xFFFFFFFF, 0xFF808080, 0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047, 0xFF1E88E5, 0xFFD81B60)
+                .map { it.toInt() },
+            CoverPalette,
+        )
+        assertEquals(CoverPalette.size, CoverPalette.map { colourNameRes(it)!! }.toSet().size)
+    }
+}

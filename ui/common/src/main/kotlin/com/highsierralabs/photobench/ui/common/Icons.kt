@@ -78,6 +78,18 @@ object BenchIcons {
     /** A folder (GL-2, GL-3): the gallery's folder tiles and "Change folder". Label it in the caller. */
     @DrawableRes val Folder: Int = R.drawable.pb_ic_folder
 
+    // Version 1.6 (DC-07, T13 M18): the blur tool (BL-1, BL-3). Its other kinds use [Freehand] and [Circle].
+    /** The Blur tool (BL-1): a disc dissolving into dots. Label it in the caller. */
+    @DrawableRes val Blur: Int = R.drawable.pb_ic_blur
+    /** An outline ellipse: the Oval area kind. */
+    @DrawableRes val Oval: Int = R.drawable.pb_ic_oval
+    /** An outline square: the Square area kind. */
+    @DrawableRes val Square: Int = R.drawable.pb_ic_square
+    /** A long, flat rectangle: the Bar area kind. */
+    @DrawableRes val Bar: Int = R.drawable.pb_ic_bar
+    /** A five-pointed star, first point up: the Star area kind. */
+    @DrawableRes val Star: Int = R.drawable.pb_ic_star
+
     /** Every icon with its name, in the order above (the debug host's icons scene). */
     val all: List<Pair<String, Int>> by lazy {
         listOf(
@@ -89,6 +101,7 @@ object BenchIcons {
             "LayoutRow" to LayoutRow, "LayoutColumn" to LayoutColumn, "LayoutGrid" to LayoutGrid, "Trim" to Trim,
             "Palette" to Palette, "Clean" to Clean, "Circle" to Circle, "CircleFilled" to CircleFilled, "ResetAll" to ResetAll,
             "Preview" to Preview, "Accept" to Accept, "Drop" to Drop, "Home" to Home, "Gallery" to Gallery, "Folder" to Folder,
+            "Blur" to Blur, "Oval" to Oval, "Square" to Square, "Bar" to Bar, "Star" to Star,
         )
     }
 }

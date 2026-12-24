@@ -58,7 +58,10 @@ val BackgroundPalette: List<Int> = listOf(
     Argb.WHITE, Argb.BLACK, 0xFF808080.toInt(), 0xFFF5F0E6.toInt(), 0xFF1A1A2E.toInt(),
 ) + MarkPalette.drop(2)
 
-/** The string resource naming a colour of [MarkPalette] or [BackgroundPalette]; null for any other colour. */
+/** The colours of a Solid area (BL-5, v1.6): black (a new one's) first, then white, mid grey and [MarkPalette]'s six; all opaque. */
+val CoverPalette: List<Int> = listOf(Argb.BLACK, Argb.WHITE, 0xFF808080.toInt()) + MarkPalette.drop(2)
+
+/** The string resource naming a colour of [MarkPalette], [BackgroundPalette] or [CoverPalette]; null for any other colour. */
 @StringRes
 internal fun colourNameRes(argb: Int): Int? = when (argb) {
     Argb.WHITE -> R.string.pb_colour_white
