@@ -64,7 +64,8 @@ import kotlin.math.min
  * a document with a crop, a quarter turn, +7.3 degrees and four marks; `frame`: the same in the TURNED frame; `export`: the
  * screen painting beside the document exported as PNG; `covers` (v1.6): the same pair for a page of text with an area of each
  * effect; `glass`: that page with a see-through background; `frost`: a face and lines of text, plain and under Frosted 1, 50,
- * 100 and Gaussian 50, painted; `frostpair`: that page beside its export.
+ * 100 and Gaussian 50, painted; `frostpair`: that page beside its export; `solids` (M13.4): a pale Solid over a black patch
+ * and an area of each effect across its edge, a row each, paint beside export.
  */
 class DebugHostActivity : HostActivity() {
     @Composable
@@ -80,12 +81,12 @@ class DebugHostActivity : HostActivity() {
             val session = parts.sessions.create()
             services = Services(parts.imaging, parts.mediaSaver, parts.sessions, FakePicturePicker(emptyList()), session)
             val frost = scene.startsWith("frost")
-            val areas = scene == "covers" || scene == "glass" || scene == "frostpair"
-            val card = if (frost) faces() else if (areas) page(scene == "glass") else TestPictures.card(1200, 800)
+            val areas = scene == "covers" || scene == "glass" || scene == "frostpair" || scene == "solids"
+            val card = if (scene == "solids") hiddenPatches() else if (frost) faces() else if (areas) page(scene == "glass") else TestPictures.card(1200, 800)
             val fx = FixtureUris.png(context, "host-card.png", card)
             card.recycle()
             val ref = (parts.imaging.open(fx.uri, session) as OpenResult.Opened).ref
-            val d = if (frost) frostDoc(ref) else if (areas) coversDoc(ref) else hostDoc(ref)
+            val d = if (scene == "solids") solidsDoc(ref) else if (frost) frostDoc(ref) else if (areas) coversDoc(ref) else hostDoc(ref)
             preview = parts.imaging.loadPreview(ref, 2048)
             doc = d
             if (scene == "export" || areas) {
@@ -108,7 +109,7 @@ class DebugHostActivity : HostActivity() {
                         val p = preview
                         if (d != null && p != null) {
                             val frame = if (scene == "frame") ToolFrame.TURNED else ToolFrame.OUTPUT
-                            if (scene == "export" || scene == "covers" || scene == "glass" || scene == "frostpair") {
+                            if (scene == "export" || scene == "covers" || scene == "glass" || scene == "frostpair" || scene == "solids") {
                                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Painted(Modifier.weight(1f).fillMaxSize(), s, d, p, frame)
                                     exported?.let {
@@ -191,6 +192,27 @@ class DebugHostActivity : HostActivity() {
             if (e == null) emptyList() else listOf(
                 Cover(2L * i, CoverKind.CIRCLE, Vec2(200.0, y), 155.0, 155.0, 0.0, emptyList(), e),
                 Cover(2L * i + 1, CoverKind.BAR, Vec2(800.0, y), 385.0, 140.0, 0.0, emptyList(), e),
+            )
+        })
+
+        private val SOLID_ROWS = listOf(CoverEffect.Frosted(99), CoverEffect.Pixelate(60), CoverEffect.Gaussian(70))
+
+        /** A white page with a black patch in each of three rows. */
+        fun hiddenPatches(): Bitmap {
+            val b = Bitmap.createBitmap(1200, 1600, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b)
+            c.drawColor(0xFFFFFFFF.toInt())
+            val p = android.graphics.Paint().apply { color = 0xFF000000.toInt() }
+            for (i in SOLID_ROWS.indices) c.drawRect(204f, 104f + 520 * i, 596f, 456f + 520 * i, p)
+            return b
+        }
+
+        /** In each row a pale green Solid over the patch and an effect across its right edge, reaching onto the white. */
+        fun solidsDoc(ref: SourceRef): EditDoc = EditDoc.unedited(ref).copy(covers = SOLID_ROWS.flatMapIndexed { i, e ->
+            val y = 280.0 + 520 * i
+            listOf(
+                Cover(2L * i + 1, CoverKind.BAR, Vec2(400.0, y), 200.0, 180.0, 0.0, emptyList(), CoverEffect.Solid(0xFFA5D6A7.toInt())),
+                Cover(2L * i + 2, CoverKind.BAR, Vec2(700.0, y), 260.0, 210.0, 0.0, emptyList(), e),
             )
         })
 

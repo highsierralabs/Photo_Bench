@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.Paint
+import android.graphics.Path
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.highsierralabs.photobench.contracts.ExportRequest
 import com.highsierralabs.photobench.contracts.OpenResult
@@ -360,6 +361,192 @@ class CoverPaintTest {
                 assertTrue("$e: $inside inside, $outside outside", (0..2).all { abs(inside.getComponent(it) - outside.getComponent(it)) < 0.006f })
                 b.recycle()
             }
+        } finally {
+            parts.sessions.delete(session)
+        }
+    }
+
+    // ---------------------------------------------------------------- M13.4: what a Solid hides, beside it
+
+    private fun pathOf(c: Cover): Path = Path().apply {
+        CoverGeometry.sourceOutline(c).forEachIndexed { i, p -> if (i == 0) moveTo(p.x.toFloat(), p.y.toFloat()) else lineTo(p.x.toFloat(), p.y.toFloat()) }
+        close()
+    }
+
+    /** Source px, a byte each: 1 inside a blurred area, more than [clear] source px from every Solid of [others] too; else 0. */
+    private fun beside(doc: EditDoc, clear: Double, others: EditDoc = doc): (Int, Int) -> Boolean {
+        val s = doc.sourceSize
+        val b = Bitmap.createBitmap(s.width, s.height, Bitmap.Config.ALPHA_8)
+        val c = Canvas(b)
+        val p = Paint()
+        for (x in doc.covers) if (x.effect is CoverEffect.Graded) c.drawPath(pathOf(x), p)
+        p.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+        p.style = Paint.Style.FILL_AND_STROKE
+        p.strokeWidth = (2 * clear + 1).toFloat()
+        for (x in doc.covers + others.covers) if (x.effect is CoverEffect.Solid) c.drawPath(pathOf(x), p)
+        c.setBitmap(null)
+        val px = ByteArray(b.rowBytes * b.height)
+        b.copyPixelsToBuffer(java.nio.ByteBuffer.wrap(px))
+        val row = b.rowBytes
+        b.recycle()
+        return { x, y -> x in 0 until s.width && y in 0 until s.height && px[y * row + x] != 0.toByte() }
+    }
+
+    /**
+     * The px of [b] (px of an unedited [doc] from ([left], [top]), [k] to one) that lie in a blurred area more than two px
+     * clear of the Solids. On a white page whose only dark parts lie under Solids of [colour], none can be darker in any
+     * channel than that colour; and beside white ones none can be anything but white, exactly: a mean of equal values is that
+     * value, and a hidden black seen through an edge one reduced px wide comes to a level or two. Returns what is wrong, or null.
+     */
+    private fun leak(what: String, doc: EditDoc, colour: Int, b: Bitmap, k: Double, left: Int = 0, top: Int = 0): String? {
+        val inside = beside(doc, 2 / k)
+        val floor = channels(colour)
+        var n = 0
+        var bad = 0
+        var worst = 0
+        var tinted = 0
+        val row = IntArray(b.width)
+        for (y in 0 until b.height) {
+            b.getPixels(row, 0, b.width, 0, y, b.width, 1)
+            for (x in 0 until b.width) if (inside(left + ((x + 0.5) / k).toInt(), top + ((y + 0.5) / k).toInt())) {
+                n++
+                val c = channels(row[x])
+                val under = (0..3).maxOf { floor[it] - c[it] }
+                if (under > 2) bad++
+                if (row[x] != Color.WHITE) tinted++
+                worst = max(worst, under)
+            }
+        }
+        val line = "BL7 beside a Solid, $what: $bad of $n px darker than its colour, the worst by $worst; $tinted not white"
+        TestReport.line(line)
+        return if (n > 5_000 && bad == 0 && (tinted > 0) != (colour == Color.WHITE)) null else line
+    }
+
+    /** Three light Solids of [colour] (a turned bar, a star, a freehand outline), a strong area of each effect across the edge of each. */
+    private fun solidsAndBlurs(colour: Int): List<Cover> {
+        val solid = CoverEffect.Solid(colour)
+        val loop = List(24) { i -> // a wavy loop
+            val a = i * Math.PI / 12
+            val r = if (i % 2 == 0) 1.0 else 0.8
+            Vec2(r * kotlin.math.cos(a), r * kotlin.math.sin(a))
+        }
+        return listOf(
+            Cover(1, CoverKind.BAR, Vec2(420.0, 500.0), 280.0, 170.0, 17.0, emptyList(), solid),
+            Cover(2, CoverKind.STAR, Vec2(1200.0, 1050.0), 330.0, 330.0, 8.0, emptyList(), solid),
+            Cover(3, CoverKind.FREEHAND, Vec2(1980.0, 500.0), 280.0, 230.0, -20.0, loop, solid),
+            Cover(4, CoverKind.CIRCLE, Vec2(620.0, 640.0), 220.0, 220.0, 0.0, emptyList(), CoverEffect.Frosted(99)),
+            Cover(5, CoverKind.BAR, Vec2(1200.0, 900.0), 420.0, 170.0, 5.0, emptyList(), CoverEffect.Pixelate(50)),
+            Cover(6, CoverKind.SQUARE, Vec2(1800.0, 650.0), 230.0, 230.0, 30.0, emptyList(), CoverEffect.Gaussian(50)),
+            Cover(7, CoverKind.CIRCLE, Vec2(1400.0, 1250.0), 200.0, 200.0, 0.0, emptyList(), CoverEffect.Gaussian(1)),
+            Cover(8, CoverKind.CIRCLE, Vec2(280.0, 330.0), 150.0, 150.0, 0.0, emptyList(), CoverEffect.Pixelate(1)),
+            Cover(9, CoverKind.CIRCLE, Vec2(2140.0, 380.0), 180.0, 180.0, 0.0, emptyList(), CoverEffect.Frosted(1)),
+        )
+    }
+
+    @Test
+    fun nothingFromUnderASolidComesOutBesideIt() = runBlocking {
+        val parts = T04.parts()
+        val session = parts.sessions.create()
+        try {
+            // White, and black under each Solid right up to its edge (0.7 px in): the reduced copy's px that lie across the edge hold some.
+            val colour = 0xFFFFE0B2.toInt()
+            val covers = solidsAndBlurs(colour)
+            val ref = open(parts, session, "hidden.png", picture(2400, 1600) { c, p ->
+                c.drawColor(Color.WHITE)
+                for (s in covers) if (s.effect is CoverEffect.Solid) {
+                    val k = 1 - 0.7 / minOf(s.halfWidth, s.halfHeight)
+                    c.drawPath(pathOf(s.copy(halfWidth = s.halfWidth * k, halfHeight = s.halfHeight * k)), p.apply { color = Color.BLACK })
+                }
+            })
+            val wrong = ArrayList<String>()
+            suspend fun look(what: String, doc: EditDoc, colour: Int) {
+                val s = doc.sourceSize
+                for ((name, effect) in listOf("Frosted" to CoverEffect.Frosted::class, "Pixelate" to CoverEffect.Pixelate::class, "Gaussian" to CoverEffect.Gaussian::class)) {
+                    val one = doc.copy(covers = doc.covers.filter { it.effect is CoverEffect.Solid || effect.isInstance(it.effect) })
+                    screen(T04.parts(), one, 0.5, 2048).let { wrong += listOfNotNull(leak("$what, $name, paint", one, colour, it, 0.5)); it.recycle() }
+                    val l = s.width / 10
+                    val t = s.height / 10
+                    val r = T04.parts().imaging.renderRegion(one, ToolFrame.OUTPUT, RectD(l.toDouble(), t.toDouble(), s.width * 0.9, s.height * 0.9), 1.0)
+                    wrong += listOfNotNull(leak("$what, $name, region", one, colour, r.bitmap, 1.0, l, t))
+                    r.release()
+                    export(T04.parts(), one).let { wrong += listOfNotNull(leak("$what, $name, PNG", one, colour, it, 1.0)); it.recycle() }
+                }
+            }
+            // Then white Solids on the white page: beside them everything must stay white, so the least trace of the black shows.
+            fun white(all: List<Cover>) = all.map { if (it.effect is CoverEffect.Solid) it.copy(effect = CoverEffect.Solid(Color.WHITE)) else it }
+            look("a file", EditDoc.unedited(ref).copy(covers = covers), colour)
+            look("a file, white Solids", EditDoc.unedited(ref).copy(covers = white(covers)), Color.WHITE)
+
+            // A join: its cells and its reduced copy are made by filtered draws at scales that are not halvings.
+            val canvas = IntSize(1800, 600)
+            val whole = RectD(0.0, 0.0, 2400.0, 1600.0)
+            val left = IntRect(0, 0, 900, 600)
+            val right = IntRect(900, 0, 1800, 600)
+            val layout = JoinLayout(canvas, canvas, 1.0, false, listOf(CellPlacement(0, "a", left, left, whole), CellPlacement(1, "b", right, right, whole)), emptyList())
+            val join = SourceRef.Join(JoinDoc(listOf(JoinCell("a", ref), JoinCell("b", ref)), JoinGrid(1, 2)), layout)
+            fun placed(c: Cover, dx: Double) = c.copy(
+                id = c.id + dx.toLong(), centre = Vec2(c.centre.x * 0.375 + dx, c.centre.y * 0.375), halfWidth = c.halfWidth * 0.375, halfHeight = c.halfHeight * 0.375,
+            )
+            val both = covers.map { placed(it, 0.0) } + covers.map { placed(it, 900.0) }
+            look("a join", EditDoc.unedited(join).copy(covers = both), colour)
+            look("a join, white Solids", EditDoc.unedited(join).copy(covers = white(both)), Color.WHITE)
+            assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+        } finally {
+            parts.sessions.delete(session)
+        }
+    }
+
+    @Test
+    fun aTileNeverOutlivesAChangeToASolid() = runBlocking {
+        val parts = T04.parts()
+        val session = parts.sessions.create()
+        try {
+            // Two dark patches, a blur of each effect across both, a Solid on the first.
+            val ref = open(parts, session, "two.png", picture(1200, 800) { c, p ->
+                c.drawColor(Color.WHITE)
+                p.color = Color.BLACK
+                c.drawRect(300f, 200f, 400f, 600f, p)
+                p.color = Color.rgb(20, 20, 120)
+                c.drawRect(800f, 200f, 900f, 600f, p)
+            })
+            val solid = Cover(1, CoverKind.BAR, Vec2(350.0, 400.0), 205.0, 55.0, 90.0, emptyList(), CoverEffect.Solid(0xFFFFE0B2.toInt()))
+            val moved = solid.copy(centre = Vec2(850.0, 400.0))
+            val under = solid.copy(id = 3, halfWidth = 200.0, halfHeight = 50.0, effect = CoverEffect.Solid(Color.GREEN))
+            val wrong = ArrayList<String>()
+            for (e in listOf(CoverEffect.Gaussian(50), CoverEffect.Pixelate(50), CoverEffect.Frosted(50))) {
+                val blur = Cover(2, CoverKind.BAR, Vec2(600.0, 400.0), 360.0, 120.0, 0.0, emptyList(), e)
+                fun doc(vararg s: Cover) = EditDoc.unedited(ref).copy(covers = s.toList() + blur)
+                val one = T04.parts() // the app's: it keeps its tiles from state to state, and has a preview's base and the export's
+                var before = doc(solid)
+                screen(one, before, 1.0, 2048).recycle()
+                for ((what, now) in listOf(
+                    "moved" to doc(moved), "resized" to doc(moved.copy(halfHeight = 75.0)), "turned" to doc(moved.copy(halfHeight = 75.0, angle = 110.0)),
+                    "recoloured" to doc(moved.copy(effect = CoverEffect.Solid(Color.GREEN))), "deleted" to doc(), "added again" to doc(solid),
+                    "a second above it" to doc(solid, moved), "with a green one under it" to doc(under, solid), "with the green one above" to doc(solid, under),
+                )) {
+                    val shown = screen(one, now, 1.0, 2048)
+                    val rect = RectD(0.0, 0.0, 1200.0, 800.0)
+                    val region = one.imaging.renderRegion(now, ToolFrame.OUTPUT, rect, 1.0)
+                    val file = export(one, now)
+                    val fresh = export(T04.parts(), now)
+                    val old = export(T04.parts(), before)
+                    val inside = beside(now, 3.0, before)
+                    val n = (280 until 520 step 2).sumOf { y -> (240 until 960 step 2).count { x -> inside(x, y) } }
+                    fun against(b: Bitmap): Int {
+                        var worst = 0
+                        for (y in 280 until 520 step 2) for (x in 240 until 960 step 2) if (inside(x, y)) worst = max(worst, far(b.getPixel(x, y), fresh.getPixel(x, y)))
+                        return worst
+                    }
+                    val line = "BL7 a Solid $what, $e: against a fresh instance's file, paint ${against(shown)}, region ${against(region.bitmap)}, " +
+                        "file ${against(file)}; the state before is ${against(old)} away; $n points"
+                    TestReport.line(line)
+                    if (against(shown) > 2 || against(region.bitmap) > 2 || against(file) > 2 || against(old) <= 2 || n < 10_000) wrong += line
+                    region.release()
+                    for (b in listOf(shown, file, fresh, old)) b.recycle()
+                    before = now
+                }
+            }
+            assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
         } finally {
             parts.sessions.delete(session)
         }

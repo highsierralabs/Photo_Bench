@@ -236,6 +236,32 @@ shows, 1 still visibly changes the area, 100 leaves nothing. BL-5 as worded is u
 - Debug host scene `frost`: a face and lines of text, plain, Frosted 1, 50, 100 and Gaussian 50; `frostpair`:
   the same page beside its export. Judged by looking.
 
+### Version 1.6, M13.4: nothing from under a Solid feeds a blur
+
+First repair of a release blocker (2026-12-23, found by a hands-on tester): a blurred, pixelated or
+frosted area that overlaps a Solid showed, beside the Solid, colour from under it, because a tile was
+made from the picture alone (D-42) and the Solids were only drawn over it afterwards (D-43). BL-7 in its
+plain meaning was not met. Wanted: **every tile is made from a picture in which every Solid area of the
+document is already painted.** The drawing order does not change.
+
+- `SolidPaint.kt` (pure, JVM-tested): `painted(base, outlines and colours)` gives a **new** `Pyramid`:
+  level 0 copied, every base pixel within `GROW` = 2 base px of a Solid set to its colour whole (no
+  coverage, no blend), and the levels above worked out again under each Solid only. A pixel is taken when
+  an edge of the outline meets its square grown by 2 px a side, or its centre is inside by the non-zero rule:
+  if no edge meets the square the rule has one answer all over it, so this holds at any turn and shape.
+  Why 2 and not 0: a base pixel can hold colour from beyond its own square. A file's halvings are exact, but
+  a join is brought to 1,024 px by filtered draws (its cell, then the last step), each reaching up to 1 px
+  further; a JPEG decoded at a half or less mixes within its 8 px block, under 2 base px.
+- `CoverTiles`: the kept base stays the picture alone. The painted one is a copy, kept (two at most) by
+  source, basis and the document's Solids. A tile's key gains **all** the document's Solids, in order and by
+  their whole value; the tile carries them and the painter refuses a tile made for others.
+- A Solid's colour is put into the base in the base's colour space by drawing it, as the file's canvas does.
+- Proof. Device, `CoverPaintTest` (BL-7's second and third cases): `nothingFromUnderASolidComesOutBesideIt`
+  (a file and a join; `paint`, `renderRegion`, PNG) and `aTileNeverOutlivesAChangeToASolid` (moved, resized,
+  recoloured, deleted, back again, against a fresh instance). Unit, `SolidPaintTest`: the edge, for every kind and several
+  turns, and the kept base untouched. `LargeCoverTest` prints a frame's cost for dragging a blur beside a
+  Solid and for dragging the Solid. Debug host scene `solids`.
+
 ## 6. Validation and acceptance
 
 Commands (each Gradle call preceded in the same shell call by `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
@@ -459,6 +485,47 @@ After restoring: no `PLANTED` marker in `imaging/src/main`; the final run below 
   - Final: `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 64/64 passed", "imaging: device 15/15 passed", "CHECK PASS T04". `deps-check`: OK. Lease released. Failed repairs: none.
 
 Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve repair above). Otherwise none (M11, M12: none). (The (c) bound failure was a check whose starting value did not count the encoder's own buffer; it was re-set once with evidence, §10, not repaired twice.)
+- [x] **M13.4 Nothing from under a Solid feeds a blur, 2026-12-23, 20:25 to 20:50**, role `phone3`. Repairs to this behaviour: 1 made, 0 failed.
+  - Built: `SolidPaint.kt`, `Solids`, the painted base and the wider key in `CoverTiles.kt`, the painter's check that a tile was made with the document's Solids. `CoverGrid`, the export, the region renderer, the drawing order and `core/model` unchanged.
+  - **The leak, on the unchanged tree first** (`.tmp/T04/v164/before.log`), `CoverPaintTest.nothingFromUnderASolidComesOutBesideIt`: three pale Solids (a turned bar, a star, a freehand loop) over black on white, two areas of each effect across their edges; px in an area and more than 2 px clear of every Solid that are darker in some channel than the Solid's colour:
+
+    | | Paint | Region | PNG | Worst, levels |
+    |---|---|---|---|---|
+    | File, Frosted 99 and 1 | 25,253 of 30,457 | 86,870 of 91,670 | 103,052 of 123,996 | 219 |
+    | File, Pixelate 50 and 1 | 11,141 of 53,713 | 45,659 of 207,853 | 48,062 of 218,227 | 234 |
+    | File, Gaussian 50 and 1 | 22,221 of 56,548 | 91,162 of 227,814 | 91,162 of 228,702 | 151 |
+    | Join, Frosted | 7,689 of 8,134 | 26,170 of 27,139 | 32,377 of 34,202 | 217 |
+    | Join, Pixelate | 4,514 of 14,467 | 19,262 of 56,713 | 20,702 of 60,434 | 248 |
+    | Join, Gaussian | 11,339 of 15,414 | 45,655 of 61,813 | 47,185 of 63,618 | 149 |
+
+    As built: 0 in all 18, the worst by 0; and with **white** Solids on the white page (added after the first run) 0 px that are not exactly white, in all 18.
+  - **The stale tile**, `.aTileNeverOutlivesAChangeToASolid`: one instance carried through nine changes (moved, resized, turned, recoloured, deleted, added again, a second one, another under it, their order) for each effect; `paint`, `renderRegion` and the PNG against a fresh instance's file: 0 off in all 27, where the state before is 22 to 217 levels away over 29,280 to 36,240 points. On the unchanged tree it failed only by its control ("the state before is 0 away": tiles did not know the Solids at all). Its first geometry left nothing to compare after some moves; corrected, and the case now counts its points.
+  - **The edge**, `SolidPaintTest.noPixelTheOutlineTouchesKeepsAnythingFromUnderIt` (JVM): all six kinds, five turns, thin, tiny, spiky, self-crossing and over the picture's corner; bases that hold only their own square and bases whose pixels reach 1.9 px further; no level of the painted base and no tile holds one count of the hidden colour, and nothing is painted further out than the growth. `.theKeptBaseIsNotWrittenToAndTheLaterSolidIsOnTop` for the shared base.
+  - **Planted faults** (`.tmp/T04/v164/faults.mjs`; each alone, the sources' SHA-256 equal afterwards):
+
+    | Fault | What happened |
+    |---|---|
+    | No Solid painted into any base (the old behaviour) | The leak case failed with the "before" figures again, the stale case by its control |
+    | The old key (and the painter's own check out) | The stale case failed: "a Solid moved, Gaussian(strength=50): ... paint 95, region 95, file 95"; up to 255 |
+    | The painted base kept without its Solids in its key | The stale case failed, the same figures |
+    | The Solids painted into the kept base itself | JVM: "level 0 of the kept base: arrays first differed"; the stale case failed: "a Solid deleted ... file 244" |
+    | A soft edge (a touched pixel half and half, no growth) | JVM: "731 wrong: CIRCLE ... level 0 has 109 px of 30000 with what is hidden, the most 63"; the leak case failed by its white Solids, 1 to 2 levels: "a file, white Solids, Pixelate, PNG: ... 19818 not white" |
+    | Touched pixels taken, no growth | JVM: failed only for the bases that reach further ("reach 1.9: a tile of Pixelate(strength=60) holds 15"). The device case **passed**: see the Decision log |
+
+  - **What a frame costs** (`LargeCoverTest`, the 50 MP picture's preview, 1080 x 810 software canvas, debug, medians of the last run; an area a quarter of the picture across beside a Solid as large):
+
+    | Effect | No Solid, dragged | The blur dragged beside a Solid | The Solid dragged |
+    |---|---|---|---|
+    | Gaussian 1 | 5.7 ms | 5.7 | 12.6 (worst 15.9) |
+    | Gaussian 50 | 4.2 | 4.1 | 9.6 (15.2) |
+    | Pixelate 1 | 3.9 | 3.8 | 9.9 (14.5) |
+    | Frosted 1 | 7.1 | 7.4 | 15.2 (20.5) |
+    | Frosted 50 | not run | 6.2 | 13.7 (20.9) |
+
+    Dragging the blur costs what M13 measured (4.8 to 7.7): the painted base is kept. Its first frame is 9 to 18 ms. Dragging a Solid adds the painting of the base, 5.4 ms, every frame, and every blurred tile. Four Frosted 1 beside a Solid over half the picture: 29.6 (34.1). With no blurred area a Solid's drag makes no base and no tile. The phone's figures are not known.
+  - BL-8's peak 331.9 MB, as before. BL-5 and BL-6 as in M13.3, no expectation changed.
+  - Looked at (host scene `solids`, `.tmp/T04/v164/solids-portrait.png` and `solids-landscape.png`): a pale green Solid over a black patch with Frosted 99, Pixelate 60 and Gaussian 70 across its right edge. Beside it only green that fades to white: a speckle, a pale strip of blocks, a soft glow. No grey or black. Paint and export show the same picture.
+  - Final: `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 66/66 passed", "imaging: device 17/17 passed", "CHECK PASS T04". `deps-check`: OK. Lease released.
 
 ## 9. Surprises and discoveries
 
@@ -550,10 +617,16 @@ Made while executing (2026-12-17):
 - 2026-12-23 (M13.3). **The frost scatters a softened picture; sigma 0.75 of the reach.** Why: unsoftened grains keep the picture's contrast and a face reads through them. A half still hinted at the eyes at 50; three quarters did not and kept the grain. Past the brief's "a third to a half", as it allowed. `Limits`' reach is unchanged. Lost: strong grain over evenly coloured parts.
 - 2026-12-23 (M13.3). **Softened on cells a whole number of times larger, read back between them.** Why: at 100 the sigma is 18 cells; on the fine grid that is a kernel of 109 taps each way on every frame of a drag. It costs at most 5 levels against a full-size blur.
 - 2026-12-23 (M13.3). **The new unit case's margin is 8 levels**, first guessed 4. Why: right code measured 5, 4, 3 on random patches (the larger cells widen the blur slightly); the planted fault gives 119 and more.
+- 2026-12-23 (M13.4). **A tile's key holds every Solid of the document, not those within reach.** Why: a reach worked out wrongly is the leak again; too broad only costs a rebuild. Lost: dragging a Solid rebuilds blurred tiles far from it. Fast enough on the emulator to keep.
+- 2026-12-23 (M13.4). **The colour goes 2 base px past the outline** (`SolidPaint.GROW`), on top of taking every pixel the outline touches. Why: a reduced pixel can hold colour from beyond its own square (a join's two filtered draws; a JPEG decoded small). The need is arithmetic, shown in the JVM case with bases built to reach that far; on the device, with one join and a PNG, no growth passed too. Kept: it errs outward, 0.2% of a 1,024 px long side.
+- 2026-12-23 (M13.4). **The painted base is a kept copy, two at most (about 4 MB each on the Java heap)**, its reductions worked out again only under the Solids. Why: a blur's drag then costs no more than before.
+- 2026-12-23 (M13.4). **Beside white Solids on a white page the leak case asks for exactly white.** Why: a soft edge came to 1 or 2 levels, inside the margin of 2 that the coloured Solids' check has. A mean of equal values is that value, and as built all 18 counts were 0.
 
 ## 11. Contract change requests
 
 Version 1.6: none. `CoverGeometry`, `CoverScale` and `Limits` gave all that was needed. M13.3 needs no number moved either; two texts elsewhere now say less than is true: the KDoc of `CoverEffect.Frosted` (`Cover.kt`, "each showing the picture a fixed pseudo-random step away": the softened picture) and `architecture.md` §15.2 ("each cell takes the average of a cell a fixed pseudo-random step away") with §5's row for Frosted (add: from a copy softened by 0.75 of that distance).
+
+M13.4 needs no contract change. Texts elsewhere that are now wrong or say less than is true, for their owners: `architecture.md` D-42 ("from a reduced copy of the whole picture": with the document's Solids painted in), D-43 ("A tile is made from the picture alone"), §5's tile row and §15.2; `AGENTS.md`, "tiles are keyed by the source and the area's whole value" (and all the Solids').
 
 Filed at planning; T00's plan folded all five (2026-12-17). Each request's fate is at its start. None open.
 
@@ -588,5 +661,7 @@ Fixes before review (2026-12-17): F-1 done (Progress). Not verified: the edited-
 **Version 1.6, M13 (2026-12-23).** Done: the areas are painted between the picture and the marks on the screen, in the export and in the region renderer, from one tile an area; 4 device cases and 7 JVM cases, eight planted faults each caught. For T15 and T10: nothing to call; put the areas in `EditDoc.covers` and paint. Not verified: the phone (frame times, the 40 to 73 ms once a source when its first area is painted); Android 10 and the tablet (the new cases are not `@Smoke` and ran on API 36 only); two threads painting at once (the store is synchronised and tiles never change; read, not run); HEIC, WebP and a source past 100 MP with areas; the region renderer's fallback with areas (no device here refuses a file); that a given strength hides a given text.
 
 **Version 1.6, M13.3 (2026-12-23).** Done: Frosted scatters a softened picture; at 50 the drawn face and 1.5% text are no longer made out. Not verified: a photograph of a real face (the stills use a drawn one); the installed app; the phone; that a given strength hides a given thing (only Solid is sure).
+
+**Version 1.6, M13.4 (2026-12-23).** Done: every tile is made from a copy of the base with the document's Solids painted in, so a blur beside a Solid spreads the Solid's colour and nothing it hides. Not verified: the phone (above all the frames of a Solid dragged beside blurs); a JPEG or HEIC source in the leak case (its pages are PNGs, alone and in a join); the installed app and the tool's own screen; Android 10 and the tablet. Unchanged and outside this: the Solid's own outline is anti-aliased, so the one output pixel on it is a blend with the picture.
 
 Retrospective: building the measurement into the real export first paid off: the first full run showed the encoder's buffer, which the prototype could not have shown (its 37 MP case peaks in the draw). Planting the faults together was quick and every message was specific; one fault (source kept through the encode) was invisible to the planned peak bound, which is why the encode-time check exists.

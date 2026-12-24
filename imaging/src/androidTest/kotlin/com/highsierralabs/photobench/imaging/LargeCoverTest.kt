@@ -110,7 +110,7 @@ class LargeCoverTest {
                     "frosted 1, quarter" to quarter(CoverEffect.Frosted(1)),
                 )) {
                     var tile: CoverTile? = null
-                    report("$name: tile", List(20) { ms { tile = CoverTiles.tileOf(cover, ref.size, base) } })
+                    report("$name: tile", List(20) { ms { tile = CoverTiles.tileOf(cover, ref.size, base, Solids(emptyList())) } })
                     // Another place each time, as a drag gives: tile and painting together; then the same place again.
                     report("$name (${tile!!.bitmap.width}x${tile!!.bitmap.height}): paint, moved", List(20) { i ->
                         val d = bare.copy(covers = listOf(cover.copy(centre = Vec2(centre.x + i, centre.y))))
@@ -119,6 +119,22 @@ class LargeCoverTest {
                     val still = bare.copy(covers = listOf(cover))
                     report("$name: paint, still", List(20) { ms { parts.imaging.paint(c, still, preview, ToolFrame.OUTPUT, fit) } })
                 }
+                // M13.4: a blur a quarter of the picture across, over the edge of a Solid; one is dragged, then the other.
+                val solid = Cover(9, CoverKind.CIRCLE, Vec2(centre.x + 1300, centre.y), 1020.0, 1020.0, 0.0, emptyList(), CoverEffect.Solid(-0x1000000))
+                report("the Solid painted into the base", List(20) { ms { CoverTiles.paintedBase(base, Solids(listOf(solid))) } })
+                for (e in listOf(CoverEffect.Gaussian(1), CoverEffect.Gaussian(50), CoverEffect.Pixelate(1), CoverEffect.Frosted(1), CoverEffect.Frosted(50))) {
+                    fun frame(blur: Cover, over: Cover) = ms { parts.imaging.paint(c, bare.copy(covers = listOf(blur, over)), preview, ToolFrame.OUTPUT, fit) }
+                    val blur = quarter(e)
+                    report("$e beside a Solid: paint, the blur dragged", List(40) { frame(blur.copy(centre = Vec2(centre.x + it, centre.y)), solid) })
+                    report("$e beside a Solid: paint, the Solid dragged", List(40) { frame(blur, solid.copy(centre = Vec2(solid.centre.x + 1 + it, centre.y))) })
+                }
+                // The worst: a Solid over half the picture dragged beside four frosts.
+                val half = Cover(9, CoverKind.BAR, centre, 4080.0, 1530.0, 0.0, emptyList(), CoverEffect.Solid(-0x1000000))
+                val four = List(4) { Cover(1L + it, CoverKind.CIRCLE, Vec2(1500.0 + 1700 * it, 1500.0), 1020.0, 1020.0, 0.0, emptyList(), CoverEffect.Frosted(1)) }
+                report("four Frosted 1 beside a Solid half the picture: paint, the Solid dragged", List(40) {
+                    val d = bare.copy(covers = four + half.copy(centre = Vec2(centre.x + it, centre.y)))
+                    ms { parts.imaging.paint(c, d, preview, ToolFrame.OUTPUT, fit) }
+                })
                 c.setBitmap(null)
             } finally {
                 preview.release()

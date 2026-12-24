@@ -33,9 +33,11 @@ internal class CoverPainter {
         if (doc.covers.isEmpty()) return
         val covers = CoverGeometry.paintOrder(doc.covers).filter { it.effect is CoverEffect.Graded }
         check(tiles.tiles.size == covers.size) { "${tiles.tiles.size} tiles for ${covers.size} areas" }
+        val solids = Solids.of(doc)
         for ((i, cover) in covers.withIndex()) {
             val tile = tiles.tiles[i] ?: continue
             check(tile.cover == cover) { "a tile of another area" }
+            check(tile.solids == solids) { "a tile made with other Solid areas" }
             val m = Matrix()
             (tile.toSource then sourceToCanvas).copyInto(m)
             val paint = Paint(if (tile.smooth) Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG else Paint.ANTI_ALIAS_FLAG)

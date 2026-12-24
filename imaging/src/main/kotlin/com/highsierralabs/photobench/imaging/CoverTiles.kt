@@ -31,7 +31,24 @@ internal class CoverTile(
     val smooth: Boolean,
     /** No see-through pixel: drawn over the picture it hides it. False where the picture itself is see-through. */
     val opaque: Boolean,
+    /** The Solid areas that were painted into the picture it was made from (M13.4). */
+    val solids: Solids,
 )
+
+/**
+ * Every Solid area of one document state, in list order, by their whole values: what a tile depends on besides the picture and
+ * its own area (M13.4, BL-7). All of them, near the tile or not: a key too broad costs a rebuild, one too narrow shows what
+ * a Solid hides. The hash is worked out once, since the areas may hold long outlines and every tile's key holds this.
+ */
+internal class Solids(val covers: List<Cover>) {
+    private val hash = covers.hashCode()
+    override fun hashCode(): Int = hash
+    override fun equals(other: Any?): Boolean = this === other || (other is Solids && hash == other.hash && covers == other.covers)
+
+    companion object {
+        fun of(doc: EditDoc): Solids = Solids(doc.covers.filter { it.effect is CoverEffect.Solid })
+    }
+}
 
 /** The tiles of one document's areas that have a strength, in [CoverGeometry.paintOrder]. */
 internal class TileSet(val tiles: List<CoverTile?>) {
@@ -49,8 +66,10 @@ internal class CoverBase(val pyramid: Pyramid, val toSource: Affine, val space: 
  * The effect tiles and where they come from (v1.6, M13, D-42). A tile is made from the **base**, the whole picture halved to
  * a long side of at most [BASE_LONG_SIDE] px by a power of two that the source's size alone decides (a join, whose preview
  * can have any scale: brought to exactly that long side), so the screen's preview and the export's own decode, which may
- * differ in size, give the same tile; never from what a region render has decoded. Tiles are kept by the source
- * and the area's whole value: a changed strength, place, size or turn is another tile. Any thread.
+ * differ in size, give the same tile; never from what a region render has decoded. Into a copy of the base the document's
+ * Solid areas are painted first ([SolidPaint], BL-7), so nothing a Solid hides is in any tile; the base itself is kept as the
+ * picture alone. Tiles are kept by the source, the area's whole value and all the Solids': a changed strength, place, size or
+ * turn, of the area or of any Solid, is another tile. Any thread.
  *
  * [forPaint] is the screen's: it makes what is missing from the preview in hand, with no I/O. [ensure] is the export's and
  * the region renderer's, called before their own decode. Both hand over the tiles themselves, so nothing the store drops
@@ -58,10 +77,14 @@ internal class CoverBase(val pyramid: Pyramid, val toSource: Affine, val space: 
  */
 internal class CoverTiles(private val loadPreview: suspend (SourceRef, Int) -> Preview) {
     /** [basis]: 0 for the source's own base; else the long side of a preview too small to give it, whose tiles stay apart. */
-    private data class Key(val source: SourceRef, val basis: Int, val cover: Cover)
+    private data class Key(val source: SourceRef, val basis: Int, val solids: Solids, val cover: Cover)
+    private data class PaintedKey(val source: SourceRef, val basis: Int, val solids: Solids)
 
     private val tiles = CoverStore<Key, CoverTile>(Limits.COVER_TILE_STORE_MAX, Limits.COVER_TILE_STORE_BYTES) { it.bitmap.byteCount.toLong() }
     private val bases = CoverStore<SourceRef, CoverBase>(MAX_BASES, Long.MAX_VALUE) { 0L }
+
+    /** Bases with a document's Solids painted in: dragging a blur beside a Solid paints them once, not on every frame. */
+    private val painted = CoverStore<PaintedKey, CoverBase>(MAX_BASES, Long.MAX_VALUE) { 0L }
 
     private fun graded(doc: EditDoc): List<Cover> =
         if (doc.covers.isEmpty()) emptyList() else CoverGeometry.paintOrder(doc.covers).filter { it.effect is CoverEffect.Graded }
@@ -70,18 +93,19 @@ internal class CoverTiles(private val loadPreview: suspend (SourceRef, Int) -> P
     fun forPaint(doc: EditDoc, preview: Preview): TileSet {
         val covers = graded(doc)
         if (covers.isEmpty()) return TileSet.NONE
-        val found = covers.map { tiles.get(Key(doc.source, 0, it)) }
+        val solids = Solids.of(doc)
+        val found = covers.map { tiles.get(Key(doc.source, 0, solids, it)) }
         if (null !in found) return TileSet(found)
         var base = bases.get(doc.source)
         val basis = if (base != null) 0 else basisOf(doc.source, preview)
-        val keys = covers.map { Key(doc.source, basis, it) }
+        val keys = covers.map { Key(doc.source, basis, solids, it) }
         val out = keys.mapIndexed { i, key ->
             found[i] ?: tiles.get(key) ?: run {
                 val b = base ?: baseOf(doc.source, preview)?.also {
                     base = it
                     if (basis == 0) keepBase(doc.source, it)
                 } ?: return@run null
-                tileOf(key.cover, doc.sourceSize, b).also { tiles.put(key, it) }
+                tileOf(key.cover, doc.sourceSize, withSolids(b, doc.source, basis, solids), solids).also { tiles.put(key, it) }
             }
         }
         tiles.trim(keys.toHashSet())
@@ -92,16 +116,26 @@ internal class CoverTiles(private val loadPreview: suspend (SourceRef, Int) -> P
     suspend fun ensure(doc: EditDoc): TileSet {
         val covers = graded(doc)
         if (covers.isEmpty()) return TileSet.NONE
-        val keys = covers.map { Key(doc.source, 0, it) }
+        val solids = Solids.of(doc)
+        val keys = covers.map { Key(doc.source, 0, solids, it) }
         var base = bases.get(doc.source)
         val out = keys.map { key ->
             tiles.get(key) ?: run {
                 val b = base ?: loadBase(doc.source).also { base = it }
-                tileOf(key.cover, doc.sourceSize, b).also { tiles.put(key, it) }
+                tileOf(key.cover, doc.sourceSize, withSolids(b, doc.source, 0, solids), solids).also { tiles.put(key, it) }
             }
         }
         tiles.trim(keys.toHashSet())
         return TileSet(out)
+    }
+
+    private fun withSolids(base: CoverBase, source: SourceRef, basis: Int, solids: Solids): CoverBase {
+        if (solids.covers.isEmpty()) return base
+        val key = PaintedKey(source, basis, solids)
+        return painted.get(key) ?: paintedBase(base, solids).also {
+            painted.put(key, it)
+            painted.trim(setOf(key))
+        }
     }
 
     /** Forgets everything made from the stored file [key] (a new file may take a deleted one's name). */
@@ -112,6 +146,7 @@ internal class CoverTiles(private val loadPreview: suspend (SourceRef, Int) -> P
         }
         tiles.removeIf { uses(it.source) }
         bases.removeIf { uses(it) }
+        painted.removeIf { uses(it.source) }
     }
 
     private fun keepBase(source: SourceRef, base: CoverBase) {
@@ -229,12 +264,25 @@ internal class CoverTiles(private val loadPreview: suspend (SourceRef, Int) -> P
         /** The alpha byte of a raw ARGB_8888 pixel (stored R, G, B, A) read as a little-endian Int, which every Android ABI is. */
         private const val OPAQUE: Int = -0x1000000
 
-        fun tileOf(cover: Cover, source: IntSize, base: CoverBase): CoverTile {
+        /** A copy of [base] with [solids] painted in, each in its own colour as a canvas in the base's colour space gives it. */
+        fun paintedBase(base: CoverBase, solids: Solids): CoverBase {
+            val areas = solids.covers.map { SolidPaint.Solid(CoverGeometry.sourceOutline(it), pixelOf((it.effect as CoverEffect.Solid).colour, base.space)) }
+            return CoverBase(SolidPaint.painted(base.pyramid, base.toSource.inverse()!!, areas), base.toSource, base.space)
+        }
+
+        private fun pixelOf(colour: Int, space: ColorSpace): Int {
+            val b = Bitmaps.create(1, 1, false, space)
+            Canvas(b).apply { drawPaint(Paint().apply { color = colour }); setBitmap(null) }
+            return read(b).px[0].also { b.recycle() }
+        }
+
+        /** [base]: the one [solids] are painted into ([paintedBase]), or the picture's own when there are none. */
+        fun tileOf(cover: Cover, source: IntSize, base: CoverBase, solids: Solids): CoverTile {
             val (grid, raster) = CoverGrid.build(cover, source, base.pyramid, base.toSource)
             val opaque = raster.px.all { it ushr 24 == 255 }
             val b = Bitmaps.create(raster.width, raster.height, !opaque, base.space)
             b.copyPixelsFromBuffer(IntBuffer.wrap(raster.px))
-            return CoverTile(cover, b, grid.toSource(cover), cover.effect is CoverEffect.Gaussian, opaque)
+            return CoverTile(cover, b, grid.toSource(cover), cover.effect is CoverEffect.Gaussian, opaque, solids)
         }
     }
 }
