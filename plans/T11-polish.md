@@ -85,6 +85,11 @@ answers join it.
 - The starting strengths of `architecture.md` §5: look at each effect at its weakest, middle and
   strongest setting on a photograph and on a screen of text. The weakest must visibly change the
   area (BL-5); the frost should look like glass, not like shuffled blocks (§15.1).
+- The Blur icon (a half disc dissolving into dots) reads heavier than Crop, Markup and Resize beside
+  it in the tool row (T13's own remark, and the orchestrator's look at `.tmp/T13/m18/`): try it
+  lighter, or as an outline.
+- At a font scale of about 2.0 beside the picture the tool row scrolls and "Resize" starts cut off
+  (T05 M14, `.tmp/T05/m14/land-20.png`): see whether a hint that it scrolls is wanted.
 - (items are added here as they are seen)
 
 ## Progress
