@@ -870,6 +870,17 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   patch where the mouth was, the text one grey patch; at 1 eyes and mouth still show as soft
   patches; Gaussian 50 beside it shows more. One drawn face and one page of text, no
   photograph. The stranger's candidate was built before this change.
+- 19:47, the orchestrator's `check-task T04 --device --on phone3`: CHECK PASS, JVM 64 of 64,
+  device 15 of 15, 66 s, the same three lines as the executor's. Committed `4d53bca`. The
+  first try at that commit was refused by the `commit-msg` hook: the subject said "T04
+  M13.3:", and the id rule takes a whole milestone number; committed as "T04 M13:". Nothing
+  was lost. `architecture.md` brought up to what was built: D-47 (the frost's softened copy,
+  with what was and was not seen), §5 and §15.2's frost wording, and §5's tile row, which
+  still said 2,048 px where T04 M13 had built 1,024 (left stale by the orchestrator at
+  `adb2ad7`). Not shown by any of this: Frosted on a photograph; whether a whole-picture
+  frost drag got slower.
+- 19:47, the gallery module's device cases started on `phone3` (the most free storage), to
+  tell I-17's two causes apart. Active so far: 2 h 26 min.
 
 ## Design changes
 
