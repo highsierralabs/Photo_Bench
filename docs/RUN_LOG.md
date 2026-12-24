@@ -1774,6 +1774,38 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     outline); what is left of 8, with R4 (a freehand area drawn under the Size slider's
     floor); and the reserve's long-edge pixel.
   Active so far: 10 h 51 min.
+- 04:19 (the clock read 04:19:39): **gate 4 passed over the product as it will be handed to the
+  operator; candidate 6; its sessions hold.**
+  - **Gate 4** (`.tmp/RUN/v16/gate-4.log`), over `c533c05` with nothing uncommitted (the
+    product is `49dfe6d`'s; the commits since are the run's own documents), 04:03:12 to
+    04:19:21: **GATE PASS, 16 min 09 s.** plans-check, deps-check and 85/85 script tests;
+    941/941 JVM; the builds; API lint; the release manifest with no Android permission;
+    app 27/27, testing 15/15, ui/common 9/10, testing-ui 1/1, imaging 17/18, editor 23/23,
+    markup 9/9, join 16/17, save 11/11, clean 8/8, gallery 26/29, blur (each short count a
+    case skipped by name on a QUALIFY line); both restore checks. Queues 13 min 52 s, 13 min
+    58 s and 13 min 57 s. The gallery case: listing 7,526 ms at one column against a raw
+    query of 6,833 and 5,363 (the slowest yet: under the old budget this run failed), the
+    thumbnail 141 ms after the listing.
+  - **Candidate 6** is that gate's release APK
+    (`.tmp/gate/b/app/outputs/apk/release/app-release.apk`, 04:04:52), copied outside the
+    repository: 3,631,787 bytes (the same length as candidates 4 and 5; `classes.dex`
+    3,236,096 against 3,235,108 and 3,238,956), SHA-256
+    `e1316b53cad07656466f767c36b04d156fff2ba0df6e936c1a29c5392ad84b70`, 1.6.0 (14), no
+    Android permission, the signing certificate of the released 1.5.0 (`apksigner`).
+    Installed over candidate 5 on `phone4` (an update, signatures matching).
+  - **The saved sessions on candidate 6** (`phone4`, 04:08:04 to 04:18:04,
+    `cand6-sessions.log`): session 2 and session 4 as written (place, move, turn, snap;
+    the square through a turn, a flip, a crop and 50%; Undo, Redo and Reset each 0 px
+    differing); session 5 (5,500 of 5,500 px a mix of white and the Solid's blue before the
+    move, none after; Undo and Redo 0); sessions 1 and 3 read at the areas' places as for
+    candidate 4 (5,000 of 5,000 px black inside the freehand area; 64,516 of 64,516 the
+    Solid's blue; the margin beside it with no pure black and no neutral grey in any band,
+    the same counts as on candidate 4). Against candidate 4's saved files, px for px: the
+    file with a blurred bar and no Solid, 0 differ; the file after Reset, 0; every file with
+    a Solid differs only inside the Solid's own box (539 px round a square of 270: its
+    edge, filled in whole pixels now).
+  Waiting on T04's measurement of the reserve's long-edge case; then the checkpoint.
+  Active so far: 10 h 59 min.
 
 ## Design changes
 
