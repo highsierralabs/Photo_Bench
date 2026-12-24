@@ -402,7 +402,8 @@ evening, from four more. Versions 1.3.1 to 1.4.0 followed on 2026-12-19 from the
 later requests; 1.4.0 took about 4 h 50 min, with 2 subagents (Opus 5.5) and Codex CLI on
 `gpt-6.3-astra` reviewing in 3 requests. Versions 1.4.1 to 1.5.0 followed on 2026-12-19 and 20, each from one
 request of the operator's, made by the session itself with no subagents and no review round. Their metered cost was
-not measured separately. Version 1.6.0: [[ORCH: build cost of 1.6.0, filled in at the closeout]]
+not measured separately. Version 1.6.0 (the blur tool) followed on 2026-12-23 and 24 from one request: about 11 h 39 min of work with Claude Fable 5.2 orchestrating, 23 subagents (18 Opus, 5 Sonnet) and Codex CLI on
+`gpt-6.3-astra` reviewing in 3 requests; the session meter read $206.52 for it.
 
 | | Version 1.3.0 | Version 1.2.0 | Version 1.1.0 | Version 1.0.0 |
 |---|---|---|---|---|

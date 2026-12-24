@@ -143,7 +143,8 @@ release manifest with no Android permission, every module's device cases, both c
 | 2 | `cfedc61` | FAIL, 17 min 12 s | the same case on another emulator: 6,311 ms |
 | 3 | `94690cc` | PASS, 17 min 33 s | nothing; but a repair in that tree was taken out afterwards, so it is not the release's gate |
 | 4 | `c533c05` (the product of `49dfe6d`) | PASS, 16 min 09 s; 941 JVM tests | nothing |
-| The release's | [[ORCH: the release gate's commit]] | [[ORCH: its result and time]] | |
+| 5 | `2520be5` (the same product, with the release file and these documents) | PASS, 15 min 18 s; 941 JVM tests | nothing. The `classes.dex` in the APK this run built is byte for byte the one in the release file |
+| The release's | the closeout commit, which adds only documents to `2520be5` | run after this page was written: its result is in the message of the tag `photo-bench-v1.6.0` and in the run log's closeout | |
 
 Version 1.6 does not touch the gallery. Nearly all of the time in that case is one query of Android's own storage provider, which was
 about half again slower on these emulators than when the case was written; why is not known. The case was changed before
@@ -1399,7 +1400,35 @@ What to try by hand on the real phone and tablet is in
 
 ### Version 1.6.0
 
-[[ORCH: build cost of 1.6.0]] Filled in at the closeout.
+Figures as of 2026-12-24 05:20, when this section was written: the last gate run over the closeout
+commit and the tag are not in them. Nothing was pushed.
+
+| | |
+|---|---|
+| Started | 2026-12-23 16:46, when the operator's request for a blur tool was read (run log, "Version 1.6 (DC-07)") |
+| Active time | 11 h 39 min. Not counted: 35 minutes waiting for the design's approval (17:04 to 17:39) and 21 minutes at the checkpoint (04:30 to 04:51) |
+| The operator's part | The request; four opening answers; the approval of design 6; at the checkpoint, two answers (the seven limits accepted; release locally, no push) |
+| Models | `claude-fable-5-2` orchestrating (the design, the briefs, every check of a report, the commits, the triage of the reviews): it wrote no product code. 23 subagents, 18 on Opus and 5 on Sonnet (the Agent tool's names; their exact versions were not read), several resumed for follow-ups (8 resumptions). Reviewed by Codex CLI on `gpt-6.3-astra`, as its own header reported, in 3 requests (on the operator's OpenAI subscription, not in the figures below) |
+| API time | 264 minutes, the session meter's own figure |
+| Tokens and API responses | Not read: the usage file this session writes holds the meter's cost and time, no token counts |
+| Metered cost | $206.52: the session meter read $208.32 at 05:20 and $1.80 at 16:46, when 1.6 started. The meter counts the main session and its subagents. It is Claude Code's estimate at API prices on a subscription, not a bill |
+| Weekly meter | 65% at this section (58% at the start) |
+
+**By stage**, from the run log's clock lines:
+
+| Stage | Minutes | What it covers |
+|---|---:|---|
+| The questions, a prototype and design 6 | 18 | The request read, four questions, the tile approach tried in a throwaway script, the design written (16:46 to 17:04) |
+| The build | 98 | The model, the painter, the tool, the editor's row, the app (17:39 to 19:17) |
+| The first gate, the stranger's pass and the Solid leak | 192 | Gate 1; a first-time user's pass that found what a Solid hides coming out through a blur beside it; its repair, and the measurements on large JPEGs (19:17 to 22:29) |
+| Polish, the planted faults and their gaps | 151 | The margin at 4, polish, eight faults planted by an agent that wrote none of the code, three gaps closed as checks (22:29 to 01:00) |
+| Review round 1 and its repairs | 135 | Gate 2, the gallery's timing case, the review's 16 findings, one batch of repairs (01:00 to 03:15) |
+| The confirmation, a repair taken out, the reserve | 75 | The growth round a Solid removed after the confirmation, gates 3 and 4, the reserve request, the long-edge measurement, the limits put to the operator (03:15 to 04:30) |
+| The release | 30 | The operator's answers applied, the release file and its checks, gate 5, these documents (04:51 to 05:20) |
+
+About a third of the time went to one question, what a Solid lets out beside itself: the leak the stranger's pass
+found (repaired), and the fringe the reviewer found (a repair built, narrowed, then taken out: the run log's
+incident I-18). Work whose only output is checks was a large share throughout; it was not timed apart.
 
 ### Version 1.3.0
 
