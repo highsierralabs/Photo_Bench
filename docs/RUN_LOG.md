@@ -912,8 +912,10 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   two runs); the two emulators differ by 0.16 to 0.32 s under one load, which is inside the
   baseline's own spread of about 0.2 s, so `phone2`'s state is not shown to matter. What it
   does not: why the one-column case is still about 1.5 s over its baseline at the lighter
-  load while the start level is 0.3 to 0.5 s over; no run was made on a PC as quiet as the
-  baseline's (nine emulators were booted throughout). Expected: the case fails the next gate,
+  load while the start level is 0.3 to 0.5 s over. (This entry first went on "no run was made
+  on a PC as quiet as the baseline's (nine emulators were booted throughout)". That count was
+  never taken after 16:46 and at 22:29 it was four: see the correction at 22:32. How busy the
+  PC was for these runs, against the baseline's, is not known.) Expected: the case fails the next gate,
   which runs three queues where gate 1 ran two. The budget is not raised; the next gate's
   figure goes to T14 with this table. GL-7 as agreed (§1) holds no number: the 6 s is §14.4's
   starting budget. Active so far: 2 h 36 min.
@@ -1203,6 +1205,41 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   the Solids left out, in both directions, and with the growth back at 2; the lighter half of
   `leakAgainst` seen to fail once. Not a repair after a failed one. Polish, the gate and the
   review round still wait. Active so far: 5 h 06 min.
+- 22:32 (the clock read 22:32:26), **a correction that reaches back to 19:37: the count of
+  emulators on this PC was measured once, at 16:46, and then carried forward for six hours as
+  if it were being read.** At 22:29, taking the unit boundary's readings, the orchestrator
+  counted the emulator processes: 4, all this run's (`device.mjs list` names `phone` to
+  `phone4` and prints none of the five "refused: unknown AVD" lines it printed at 16:46; `adb
+  devices` counts 4; free memory 24.8 GB against 18.0 at 16:47). The other run's five are
+  gone. **When they went is not known:** five were attached at 16:46 and none at 22:29, and
+  nothing in between was looked at (this run's logs print no device list, so their silence
+  shows nothing). An attempt to date it from the ports this run's emulators hold was made and
+  told to the operator ("at most two of the five were attached at 17:40") and is withdrawn:
+  `scripts/emu.mjs` starts each role on a fixed port (`ROLE_PORT` in `scripts/lib/devices.mjs`),
+  so the ports say nothing of what else was running.
+  What rested on the count, and how each stands:
+  - I-17's "Nine emulators were running on the PC at the time" (19:37): not measured; between
+    four and nine. Its row is corrected.
+  - The 19:57 entry's "no run was made on a PC as quiet as the baseline's (nine emulators
+    were booted throughout)": not known either way; corrected there. The runs of 19:51 and
+    19:56 may have been made on a PC no busier than the baseline's.
+  - What was measured then still stands as measured: on `phone2` the one-column case read
+    5,949 ms with one of this run's executors building and testing beside it and 5,335 with
+    only the stranger at work, one run each.
+  - What was said to the operator at 20:28 ("the five emulators from the other run ... load
+    every timing check here"; "Closing them would probably make this case pass again") had
+    no measurement behind it, and they may already have been closed. Withdrawn in the
+    message to the operator that followed the 22:29 readings.
+  - So the one-column case being about 1.5 s slower than the 3,493 to 3,706 ms of 2026-12-19,
+    on gallery source that has not changed, is **not explained**: the account that leaned on
+    other emulators is gone, and no other has been tested. It may be the emulators' own state
+    after four more days of test runs, the PC, or something in what the gallery's test APK
+    links that 1.5 or 1.6 changed; none of these was looked into.
+  Readings at that boundary (22:29:45): `cost.total_cost_usd` 104.85 (this session with its
+  subagents; 1.80 at the start), weekly meter 62% (58% at the start), API time 152 minutes.
+  Free storage: `phone` 1.1 GB (81% used; it was 1.5 GB at 17:44), `phone2` 4.0, `phone4` 3.9;
+  `phone` is to have this build's own packages removed before the gate (I-16).
+  Active so far: 5 h 11 min.
 
 ## Design changes
 
@@ -1681,7 +1718,7 @@ Things that went wrong with the run itself, not with the build. Added when they 
 
 | Id | When | What happened | What it cost | How it stands |
 |---|---|---|---|---|
-| I-17 | 2026-12-23, 19:37 | The first whole gate over the 1.6 tree failed on `GalleryScaleTest#twoThousandFilesAtOneColumn` (feature/gallery, which 1.6 does not touch): "first thumbnail after 6217 ms (budget 6000)" on `phone2`. Nine emulators were running on the PC at the time (this run's four and another run's five), and the gate's two queues were both full | One gate run that did not end green; a rerun of the gallery module alone | Open. Alone on `phone2` at 19:45 the case passed by 51 ms (5,949 of 6,000; listing 5,790). Against its own baseline (T14's plan, the table of 2026-12-19, three runs when the case was added: first thumbnail 3,493 to 3,706 ms at one column, 3,405 to 3,608 at the start level) it is slower today on source that has not changed: at one column 5,016 ms on `phone3` and 5,949 on `phone2`, each alone; at the start level 3,896 and 5,294. It is likely to fail again in a whole gate on whichever emulator it runs (T00 M17's plan puts it on `phone3`, and three queues load the PC more than two). (An earlier wording of this row compared it with 1.4.0's 3,340 to 4,424 ms, which were a third configuration; corrected 19:52.) Three more runs (the Clock, 19:57, has the table): the load on the PC is the larger effect (0.6 to 1.2 s); the two emulators differ by 0.16 to 0.32 s under one load, inside the spread of the baseline, so the state of `phone2` is not shown to matter; about 1.5 s at one column is unexplained. The budget is not raised to pass: it was met with margin when it was set |
+| I-17 | 2026-12-23, 19:37 | The first whole gate over the 1.6 tree failed on `GalleryScaleTest#twoThousandFilesAtOneColumn` (feature/gallery, which 1.6 does not touch): "first thumbnail after 6217 ms (budget 6000)" on `phone2`. The gate's two queues were both full. (This row first said nine emulators were running on the PC at the time, this run's four and another run's five. That was not measured: five of another run's were attached at 16:46 and none at 22:29, and when they went is not known.) | One gate run that did not end green; a rerun of the gallery module alone | Open. Alone on `phone2` at 19:45 the case passed by 51 ms (5,949 of 6,000; listing 5,790). Against its own baseline (T14's plan, the table of 2026-12-19, three runs when the case was added: first thumbnail 3,493 to 3,706 ms at one column, 3,405 to 3,608 at the start level) it is slower today on source that has not changed: at one column 5,016 ms on `phone3` and 5,949 on `phone2`, each alone; at the start level 3,896 and 5,294. It is likely to fail again in a whole gate on whichever emulator it runs (T00 M17's plan puts it on `phone3`, and three queues load the PC more than two). (An earlier wording of this row compared it with 1.4.0's 3,340 to 4,424 ms, which were a third configuration; corrected 19:52.) Three more runs (the Clock, 19:57, has the table): the load on the PC is the larger effect (0.6 to 1.2 s); the two emulators differ by 0.16 to 0.32 s under one load, inside the spread of the baseline, so the state of `phone2` is not shown to matter; about 1.5 s at one column is unexplained. ("The load on the PC" here is this run's own work beside the case: one run with an executor busy, one without. Any account of the slowdown by other emulators on the PC is withdrawn, 22:32.) The budget is not raised to pass: it was met with margin when it was set |
 | I-16 | 2026-12-20, about 13:27 | The second gate over the colours change (version 1.5) failed on `OpenTest#heicOpensPreviewsAndExports` (imaging, which the change does not touch): "expected Encoded, got Failed(message=The picture could not be written (IOException).)". The `phone` emulator had 6% of its data partition free (388 MB of 5.8 GB), and its log held "DeviceStorageMonitorService: Failed to free 622811544 on storage device at /data" at that minute. This build's own 13 packages (the debug app and the modules' test packages) had been installed over themselves for three days and kept their data: uninstalling them freed 1.3 GB on `phone` and 1.8 GB on `phone2`. The case passed alone before the clean-up (2/2) | One gate run of 16 minutes. The first gate of that change had failed for another reason, the app's device run reaching its 8-minute limit (`plans/T00-foundation.md`, D-T00-60) | Closed: both emulators cleaned, the third gate passed (14m55s). The link between the low storage and the one failed write is by time and by the message, not shown by a repeat. `AGENTS.md` says to uninstall this build's packages from an emulator when its free space is low |
 | I-15 | 2026-12-19, 15:33 | The third 1.4 gate failed once with a process crash in `GalleryScaleTest#twoThousandFiles` on phone2 (a Compose pausable-composition error while the 2,000-file grid reused a tile). It passed alone right after; the orchestrator had cleared phone2's log before that rerun, so the exception's root cause was lost | A crash in the test process: handled as a blocker (the reserve repair round). T14 reproduced it under load with a full chain ("calling recordModificationsOf and applyChanges concurrently is not supported"): a thumbnail and viewer decode resumed the composition's coroutine on a worker, and under compose-ui-test the Recomposer then ran there | Closed: `onWorker` hands results back on the main thread; off-main resumptions in the stress case 1,522 of 3,193 before, 0 after; 0 failures in 14 loaded runs after against 2 in 15 before. That the released app was unaffected is inferred (its dispatcher posts to the main thread), not tested |
 | I-14 | 2026-12-19, 15:15 | The second 1.4 gate failed on `MarkupPlaceTest#eachKindPlacedThroughTheUi` on phone2 ("nothing tagged pb.markup.done"), in a module 1.4 did not touch. It failed again alone on phone2 and passed on phone; after a cold restart of phone2 it passed. The stranger's session had just used phone2 (keyboard input, rotation, dark mode, all put back); what state it left is not known | One gate run (15 min 37 s) and three short runs | Closed: phone2 restarted; the next gate passed the case. A stranger's emulator is restarted before the next gate |
