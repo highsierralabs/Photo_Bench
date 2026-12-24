@@ -796,6 +796,16 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   The orchestrator ran `check-task T05 --device --on phone` (CHECK PASS, JVM 76 of 76, device
   23 of 23, 204 s), opened two stills, and committed `9e2ed7a` at 18:10. Not verified: the
   tablet. T04 and T15 still at work.
+- 18:17, T04 M13 reported (17:58 to 18:17): the painter, the tiles, the export and the region
+  renderer; no contract change asked for. The orchestrator ran `check-task T04 --device --on
+  phone3` (CHECK PASS, JVM 62 of 62, device 15 of 15, 66 s), read `CoverPainter.kt`, and opened
+  its stills (`.tmp/T04/v16/covers.png`: the screen-painted picture beside the exported PNG, the
+  same area for area, a mark above the black star; `weak.png`: no word readable at the weakest
+  Gaussian and frost on its page of text). Committed `adb2ad7` at 18:19. Its figures on the
+  emulator, 50 MP, debug build: a drag frame with a new tile 5 to 8 ms for an area a quarter
+  of the picture across, 16 to 23 ms over the whole picture; the first area on a source 40 to
+  73 ms extra, once; export peak 331.9 MB against 331.7 with no area. Eight planted faults,
+  each caught (the plan's table). T15 told by message to go on to M4. Active so far: 58 minutes.
 
 ## Design changes
 
@@ -1219,6 +1229,17 @@ the design itself are in DC-07's summary, which they approved).
   weakest Pixelate still does something on a tiny picture (T00, D-T00).
 - A new Bar starts about half the picture's short side long, not the whole short side that §5's
   two numbers multiplied to (T15's number, logged there).
+- The reduced copy a tile is made from is at most 1,024 px on its long side, not §5's 2,048
+  (T04's decision log): the finest grid still has more than one of its pixels a cell, and the
+  copy stays about 4 MB. A join's copy is always exactly 1,024 px, because its preview's size
+  depends on the screen and two sizes gave pixelate blocks up to 25 levels apart.
+- A full tile is built on every frame of a drag, never a coarse one: the painter is not told
+  when a drag ends, so a coarse tile could stay on screen and differ from the file. On the
+  emulator a frost over a whole 50 MP picture then takes 20 to 23 ms a frame, which would miss
+  frames at 120 Hz; ordinary areas take 5 to 8 ms (T04).
+- A blurred area on a picture with see-through parts replaces what is under it, the see-through
+  parts included, so nothing of the original shows through the blur (T04; the design had not
+  named the case).
 
 ## Incidents
 
