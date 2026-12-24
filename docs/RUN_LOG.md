@@ -1645,6 +1645,53 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     17; its header: "model: gpt-6.3-astra", "sandbox: read-only". The Reviews table has the
     row, open; round 1's row has what was fixed in which commit.
   Active so far: 9 h 55 min.
+- 03:29 (the clock read 03:29:15): **the confirmation says hold; the growth is taken out; finding 2
+  becomes a limit for the operator.** Codex Astra answered at 03:26:14 (10 min 51 s;
+  "model: gpt-6.3-astra", read-only; 254,876 tokens by its own count; source only).
+  - **What it confirmed:** 1, 6, 9, 13, 14 and 10 for Size FIXED; every export path paints
+    with `forFile = true` (quality, byte target, pixel cap, join, cancel and retry, Remove
+    metadata: traced, none omits it); the limits on 3, 4, 5, 11, 12, 15 and 16 honest as
+    stated.
+  - **What it found in the growth** (finding 2's repair, the second of two): a join gives
+    every Solid its farthest cell's reach, so beside a 64 px picture enlarged 32 times the
+    Solids over a 2048 px one grow about 48 px in the file, one overwriting another that the
+    screen shows apart (R1); the join's reach is worked out from the nominal reduction and
+    can be under the truth for an odd-sized PNG over 100 MP; the stroke that carries the
+    growth follows the whole path, so an outline that retraces a segment gets a painted line
+    (R3); and the orchestrator's "about three output px" was wrong in general (15 px at
+    1000%). **And in finding 1's repair on the screen:** two Solids two source px apart, seen
+    at a quarter, each take a whole screen pixel and the gap the file keeps disappears from
+    the screen (R2): the unsafe direction again, by another road.
+  - **Decided by the orchestrator, not patched a third time.** Finding 2 has had two
+    repairs (the first missed and was taken back; the second was narrowed by the
+    orchestrator) and the confirmation found three defects in the second, two of them
+    marked COMMITMENT; one review request is left. So the growth and everything that
+    carries it come out; the whole-pixel pass stays **for the saved file only**, as a plain
+    fill with no stroke (finding 1, which the reviewer calls FIXED; R2 and R3 gone with
+    it); the screen and a region draw a Solid exactly as before tonight; finding 13's trim
+    stays; the two rows that could accept a wrong result are repaired (R5). **Finding 2 goes
+    to the operator as a limit**: in a saved file that was resized, straightened or joined,
+    the pixel or two just outside a Solid's edge can hold an average that includes what lies
+    just under that edge (T04's table on lossless pages: up to 171 levels, 1.7 px out, at
+    150%; 28 levels, half a pixel, on the reviewer's own example); a file saved at its full
+    size, unturned or by quarter turns, has none. A repair that is right for joins and large
+    enlargements paints the Solids into each picture before it is resampled: a design change
+    for a later version. Ordered from the same T04 agent between 03:26:14 and 03:28:31.
+  - **To the operator as limits, marked COMMITMENT by the reviewer:** 2 (above); 3 (a
+    join's blur after its reduced copy is rebuilt at another window size); 4 and 5 (a shape
+    placed after an unlocked resize; its handle); 7's remainder (a tap in the hollow of a
+    narrow outline keeps it selected); 8's remainder and R4 (a freehand area drawn under the
+    Size slider's floor cannot go below its first size, and loses even that after other
+    edits). LESSER, recorded: 10 for Length (a sequence that still adds a step), 11, 12, 15,
+    16, and R6 (the gallery case times its thumbnail from when a watcher notices the
+    listing's end, so its 750 ms can be understated).
+  - **The saved sessions on candidate 5** (gate 3's release build of `94690cc`, the tree
+    with the growth; 3,631,787 bytes, SHA-256 `f858519e...9c639829`; `phone4`, 03:17:47 to
+    03:27:45): as on candidate 4 in every check (the yellow square is 270 by 270 px where it
+    was 269 by 270: the whole-pixel pass). Superseded: a candidate 6 follows the removal.
+  - Gate 3 is still running over `94690cc`; its result will be recorded, and a gate over the
+    tree after the removal is the one that counts.
+  Active so far: 10 h 08 min.
 
 ## Design changes
 
@@ -1987,7 +2034,7 @@ testing.
 | v1.4 reserve (the blocker's confirmation) | 2026-12-19 16:40 to about 16:55 | Packet 15: `git archive` of `117ee4e`, plus `BLOCKER.diff` since `c2b2b64` (the gate crash, I-15); request `review-15.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | FIXED; no remaining path; no regression; one LESSER in an opt-in test; the released app judged unaffected | Accepted | `18cc726` |
 | Testing, not a round: the stranger's pass (v1.6) | 2026-12-23 19:40 to 20:20 | The gate's signed release build of `044c6cf` (`photo-bench-1.6.0-candidate-1.apk`, SHA-256 `14ba21cd...7d20e71`) on phone4, with ten generated pictures in `Pictures/Samples`; told what the app promises, the blur tool (BL-1 to BL-8 as text) first; worked in `stranger-6/` outside the repository; asked to leave its sessions as scripts | An Opus subagent, as a first-time user; not wholly a stranger: its session's background text described the project and "the choices behind this tool" (it read no source) | (Claude, testing) | 1 defect (what a Solid hides comes out beside it through an overlapping blur); 7 things that confused it; 6 that looked wrong or unfinished; the weakest Gaussian leaves a card number readable. Four session scripts left | The defect, by the orchestrator's own run of `session-3.sh` at 20:22 (the figures matched exactly). The other 14 not yet triaged | The defect: T04 M13.4, ordered 20:25, not yet built (D-48). The rest: open |
 | v1.6 round 1 of 2 (defect-seeking) | 2026-12-24 01:30:47 to 01:44:27 | Packet 16: `git archive` of `95bab54` without docs, plans and hooks (624 files), plus `V16.diff` since `photo-bench-v1.5.0` (462,006 bytes); scanned for this machine's name, the account name, home paths, tailnet names and passwords: none (generic emulator names in one script test only); request `review-16.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | 16 numbered: 8 marked COMMITMENT (two overlapping Solids leave the picture in their seam; a resampled picture carries what a Solid hides just outside its edge; a join's blur after a window resize; a Circle stretched, and the handle lagging, after an unlocked resize; a freehand outline refused after a tight crop; the hollow of a U-shaped area taking a drag; a small freehand area that cannot shrink), 8 LESSER (two of them gaps in the checks). It read source only and ran nothing | Not yet on a device. Triage (`triage-16.md`, 01:45 to 01:50): 9 to confirm by a failing check and repair once (1, 2, 6, 7, 8, 9, 10, 13, 14); 3 marked COMMITMENT to put before the operator as limits (3, 4, 5); 4 LESSER recorded as limits (11, 12, 15, 16) | T15 M6 `9d4c399` (6, 7, 8, 9, 14, and 10 for Size; 10 for Length and Strength not confirmed); T04 M13.7 `3e7a2ca` (1, 13, and 2 for the saved file) |
-| v1.6 round 2 of 2 (confirmation) | 2026-12-24 03:15:23, sent; open | Packet 17: `git archive` of `94690cc` without docs, plans and hooks (627 files), plus `REPAIRS.diff` since `95bab54` (76,584 bytes, 16 files) and round 1's report as `FINDINGS.md`; scanned for this machine's name, the account name, home paths, tailnet names and passwords: none; request `review-17.md` names each repair, its test and each stated limit, and asks whether any path saves a file without the growth | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | not yet in | not yet | not yet |
+| v1.6 round 2 of 2 (confirmation) | 2026-12-24 03:15:23 to 03:26:14 | Packet 17: `git archive` of `94690cc` without docs, plans and hooks (627 files), plus `REPAIRS.diff` since `95bab54` (76,584 bytes, 16 files) and round 1's report as `FINDINGS.md`; scanned for this machine's name, the account name, home paths, tailnet names and passwords: none; request `review-17.md` names each repair, its test and each stated limit, and asks whether any path saves a file without the growth | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | "I would hold the release." Of round 1's sixteen: FIXED 1, 6, 9, 13, 14 and 10 for Size; PARTLY 2, 7, 8; NOT FIXED and honest as limits 3, 4, 5, 11, 12, 15, 16. In the repairs: a join's reach under the truth (COMMITMENT); R1, every Solid in a join grown by its farthest cell's reach, about 48 px beside a small picture (COMMITMENT); R2, the whole-pixel pass closing a real gap on the screen (COMMITMENT); R3, the growth's stroke painting a retraced outline (COMMITMENT); R4, a small area's least forgotten (COMMITMENT); R5 and R6, three checks that can accept a wrong result (LESSER). Every export path paints for a file: none omits it. Source only; nothing run | Not on a device. Triage (`triage-17.md`): the growth is taken out, not patched a third time (it removes the join findings, R1 and R3); R2 and R5 to repair; finding 2, 7's and 8's remainders and R4 to the operator as limits; R6 a verification limit | In progress: T04, ordered between the clock readings 03:26:14 and 03:28:31 |
 
 ## Planted faults
 
