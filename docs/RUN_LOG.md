@@ -1455,6 +1455,42 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
     T14's uncommitted change to the gallery's test is not in it). Its header: "model:
     gpt-6.3-astra", "sandbox: read-only". The Reviews table has the row, open.
   Active so far: 8 h 10 min.
+- 01:49 (the clock read 01:49:22): **review round 1 back and triaged; the one batch of
+  repairs started.** Codex Astra answered at 01:44:27 (13 min 40 s; "model: gpt-6.3-astra",
+  read-only, 340,735 tokens by its own count). It read source and ran nothing; its figures
+  are arithmetic. 16 numbered findings, 8 marked COMMITMENT and 8 LESSER; it "would hold the
+  release for the first two", both about Solids. The table is in `triage-16.md` beside the
+  request; the Reviews row has the counts. In short:
+  - **To confirm on a device and repair once**, each by a row or case that fails first:
+    T04 M13.7 (Opus, `phone`): 1, two overlapping Solids each antialiased by itself leave
+    about 6% of the picture in the pixels of their seam (read by the orchestrator in
+    `CoverPainter.drawSolid`: so it is); 2, a picture resampled under a Solid's edge carries
+    an average of what is hidden into the pixel or two outside it (to be measured first, on
+    the reviewer's page and others, reduced, enlarged, straightened, on the screen and in a
+    region; repaired only if one contained change makes it exact everywhere, else taken back
+    and put before the operator with the table); 13, the tile store not trimmed after Reset.
+    T15 M6 (Opus, `phone2`): 9, tapping the effect an area already has gives it the
+    remembered colour; 7, the hollow of a U-shaped area keeps it selected and takes the next
+    drag (read in `onSelected`: the centre counts whatever is there); 6, a freehand outline
+    refused after a tight crop; 8, a freehand area under the slider's floor cannot shrink;
+    10, Size slid away and back adds a step; 14, the probe keeps the last session reachable.
+    6 and 8 only if contained in the tool's own files (`core/model` is not T15's).
+  - **Marked COMMITMENT by the reviewer and not repaired: for the operator at the
+    checkpoint**, since a limit on something agreed is theirs to accept: 3, a join's blur can
+    differ after the window's size changes between two saves (its reduced copy is made
+    through the window-sized preview); 4 and 5, a shape placed after an unlocked resize
+    starts stretched and its rotate handle lags the finger (areas live on the picture, as
+    marks do: the shipped limits already say an unlocked resize treats a mark's circle as
+    paint and that the handle on a stretched picture was not checked on a device).
+  - **LESSER, recorded as limits:** 11 (a cold region render of a 50 MP PNG decodes it
+    whole, as the editor's own preview of such a file does), 12 (dragging a Solid rebuilds
+    every graded tile: D-48's price, known), 15 (the session file grows fast when the first
+    of many areas is edited many times), 16 (BL-6's device comparison draws its "screen" in
+    software; `restore-v11` does not undo the areas one by one: the codec's JVM case
+    `areasRoundTripBitForBit` holds a history where areas come, change and go, read just now).
+  Each repair is one try: a repair that does not reach its check is taken back and
+  reported. T14 is still at the gallery's case on `phone3`. Three agents are in the tree,
+  on paths no two share. Active so far: 8 h 28 min.
 
 ## Design changes
 
@@ -1796,7 +1832,7 @@ testing.
 | v1.4 round 2 of 2 (confirmation) | 2026-12-19 15:00 to about 15:20 | Packet 14: `git archive` of `c2b2b64`, plus `REPAIRS.diff` since `3634563` and the round-1 findings as `FINDINGS.md`; request `review-14.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | 6 FIXED, 5 PARTLY, 2 limits honest; 5 regressions (3 COMMITMENT by a rare path, 2 LESSER) | None judged to block the release: recorded as known limits in `docs/BUILD.md` | (not repaired) |
 | v1.4 reserve (the blocker's confirmation) | 2026-12-19 16:40 to about 16:55 | Packet 15: `git archive` of `117ee4e`, plus `BLOCKER.diff` since `c2b2b64` (the gate crash, I-15); request `review-15.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` | FIXED; no remaining path; no regression; one LESSER in an opt-in test; the released app judged unaffected | Accepted | `18cc726` |
 | Testing, not a round: the stranger's pass (v1.6) | 2026-12-23 19:40 to 20:20 | The gate's signed release build of `044c6cf` (`photo-bench-1.6.0-candidate-1.apk`, SHA-256 `14ba21cd...7d20e71`) on phone4, with ten generated pictures in `Pictures/Samples`; told what the app promises, the blur tool (BL-1 to BL-8 as text) first; worked in `stranger-6/` outside the repository; asked to leave its sessions as scripts | An Opus subagent, as a first-time user; not wholly a stranger: its session's background text described the project and "the choices behind this tool" (it read no source) | (Claude, testing) | 1 defect (what a Solid hides comes out beside it through an overlapping blur); 7 things that confused it; 6 that looked wrong or unfinished; the weakest Gaussian leaves a card number readable. Four session scripts left | The defect, by the orchestrator's own run of `session-3.sh` at 20:22 (the figures matched exactly). The other 14 not yet triaged | The defect: T04 M13.4, ordered 20:25, not yet built (D-48). The rest: open |
-| v1.6 round 1 of 2 (defect-seeking) | 2026-12-24 01:30, sent; open | Packet 16: `git archive` of `95bab54` without docs, plans and hooks (624 files), plus `V16.diff` since `photo-bench-v1.5.0` (462,006 bytes); scanned for this machine's name, the account name, home paths, tailnet names and passwords: none (generic emulator names in one script test only); request `review-16.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | not yet in | not yet | not yet |
+| v1.6 round 1 of 2 (defect-seeking) | 2026-12-24 01:30:47 to 01:44:27 | Packet 16: `git archive` of `95bab54` without docs, plans and hooks (624 files), plus `V16.diff` since `photo-bench-v1.5.0` (462,006 bytes); scanned for this machine's name, the account name, home paths, tailnet names and passwords: none (generic emulator names in one script test only); request `review-16.md` | Codex CLI, `-s read-only` | `gpt-6.3-astra` (its own header; reasoning effort xhigh) | 16 numbered: 8 marked COMMITMENT (two overlapping Solids leave the picture in their seam; a resampled picture carries what a Solid hides just outside its edge; a join's blur after a window resize; a Circle stretched, and the handle lagging, after an unlocked resize; a freehand outline refused after a tight crop; the hollow of a U-shaped area taking a drag; a small freehand area that cannot shrink), 8 LESSER (two of them gaps in the checks). It read source only and ran nothing | Not yet on a device. Triage (`triage-16.md`, 01:45 to 01:50): 9 to confirm by a failing check and repair once (1, 2, 6, 7, 8, 9, 10, 13, 14); 3 marked COMMITMENT to put before the operator as limits (3, 4, 5); 4 LESSER recorded as limits (11, 12, 15, 16) | In progress: T04 M13.7 and T15 M6, started 01:48 |
 
 ## Planted faults
 
