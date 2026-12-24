@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.highsierralabs.photobench.core.model.Argb
@@ -83,7 +84,8 @@ internal fun colourNameRes(argb: Int): Int? = when (argb) {
  * selected one is ringed and checked. Swatch i is tagged "<tagPrefix><i>"; each is a radio button to accessibility, announced
  * by its colour's name and place ("Red, 3 of 8", then ", selected" when it is; "Colour" for a colour with no name). Wraps
  * onto more lines when the width runs out. With [enabled] false (version 1.2, M10: the join while a cut is pending) the
- * swatches take no tap, are disabled to accessibility and are drawn at 38% (Material's disabled alpha).
+ * swatches take no tap, are disabled to accessibility and are drawn at 38% (Material's disabled alpha). [minCell] is the
+ * narrowest a swatch may get before the row wraps (T11: 36 dp lets nine fit the side panel inside its margins).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -94,16 +96,17 @@ fun ColourRow(
     modifier: Modifier = Modifier,
     tagPrefix: String = "pb.colour.",
     enabled: Boolean = true,
+    minCell: Dp = 40.dp,
 ) {
     val ring = MaterialTheme.colorScheme.onSurface
     val hairline = MaterialTheme.colorScheme.outline
     val selectedWord = stringResource(R.string.pb_colour_selected)
     BoxWithConstraints(modifier) {
-        // One line when every swatch gets at least 40 dp of width (8 colours on a phone, or in the 360 dp side panel);
+        // One line when every swatch gets at least minCell of width (at 40 dp: 8 colours on a phone, or in the 360 dp side panel);
         // otherwise they wrap at 48 dp.
         val n = palette.size.coerceAtLeast(1)
         val fitted = if (constraints.hasBoundedWidth) maxWidth / n else 48.dp
-        val oneLine = fitted >= 40.dp
+        val oneLine = fitted >= minCell
         val cell = if (oneLine) minOf(fitted, 56.dp) else 48.dp
         val disc = minOf(36.dp, cell - 8.dp)
         val swatches: @Composable () -> Unit = {
