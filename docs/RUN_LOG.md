@@ -1045,6 +1045,56 @@ Times read from the clock (`date`), 2026-12-23. A new session, started by the op
   `imaging`'s main code, which T04 may not touch. Not built: an in-app control for the two ends
   (the Solid's rectangle painted into the picture file, the same blur with no Solid); the
   controlled case is the place to settle it. Active so far: 3 h 43 min.
+- 21:25, **T15 M5 reported** (its clock 21:04 to 21:25): with an area selected, a tap away from
+  every area lets go and places nothing. What the orchestrator checked: the product change,
+  five lines in one branch of `tap()`, traced case by case against the old code (the one
+  change is the one ordered; Freehand with nothing selected and a tap off the picture now
+  calls the let-go where it did nothing, read as harmless and not separately tested); the
+  test changes line by line (six lines added to the device case, none removed; the JVM block
+  that asserted the old behaviour removed, and its one assertion that still holds, a tap off
+  the picture only lets go, covered again by the new case for all six kinds; nothing
+  loosened); two of its six stills; its own run, ended 21:27: `check-task T15 --device --on
+  phone2` CHECK PASS, JVM 23 of 23, device 5 of 5. Committed `218474d`. **Not checked by the
+  orchestrator:** T10's cases on the final code (T15 ran `check-task T10 --device --on phone`,
+  CHECK PASS, on a build with the earlier wording of the hint; the gate runs them again);
+  the dark theme, the tablet, large fonts (where the hint is cut after two lines and "Tap
+  away to let go" is the part that goes: for the polish list).
+- 21:26, **T04's widened leak case reported** (its clock 21:04 to 21:26; test files only, and
+  `git status` showed nothing under `imaging/src/main`). Its figures: 162 rows in the one
+  case (a PNG page at strengths 1, 50 and 100 with coloured and with white Solids; eight JPEG
+  pages of 900, 1,600, 2,400 and 4,000 px at quality 92 and 50, strength 100); as built, no
+  row with a pixel over the limit; with the Solids left out of the base, every row fails.
+  **What it found about the mechanism, which the orchestrator's brief had backwards:** a JPEG
+  up to 2,048 px is decoded whole and halved exactly, so a reduced pixel is made only of its
+  own square and the growth is not needed there; the growth is needed where the decoder
+  itself reduces, which the brief's four sizes reached only once (the 4,000 px page on the
+  screen's path, at a half: with the growth at 0, up to 13,523 px differ from the clean page,
+  none darker; with it, 2 to 4, which it did not trace). **Its own list of what was not
+  verified:** a JPEG over 4,096 px, where the export and a region render also use a
+  decoder-reduced base ("Most phone photos fall here"); hidden content in colour; a real
+  photograph; a join of JPEGs; a JPEG stored on its side; HEIC; WebP; the phone.
+  What the orchestrator checked: its logs (the final run passes; the fault run built and
+  failed, with JPEG rows among the failing output, not counted to 162); **`leakAgainst` read
+  whole** (`CoverPaintTest.kt`): it compares the render with a control where what is hidden
+  has been replaced by the Solid's colour; a row passes when more than 5,000 px were compared,
+  none is darker than the control by more than 2 levels, and, on an exact row, none differs at
+  all; the third printed count ("below the colour by the page's ringing", 1 in one row) is of
+  the control alone and is not part of the verdict. **A limit seen there:** the one row that
+  is not exact, the decoder-reduced one, counts only pixels that are *darker*; hidden content
+  lighter than the Solid (white under black, and black is the default) would brighten and
+  pass. The orchestrator's own run, ended 21:30: `check-task T04 --device --on phone3` CHECK
+  PASS, JVM 66 of 66, device 17 of 17, 186 s (the per-row counts quoted above are from T04's
+  log; the orchestrator's filter kept the verdict lines). Committed `0c89d7f` at 21:31.
+  `imaging`'s device run has gone from 66 s to 104 s to 186 s today.
+- 21:31, **the Solid leak is not closed.** Closed: PNG pages at three strengths and JPEG pages
+  up to 4,000 px, by a case that fails without the repair; and the gross leak in the app.
+  Open: JPEGs the size of the operator's photographs (3072 x 4080 and 6144 x 8160) on the
+  save and Preview paths; hidden content that is coloured or lighter than the Solid. A third
+  visit to T04 is ordered (brief `T04-large-jpeg.md`): a measurement, not a pass to be
+  reached, kept out of the gate, with differences reported in both directions and in each
+  channel, with the growth at 0, 2 and 4, and beside the trace the file itself carries in its
+  visible pixels (a JPEG's own blocks mix what is hidden into what is seen beside it, whatever
+  an app does). Active so far: 4 h 10 min.
 
 ## Design changes
 
@@ -1499,7 +1549,10 @@ the design itself are in DC-07's summary, which they approved).
   operator reads A2f's order as having promised something this changes, that is theirs to say.
 - With an area selected, a tap on the picture away from every area lets go and places nothing;
   the next tap places (changed from T15's first build after the stranger's pass; BL-3 is read as
-  being about the tap that places).
+  being about the tap that places). Built in `218474d`. Its cost, as T15 put it: covering
+  several faces now takes one more tap for each further face; and, by its report (the
+  figure was not checked by the orchestrator), a tap within 12 dp of the selected area still
+  counts as on it and does not let go.
 - The frost takes its colours from a copy softened by 0.75 of its reach (D-47), more than the
   third to a half first suggested, on T04's look at one drawn face.
 

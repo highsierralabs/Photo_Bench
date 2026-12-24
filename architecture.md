@@ -1062,8 +1062,10 @@ ellipses, a rectangle, a rectangle turned 12 degrees), three strengths each.
   the text mark's; while a freehand outline is drawn, the line under the finger. Its controls: the
   kind (Freehand, Circle, Oval, Square, Bar, Star), the effect, then Strength or the colour row, Size,
   Length for Oval and Bar, Delete, and BL-7's line. One finger on the picture: a tap on an area
-  selects it; a tap elsewhere places the chosen shape, or with Freehand chosen a drag draws an
-  outline; a drag that starts on the selected area moves it. Two fingers always belong to the
+  selects it; a tap elsewhere, with no area selected, places the chosen shape, and with one selected
+  only lets go of it, so that the next tap places (T15 M5, `218474d`: design 6 had the tap place at
+  once, and the stranger's pass got a second shape it had not asked for); with Freehand chosen a drag
+  draws an outline; a drag that starts on the selected area moves it. Two fingers always belong to the
   viewport (pinch and pan). A gesture proposes on every frame and commits once on release (ED-6). It
   paints no pixel of the picture itself.
 - **The app (T10).** The tool row becomes Crop & turn, Markup, Blur, Resize. The help screen's text
