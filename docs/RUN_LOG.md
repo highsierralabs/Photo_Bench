@@ -3152,3 +3152,19 @@ again slower than on 2026-12-19.
 **Waiting on the operator:** the push (the tag, the 1.6 commits and the design tags 6 and 7
 are local); the row for Photo Bench in the workspace's notes, proposed in the closing
 report and not edited by the run.
+
+#### After the release of 1.6.0
+
+- 2026-12-24 05:58 (the clock read 05:58:33), the operator, word for word: "I've been testing, and the blur tool
+  works very well. Go ahead and push to main." So: the operator tried 1.6.0 by hand and reports that
+  the blur tool works very well (which device, which pictures and what was tried are not said; nothing
+  was measured), and asks for the push. Done at their word: `main` pushed to
+  `highsierralabs/Photo_Bench` with the tags `photo-bench-v1.6.0`, `photo-bench-design-6` and
+  `photo-bench-design-7` (annotated, reachable from `main`; a release's push has carried its tags
+  since 1.0). No product change, no new version, seen by no round because nothing of the product
+  moved. Two commits were added on top of the tag before the push, documents only: this entry, and
+  the build page's sentence on delivery. The tag stays on `de402cf`, over which the whole gate
+  passed (05:22 to 05:37); over the pushed commit `node scripts/gate.mjs --no-device` was run (the
+  emulators had been stopped): its result is in the closing report of the session, since a line here
+  cannot hold the result of a run over its own commit. The "Waiting on the operator" line above is
+  answered as to the push; the row in the workspace's notes is still proposed, not written.
