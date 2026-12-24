@@ -751,6 +751,23 @@ Times read from the clock, 2026-12-18.
   install refused by the 1.2.0 release build left on the tablet by 1.2's stills (I-13);
   this build's own package uninstalled, then SMOKE PASS (14 cases).
 
+### Version 1.6 (DC-07)
+
+Times read from the clock (`date`), 2026-12-23. A new session, started by the operator with
+`/go-claude-go` and the brief in DC-07.
+
+- 16:46, the run starts. Main session `claude-fable-5-2`, orchestrator only (the local notes:
+  no Fable subagent); subagents on Opus or Sonnet, named in each line below. The tree clean at
+  `1d90c7c` (1.5.0). Usage log, this session's own file: `cost.total_cost_usd` 1.80 USD, weekly
+  meter 58%. The reviewer's probe (`codex exec -m gpt-6.3-astra -s read-only`) answered `ok`,
+  header `model: gpt-6.3-astra`. Lessons file read: no entries. Five emulators that are not
+  Photo Bench's were running (started 07:18 to 09:26 today, another run's); left alone. The
+  phone is not attached.
+- 16:48, four opening questions asked in one call; answered by 16:49 (DC-07 has the words).
+  No idle wait to take out.
+- 16:53, a prototype of the effect tiles started (a Sonnet subagent, Node only, in
+  `.tmp/PROTO-blur/`), while the orchestrator read the painter, the export and the codec.
+
 ## Design changes
 
 Requests to change something under "What is agreed" in architecture.md. One row each, and
@@ -764,6 +781,49 @@ a section below the table for each.
 | DC-04 | 2026-12-18, by the operator | A2 (OUT-7 and JN-9 carry v1.3 notes; new rows ED-12, ED-13, as A2d), A10 (a 1.3.0 release file), A11 (a review count of its own for 1.3) | Version 1.3: an empty name field that stays empty, a rotate handle on text, Home, a smaller X and checkmark off the join picture | Approved 2026-12-18, between 22:39 and 22:40 | `photo-bench-design-4` |
 | DC-05 | 2026-12-19, by the operator | A10 (delivery: private, nothing public, no licence file) | The repository public under the MIT License, the help screen naming its maker | Agreed and done: public since 2026-12-19, version 1.3.4 | none (no design change beyond A10) |
 | DC-06 | 2026-12-19, by the operator | A1 (a seventh heading), A2e (new rows GL-1 to GL-8), A3 (the gallery's limits), A10 (a 1.4.0 release file), A11 (a review count of its own for 1.4) | Version 1.4: a read-only gallery of one folder the user chooses, through the folder picker, no permission | Approved 2026-12-19 12:51 | `photo-bench-design-5` |
+| DC-07 | 2026-12-23, by the operator | A1 (an eighth heading), A2f (new rows BL-1 to BL-8), A3 (the blur tool's limits), A10 (a 1.6.0 release file, pushed after the checkpoint), A11 (a review count of its own for 1.6), A12 (the checkpoint) | Version 1.6: a blur tool in the editor: freehand or shaped areas, blurred, pixelated, frosted or covered in a solid colour | Design 6 being written | (pending) |
+
+### DC-07: version 1.6, the blur tool
+
+Raised by the operator on 2026-12-23 as the brief of a `/go-claude-go` run, word for word:
+
+> Photo_Bench: Add a blur tool to the Edit a picture. The user should be able to either
+> freehand select an area of the picture or select from a few shapes: circle, oval, square,
+> bar, or star with the ablility to use a slider to make the shapes larger or smaller and a
+> handle to rotate the shapes. Give the user a few blur filter options (gaussian, pixelated,
+> ect. and be able to select their strength), including solid black (and a choice of solid
+> colors).
+
+Four opening questions (AskUserQuestion, one call, 16:48), the recommended option first; the
+answers, word for word:
+
+1. *Run size.* "How should the run be sized? Version 1.4 (the gallery) ran in full: a design
+   you approve, then build, a stranger's-eyes pass, one Codex Astra review round plus a
+   confirmation of its repairs (one more held for a blocker), no time ceiling. 1.4.2 and 1.5.0
+   ran light: gate and planted faults only, no review round." Options: "Full, as 1.4
+   (Recommended)" (a guess: 6 to 10 hours); "Light, as 1.4.2" (a guess: 3 to 5 hours).
+   Answer: **"Full, as 1.4 (Recommended)"**.
+2. *Delivery.* "How is it delivered? The repository is public, so a push publishes. Real
+   fingers on a real phone (drawing a freehand outline, the rotate handle) cannot be judged on
+   the emulator here." Options: "Checkpoint, then push (Recommended)" (commits of each finished
+   unit locally; a signed 1.6.0 candidate APK handed over before the tag; tag and push to the
+   public repository after the operator's OK); "Push at the release, as 1.4"; "Local only until
+   you say". Answer: **"Checkpoint, then push (Recommended)"**. That is the operator's
+   standing request, for version 1.6 only, that the orchestrator commit each finished unit; it
+   ends with the 1.6.0 release. The push waits for their OK at the checkpoint.
+3. *Freehand.* "What should 'freehand select an area' be?" Options: "Lasso (Recommended)"
+   (draw an outline, it closes itself on lift, everything inside is blurred or covered);
+   "Brush"; "Both". Answer: **"Lasso (Recommended)"**.
+4. *Effects.* "Which effects should a selected area offer? Each has a strength slider except
+   Solid. Solid is black by default with a row of colours to choose from." Options: "Gaussian,
+   Pixelate, Solid (Recommended)"; "Add Frosted glass"; "Add Frosted and Motion". Answer:
+   **"Add Frosted glass"**.
+
+Not asked, so the cautious default holds: no use of the operator's own photos beyond the
+phone suite's existing terms (A9); no new library (A5); no permission (PL-3). The mode: full
+(A11), by answer 1, because the tool changes the document model, the session file and the
+full-resolution export, and a cover that fails to cover in the saved file is the worst defect
+this app could have.
 
 ### DC-06: version 1.4, the gallery
 
