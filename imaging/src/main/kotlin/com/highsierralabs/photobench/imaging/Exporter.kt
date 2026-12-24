@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import com.highsierralabs.photobench.contracts.EncodedFile
 import com.highsierralabs.photobench.contracts.ExportPhase
 import com.highsierralabs.photobench.contracts.ExportProgress
@@ -67,17 +68,23 @@ internal class Exporter(private val imaging: AndroidImaging, private val strippe
         try {
             dir.mkdirs()
             onProgress(ExportProgress(ExportPhase.DECODING, 0f))
+            // The areas' tiles before the full-size decode: what they may decode is released by then (PF-1).
+            val tiles = imaging.ensureTiles(doc)
             val pic = imaging.sourceOf(doc.source).prepare(sourceScale, Purpose.EXPORT)
             picture = pic
             coroutineContext.ensureActive()
             val ep = pic as? ExportablePicture
             val alpha = format == OutputFormat.PNG && ((ep?.hasAlpha ?: true) || imaging.leavesBlank(doc))
             onProgress(ExportProgress(ExportPhase.DRAWING, 0f))
-            val o = Bitmaps.create(size.width, size.height, alpha, ep?.colorSpace ?: Bitmaps.SRGB)
+            // A see-through tile replaces the picture under it, so a JPEG then gets its white after the painting, not before.
+            val whiteLast = format == OutputFormat.JPEG && !tiles.allOpaque
+            val o = Bitmaps.create(size.width, size.height, alpha || whiteLast, ep?.colorSpace ?: Bitmaps.SRGB)
             out = o
-            if (format == OutputFormat.JPEG) o.eraseColor(Color.WHITE) else o.eraseColor(Color.TRANSPARENT)
+            if (format == OutputFormat.JPEG && !whiteLast) o.eraseColor(Color.WHITE) else o.eraseColor(Color.TRANSPARENT)
             val canvas = Canvas(o)
-            imaging.paintDoc(canvas, doc, pic, ToolFrame.OUTPUT, capScale)
+            imaging.paintDoc(canvas, doc, pic, tiles, ToolFrame.OUTPUT, capScale, transparentCanvas = true)
+            if (whiteLast) canvas.drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
+            if (whiteLast) o.setHasAlpha(false)
             canvas.setBitmap(null) // detach, so the source's memory goes now (AGENTS.md §3)
             pic.release()
             picture = null

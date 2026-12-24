@@ -39,6 +39,9 @@ import com.highsierralabs.photobench.contracts.Preview
 import com.highsierralabs.photobench.contracts.Services
 import com.highsierralabs.photobench.contracts.ToolFrame
 import com.highsierralabs.photobench.core.model.Affine
+import com.highsierralabs.photobench.core.model.Cover
+import com.highsierralabs.photobench.core.model.CoverEffect
+import com.highsierralabs.photobench.core.model.CoverKind
 import com.highsierralabs.photobench.core.model.EditDoc
 import com.highsierralabs.photobench.core.model.Geometry
 import com.highsierralabs.photobench.core.model.IntSize
@@ -59,7 +62,8 @@ import kotlin.math.min
  * T04's debug host, for looking only (`node scripts/device.mjs host T04 --on phone --extra pb.scene=<s>`). Scenes:
  * `card` (default): a test card opened through open, painted at screen size by paint in the OUTPUT frame with BoxMarkPainter,
  * a document with a crop, a quarter turn, +7.3 degrees and four marks; `frame`: the same in the TURNED frame; `export`: the
- * screen painting beside the document exported as PNG.
+ * screen painting beside the document exported as PNG; `covers` (v1.6): the same pair for a page of text with an area of each
+ * effect; `glass`: that page with a see-through background.
  */
 class DebugHostActivity : HostActivity() {
     @Composable
@@ -74,14 +78,15 @@ class DebugHostActivity : HostActivity() {
         LaunchedEffect(Unit) {
             val session = parts.sessions.create()
             services = Services(parts.imaging, parts.mediaSaver, parts.sessions, FakePicturePicker(emptyList()), session)
-            val card = TestPictures.card(1200, 800)
+            val areas = scene == "covers" || scene == "glass"
+            val card = if (areas) page(scene == "glass") else TestPictures.card(1200, 800)
             val fx = FixtureUris.png(context, "host-card.png", card)
             card.recycle()
             val ref = (parts.imaging.open(fx.uri, session) as OpenResult.Opened).ref
-            val d = hostDoc(ref)
+            val d = if (areas) coversDoc(ref) else hostDoc(ref)
             preview = parts.imaging.loadPreview(ref, 2048)
             doc = d
-            if (scene == "export") {
+            if (scene == "export" || areas) {
                 val r = parts.imaging.export(d, ExportRequest.Quality(OutputFormat.PNG))
                 if (r is com.highsierralabs.photobench.contracts.ExportResult.Encoded) {
                     exported = SavedFiles.decode(r.file.file)
@@ -101,7 +106,7 @@ class DebugHostActivity : HostActivity() {
                         val p = preview
                         if (d != null && p != null) {
                             val frame = if (scene == "frame") ToolFrame.TURNED else ToolFrame.OUTPUT
-                            if (scene == "export") {
+                            if (scene == "export" || scene == "covers" || scene == "glass") {
                                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Painted(Modifier.weight(1f).fillMaxSize(), s, d, p, frame)
                                     exported?.let {
@@ -133,6 +138,41 @@ class DebugHostActivity : HostActivity() {
     }
 
     companion object {
+        /** Lines of text of three sizes over a gradient, or over nothing. */
+        fun page(clear: Boolean): Bitmap {
+            val b = Bitmap.createBitmap(1200, 1600, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b)
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            if (!clear) {
+                p.shader = android.graphics.LinearGradient(0f, 0f, 1200f, 1600f, 0xFFFFE0B2.toInt(), 0xFF80CBC4.toInt(), android.graphics.Shader.TileMode.CLAMP)
+                c.drawPaint(p)
+                p.shader = null
+            }
+            for (i in 0 until 26) {
+                p.color = if (i % 3 == 0) 0xFFB71C1C.toInt() else 0xFF1A237E.toInt()
+                p.textSize = 26f + 14f * (i % 3)
+                c.drawText("CODE ${809214 + 137 * i}  Jordan Example  17 Sample Lane  0123456789", 20f, 60f + 60f * i, p)
+            }
+            return b
+        }
+
+        fun coversDoc(ref: SourceRef): EditDoc {
+            fun area(id: Long, kind: CoverKind, x: Double, y: Double, hw: Double, hh: Double, angle: Double, e: CoverEffect) =
+                Cover(id, kind, Vec2(x, y), hw, hh, angle, emptyList(), e)
+            return EditDoc(
+                ref, Geometry(0, false, 5.0, RectD(110.0, 110.0, 1090.0, 1490.0), false),
+                marks = listOf(Mark.Line(1, Affine.translate(850.0, 1150.0), 0xFFFFEB3B.toInt(), 20.0, Vec2(-80.0, 0.0), Vec2(80.0, 0.0))),
+                covers = listOf(
+                    area(1, CoverKind.CIRCLE, 350.0, 400.0, 190.0, 190.0, 0.0, CoverEffect.Gaussian(1)),
+                    area(2, CoverKind.BAR, 830.0, 400.0, 210.0, 150.0, 20.0, CoverEffect.Pixelate(1)),
+                    area(3, CoverKind.OVAL, 380.0, 850.0, 230.0, 150.0, -15.0, CoverEffect.Frosted(1)),
+                    area(4, CoverKind.STAR, 850.0, 1150.0, 230.0, 230.0, 0.0, CoverEffect.Solid(0xFF000000.toInt())),
+                    area(5, CoverKind.SQUARE, 850.0, 850.0, 170.0, 170.0, 0.0, CoverEffect.Frosted(100)),
+                    area(6, CoverKind.CIRCLE, 380.0, 1200.0, 190.0, 190.0, 0.0, CoverEffect.Gaussian(50)),
+                ),
+            )
+        }
+
         /** A crop inside the straightened, quarter-turned card, and four marks. */
         fun hostDoc(ref: SourceRef): EditDoc {
             val frame = ref.size.swapped()

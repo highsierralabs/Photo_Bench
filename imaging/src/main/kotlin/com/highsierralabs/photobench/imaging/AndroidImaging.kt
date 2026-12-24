@@ -62,6 +62,8 @@ internal class AndroidImaging(
     exportDir: File,
 ) : Imaging {
     private val exporter = Exporter(this, stripper, exportDir)
+    private val coverTiles = CoverTiles(::loadPreview)
+    private val coverPainter = CoverPainter()
 
     // ------------------------------------------------------------------ open
 
@@ -115,6 +117,7 @@ internal class AndroidImaging(
                     runCatching { ExifInterface(f.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }.getOrNull(),
                 )
                 val key = session.value + "/" + f.name
+                coverTiles.forget(key)
                 val ref = SourceRef.File(key, format, OrientationMatrix.uprightSize(orientation, stored), orientation, displayName, format.mimeType)
                 copy = null // kept
                 return OpenResult.Opened(ref, f.length())
@@ -172,10 +175,23 @@ internal class AndroidImaging(
     // ------------------------------------------------------------------ the painter (D-01)
 
     override fun paint(canvas: Canvas, doc: EditDoc, preview: Preview, frame: ToolFrame, frameToCanvas: Affine) =
-        paintDoc(canvas, doc, preview, frame, frameToCanvas)
+        paintDoc(canvas, doc, preview, coverTiles.forPaint(doc, preview), frame, frameToCanvas, transparentCanvas = false)
 
-    /** The one painter, for the screen (a preview) and the export (a full-resolution prepared picture). */
-    fun paintDoc(canvas: Canvas, doc: EditDoc, picture: PreparedPicture, frame: ToolFrame, frameToCanvas: Affine) {
+    /**
+     * Every effect tile [doc] needs (v1.6), made or found before the caller's own decode: the export and the region renderer
+     * hand them to [paintDoc], which has no way to make one from the picture it is given.
+     */
+    suspend fun ensureTiles(doc: EditDoc): TileSet = withContext(Dispatchers.Default) { coverTiles.ensure(doc) }
+
+    /**
+     * The one painter, for the screen (a preview) and the export (a full-resolution prepared picture): the picture, the
+     * areas from [tiles] and the Solid ones above them (D-43), the marks. [transparentCanvas]: the canvas holds nothing yet
+     * where the frame lies. A see-through tile (of a see-through picture) must take the picture's place, not lie over it; on
+     * a canvas that already holds a backdrop that needs a layer.
+     */
+    fun paintDoc(
+        canvas: Canvas, doc: EditDoc, picture: PreparedPicture, tiles: TileSet, frame: ToolFrame, frameToCanvas: Affine, transparentCanvas: Boolean,
+    ) {
         val sourceToFrame = if (frame == ToolFrame.OUTPUT) doc.sourceToOutput() else doc.geometry.sourceToTurned(doc.sourceSize)
         val sourceToCanvas = sourceToFrame then frameToCanvas
         val saved = canvas.save()
@@ -191,7 +207,12 @@ internal class AndroidImaging(
                 canvas.concat(m)
             }
         }
+        val replacing = !tiles.allOpaque
+        val layer = if (replacing && !transparentCanvas) canvas.saveLayer(null, null) else -1
         picture.draw(canvas, sourceToCanvas)
+        coverPainter.drawGraded(canvas, doc, tiles, sourceToCanvas, replacing)
+        if (layer >= 0) canvas.restoreToCount(layer)
+        coverPainter.drawSolid(canvas, doc, sourceToCanvas)
         markPainter.draw(canvas, doc.marks, sourceToCanvas)
         canvas.restoreToCount(saved)
     }
@@ -205,7 +226,8 @@ internal class AndroidImaging(
      * the caller caps (T00's KDoc). The heavy lane only when one decoded strip would pass [Bitmaps.LANE_FREE_PX]. A file the
      * platform's region decoder cannot open falls back to the contract's default body (a known limit, plan §10) only when
      * that body's decode stays within [RegionPlanner.FALLBACK_PX]; otherwise the call fails with [RegionRefused] (review 7,
-     * finding 10). A region built for a caller that is cancelled before it receives it is released here (finding 11).
+     * finding 10). The areas' tiles (v1.6) are made sure of first, from a reduced copy of the whole source, never from a
+     * band's decode. A region built for a caller that is cancelled before it receives it is released here (finding 11).
      */
     override suspend fun renderRegion(doc: EditDoc, frame: ToolFrame, frameRect: RectD, scale: Double): RenderedRegion {
         val made = java.util.concurrent.atomic.AtomicReference<RenderedRegion?>(null)
@@ -230,6 +252,7 @@ internal class AndroidImaging(
         val visible = req.visible
         return try {
             withContext(Dispatchers.IO) {
+                val tiles = ensureTiles(doc)
                 val src = doc.source
                 val space: android.graphics.ColorSpace
                 val bands: List<RegionBand>
@@ -250,7 +273,7 @@ internal class AndroidImaging(
                         bands = RegionBand.split(layout.size, visible, planner)
                     }
                 }
-                val work = suspend { renderBands(doc, frame, layout, space, bands, made) }
+                val work = suspend { renderBands(doc, tiles, frame, layout, space, bands, made) }
                 if (bands.any { it.plan.heldPx > Bitmaps.LANE_FREE_PX }) HeavyLane.run { work() } else work()
             }
         } catch (e: RegionUnsupported) {
@@ -268,7 +291,7 @@ internal class AndroidImaging(
      * the picture its plan builds, released before the next), so only one band's decode is held at once; freed on failure.
      */
     private suspend fun renderBands(
-        doc: EditDoc, frame: ToolFrame, layout: RegionLayout, space: android.graphics.ColorSpace, bands: List<RegionBand>,
+        doc: EditDoc, tiles: TileSet, frame: ToolFrame, layout: RegionLayout, space: android.graphics.ColorSpace, bands: List<RegionBand>,
         made: java.util.concurrent.atomic.AtomicReference<RenderedRegion?>,
     ): RenderedRegion =
         withContext(Dispatchers.Default) {
@@ -287,7 +310,7 @@ internal class AndroidImaging(
                         try {
                             val saved = c.save()
                             c.clipRect(band.left, band.top, band.right, band.bottom)
-                            paintDoc(c, doc, p, frame, layout.frameToBitmap)
+                            paintDoc(c, doc, p, tiles, frame, layout.frameToBitmap, transparentCanvas = true)
                             c.restoreToCount(saved)
                         } finally {
                             p.release()

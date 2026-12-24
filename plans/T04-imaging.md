@@ -195,6 +195,28 @@ the part of the picture its band happens to hold. A join source works the same w
   a blur above a Solid, an ignored strength, a store key without the strength) are planted with the
   orchestrator and tabled in this plan.
 
+**The executor's detail (2026-12-23, before the first line of code).**
+
+- `CoverGrid.kt` (pure, JVM-tested): `Raster` (packed 8-bit pixels, premultiplied, in the picture's own
+  colour space; the maths treats all four channels alike), `Pyramid` (a picture and its exact halvings),
+  `TileGrid` (the grid: cells anchored at the area's centre in its local frame, limited to the part of
+  the area's box that lies over the picture, at most `COVER_TILE_MAX_CELLS` a side) and `CoverGrid`
+  (sample the cells, Gaussian, frost, and `build` = all of it for one area).
+- `CoverStore.kt` (pure, JVM-tested): a bounded least-recently-used map, safe from two threads.
+- `CoverTiles.kt`: `CoverTile` (the small bitmap, its grid-to-source map, smooth or hard, opaque or not),
+  the **base** of a source (its whole picture halved to a long side of at most 1,024 px by a power of two
+  that depends on the source's size alone, so a screen preview and the export's own decode lead to the
+  same grid of pixels), and `CoverTiles`: `forPaint(doc, preview)` for the screen, `ensure(doc)` for the
+  export and the region renderer, which loads a preview-sized decode only when a tile and the base are
+  both missing. The caller holds the `TileSet` it was given, so nothing evicted meanwhile is missed.
+- `CoverPainter.kt`: the outline filled with a `BitmapShader` of the tile (or the Solid's colour).
+- `paintDoc` takes the `TileSet` as a parameter: a band's picture cannot be asked for a tile, and an
+  area with no tile in the export is an exception, never a skipped area.
+- A tile of a picture with transparent parts can itself be see-through; drawn over the picture it would
+  let the original show. Such a tile **replaces** what is under it (SRC inside the outline) on a
+  transparent canvas: the region's, the PNG's, a layer on the screen, and for a JPEG a transparent
+  output flattened onto white after painting.
+
 ## 6. Validation and acceptance
 
 Commands (each Gradle call preceded in the same shell call by `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`):
@@ -366,6 +388,45 @@ After restoring: no `PLANTED` marker in `imaging/src/main`; the final run below 
 
   - **Check fix (coordinator, tablet smoke pass):** `MediaSaverTest.aTakenNameIsNumberedAndReportedAsStored` failed on the tablet because rows `pbtest_Holiday.jpg` left by earlier runs or installs took the name ("expected:<pbtest_Holiday.jpg> but was:<pbtest_Holiday (2).jpg>"; the saver numbered and reported it correctly). The typed names now carry a tag unique to the run (`Holiday_<tag>`, `a:b?c_<tag>`), and "both rows exist" checks the two rows' ids instead of counting every prefixed row. On the tablet: "OUT7 sdk=36 stored pbtest_Holiday_mxtwf9eg.jpg, then pbtest_Holiday_mxtwf9eg (1).jpg; ...", "device 2/2 passed", "CHECK PASS T04". With a saver planted to ignore the typed name: "expected:<pbtest_[Holiday_mxtwfnah].jpg> but was:<pbtest_[picture].jpg>"; restored (`cmp` equal), passing again.
 
+- [x] **M13 Version 1.6 (DC-07), 2026-12-23, 17:58 to 18:17**, role `phone3` (API 36). T00's M16 is `7e28076`.
+  - **M13.1, the tile timed** in `LargeCoverTest` (debug build, software canvas of 1080 x 810, the 8160 x 6120 picture's 4080 x 3060 preview; medians after warm-up; three runs agreed within the spread shown). "Moved" is one frame of a drag: a new tile and the whole painting. Painting with no area is 3.0 to 3.5 ms, with an area that has not changed 3.2 to 5.4 ms.
+
+    | Area | Tile, cells | Tile, first version | Tile, as built | A moved frame, as built |
+    |---|---|---|---|---|
+    | Gaussian 1, whole picture | 252 x 190 | 22.3 ms | 9.0 to 12.7 | 15.9 to 17.4 |
+    | Frosted 1, whole picture | 400 x 300 | 39.3 | 15.1 to 18.9 | 21.5 to 22.8 |
+    | Frosted 100, whole picture | 400 x 300 | 46.7 | 17.0 to 17.2 | 19.9 to 22.0 |
+    | Pixelate 1, whole picture | 84 x 64 | 5.0 | 4.5 | 8.0 |
+    | Gaussian 1, a quarter across | 66 x 66 | 2.5 | 2.2 to 2.3 | 6.4 to 7.7 |
+    | Gaussian 50, a quarter across | 28 x 28 | 0.8 | 0.7 to 0.8 | 4.9 |
+    | Pixelate 1, a quarter across | 22 x 22 | 0.5 | 0.5 | 4.8 |
+    | Frosted 1, a quarter across | 100 x 100 | 3.8 | 2.6 | 6.1 to 6.5 |
+
+    The base (the picture reduced for the tiles) is made once a source: 40 to 73 ms, on the call that first paints an area. The design holds: a full tile on every frame, no coarse one (Decision log). The phone's figures are not known.
+  - **M13.2.** `CoverGrid`, `Rows`, `CoverStore`, `CoverTiles`, `CoverPainter`; `paintDoc` takes the tiles; the export and `renderRegion` call `ensureTiles` before their own decode.
+  - JVM: `CoverGridTest` 7/7 (the Gaussian's mean, ramp and flat field; a pixelate block against its pixels' mean; frost only moves values, repeats, and belongs to the area; the grid's limits, turn and cover; cells off the picture; the store).
+  - Device, one case a commitment, lines as printed:
+    - BL-5 `CoverPaintTest.effectsOverStripes` (strengths 1, 50, 100; the stripes' contrast is 95.0 without an area): Gaussian 75.2, 37.2, 1.0; Pixelate 85.7, 76.7, 28.2; Frosted 76.5, 53.0, 9.1. Pixelate's blocks are flat and where the area's frame puts them.
+    - BL-6 `.screenRegionAndFileAgree`: a crop with +7.3 degrees, the same flipped and quarter-turned, and a join. The screen (a 2,400 px preview) against a file exported by another instance from its own decode, at the cells' centres: Gaussian mean 0.43, Pixelate and Frosted 0.00 for a file; for the join 1.01, 0.84 to 0.93 and 1.57 (p95 7). Control, one cell aside: means 11 to 115. A region at scale 1 against the file: mean 0.00 (max 190, single px on the hard cells' edges). A JPEG stored on its side: the blur against a full-size Gaussian worked out in the test, mean 0.36, max 3.
+    - BL-7 `.coveredMeansCovered`: "PNG: worst 0 near the edge, 0 within, of 137358 px inside the Solid area", "JPEG: worst 18 near the edge, 1 within" (near: 2 to 24 px in), with a Pixelate area made before it and a Gaussian made after it across it, and the mark above it. A see-through picture's blur in PNG, JPEG and on a grey screen: worst 1 off. Display P3: inside an area the same colour as outside.
+    - BL-8 `LargeCoverTest.fiftyMegapixelsWithAreas`: "export 5267x7024 with three areas: ... peak 331.9 MB of 355.6 allowed", beside 331.7 MB for the same geometry with no area (`LargeExportTest`, as in 1.5.0); 1.7 to 2.5 s.
+  - **Planted faults** (`.tmp/T04/v16/faults.mjs`: each planted alone, run, restored from a copy; the sources' SHA-256 equal afterwards):
+
+    | Fault | Expected | What happened |
+    |---|---|---|
+    | The export leaves the areas out | BL-5, 6, 7 | All three failed: "a pixel inside the Solid area is [209, 209] off its colour"; "the file differs from the screen: mean 83.67"; "leaves the contrast at 95.0" |
+    | A Solid at alpha 250 | BL-7 | Failed, "[19, 6] off its colour"; BL-6 too, "the Solid area expected:<14400> but was:<0>" |
+    | A tile one cell aside in the file only | BL-6 | Failed, "Gaussian(strength=30): the file differs from the screen: mean 10.09 p95 18" |
+    | The blurs drawn above the Solid | BL-7 | Failed, "[92, 91] off its colour" |
+    | The painter ignores the strength | BL-5 | Failed, "Gaussian(strength=50) leaves the contrast at 37.2, 37.2 before"; BL-6 too |
+    | The store's key without the strength (and without the painter's own check that a tile is its area's) | BL-5 | Failed, "Gaussian(strength=50) leaves the contrast at 75.2, 75.2 before"; BL-6 too |
+    | A see-through tile drawn over the picture instead of in its place | BL-7 | Failed, "PNG: the stripes show through their blur, 122 off" |
+    | The tiles' preview kept until the export ends | BL-8 | Failed, "native peak 379.6 MB over 355.6 MB" |
+
+  - The first run of the whole module failed `RenderRegionTest.largeRegionIsBoundedAndCancellable`: `ensureTiles` stood outside `renderRegion`'s own dispatcher block and added a resumption the case's hand-pumped dispatcher counts. Moved inside the block; no repair since. The faults above were run just before that move.
+  - Looked at (debug host, new scenes `covers` and `glass`, hardware canvas beside the exported PNG, portrait): the same areas in the same places on both, block for block in a 6x crop of the pixelated one; the star black with the yellow mark above it; on the see-through page no letter shows through an area. On the page of text (type of 26 to 54 px on a 1,600 px page) I could read no word under Gaussian 1, Pixelate 1 or Frosted 1 in crops enlarged four to six times; word lengths and line places show. One look at one page, not a promise.
+  - Final: `node scripts/check-task.mjs T04 --device --on phone3`: "imaging: JVM 62/62 passed", "imaging: device 15/15 passed", "CHECK PASS T04" (67 s). `deps-check`: OK. Lease released.
+
 Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve repair above). Otherwise none (M11, M12: none). (The (c) bound failure was a check whose starting value did not count the encoder's own buffer; it was re-set once with evidence, §10, not repaired twice.)
 
 ## 9. Surprises and discoveries
@@ -383,6 +444,11 @@ Failed repairs: 1, to an odd side halved (R4's first halving; see the reserve re
 
 - **A region at the export's scale is the export's pixels** (2026-12-18, M11): for an axis-aligned scale-1 region of a turned and straightened PNG the difference is 0 (max 1); for a scaled join cell it is up to 6 levels (p99 4), which I take to be the software canvas's bilinear weights quantised at a slightly different sample position (the map carries the region's own offset) `[I]`. A one-pixel shift gives a mean of 23. `[O]`
 - **Strips alone do not bound memory** (2026-12-18, M11): at a scale between 0.5 and 1 there is no halving, so the whole needed part is one decode; Preview's whole picture at MAX_SIDE (scale 0.58 on a 50 MP picture) would decode all 50 MP at sample 1. Hence the bands of the result. `[O]` (from the plan, then the measurement: 16 bands, at most 6.0 MP at once)
+
+- **A see-through picture shows through its own blur** (2026-12-23, M13): the average of see-through pixels is see-through, so a tile drawn over the picture leaves the original visible under it (planted: 122 levels off). It has to take the picture's place; a JPEG's white then goes under everything after the painting. The design did not mention it. `[O]`
+- **`Bitmap.getPixels` converts to sRGB**, which would clip a Display P3 picture's tile. The tiles read and write the bitmap's own bytes (`copyPixelsToBuffer` and back, into a bitmap of the same colour space). `[M]` for the clipping; the P3 colour inside and outside an area was checked equal. `[O]`
+- **A join's preview has any scale**, a file's only powers of two: with a 2,400 px screen preview and the export's 2,048 px one, halving alone gave bases of 600 and 1,024 px and pixelate blocks up to 25 levels apart. A join's base is therefore brought to exactly 1,024 px. `[O]`
+- **`renderRegion` must not add a resumption on the caller's dispatcher**: `RenderRegionTest`'s cancellation case counts them. `[O]`
 
 ## 10. Decision log
 
@@ -441,7 +507,19 @@ Made while executing (2026-12-17):
 - 2026-12-18 (M12). **The fallback runs only within 16 MP decoded (`LANE_FREE_PX`), else `RegionRefused`.** Why: refusing keeps the bound for every input with no change in the callers, which already keep the base picture on a failure; 16 MP still lets a 12 MP HEIC through at actual size.
 - 2026-12-18 (M12, finding 11). **The result is released in `renderRegion` itself**, the outermost frame, so every dispatcher boundary inside it is covered; after the last `withContext` returns there is no suspension before the caller has it.
 
+- 2026-12-23 (M13.1). **A full tile on every frame of a drag; no coarse tile while the finger is down.** Why: an area a quarter of the picture across costs 0.5 to 3 ms a frame, one over the whole picture 5 to 19 ms after two changes (two channels to a multiplication; rows split over up to four threads for grids past 12,000 cells). A coarse tile would need the painter to be told that a drag is on and to be called again when it ends; without that the coarse one would stay on the screen and differ from the file (BL-6). Lost: a whole-picture frost dragged on a 120 Hz screen may miss frames; the phone's checkpoint shows it.
+- 2026-12-23 (M13). **The base is at most 1,024 px long**, halved from §5's 2,048 px preview. Why: the finest grid, the frost's grain of 1/400, still has 1.28 px a cell, and the base stays small (about 4 MB; two sources kept). For a file its size depends on the source alone.
+- 2026-12-23 (M13). **The store never drops a tile of the document being painted**, so past 16 tiles or 8 MB it holds that document's and no more. Why: with 17 areas a plain limit would work every tile out again on every frame. Cost: many large frosts hold about 0.5 MB each.
+- 2026-12-23 (M13). **The grid covers only the part of the area over the picture**, and the tile's edge repeats past it. Why: a Bar may be eight times the picture's length; 512 cells over all of it would make its blocks coarse for nothing. The cells stay anchored at the area's centre.
+- 2026-12-23 (M13). **Areas are not clipped to the picture**, as marks are not: one hanging over the edge covers what lies beside it in the TURNED frame and in blank corners. Why: what is shown selected is what is covered (§15.2).
+- 2026-12-23 (M13). **The outline is filled with the tile as a shader, not the tile drawn under a clip.** Why: one anti-aliased edge for every effect and the Solid alike.
+- 2026-12-23 (M13). **A tile missing at the export, or belonging to another area, is an exception, not a skipped area** (BL-7). On the screen an area is skipped only when the preview has been released, when the picture is not drawn either.
+- 2026-12-23 (M13). **Opening a file forgets tiles kept under its key.** Why: a deleted copy's name can be given again in a session.
+- 2026-12-23 (M13). **Margins of `CoverPaintTest`:** screen against file, mean 2.0 and p95 8 at the cells' centres (measured at most 1.57 and 7, the join's frost; a control one cell aside must fail them); a JPEG's Solid within 60 from 2 to 24 px in and 3 past that (measured 18 and 1); a PNG's exact.
+
 ## 11. Contract change requests
+
+Version 1.6: none. `CoverGeometry`, `CoverScale` and `Limits` gave all that was needed.
 
 Filed at planning; T00's plan folded all five (2026-12-17). Each request's fate is at its start. None open.
 
@@ -472,5 +550,7 @@ Fixes before review (2026-12-17): F-1 done (Progress). Not verified: the edited-
 **Version 1.2, M11 (2026-12-18).** Done: `AndroidImaging.renderRegion` overrides the contract's default with region decodes (strips, bands, per cell for a join), drawn by the one painter; 2 device cases and 7 JVM cases, both device cases seen to fail on a planted fault. For T13, T05, T07: call `imaging.renderRegion(doc, frame, frameRect, scale)` off the main thread or from a coroutine (it is main-safe), cancel the older job when a newer request goes out, `release()` what you replace; a screen-sized request on a 50 MP picture took about 60 ms and 38 MB on the emulator. Not verified: the operator's phone (timing and memory are emulator figures); HEIF through the region decoder (no case opens a HEIC with `renderRegion`; the fallback is untested); Android 10 and the tablet (the new cases are not `@Smoke`); PNG or WebP over 100 MP (sampled by the decoder, as M3); nothing on screen, since this module has no view of the region (T13's Preview page is where it shows).
 
 **Version 1.2 review repairs, M12 (2026-12-18).** Done: findings 10 and 11 repaired, each shown by a test that failed first (Progress). Not verified: the fallback's refusal on a device (no device here makes `BitmapRegionDecoder` refuse a file; the decision is a JVM case, the wiring read); the coarse sample's pixels on a device (no device case renders an unlocked resize); joins' per-cell coarsening (by reading; it is the file rule applied per cell); the contract's default body still discards a result on cancel until T00's repair.
+
+**Version 1.6, M13 (2026-12-23).** Done: the areas are painted between the picture and the marks on the screen, in the export and in the region renderer, from one tile an area; 4 device cases and 7 JVM cases, eight planted faults each caught. For T15 and T10: nothing to call; put the areas in `EditDoc.covers` and paint. Not verified: the phone (frame times, the 40 to 73 ms once a source when its first area is painted); Android 10 and the tablet (the new cases are not `@Smoke` and ran on API 36 only); two threads painting at once (the store is synchronised and tiles never change; read, not run); HEIC, WebP and a source past 100 MP with areas; the region renderer's fallback with areas (no device here refuses a file); that a given strength hides a given text.
 
 Retrospective: building the measurement into the real export first paid off: the first full run showed the encoder's buffer, which the prototype could not have shown (its 37 MP case peaks in the draw). Planting the faults together was quick and every message was specific; one fault (source kept through the encode) was invisible to the planned peak bound, which is why the encode-time check exists.

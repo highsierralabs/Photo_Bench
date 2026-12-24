@@ -1,0 +1,367 @@
+package com.highsierralabs.photobench.imaging
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorSpace
+import android.graphics.Paint
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.highsierralabs.photobench.contracts.ExportRequest
+import com.highsierralabs.photobench.contracts.OpenResult
+import com.highsierralabs.photobench.contracts.OutputFormat
+import com.highsierralabs.photobench.contracts.SessionId
+import com.highsierralabs.photobench.contracts.ToolFrame
+import com.highsierralabs.photobench.core.model.Affine
+import com.highsierralabs.photobench.core.model.CellPlacement
+import com.highsierralabs.photobench.core.model.Cover
+import com.highsierralabs.photobench.core.model.CoverEffect
+import com.highsierralabs.photobench.core.model.CoverGeometry
+import com.highsierralabs.photobench.core.model.CoverKind
+import com.highsierralabs.photobench.core.model.EditDoc
+import com.highsierralabs.photobench.core.model.Geometry
+import com.highsierralabs.photobench.core.model.IntRect
+import com.highsierralabs.photobench.core.model.IntSize
+import com.highsierralabs.photobench.core.model.JoinCell
+import com.highsierralabs.photobench.core.model.JoinDoc
+import com.highsierralabs.photobench.core.model.JoinGrid
+import com.highsierralabs.photobench.core.model.JoinLayout
+import com.highsierralabs.photobench.core.model.Mark
+import com.highsierralabs.photobench.core.model.RectD
+import com.highsierralabs.photobench.core.model.SourceRef
+import com.highsierralabs.photobench.core.model.Vec2
+import com.highsierralabs.photobench.testing.FixtureUris
+import com.highsierralabs.photobench.testing.Fixtures
+import com.highsierralabs.photobench.testing.PixelProbe
+import com.highsierralabs.photobench.testing.SavedFiles
+import com.highsierralabs.photobench.testing.TestPictures
+import com.highsierralabs.photobench.testing.TestReport
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+/**
+ * The blur tool's areas as painted (v1.6, plans/T04-imaging.md M13): BL-5, BL-6 and BL-7, one case each, read from the saved
+ * file's pixels. The planted faults and what each case printed are in the plan.
+ */
+@RunWith(AndroidJUnit4::class)
+class CoverPaintTest {
+    private val ctx get() = T04.ctx
+
+    @After
+    fun clean() {
+        FixtureUris.clear(ctx)
+        ImagingFactory.exportCache(ctx).listFiles()?.forEach { it.delete() }
+    }
+
+    private suspend fun open(parts: ImagingParts, session: SessionId, name: String, b: Bitmap): SourceRef.File {
+        val r = parts.imaging.open(FixtureUris.png(ctx, name, b).uri, session)
+        b.recycle()
+        return (r as OpenResult.Opened).ref
+    }
+
+    private suspend fun export(parts: ImagingParts, doc: EditDoc, format: OutputFormat = OutputFormat.PNG): Bitmap {
+        val e = T04.encoded(parts.imaging.export(doc, ExportRequest.Quality(format)))
+        return SavedFiles.decode(e.file.file).also { e.file.delete() }
+    }
+
+    /** The document as the screen paints it, from a preview, k canvas px per output px, over [backdrop]. */
+    private suspend fun screen(parts: ImagingParts, doc: EditDoc, k: Double, previewSide: Int, backdrop: Int = Color.TRANSPARENT): Bitmap {
+        val out = doc.outputPixelSize()
+        val b = Bitmap.createBitmap((out.width * k).toInt(), (out.height * k).toInt(), Bitmap.Config.ARGB_8888)
+        b.eraseColor(backdrop)
+        val p = parts.imaging.loadPreview(doc.source, previewSide)
+        val c = Canvas(b)
+        parts.imaging.paint(c, doc, p, ToolFrame.OUTPUT, Affine.scale(k))
+        c.setBitmap(null)
+        p.release()
+        return b
+    }
+
+    private fun picture(w: Int, h: Int, draw: (Canvas, Paint) -> Unit): Bitmap =
+        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { draw(Canvas(it), Paint()) }
+
+    /** Squares of [side] px in random colours: any shift shows, at the scale of every effect. */
+    private fun patchwork(w: Int, h: Int, side: Int, seed: Int): Bitmap = picture(w, h) { c, p ->
+        val rnd = Random(seed)
+        for (y in 0 until h step side) for (x in 0 until w step side) {
+            p.color = rnd.nextInt() or (0xFF shl 24)
+            c.drawRect(x.toFloat(), y.toFloat(), (x + side).toFloat(), (y + side).toFloat(), p)
+        }
+    }
+
+    private fun channels(c: Int) = intArrayOf(c ushr 24, (c shr 16) and 255, (c shr 8) and 255, c and 255)
+    private fun far(a: Int, b: Int): Int = channels(a).zip(channels(b)) { x, y -> abs(x - y) }.max()
+
+    private class Diff(values: List<Int>) {
+        private val sorted = values.sorted()
+        val n = sorted.size
+        val mean = sorted.average()
+        val p95 = sorted[(n * 95) / 100]
+        override fun toString() = "mean %.2f p95 %d max %d over %d points".format(mean, p95, sorted.last(), n)
+    }
+
+    /** How far the columns' means spread inside [r]: the contrast of upright stripes, blind to a grain that averages out. */
+    private fun stripeContrast(b: Bitmap, r: IntRect): Double {
+        val px = IntArray(r.width * r.height)
+        b.getPixels(px, 0, r.width, r.left, r.top, r.width, r.height)
+        val cols = DoubleArray(r.width) { x -> (0 until r.height).sumOf { (px[it * r.width + x] shr 8 and 255).toDouble() } / r.height }
+        val m = cols.average()
+        return sqrt(cols.sumOf { (it - m) * (it - m) } / cols.size)
+    }
+
+    @Test
+    fun effectsOverStripes() = runBlocking {
+        val parts = T04.parts()
+        val session = parts.sessions.create()
+        try {
+            val ref = open(parts, session, "stripes.png", picture(1200, 800) { c, p ->
+                c.drawColor(Color.rgb(30, 30, 30))
+                p.color = Color.rgb(220, 220, 220)
+                for (x in 0 until 1200 step 120) c.drawRect(x.toFloat(), 0f, x + 60f, 800f, p)
+            })
+            val inside = IntRect(360, 220, 840, 580) // four stripes and four gaps
+            fun doc(e: CoverEffect) = EditDoc.unedited(ref).copy(
+                covers = listOf(Cover(1, CoverKind.BAR, Vec2(600.0, 400.0), 300.0, 200.0, 0.0, emptyList(), e)),
+            )
+            val plain = export(parts, EditDoc.unedited(ref)).let { b -> stripeContrast(b, inside).also { b.recycle() } }
+            for (kind in listOf<(Int) -> CoverEffect.Graded>({ CoverEffect.Gaussian(it) }, { CoverEffect.Pixelate(it) }, { CoverEffect.Frosted(it) })) {
+                var last = plain
+                for (strength in listOf(1, 50, 100)) {
+                    val e = kind(strength)
+                    // The screen first, on the same imaging, as the app does: the file must follow the change.
+                    screen(parts, doc(e), 0.5, 2048).recycle()
+                    val b = export(parts, doc(e))
+                    val now = stripeContrast(b, inside)
+                    TestReport.line("BL5 $e: contrast %.1f of %.1f".format(now, plain))
+                    assertTrue("$e leaves the contrast at $now, $last before", now < last * 0.985)
+                    last = now
+                    assertEquals("$e changed a pixel outside", Color.rgb(220, 220, 220), b.getPixel(250, 400))
+                    if (e is CoverEffect.Pixelate) {
+                        val cell = CoverGeometry.scale(e, 1200).cellPx
+                        for (j in -2..1) for (i in -3..2) { // blocks meet at the area's centre
+                            val x = 600 + i * cell
+                            val y = 400 + j * cell
+                            val want = b.getPixel((x + cell / 2).toInt(), (y + cell / 2).toInt())
+                            for (at in listOf(x + 2 to y + 2, x + cell - 3 to y + 2, x + cell - 3 to y + cell - 3)) {
+                                assertEquals("$e block ($i, $j) is not flat", want, b.getPixel(at.first.toInt(), at.second.toInt()))
+                            }
+                        }
+                    }
+                    b.recycle()
+                }
+                assertTrue("the strongest leaves $last of $plain", last < plain * 0.55)
+            }
+        } finally {
+            parts.sessions.delete(session)
+        }
+    }
+
+    /** A point in the middle of each of [cover]'s cells (at most [most] a side), source px, more than [inset] px inside. */
+    private fun cellCentres(cover: Cover, source: IntSize, inset: Double, most: Int = 40): List<Vec2> {
+        val g = TileGrid.of(cover, source, CoverGeometry.scale(cover.effect as CoverEffect.Graded, source.longSide))
+        val toSource = g.toSource(cover)
+        val smaller = cover.copy(halfWidth = cover.halfWidth - inset, halfHeight = cover.halfHeight - inset)
+        val si = max(1, g.nx / most)
+        val sj = max(1, g.ny / most)
+        return (0 until g.ny step sj).flatMap { j -> (0 until g.nx step si).map { i -> toSource.mapPoint(Vec2(i + 0.5, j + 0.5)) } }
+            .filter { CoverGeometry.contains(smaller, it) }
+    }
+
+    /** [a] against [b] (scales [ka], [kb] of the output) at [points], source px; those off the output are left out. */
+    private fun compare(doc: EditDoc, points: List<Vec2>, a: Bitmap, ka: Double, b: Bitmap, kb: Double, dx: Double = 0.0): Diff {
+        val m = doc.sourceToOutput()
+        val out = RectD(3.0, 3.0, doc.outputPixelSize().width - 3.0, doc.outputPixelSize().height - 3.0)
+        fun at(x: Bitmap, k: Double, p: Vec2) = x.getPixel(floor(p.x * k).toInt(), floor(p.y * k).toInt())
+        return Diff(points.map { m.mapPoint(it) }.filter { out.contains(it.x, it.y) && out.contains(it.x + dx, it.y) }
+            .map { far(at(a, ka, it), at(b, kb, Vec2(it.x + dx, it.y))) })
+    }
+
+    private fun fourAreas(s: IntSize): List<Cover> {
+        val r = minOf(s.width, s.height) * 0.14
+        fun at(x: Double, y: Double) = Vec2(s.width * x, s.height * y)
+        return listOf(
+            Cover(1, CoverKind.CIRCLE, at(0.36, 0.36), r, r, 0.0, emptyList(), CoverEffect.Gaussian(30)),
+            Cover(2, CoverKind.BAR, at(0.64, 0.36), r * 1.2, r * 0.8, 25.0, emptyList(), CoverEffect.Pixelate(30)),
+            Cover(3, CoverKind.OVAL, at(0.36, 0.66), r * 1.2, r, -40.0, emptyList(), CoverEffect.Frosted(30)),
+            Cover(4, CoverKind.SQUARE, at(0.64, 0.66), r * 0.7, r * 0.7, 10.0, emptyList(), CoverEffect.Solid(Color.WHITE)),
+        )
+    }
+
+    /** The areas on the screen, in a region and in the file, for one document; [parts] has a store with nothing in it. */
+    private suspend fun threeAgree(what: String, parts: ImagingParts, doc: EditDoc) {
+        val shown = screen(parts, doc, 0.5, 2400)
+        val file = export(T04.parts(), doc) // its tiles from its own decode, not the screen's
+        val out = doc.outputPixelSize()
+        val rect = RectD(floor(out.width * 0.2), floor(out.height * 0.2), floor(out.width * 0.75), floor(out.height * 0.75))
+        val region = T04.parts().imaging.renderRegion(doc, ToolFrame.OUTPUT, rect, 1.0)
+        val sameRect = Bitmap.createBitmap(file, rect.left.toInt(), rect.top.toInt(), region.size.width, region.size.height)
+        for (c in doc.covers.filter { it.effect is CoverEffect.Graded }) {
+            val points = cellCentres(c, doc.sourceSize, 6.0)
+            val d = compare(doc, points, shown, 0.5, file, 1.0)
+            val control = compare(doc, points, shown, 0.5, file, 1.0, dx = CoverGeometry.scale(c.effect as CoverEffect.Graded, doc.sourceSize.longSide).cellPx)
+            TestReport.line("BL6 $what ${c.effect}, screen against file: $d; control, one cell aside: $control")
+            assertTrue("$what ${c.effect}: the file differs from the screen: $d", d.n > 50 && d.mean <= 2.0 && d.p95 <= 8)
+            assertTrue("$what ${c.effect}: one cell aside passes too: $control", control.mean > 2.0 || control.p95 > 8)
+        }
+        val a = IntArray(sameRect.width * sameRect.height)
+        val b = IntArray(a.size)
+        sameRect.getPixels(a, 0, sameRect.width, 0, 0, sameRect.width, sameRect.height)
+        region.bitmap.getPixels(b, 0, sameRect.width, 0, 0, sameRect.width, sameRect.height)
+        val d = Diff(a.indices.map { far(a[it], b[it]) })
+        TestReport.line("BL6 $what region against file: $d")
+        assertTrue("$what: a region differs from the file: $d", d.mean <= 1.0 && d.p95 <= 4)
+        // The Solid area where the geometry puts its centre, on both.
+        val solid = doc.covers.first { it.effect is CoverEffect.Solid }
+        val want = doc.sourceToOutput().mapPoint(solid.centre)
+        val box = IntRect((want.x - 60).toInt(), (want.y - 60).toInt(), (want.x + 60).toInt(), (want.y + 60).toInt())
+        assertEquals("$what: the Solid area", 120 * 120, PixelProbe.countOf(file, Color.WHITE, 0, box))
+        val seen = PixelProbe.centroidOf(shown, Color.WHITE, 0)!!
+        assertTrue("$what: the Solid area is at $seen of the half-size screen, not ${want * 0.5}", (seen - want * 0.5).length < 1.5)
+        region.release()
+        for (x in listOf(shown, file, sameRect)) x.recycle()
+    }
+
+    @Test
+    fun screenRegionAndFileAgree() = runBlocking {
+        val parts = T04.parts()
+        val session = parts.sessions.create()
+        try {
+            val ref = open(parts, session, "patches.png", patchwork(2400, 1600, 40, 3))
+            fun turned(quarters: Int, flip: Boolean): EditDoc {
+                val g = Geometry(quarters, flip, 7.3, RectD(0.0, 0.0, 1.0, 1.0), false)
+                return EditDoc(ref, g.copy(crop = T04.inscribedCrop(g.turnedFrameSize(ref.size), 7.3)), covers = fourAreas(ref.size))
+            }
+            threeAgree("straightened", parts, turned(0, false))
+            threeAgree("flipped and turned", parts, turned(1, true))
+
+            // A join of two pictures, an area across the seam (D-04).
+            val other = open(parts, session, "patches2.png", patchwork(1200, 1600, 40, 5))
+            val canvas = IntSize(2400, 1600)
+            val left = IntRect(0, 0, 1200, 1600)
+            val right = IntRect(1200, 0, 2400, 1600)
+            val layout = JoinLayout(
+                canvas, canvas, 1.0, false,
+                listOf(CellPlacement(0, "a", left, left, RectD(0.0, 0.0, 1200.0, 1600.0)), CellPlacement(1, "b", right, right, RectD(0.0, 0.0, 1200.0, 1600.0))),
+                emptyList(),
+            )
+            val join = SourceRef.Join(JoinDoc(listOf(JoinCell("a", ref), JoinCell("b", other)), JoinGrid(1, 2)), layout)
+            val across = Cover(5, CoverKind.CIRCLE, Vec2(1200.0, 800.0), 200.0, 200.0, 0.0, emptyList(), CoverEffect.Pixelate(20))
+            threeAgree("join", parts, EditDoc.unedited(join).copy(covers = fourAreas(canvas) + across))
+
+            // The blur shows this part of the picture and no other: a picture stored on its side, against a Gaussian of the
+            // upright card worked out here at full size.
+            val onSide = (T04.openBytes(parts, session, "side.jpg", Fixtures.orientedJpeg(6, 1200, 800), "image/jpeg") as OpenResult.Opened).ref
+            val effect = CoverEffect.Gaussian(1)
+            val area = Cover(1, CoverKind.BAR, Vec2(300.0, 200.0), 110.0, 90.0, 20.0, emptyList(), effect)
+            val file = export(parts, EditDoc.unedited(onSide).copy(covers = listOf(area)))
+            val card = TestPictures.card(1200, 800)
+            val sigma = CoverGeometry.scale(effect, 1200).sigmaPx
+            val reach = (3 * sigma).toInt()
+            val d = Diff(cellCentres(area, onSide.size, 4.0, 12).map { p ->
+                val sum = DoubleArray(4)
+                var w = 0.0
+                for (y in -reach..reach) for (x in -reach..reach) {
+                    val k = exp(-(x * x + y * y) / (2 * sigma * sigma))
+                    channels(card.getPixel(p.x.toInt() + x, p.y.toInt() + y)).forEachIndexed { i, v -> sum[i] += v * k }
+                    w += k
+                }
+                far(Color.argb((sum[0] / w).toInt(), (sum[1] / w).toInt(), (sum[2] / w).toInt(), (sum[3] / w).toInt()), file.getPixel(p.x.toInt(), p.y.toInt()))
+            })
+            TestReport.line("BL6 a turned JPEG's blur against a full-size Gaussian of the upright picture: $d")
+            assertTrue("the blur is not of the picture under it: $d", d.mean <= 4.0 && d.p95 <= 10)
+            card.recycle()
+            file.recycle()
+        } finally {
+            parts.sessions.delete(session)
+        }
+    }
+
+    @Test
+    fun coveredMeansCovered() = runBlocking {
+        val parts = T04.parts()
+        val session = parts.sessions.create()
+        try {
+            // A Solid area on black and white noise, a blur made before it and one made after it across it, a mark on top.
+            val ref = open(parts, session, "contrast.png", TestPictures.noise(1200, 900, 9))
+            val colour = 0xFF2E7D32.toInt()
+            val solid = Cover(2, CoverKind.BAR, Vec2(600.0, 450.0), 260.0, 150.0, 15.0, emptyList(), CoverEffect.Solid(colour))
+            val g = Geometry(0, false, 7.3, RectD(0.0, 0.0, 1.0, 1.0), false)
+            val doc = EditDoc(
+                ref, g.copy(crop = T04.inscribedCrop(ref.size, 7.3)),
+                covers = listOf(
+                    Cover(1, CoverKind.CIRCLE, Vec2(420.0, 420.0), 120.0, 120.0, 0.0, emptyList(), CoverEffect.Pixelate(50)),
+                    solid,
+                    Cover(3, CoverKind.CIRCLE, Vec2(800.0, 480.0), 160.0, 160.0, 0.0, emptyList(), CoverEffect.Gaussian(50)),
+                ),
+                marks = listOf(Mark.Line(1, Affine.translate(600.0, 450.0), Color.MAGENTA, 20.0, Vec2(-30.0, 0.0), Vec2(30.0, 0.0))),
+            )
+            val toLocal = doc.sourceToOutput().inverse()!! then CoverGeometry.localToSource(solid).inverse()!!
+            val markAt = doc.sourceToOutput().mapPoint(Vec2(600.0, 450.0))
+            for (format in OutputFormat.entries) {
+                val b = export(parts, doc, format)
+                var checked = 0
+                val worst = IntArray(2)
+                for (y in 0 until b.height) for (x in 0 until b.width) {
+                    val p = toLocal.mapPoint(Vec2(x + 0.5, y + 0.5))
+                    val inset = minOf(solid.halfWidth - abs(p.x), solid.halfHeight - abs(p.y))
+                    if (inset <= 2.0 || (Vec2(x + 0.5, y + 0.5) - markAt).length < 70) continue
+                    checked++
+                    val at = if (inset > 24) 1 else 0 // clear of the encoder's blocks that hold the edge
+                    worst[at] = max(worst[at], far(b.getPixel(x, y), colour))
+                }
+                TestReport.line("BL7 $format: worst ${worst[0]} near the edge, ${worst[1]} within, of $checked px inside the Solid area")
+                assertTrue("only $checked px looked at", checked > 100_000)
+                val allowed = if (format == OutputFormat.PNG) 0 to 0 else 60 to 3
+                assertTrue("$format: a pixel inside the Solid area is ${worst.toList()} off its colour", worst[0] <= allowed.first && worst[1] <= allowed.second)
+                val mark = b.getPixel(markAt.x.toInt(), markAt.y.toInt())
+                assertTrue("$format: the mark is under the area", far(mark, Color.MAGENTA) <= 12)
+                b.recycle()
+            }
+
+            // A see-through picture: its blurred stripes are see-through too, and must not lie over the stripes themselves.
+            val glass = open(parts, session, "glass.png", picture(800, 600) { c, p ->
+                p.color = Color.argb(200, 0, 0, 0)
+                for (x in 0 until 800 step 16) c.drawRect(x.toFloat(), 0f, x + 8f, 600f, p)
+            })
+            val blurred = EditDoc.unedited(glass).copy(
+                covers = listOf(Cover(1, CoverKind.SQUARE, Vec2(400.0, 300.0), 150.0, 150.0, 0.0, emptyList(), CoverEffect.Gaussian(50))),
+            )
+            // Black at half the stripes' 200 / 255, over nothing, over white, and over the screen's own grey.
+            val pictures = listOf(
+                Triple("PNG", export(parts, blurred), Color.argb(100, 0, 0, 0)),
+                Triple("JPEG", export(parts, blurred, OutputFormat.JPEG), Color.rgb(155, 155, 155)),
+                Triple("screen", screen(parts, blurred, 1.0, 2048, Color.rgb(200, 200, 200)), Color.rgb(122, 122, 122)),
+            )
+            for ((name, b, want) in pictures) {
+                val worst = (260 until 540).maxOf { x -> far(b.getPixel(x, 300), want) }
+                TestReport.line("BL7 see-through picture, $name: worst $worst off %08x".format(want))
+                assertTrue("$name: the stripes show through their blur, $worst off", worst <= 8)
+                b.recycle()
+            }
+
+            // A wide-gamut picture keeps its colour inside an area.
+            val p3 = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+            val wide = Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888, true, p3).also { it.eraseColor(Color.pack(1f, 0.1f, 0f, 1f, p3)) }
+            val wideRef = open(parts, session, "wide.png", wide)
+            for (e in listOf(CoverEffect.Gaussian(50), CoverEffect.Pixelate(50), CoverEffect.Frosted(50))) {
+                val b = export(parts, EditDoc.unedited(wideRef).copy(covers = listOf(Cover(1, CoverKind.CIRCLE, Vec2(300.0, 200.0), 100.0, 100.0, 0.0, emptyList(), e))))
+                assertEquals(p3, b.colorSpace)
+                val inside = b.getColor(300, 200)
+                val outside = b.getColor(20, 20)
+                assertTrue("$e: $inside inside, $outside outside", (0..2).all { abs(inside.getComponent(it) - outside.getComponent(it)) < 0.006f })
+                b.recycle()
+            }
+        } finally {
+            parts.sessions.delete(session)
+        }
+    }
+}
