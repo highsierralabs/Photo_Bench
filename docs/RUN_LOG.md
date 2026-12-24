@@ -825,6 +825,56 @@ phone suite's existing terms (A9); no new library (A5); no permission (PL-3). Th
 full-resolution export, and a cover that fails to cover in the saved file is the worst defect
 this app could have.
 
+Before the design: a prototype of the effect tiles (architecture.md §15.1; Node, in the ignored
+`.tmp/PROTO-blur/`, a Sonnet subagent, about three minutes of its work). The orchestrator opened
+four of its sheets: the tile approach holds; the weakest strengths it tried left text readable
+and the ranges of §5 start higher; frost gets a fine grain.
+
+**The summary put to the operator with design 6** (sent as a message, then the question):
+
+- *What you get.* A fourth tool in the editor, Blur. Mark an area by drawing round it with a
+  finger (it closes itself when you lift) or by tapping to place a circle, oval, square, bar or
+  star. Give it Gaussian blur, Pixelate, Frosted glass (each with a Strength slider) or a Solid
+  colour (black first, eight more). Tap an area to select it; drag to move, a Size slider, a
+  rotate handle, Delete; change its effect at any time. Undo, Redo, Reset, Preview and Save all
+  know about areas, and the saved file shows what the screen shows. BL-1 to BL-8 in
+  architecture.md §1 are the wording.
+- *Decisions made in the design that you may want a say in.* (1) Oval and Bar get a second
+  slider, Length; Circle, Square and Star keep their proportions. (2) A freehand area can also
+  be moved, resized and turned, but its outline cannot be reshaped: draw it again. (3) Solid
+  areas are always drawn above blurred ones, and marks (text, arrows) above every area, so a
+  blur made later can never bring back what a Solid hid, and a label can sit on a cover; a mark
+  is not hidden by covering it. (4) The tool says in one line that a blur makes a thing hard to
+  read and that only Solid is sure to hide it. (5) Strength is relative to the picture's size,
+  so 50 looks the same on a screenshot and on a 50 MP photo; the weakest settings are stronger
+  than the prototype's first try, which left text readable. (6) The tool row reads Crop & turn,
+  Markup, Blur, Resize. (7) Areas are edited only while Blur is open.
+- *Left out.* A brush, soft edges, "blur everything but this", face or text detection, motion
+  blur, blurring marks, see-through Solid colours, blur on the join screen or in the gallery.
+- *How it is built.* No new library and no permission. A new module, `feature/blur`. An area is
+  part of the edit description (A6); its effect is worked out once on a small grid and that one
+  result is drawn on the screen, in Preview and into the file, so the file cannot differ and a
+  50 MP photo costs no more than a small one (D-42).
+- *Tasks.* T00 (the model, the module, version 1.6.0) alone; then T04 (the painter), T13
+  (icons), T05 (the tool row) and T15 (the tool) in parallel; T10 (the app); the gate; a
+  stranger's pass; polish; one Codex Astra review round, one batch of repairs, one
+  confirmation (one more held for a blocker); the signed candidate to you; T12 (README, stills,
+  the release).
+- *Checked, and not.* Checked on the emulators: every commitment by reading the saved file's
+  pixels (§15.4), eight planted faults, the 50 MP picture, restore after a killed process. Not
+  checkable here: a real finger and the phone's frame times (your checkpoint, A12), a real
+  tablet, TalkBack, and whether a given strength hides a given text.
+- *Delivery.* Commits of each finished unit, local only. A signed 1.6.0 candidate APK for your
+  phone before the tag. The tag and the push to the public repository after your OK.
+- *I will come back to you only if one of these has to change* (the new or changed rows of §7):
+  A1 (an eighth heading: a blur tool in the editor); A2f (BL-1 to BL-8 as worded, with the three
+  design additions: Length for Oval and Bar, the drawing order, the line of caution); A3 (the
+  blur tool's limits above stay limits); A10 (1.6.0 signed with the same key, committed locally,
+  pushed only after the checkpoint); A11 (full mode; one round, one confirmation, one reserve,
+  by Codex Astra; no ceiling; the gate held under 20 minutes: it has run 15 to 19 since 1.4,
+  over the 10 of §5); A12 (the checkpoint on your phone before the tag and the push).
+- *A guess, not a measurement:* six to ten hours to the candidate.
+
 ### DC-06: version 1.4, the gallery
 
 Raised by the operator after 1.3.4 went public, word for word:

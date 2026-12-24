@@ -150,7 +150,10 @@ screen's "Made by" section and MIT License, T10) when the repository went public
 released as 1.4.0; that request ended with that release; **1.4.1** (pinch to change the gallery's columns, T14) and
 **1.4.2** (a grid over the picture in the editor, T05), **1.4.3** (the join's cut buttons and gap steps, T07) and
 **1.5.0** (an optional Pastel colour style beside the neutral one, T13, chosen on the home screen, T10; D-40) followed
-at the operator's word. What follows is how the
+at the operator's word. **Version 1.6** (DC-07, `architecture.md` §15, the blur tool) is a go-claude-go run
+started by the operator on 2026-12-23: once design 6 is approved the orchestrator commits each finished unit,
+nothing is pushed until the operator has tried the candidate (A12), and that request ends with the 1.6.0
+release. On that run the main session only orchestrates: every executor is a subagent. What follows is how the
 build was governed; its rules about what is agreed still hold.
 
 This build was run autonomously by an orchestrator under the `go-claude-go` skill. The

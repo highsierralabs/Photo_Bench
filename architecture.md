@@ -10,7 +10,8 @@ Status: approved by the operator, 2026-12-17, tag `photo-bench-design-1`. Versio
 Version 1.3 (§13, DC-04) asked for and approved by the operator 2026-12-18, tag
 `photo-bench-design-4`. Public under the MIT License at the operator's word, 2026-12-19
 (DC-05, A10). Version 1.4 (§14, DC-06, the gallery) asked for and approved by the operator 2026-12-19 12:51, tag
-`photo-bench-design-5`; released as 1.4.0 the same day.
+`photo-bench-design-5`; released as 1.4.0 the same day. Version 1.6 (§15, DC-07, the blur tool): design 6, put to
+the operator for approval on 2026-12-23, not yet approved.
 
 Evidence tags: `[O]` observed in this build on this machine (the prototype's commands and
 figures are in §2.2); `[W]` from a source listed in `AGENTS.md`; `[I]` inferred, not
@@ -41,6 +42,10 @@ tested; `[M]` from memory. The brief is `docs/BRIEF.md`; "the brief" below means
 7. **(v1.4) A gallery of one folder you choose.** Browse it as thumbnails, look at a
    picture full screen, and send one to the editor or Remove metadata, or several to a
    join, without the Photo Picker. Read-only, and still no Android permission.
+8. **(v1.6) A blur tool in the editor.** Mark an area of the picture freehand or with a
+   shape (circle, oval, square, bar, star), then blur it, pixelate it, frost it or cover it
+   with a solid colour. An area can be moved, resized, turned, restyled and deleted until the
+   picture is saved, and the saved file shows it as the screen does.
 
 ### Requirements
 
@@ -102,6 +107,14 @@ these rows.
 | GL-6 | **(v1.4)** Read-only: the gallery never deletes, moves, renames or changes a file, and offers no Share of an original (an original carries its metadata; a clean copy is shared from the flows) |
 | GL-7 | **(v1.4)** While a folder is read the gallery says so and can be left; a folder read once is shown at once when the gallery is opened again while the app runs, and read again quietly to catch changes. Nothing about the folder's pictures is written to the app's storage: thumbnails are kept in memory only; the folder's address is the one thing stored |
 | GL-8 | **(v1.4)** Rotation and process death keep the gallery: the folder, the subfolder open in it, the picture open full screen and the selection (PL-4). Not kept: the scroll position to the exact row, the zoom |
+| BL-1 | **(v1.6)** A Blur tool in the editor's row of tools, beside Crop & turn, Markup and Resize, for a single picture and for a joined one (JN-5) |
+| BL-2 | **(v1.6)** A freehand area: with Freehand chosen, a finger dragged over the picture draws an outline; when it lifts, the outline closes with a straight line back to where it began, and everything inside it is the area. A drag too small to enclose anything adds nothing |
+| BL-3 | **(v1.6)** Shape areas: Circle, Oval, Square, Bar and Star. With a shape chosen, a tap on the picture places it there at a default size. **(design)** Oval and Bar have a Length slider that makes them longer or shorter; Circle, Square and Star keep their proportions |
+| BL-4 | **(v1.6)** An area of any kind, freehand included, is selected by a tap on it. Selected, it can be dragged to another place; a Size slider makes it larger or smaller about its centre; a rotate handle turns it about its centre to follow the finger, snapping to level near 0, 90, 180 and 270 degrees as a text mark's handle does (ED-12); Delete removes it. Each finished change is one step in the history (ED-6), and Reset (ED-9) removes every area with the other edits. A picture can carry any number of areas |
+| BL-5 | **(v1.6)** Effects. An area has one of four: Gaussian blur, Pixelate, Frosted glass, or Solid colour. The first three have a Strength slider, and the weakest setting still visibly changes the area; Solid is black unless another colour is picked from a row of colours, and is fully opaque. The effect, the strength and the colour of a selected area can be changed until the picture is saved; a new area starts with the effect, strength and colour last used |
+| BL-6 | **(v1.6)** What you see is what you save (ED-7): the saved file, and Preview (ED-10), show every area in the same place, size, shape, turn, effect and strength as the editor does. Areas live on the picture: a later crop, turn, flip, straighten or resize carries them with it, as it carries marks (D-03) |
+| BL-7 | **(v1.6)** A covered area is covered in the file. Inside a Solid area the saved picture holds the chosen colour and nothing of what was under it; inside a blurred, pixelated or frosted area it holds the processed pixels only. The saved file is one flat picture with no layer, thumbnail or other copy of the original in it (OUT-4), and the original is never changed (OUT-1). **(design)** Solid areas are drawn above blurred, pixelated and frosted ones, whatever the order they were made in, and marks (ED-5) are drawn above every area. **(design)** The tool says in one line that blurring makes a thing hard to read, and that only Solid is sure to hide it |
+| BL-8 | **(v1.6)** The areas are part of the edit like everything else: rotation and process death keep them (PL-4), a 50 MP photo works (PF-1), and moving an area, turning it and dragging its sliders keep up with the finger (PF-3) |
 
 ### Non-goals and gaps
 
@@ -113,7 +126,12 @@ stickers; no keep-metadata option; no RAW/DNG, animated GIF or video; no batch e
 with" or "Open with" entry (share only). **(v1.4)** The gallery shows one chosen folder and its
 subfolders, not every picture on the device; it shows no video, keeps no copy of a picture's
 thumbnail on disk, cannot reach pictures that are only in a cloud service, and never deletes, moves,
-renames or shares an original.
+renames or shares an original. **(v1.6)** The blur tool has no brush (areas are outlines and shapes),
+no soft edge, no "blur everything but this", no detection of faces or text, and no motion blur; it works
+on the picture, not on marks, which stay sharp above it; a freehand outline cannot be reshaped point by
+point (it is moved, resized, turned or drawn again); Circle, Square and Star cannot be stretched; a Solid
+colour is never see-through; the join screen and the gallery have no blur of their own (a join is
+blurred in the editor it goes on to).
 
 Known before the build starts:
 
@@ -136,6 +154,13 @@ Known before the build starts:
   measured beyond a pixel comparison of a round trip.
 - **Devices with less memory than the operator's phone** (16 GB). The 2 GB emulator
   carried the 50 MP pipeline `[O]`, with swap; a real low-memory tablet is not tested.
+- **(v1.6) The blur tool under a real finger** (drawing an outline, the rotate handle, the
+  sliders) cannot be judged on an emulator: the operator's try of the candidate is the check
+  (A12, §15.4). The phone was not attached when design 6 was written; PF-3's frame times for
+  the new gestures are measured only if it is attached at the release.
+- **(v1.6) Whether a blur hides a particular thing** is not something a check here can show:
+  how readable blurred or pixelated text stays depends on the text and the strength. The app
+  promises what BL-7 says and tells the user that only Solid is sure.
 
 ## 2. Tech stack
 
@@ -281,6 +306,7 @@ files, and the dependency rules are enforced by the build itself.
 | `feature/save` | Android library | The save sheet: format, quality, target size, the cap notice, the result and Share |
 | `feature/clean` | Android library | The "Remove metadata" flow |
 | `feature/gallery` | Android library | **(v1.4)** The gallery: the folder grant and its store, the folder listing, thumbnails, the grid, the full-screen viewer, the selection |
+| `feature/blur` | Android library | **(v1.6)** The blur tool: placing, selecting, moving, sizing and turning areas, the freehand outline, the effect controls. It draws outlines and handles only; the areas themselves are painted by `imaging` (§15.2) |
 | `app` | Android application | The activity, navigation, the home screen, the share targets, session restore, wiring services to screens, the release build |
 
 Dependency rules, checked by `scripts/deps-check.mjs` in the gate (it reads each module's
@@ -321,6 +347,7 @@ authority for their exact shape.
 | `core/model`: `Geometry` | Quarter turns, flip, straighten angle, crop rectangle and whether the crop is automatic (D-18); `turnedFrameSize`, `sourceToTurned`, `sourceToOutput`, `outputSize`. The conventions (flip first, then quarter turns, then straighten clockwise-positive about the turned frame's centre, then crop, then scale) are stated once, in its KDoc |
 | `core/model`: `EditDoc`, `SourceRef` | `EditDoc(source, geometry, scaleX, scaleY, marks)`; `SourceRef.File` (a key relative to the session store's root, the display name, type, upright size, orientation) or `SourceRef.Join` (a `JoinDoc` with its computed `JoinLayout`); all immutable |
 | `core/model`: `Mark` | `Text`, `Arrow`, `Line`, `Freehand`, each with an id, an `Affine` into source space, colour and stroke width in mark-local units; text adds content, size and a backing (none, outline, box) |
+| `core/model`: `Cover`, `CoverGeometry` | **(v1.6)** An area of the blur tool: an id, a shape kind (freehand, circle, oval, square, bar, star), a centre and half-extents in source px, a turn, the outline's points for a freehand one, and an effect (Gaussian, pixelate or frosted with a strength of 1 to 100, or solid with an opaque colour). `EditDoc.covers` is the list, in the order made. `CoverGeometry` is the one outline of a cover (its closed path in source px, its bounds, whether a point is inside) for the painter, the tool's overlay and its hit test alike, and the one map from a strength to picture pixels |
 | `core/model`: `JoinDoc`, `JoinLayout` | Cells (id, stored file, trim on four edges, fill offset), grid rows and columns, grid mode, gap, background, border; the layout result: canvas, natural size, scale applied, whether capped, and for each cell a source and a destination rectangle, plus the empty slots |
 | `core/model`: `MetaReport`, `PictureFormat` | The format (one sniff rule for every module), the kinds of metadata found, what a clean keeps, whether a lossless clean is possible. Kinds only, never a value |
 | `core/model`: `History`, `EditSession`, `SessionState`, `SessionCodec` | The undo and redo stack over any immutable value; the stack plus a live proposal; what a session persists; its text codec (numbers round-trip exactly) |
@@ -364,7 +391,11 @@ entry.
 | Transparent pixels saved as JPEG | Flattened onto white | |
 | Colour | Output keeps the source's colour space; a join of mixed spaces is sRGB | |
 | Theme | A fixed neutral Material 3 scheme in light and dark, no wallpaper-based colour. **(v1.5, D-40)** A second fixed scheme the user may choose on the home, Pastel, also in light and dark; the grey behind a picture is the same in both | A neutral frame does not tint the judgment of a picture; screenshots repeat |
-| The gate's run time | 10 minutes with the emulator already running | The check budget |
+| The gate's run time | 10 minutes with the emulator already running. **(v1.6)** It has run 15 to 19 minutes since 1.4 (16 min 30 s at 1.5.0, on two phone emulators); for 1.6 it is held under 20 minutes | The check budget; A11 |
+| **(v1.6)** An area's strength (BL-5) | 1 to 100, spaced evenly by ratio over a share of the picture's long side: Gaussian, a blur radius (sigma) of 0.8% to 5%; Pixelate, blocks of 1.2% to 6%; Frosted, pixels thrown up to 1.5% to 6% away, in a grain of about 0.25%. A new area starts at 50. The prototype's weakest settings (0.4%, 0.5%, 0.6%) left text readable and were raised (§15.1) | So one strength looks the same on any picture, at any zoom and in the file (as D-31 does for mark sizes) |
+| **(v1.6)** An effect tile | A grid in the area's own frame, at most 512 cells a side (the cells grow past that), filled from the picture reduced to a long side of 2,048 px; up to 16 tiles or 8 MB kept in memory | §15.2, D-42 |
+| **(v1.6)** A new shape's size | A quarter of the picture's short side across; the Size slider runs from 2% to 100% of the long side; Oval starts 1.5 times as long as wide, Bar 4 times, and Length runs from 1 to 8 times | |
+| **(v1.6)** Solid colours | Black first, then white, mid grey and the six colours of the mark palette | |
 | Session clean-up | Sessions older than 7 days are deleted at start | |
 
 ## 6. Verification
@@ -450,21 +481,23 @@ change it and records why in the decision log (§9).
 
 | Id | Agreed | Where |
 |---|---|---|
-| A1 | The user gets what the six headings (seven since v1.4, DC-06) of §1 "What the user gets" name; the detail under each is a starting value | §1 |
+| A1 | The user gets what the six headings (seven since v1.4, DC-06; eight with v1.6, DC-07, proposed) of §1 "What the user gets" name; the detail under each is a starting value | §1 |
 | A2 | The requirements IN-1 to PL-5 as worded in §1, which are the brief's with five additions marked **(design)**: unsupported types are refused with a message (IN-4); content credentials and gain-map data are removed as metadata (OUT-4); a cleaned copy of a picture stored sideways keeps its orientation field and nothing else (OUT-5); what process death restores (PL-4); targetSdk written as 36 (PL-5). The numbers and methods in §5 and §6 are targets, not part of this row | §1 |
 | A2b | **(v1.1, DC-01)** The requirements ED-8, ED-9, JN-8, OUT-7 and OUT-8 as worded in §1 | §1 |
 | A2c | **(v1.2, DC-02)** The requirements ED-10, ED-11 and JN-9 as worded in §1, and the v1.2 notes on JN-6 and JN-8 | §1 |
 | A2d | **(v1.3, DC-04)** The requirements ED-12 and ED-13 as worded in §1, and the v1.3 notes on OUT-7 and JN-9 | §1 |
 | A2e | **(v1.4, DC-06)** The requirements GL-1 to GL-8 as worded in §1 | §1 |
-| A3 | The non-goals stay non-goals: no Ultra HDR output, no filters or adjustments, no shapes beyond arrows, lines and (DC-01) circles, no layers or stickers, no keep-metadata option, no RAW, GIF animation or video, no batch editing apart from OUT-5, no Play Store, cloud or network, no "Edit with" or "Open with"; **(DC-06)** the gallery's limits in §1 (one folder and its subfolders, no video, no thumbnail kept on disk, no delete, move, rename or Share of an original) | §1 |
+| A2f | **(v1.6, DC-07; proposed, not yet approved)** The requirements BL-1 to BL-8 as worded in §1, with three additions marked **(design)**: a Length slider for Oval and Bar (BL-3); Solid areas above the other effects and marks above every area (BL-7); the line saying that only Solid is sure to hide a thing (BL-7). The numbers and methods in §5 and §15 are targets, not part of this row | §1 |
+| A3 | The non-goals stay non-goals: no Ultra HDR output, no filters or adjustments, no shapes beyond arrows, lines and (DC-01) circles, no layers or stickers, no keep-metadata option, no RAW, GIF animation or video, no batch editing apart from OUT-5, no Play Store, cloud or network, no "Edit with" or "Open with"; **(DC-06)** the gallery's limits in §1 (one folder and its subfolders, no video, no thumbnail kept on disk, no delete, move, rename or Share of an original); **(DC-07, proposed)** the blur tool's limits in §1 (no brush, no soft edge, no inverse blur, no detection of faces or text, no motion blur, nothing done to marks, no reshaping of a freehand outline, no see-through Solid, no blur on the join screen or in the gallery) | §1 |
 | A4 | Kotlin, Jetpack Compose with Material 3, and AndroidX, built with the Gradle wrapper; no NDK | §2 |
 | A5 | Third-party libraries shipped in the app: none. Adding one (Apache-2.0 or MIT only) changes this row. Test-only tools that never ship: JUnit 4 (EPL-1.0) and Hamcrest (BSD-3-Clause), which the AndroidX test runner needs | §2 |
 | A6 | An edit is a description applied to the original, never a change to pixels until the save; the screen and the saved file are drawn by the same code; crop, rotate, flip and straighten are one geometry | §3.1 |
 | A7 | Private by construction: originals are never modified, saves go only through MediaStore to `Pictures/Photo Bench/`, every saved file passes through the metadata stripper, and nothing in the app can reach the network | §1, §3 |
 | A8 | Devices: the run may install its own builds on the operator's Pixel 9 Pro XL and tablet when they are connected, changes no setting and no other app on them, and never touches the old Pixel XL | the brief, section 5 |
 | A9 | The operator's test photos never enter the repository, a tracked file, a review packet or a report that leaves the machine; the signing keystore and its passwords live outside the repository | the brief, sections 5 and 7 |
-| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk`; **(DC-01)** version 1.1 at `docs/release/photo-bench-1.1.0.apk`, signed with the same key, beside the 1.0.0 file, committed and pushed when built; **(DC-02)** version 1.2 at `docs/release/photo-bench-1.2.0.apk` on the same terms; **(DC-04)** version 1.3 at `docs/release/photo-bench-1.3.0.apk` on the same terms; **(DC-05, 2026-12-19)** the repository public on GitHub under the MIT License (`LICENSE`, Copyright (c) 2026 Kris E. Granholm), from version 1.3.4, whose help screen names the maker and the source address in plain text and shows the licence; the earlier words "private", "nothing public" and "no licence file" no longer hold; **(DC-06)** version 1.4 at `docs/release/photo-bench-1.4.0.apk` on the same terms, pushed to the public repository at the release | the brief, sections 2 and 7; DC-05; DC-06 |
-| A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures. **(DC-01)** Version 1.1 gets the same count of its own, on what changed since `photo-bench-v1.0.0`; **(DC-02)** version 1.2 likewise, on what changed since `photo-bench-v1.1.0`; **(DC-03)** plus one more repair and its confirmation, for the loupe detail race only; **(DC-04)** version 1.3 gets the same count of its own (one round, one confirmation, one reserve), on what changed since `photo-bench-v1.2.0`; **(DC-06)** version 1.4 likewise (one round, one confirmation, one reserve, by Codex Astra), on what changed since `photo-bench-v1.3.4`, after a stranger's pass on the release build | the brief, section 2 |
+| A10 | Delivery: a private GitHub repository `highsierralabs/Photo_Bench`, pushed at milestones and at the release; nothing public; no licence file; a signed release APK committed at `docs/release/photo-bench-1.0.0.apk`; **(DC-01)** version 1.1 at `docs/release/photo-bench-1.1.0.apk`, signed with the same key, beside the 1.0.0 file, committed and pushed when built; **(DC-02)** version 1.2 at `docs/release/photo-bench-1.2.0.apk` on the same terms; **(DC-04)** version 1.3 at `docs/release/photo-bench-1.3.0.apk` on the same terms; **(DC-05, 2026-12-19)** the repository public on GitHub under the MIT License (`LICENSE`, Copyright (c) 2026 Kris E. Granholm), from version 1.3.4, whose help screen names the maker and the source address in plain text and shows the licence; the earlier words "private", "nothing public" and "no licence file" no longer hold; **(DC-06)** version 1.4 at `docs/release/photo-bench-1.4.0.apk` on the same terms, pushed to the public repository at the release; **(DC-07, proposed)** version 1.6 at `docs/release/photo-bench-1.6.0.apk`, signed with the same key: each finished unit committed locally during the build, nothing pushed until the operator's answer at the checkpoint (A12), then the tag and the push to the public repository | the brief, sections 2 and 7; DC-05; DC-06; DC-07 |
+| A11 | Full mode. Review: one round and one confirmation, and one more repair and confirmation held for a blocker; every pass counted. Ceiling: none named. Check budget: the skill's full-mode figures. **(DC-01)** Version 1.1 gets the same count of its own, on what changed since `photo-bench-v1.0.0`; **(DC-02)** version 1.2 likewise, on what changed since `photo-bench-v1.1.0`; **(DC-03)** plus one more repair and its confirmation, for the loupe detail race only; **(DC-04)** version 1.3 gets the same count of its own (one round, one confirmation, one reserve), on what changed since `photo-bench-v1.2.0`; **(DC-06)** version 1.4 likewise (one round, one confirmation, one reserve, by Codex Astra), on what changed since `photo-bench-v1.3.4`, after a stranger's pass on the release build; **(DC-07, proposed)** version 1.6 likewise: full mode, one round, one confirmation and one reserve, by Codex Astra, on what changed since `photo-bench-v1.5.0`, after a stranger's pass and the polish task; no ceiling; the check budget's full-mode figures, except that the gate, which has run 15 to 19 minutes since 1.4, is held under 20 | the brief, section 2; DC-07 |
+| A12 | **(v1.6, DC-07; proposed, not yet approved)** A checkpoint before the release: the operator tries the signed 1.6.0 candidate on their phone, and the tag and the push wait for their answer (§15.4) | DC-07 |
 
 ## 8. Task decomposition
 
@@ -484,6 +517,8 @@ change it and records why in the decision log (§9).
 | T11 | `plans/T11-polish.md` | Its plan only | T10 |
 | T12 | `plans/T12-release.md` | `README.md`, `docs/BUILD.md`, `docs/screenshots/**`, `docs/release/**`, `THIRD_PARTY_NOTICES.md`, `tools/**` | T11 |
 | T13 | `plans/T13-ui-common.md` | `ui/common/src/**`, `testing-ui/src/**` | T00 |
+| T14 | `plans/T14-gallery.md` | **(v1.4)** `feature/gallery/src/**` | T00, T13 |
+| T15 | `plans/T15-blur.md` | **(v1.6)** `feature/blur/src/**` | T00, T04, T13 |
 
 T13 was cut out of T00 on 2026-12-17, after the approval, so the foundation finishes
 sooner (D-20). Order: `T00 -> T01, T02, T03, T04, T13 (in parallel) -> T05, T06, T07,
@@ -546,6 +581,12 @@ the Pixel 9 Pro XL.
 | D-39 | 2026-12-18 (v1.2). In a Fill grid the checkmark keeps the cut line where the shade ended and shows no shaded or hidden pixel (review finding 1). To do so it fixes the window's far edge too: the part of the picture Fill was hiding beyond that edge becomes a trim (405 px of a 2000 px picture in the reviewer's case), which shows only if the join is later switched to Fit, Tight, a row or a column. The grid's cell shape is still worked out from every picture's trimmed size (JN-3, `core/join`), so after a cut the cut picture is scaled to the new shape and loses part of its unshaded area across the other axis (measured: 40.5% of the height for four 1000x1000 pictures cut 500 px from the right, 11.3% in the test grid, under 1% in the reviewer's two other cases), and the other cells' centre crops move. Fit, Tight, rows and columns are exact. Left as a limit after two repairs; the orchestrator kept this behaviour rather than return to the reviewed one, where hidden content came into view on the far side (the stranger's finding) | Exact Fill cuts need cell shapes that do not follow the trims, a change to `core/join` and the model (an optional `JoinDoc.cellAspect`, written in T07's plan §11), which is design work after the last review round: the next step offered to the operator. Lost: in Fill only, a checkmark whose result is exactly the shade's complement and that touches no other edge |
 | D-40 | 2026-12-20 (v1.5). An optional second colour style, Pastel, beside the neutral one of D-15, chosen with a palette button on the home and kept on the phone; each style has a light and a dark scheme and the system's setting still chooses between them (PL-2). Pastel is the neutral design with colour (lavender, mint and peach by role; `plans/T13-ui-common.md` M15 has the numbers): no layout, component or wording changes but the home's one button. The backdrop behind a picture stays the neutral grey in both pastel schemes, the surfaces take only a faint tint, and neutral remains the default. Still no wallpaper-based colour | The operator's request of 2026-12-20: dark mode "works fine" but is "a little too monochromatic"; "not a ui redesign, but a pair of light and dark themes that use pastels for the current design". The theme is a starting value of §5, not a row of §7. D-15's reason is kept for the one surface a picture is judged against. Lost: nothing for a user who never opens the menu |
 | D-26 | 2026-12-17. Tap-to-swap on the join screen is tap a cell, Swap, tap another | A plain tap already selects a cell for its four-edge crop (JN-6) |
+| D-41 | 2026-12-23 (v1.6). The blur tool's areas are a list of their own in the document (`EditDoc.covers`), not a kind of mark, and are painted by `imaging`, not by the mark painter | The mark painter is handed a canvas and cannot read the pixels under it, which a blur needs; a new kind in the sealed `Mark` type would reach into every `when` of the markup tool. Lost: one drawing order shared with marks (D-43) |
+| D-42 | 2026-12-23 (v1.6). An effect is worked out once on a small grid in the area's own frame (an "effect tile"), from a reduced copy of the whole picture, and that one tile is drawn under the picture's matrix on the screen, in Preview, in the loupe and in the saved file | BL-6 by construction: the grid depends on the area and its strength, never on what is being drawn to, so the file cannot show another blur than the screen did; and the cost does not grow with a 50 MP picture. The prototype (§15.1) put the tile within about one colour level of a true Gaussian of the full-size picture. Lost: filtering the full-size pixels at the save, which would hold a second full-size bitmap (256 MB at the cap) and could differ from the screen |
+| D-43 | 2026-12-23 (v1.6). Drawing order: the picture, then the blurred, pixelated and frosted areas in the order made, then the Solid areas, then the marks | A tile is made from the picture alone, so a blur drawn over a Solid area would bring back, blurred, what the Solid had hidden; Solid on top can only hide more. Marks stay above so that a label can sit on a cover, and because a tile cannot blur a mark. Lost: hiding a mark by covering it (delete the mark instead; the screen shows it is still there). Put to the operator in A2f |
+| D-44 | 2026-12-23 (v1.6). A strength is a share of the picture's long side, not a number of screen pixels, and the weakest setting was raised after the prototype's pictures were looked at (§5, §15.1) | As D-31 for mark sizes. Lost: a setting so light that it only softens |
+| D-45 | 2026-12-23 (v1.6). The session format stays at version 1; the areas are a new field that an older file simply lacks | As the circle in 1.1. A session written by 1.6 and read by an older build would lose its areas, which only a downgrade could meet |
+| D-46 | 2026-12-23 (v1.6). The tool is a module of its own, `feature/blur` (T15), not part of `feature/markup` | It can be built beside the painter's work and seen alone in its debug host; markup's interaction file is already 1,200 lines. Lost: sharing markup's handle code, which a feature may not import anyway (§3.2) |
 
 ## 10. Open risks
 
@@ -566,6 +607,10 @@ the Pixel 9 Pro XL.
 | `am instrument` may force-stop the app between runs, which would wipe the saved state a process-death case needs | T10's first milestone proves a two-phase run with `--no-restart`; the fallback is a self-instrumenting test module, which is the orchestrator's to add |
 | PF-3 is measured on debug builds inside the modules' debug hosts, so it is pessimistic and the release build stays unmeasured by a script | The stranger's-eyes pass and the operator's checklist use the release build |
 | The share sheet does not show two targets for one app as expected | Checked on the emulator in T10's first milestone; the fallback is a second activity instead of an alias |
+| **(v1.6)** Building an area's tile on every frame of a drag is too slow on the phone for a large area | T04's first 1.6 milestone times it inside the real painter on the emulator (the work is on the processor, which the emulator does show); the fallback is a coarser tile while the finger is down and the full one on release. The phone itself is the operator's checkpoint |
+| **(v1.6)** The screen (a hardware canvas) and the file (a software canvas) scale a tile differently | BL-6's check compares the screen with the file; the prototype's worst case is the hard edge of a pixelate block, which differs only along the block edges |
+| **(v1.6)** A tile kept in memory goes stale and the file shows an area from before a change | Tiles are keyed by the source and the area's whole value; one of the planted faults is a key that leaves the strength out |
+| **(v1.6)** Another run's five emulators are on this PC and share its processor | Timing cases carry margins already; a gate member that fails on an untouched module is run again once and recorded as an incident |
 
 ## 11. Version 1.1
 
@@ -934,3 +979,141 @@ picked, and a cache that writes thumbnails to disk.
 What cannot be verified here: the speed on the operator's phone (on the closeout checklist,
 with a count of the photos in the folder they choose), how the folder picker looks on it, and
 folders on an SD card or USB drive.
+
+## 15. Version 1.6
+
+Asked for by the operator on 2026-12-23 as the brief of a go-claude-go run ("Add a blur tool to
+the Edit a picture ..."; DC-07 in `docs/RUN_LOG.md` has the brief and the four answers word for
+word): a lasso for the freehand area, four effects (Gaussian, Pixelate, Frosted glass, Solid), full
+mode, and a checkpoint on the operator's phone before the push. One addition, the blur tool (BL-1
+to BL-8 in §1). Everything above still holds: no permission (PL-3), no library (A5), no pixel
+changed before the save (A6).
+
+### 15.1 What the prototype showed `[O]`
+
+A throwaway Node script (`.tmp/PROTO-blur/proto.mjs`, ignored; `node proto.mjs <out folder>`, by a
+Sonnet subagent, 2026-12-23) built the effect tiles of §15.2 for two generated pictures (a 4000 x
+3000 "photo" with a face stand-in and rows of fake text; a 1344 x 2992 phone screen with real 5 x 7
+letters, used because the tracked screenshots are JPEG and the script reads none) and drew each area
+twice: onto the picture at 1080 px wide ("screen") and at full size ("file"). Four areas (two
+ellipses, a rectangle, a rectangle turned 12 degrees), three strengths each.
+
+| | Gaussian | Pixelate | Frosted, cells drawn hard | Frosted, cells drawn smooth |
+|---|---|---|---|---|
+| Tile at the weakest strength tried | 90 x 110 to 162 x 56 cells | 32 x 40 to 60 x 18 | 84 x 104 to 156 x 50 | the same |
+| Time to build one tile (Node on this PC, median of 5) | 0.1 to 2.4 ms | under 0.4 ms | 0.05 to 1.9 ms | the same |
+| Screen against the file reduced to the screen's size, inside the area: mean, and 99th percentile, in levels of 255 | 0.03 to 0.18; 0 to 1 | 0.04 to 2.3; 0 to 29 | 0.3 to 10.5; 10 to 79 | 0.06 to 1.4; 1 to 10 |
+| The file against a true Gaussian of the full-size picture, 4 px inside the area | mean 0.5 to 1.2; 99th percentile 2 to 4 | | | |
+
+- **The tile holds.** A Gaussian tile drawn at two sizes is the same picture to about one level, and
+  is within about one level, on average, of blurring the full-size pixels. The export crops at 100%
+  showed no steps or blocks from the scaling (the subagent's look, and mine at the sheets).
+- **Hard cell edges differ between the two sizes, and only there.** A screen pixel that straddles
+  two pixelate blocks takes one of them; the file, reduced, averages both. That is the same tile
+  sampled differently, so BL-6's check compares Pixelate and Frosted block by block, not pixel by
+  pixel.
+- **The weakest settings tried were too weak** (my look at four sheets): at a Gaussian radius of 0.4%
+  of the long side "CODE 809214" could be read, in letters about 1.3% of the long side tall; pixelate
+  blocks of 0.5% left the shapes of letters; frost of 0.6% left the face plain. The middle and strong
+  settings left nothing readable. The starting ranges of §5 begin higher.
+- **Frost with a grain a third of its reach** looked like shuffled blocks at the strong end, not like
+  glass. §5 starts with a fine grain that stays the same while the reach grows.
+- **Not shown:** the time on a phone (this was Node on a PC), the hardware canvas, a real photograph
+  or screenshot. T04's first milestone times the tile inside the real painter.
+
+### 15.2 Design
+
+- **The model (T00).** `Cover` in `core/model` (§4): a shape kind, a centre, half-extents and a turn
+  in source pixels, a freehand outline's points in that frame, and an effect. `EditDoc.covers` holds
+  them in the order made; `isUnedited` is false while there is one, so the editor's "Remove metadata"
+  shortcut (OUT-5) is offered only for a picture with no area. The session codec writes them as a new
+  field, each distinct area and list once, as it does marks (D-45). An area is a value like every
+  other part of the document, so undo, redo and Reset need nothing new.
+- **One outline (T00).** `CoverGeometry` turns an area into its closed outline in source pixels, its
+  bounds and a point-inside test, and a strength into picture pixels (§5). The painter clips to that
+  outline, the tool draws and hit-tests that outline: what is shown selected is what is covered.
+- **The painter (T04).** `imaging`'s one painter (D-01) draws the picture, then the areas, then the
+  marks (D-43). A Solid area is its outline filled with its colour. Any other is its **effect tile**
+  drawn under the source-to-canvas matrix and clipped to the outline (D-42): a small bitmap on a grid
+  that lies in the area's own frame, with a cell size set by the strength. Gaussian: the grid's cells
+  are area averages of the picture, blurred with a fixed small kernel, drawn smooth. Pixelate: the
+  cells are the blocks, drawn hard. Frosted: each cell takes the average of a cell a fixed
+  pseudo-random step away (the same step every time, from the cell's position and the area's id),
+  drawn hard. Cells that fall outside the picture take the nearest colour inside it. The outline's
+  edge is anti-aliased: the pixels on the edge itself are a blend with the picture, and nothing
+  further in.
+- **Where a tile comes from (T04).** From a reduced copy of the whole picture (§5), never from the
+  part a region render happens to have decoded. On the screen the editor's preview is that copy, and
+  a tile is built when an area is first painted or has changed; the export and the region renderer
+  (Preview, the loupe) take the tile from a small in-memory store keyed by the source and the area's
+  value, or build it from a reduced decode before their own work. A joined picture is reduced the
+  same way (D-04). Nothing is written to disk.
+- **The tool (T15).** `feature/blur` gives the editor one more `EditorTool`, in the OUTPUT frame like
+  Markup. Its overlay draws each area's outline, and for the selected one a rotate handle drawn like
+  the text mark's; while a freehand outline is drawn, the line under the finger. Its controls: the
+  kind (Freehand, Circle, Oval, Square, Bar, Star), the effect, then Strength or the colour row, Size,
+  Length for Oval and Bar, Delete, and BL-7's line. One finger on the picture: a tap on an area
+  selects it; a tap elsewhere places the chosen shape, or with Freehand chosen a drag draws an
+  outline; a drag that starts on the selected area moves it. Two fingers always belong to the
+  viewport (pinch and pan). A gesture proposes on every frame and commits once on release (ED-6). It
+  paints no pixel of the picture itself.
+- **The app (T10).** The tool row becomes Crop & turn, Markup, Blur, Resize. The help screen's text
+  gains the tool and BL-7's caution. Version 1.6.0, versionCode 14 (T00's file).
+- **Shared UI (T13).** Icons for the tool and for the Oval, Square, Bar and Star kinds (Freehand and
+  Circle exist), and the Solid colour row's palette, in `ui/common`.
+- **The editor (T05).** The tool row must hold four tools at every window size, phone landscape
+  included; if it already does, T05 records that and changes nothing.
+- **Test support (T00).** The fake painter in `testing` fills each area's outline flat, so the tool
+  can be built and seen in its stand-in host before the real painter lands.
+
+### 15.3 Tasks
+
+Each reopened plan gets a "Version 1.6" milestone, written out by its executor before its first
+line of code from the stub the design commit puts there; the new plan is `plans/T15-blur.md`. The
+main session is on Fable and only orchestrates (the local notes): every executor is an Opus or
+Sonnet subagent. Order:
+
+1. **T00** alone: `Cover`, `CoverGeometry`, `EditDoc.covers`, the codec, the limits of §5, the fake
+   painter's fill, the `feature/blur` module (settings, its build file, the dependency rules, the
+   per-task check, the gate's queues), version 1.6.0. The contracts freeze again when it is done.
+2. In parallel: **T04** (the tiles, the painter, the export and the region renderer), **T13** (the
+   icons and the palette), **T05** (the tool row) and **T15** (the tool, in its debug host against the
+   fake painter; its last milestone, on the real painter and the saved file, waits for T04).
+3. **T10**: the tool in the app, the help text, end-to-end and restore cases, the release build.
+4. The gate; a stranger's pass on the release build; **T11**, the polish task (45 to 90 minutes,
+   alone); review round 1 (Codex Astra) on the diff since `photo-bench-v1.5.0`; one batch of repairs;
+   the stranger's sessions run again; the confirmation.
+5. The signed candidate to the operator (A12). While they try it: **T12**'s README, build page and
+   stills. After their answer: the 1.6.0 APK in `docs/release/`, the gate and the release checks over
+   the committed tree, tag `photo-bench-v1.6.0`, push.
+
+### 15.4 Verification of the additions
+
+At most three device cases a commitment; unit tests of pure functions are outside that count.
+
+| Id | Check | Reads | Where | Leaves unshown |
+|---|---|---|---|---|
+| BL-1 | Device: the app's editor shows Blur in its tool row, on a single picture and on a join, and opening it shows its controls | The screen's nodes | phone AVD | |
+| BL-2 | Unit: an outline closes; one that encloses nothing is refused. Device: a scripted drag round a patch of a test card with Solid chosen; in the saved file the patch is the colour and a point outside the outline is unchanged; a tiny drag leaves the document as it was | Pure values; the saved file's pixels | JVM; phone AVD | How a finger-drawn outline feels (A12) |
+| BL-3 | Unit: each kind's outline (a point between two arms of the star is outside, an arm's tip inside). Device: each of the five shapes placed by a tap and saved: a probe inside and one outside each; Length changes an oval's and a bar's long side only | Pure values; the saved file's pixels | JVM; phone AVD | |
+| BL-4 | Unit: moving, sizing, turning and the snap, with the wrap across 180 degrees. Device: select, drag, Size, the rotate handle, Delete, each one history step; Undo restores; the saved file shows the area where it was left | Pure values; the history; the saved file's pixels | JVM; phone AVD | The handle under a real finger (A12) |
+| BL-5 | Unit: the grid effects (a Gaussian keeps the mean and spreads more with strength; a pixelate block is its cells' mean; frost only moves values and is the same on every run). Device: each effect over a striped card: in the saved file the stripes' contrast inside the area falls, and falls further at a higher strength; pixelate gives flat blocks; Solid gives the colour; changing a selected area's effect changes the file | Pure values; the saved file's pixels | JVM; phone AVD | Whether a strength hides a given thing (§1, gaps) |
+| BL-6 | Device: a document with a crop, a straighten and one area of each effect: the viewport's screenshot against the saved file reduced to its size, within a margin (block by block for Pixelate and Frosted); a Preview region against the same rectangle of the file; after a flip and a quarter turn the area is where the geometry puts it | The screen as presented; the region renderer's bitmap; the saved file | phone AVD | Fine differences in how the two canvases scale a tile (inspection at 100%) |
+| BL-7 | Device: a Solid area over a high-contrast patch: every pixel more than two in from its edge in a saved PNG is exactly the colour, and in a saved JPEG within the encoder's tolerance; where a blurred area made later overlaps it, the overlap is still the colour; a mark over an area shows above it; the line of caution is on the tool's panel. The saved files pass OUT-4's read-back, as every file the device suite saves does | The saved file's pixels and bytes; the screen's text | phone AVD | |
+| BL-8 | Device: `recreate()` and a killed process with two areas open come back with them, and the file saved after is the same; the generated 8160 x 6120 picture with a large blurred area saves without running out of memory, its peak recorded. Frame times for dragging an area, on the phone, only if it is attached at the release | The restored state and the saved file; exit status and peak memory; `dumpsys gfxinfo` | phone AVD; the phone if attached | PF-3 for the new gestures when the phone is absent (A12) |
+| A12 | The operator installs the signed candidate over 1.5.0 on their phone and tries, on photos of their own: a freehand outline; each shape; move, Size, Length and the rotate handle; each effect across its strengths; the Solid colours; Undo and Reset; Preview; Save, then the saved file opened in another app; one 50 MP photo. Wrong would be: an outline or an area lagging behind the finger, a handle that is hard to catch, a saved file that differs from the screen, anything showing through a Solid area, a freeze | The operator's report | The operator's phone | What they did not try; any device but theirs |
+
+The planted-fault pass of §6 repeats for the new paths only, eight at most: an export that leaves
+the areas out; a Solid drawn slightly see-through; a tile drawn at an offset in the file only; a
+blur drawn above a Solid; a strength the painter ignores; a freehand outline whose inside is not
+filled; a turn the outline shows and the painter does not apply; areas dropped when a session is
+read back.
+
+**Inspections** (the orchestrator's, with the stills used): each effect at its weakest, middle and
+strongest setting on a public-domain photograph and on a generated screen of text, on the release
+build; the tool's panel at phone portrait, phone landscape and the tablet emulator, light and dark,
+neutral and pastel.
+
+What cannot be verified here: a real finger, and the phone's frame times unless it is attached (A12
+stands for both); a real tablet; TalkBack on the new controls; whether a given strength makes a
+given text unreadable.

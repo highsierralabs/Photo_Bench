@@ -8,7 +8,7 @@ owns:
 reads:
   - architecture.md
   - AGENTS.md
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 # T11: Polish
@@ -69,6 +69,23 @@ decision that is not this plan's; (b) two tries failed; (c) a matter of taste fo
 - **Share sheet glyph** (a). The system shows the application icon for an activity alias (D-13); a glyph of its own
   needs a second activity.
 - **A colour outside the palette shows no selected swatch** (a). Decided not to change in the fixes before review (M-6).
+
+## Version 1.6 (DC-07): polish of the blur tool
+
+Opened by the orchestrator with design 6 (`architecture.md` §15.3). Runs alone, after T10 and the
+stranger's pass and before the review round, on the release build: a floor of 45 minutes of work by
+the clock and a deadline of 90. It owns no path but this plan; in any module it may change numbers,
+colours, layout, styles, motion, defaults and wording, and how a thing is drawn or laid out where an
+item needs that; it changes no commitment (BL-1 to BL-8), no contract, no formula's meaning and no
+check's threshold. The list is kept by the orchestrator from the first picture; the stranger's
+answers join it.
+
+### The 1.6 list
+
+- The starting strengths of `architecture.md` §5: look at each effect at its weakest, middle and
+  strongest setting on a photograph and on a screen of text. The weakest must visibly change the
+  area (BL-5); the frost should look like glass, not like shuffled blocks (§15.1).
+- (items are added here as they are seen)
 
 ## Progress
 

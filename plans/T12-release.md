@@ -20,7 +20,7 @@ reads:
   - plans/*.md
   - plans/T00-foundation.md
   - scripts/lib/manifest-check.mjs
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # T12: Release
@@ -200,6 +200,25 @@ on discs over the picture and the picture at its 1.2 fit (no strips); the GIF sh
 `preview-phone.jpg` and `preview-pixels-phone.jpg` (the Preview page has no top bar; to be checked against the 1.3
 build once, and retaken only if it differs). If time runs short the retakes go in this order: the lead, the two join
 cuts, the rotate still, `crop-phone`, the GIF, then the rest; anything not retaken is said in BUILD.md as from 1.2.0.
+
+### Version 1.6 (DC-07), M17: release 1.6.0, the blur tool
+
+Written by the orchestrator with design 6 (`architecture.md` §15.3, A10, A12); the executor fills in
+the detail before its first change. Two parts, because of the checkpoint.
+
+- **While the operator tries the candidate:** the README (the blur tool in "What it does", a "What's
+  new in 1.6", the caution of BL-7 under what a user would ask before trusting it, the limits a user
+  meets first), `docs/BUILD.md` (what was checked and what was not for 1.6, the new known limits,
+  the review, the planted faults; its "Build cost" section holds "Filled in at the closeout." until
+  the orchestrator writes it), and the stills: taken from the candidate on an emulator with the
+  public-domain pictures already used for the README, never the operator's; a lead still of the
+  tool, one of each effect, one of the shapes; each looked at before it goes in.
+- **After the operator's answer:** `docs/release/photo-bench-1.6.0.apk` (the gate's signed release
+  build of the committed tree), `tools/release-check.mjs` over it and over 1.5.0 then 1.6.0 (an
+  update keeps the first install time), `tools/docs-check.mjs`, `tools/notices.mjs --check`.
+
+Proof: the four PASS lines of the release check for each file; every link and picture path in both
+documents resolves; no line states what no check or look showed.
 
 ## 6. Validation and acceptance
 

@@ -19,7 +19,7 @@ reads:
   - plans/T07-join-screen.md
   - plans/T08-save.md
   - plans/T09-clean.md
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # T13: Shared UI: theme, viewport, scaffold, pickers, icons
@@ -408,6 +408,17 @@ Acceptance: the new JVM and device cases fail first, then pass; `node scripts/ch
 Work: `BenchIcons.Home` (new `res/drawable/pb_ic_home.xml`, a house outline: a roof chevron, walls and a small door, on the 24 grid with 2 dp round strokes, black, tinted by `Icon`, written by hand, not through the untracked generator, I-07), its pair at the end of `BenchIcons.all`; the string `pb_home` ("Home") next to `pb_reset`. In the debug host's icons scene the rebuilt editor top-bar row gets Home after ResetAll, so it is seen where T05 puts it. Nothing else in `ui/common`; nothing in `testing-ui`.
 Decisions: names fixed by the brief (`BenchIcons.Home`, `R.string.pb_home`). Weight aimed near the set's (Undo 92 dp squared of stroke area, Reset 97, ResetAll 98, by `.tmp/T13/m8/proto.py`'s method). No device or JVM case: an icon adds no behaviour and no test lists the icons by hand (only the icons scene reads `all`).
 Acceptance: `node scripts/check-task.mjs T13` exits 0; the icon looked at on `phone4` in the icons scene at 24 dp, light and dark, in portrait and landscape, beside Back, Undo, Redo and ResetAll, and described in Progress.
+
+### Version 1.6 (DC-07), M18: icons and the Solid colour row, for the blur tool (T15)
+
+Written by the orchestrator with design 6 (`architecture.md` §15.2). In `ui/common`, drawn like the
+others in the hand-drawn set (D-24; no icon library, A5): `BenchIcons.Blur` (the tool), and the kind
+icons Oval, Square, Bar and Star (Freehand and Circle exist). `CoverPalette`: black first, then
+white, mid grey and the six colours of `MarkPalette`, every one opaque, each with a name
+`colourNameRes` can give (TalkBack reads it). Draw the icons by editing the vector files by hand:
+do not run an icon generator over the folder (incident I-07). Proof: `node scripts/check-task.mjs
+T13`; the five icons shown in the module's debug host at light and dark, neutral and pastel, the
+screenshot opened and described; `ColourRow` with `CoverPalette` shows black selected first.
 
 ## 6. Validation and acceptance
 

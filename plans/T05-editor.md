@@ -21,7 +21,7 @@ reads:
   - plans/T01-geometry.md
   - plans/T04-imaging.md
   - plans/T06-markup.md
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # T05: The editor screen
@@ -241,6 +241,17 @@ Proof: the dry run printed two `PF3` lines; every item of §6 has its evidence i
 - **1 (ED-13, data loss).** Home after typing a text without Done: `home()` commits the draft through `finishPending()`, but the app learns of it only through its collector of `snapshot`, which runs after the app's `home()` has judged the flow clean. Test first, JVM `HomeSnapshotTest` over the real `EditorViewModel` (stub `Services`), a stand-in tool session whose `finishPending` commits a typed text (as markup's does), and a collector on a queued test dispatcher in place of the app's `LaunchedEffect`: what the app holds when Home arrives must hold the text. Repair: `EditorEvent.Home(val snapshot: EditorSnapshot)`, built by `EditorViewModel.home()` after `finishPending()` and the proposal drop; the screen raises `vm.home()`'s event. Back: checked whether `vm.back()` returning true can commit (a JVM case in the same class).
 - **6 (PL-1).** The top bar measures itself (a `SubcomposeLayout`, probes without semantics): the labelled Save when the whole bar fits at its natural width; else Save as a `FilledTonalIconButton` (the same tonal fill, content description `pb_save`); else, when even that does not fit at 48 dp targets, every control gets an equal share of the width as its minimum touch size (`LocalMinimumInteractiveComponentSize`, not below 40 dp) and the bar's own padding goes. Shown by a device case `TopBarFitTest` at 320 dp (a constrained host width), at 411 dp with font scale 1.3 (a `Density` override) and at 411 dp normal (labelled, unchanged).
 - Acceptance: each new case fails on the code as it is and passes after; `HomeTest` updated to the new shape; `check-task T05 --device --on phone4` exits 0; screenshots at 320 dp and at 411 dp 1.3x looked at.
+
+### Version 1.6 (DC-07), M14: the tool row holds four tools
+
+Written by the orchestrator with design 6 (`architecture.md` §15.2). The app's tool list becomes
+Crop & turn, Markup, Blur, Resize (T10). Show, in the editor's debug host with four tools (a
+stand-in fourth), that every tool in the row is whole and can be tapped at phone portrait, phone
+landscape (the row beside the picture) and the tablet emulator, at the default font size and at
+1.3. If it already holds, record the screenshots and change nothing. If it does not, change the row
+(let it scroll, or tighten it) without changing how three tools look where they fitted. Proof: one
+device case that places four tools and reads each one's bounds inside the row at phone landscape,
+seen to fail once on the row as it was if a change was needed; screenshots opened and described.
 
 ## 6. Validation and acceptance
 

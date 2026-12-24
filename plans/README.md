@@ -26,11 +26,15 @@ with `RUN: `. Status lives only in each plan's frontmatter.
 | [T12-release](T12-release.md) | README, the build page, screenshots, the signed APK, notices | T11 |
 | [T14-gallery](T14-gallery.md) | **(v1.4)** The gallery of one chosen folder: grid, viewer, selection | T00, T13 |
 | [T13-ui-common](T13-ui-common.md) | The shared UI: theme, viewport, scaffold, pickers, icons, the stand-in editor host (cut out of T00; runs in the first wave) | T00 |
+| [T15-blur](T15-blur.md) | **(v1.6)** The blur tool: freehand and shaped areas, their effects, the controls | T00, T04, T13 |
 
 Order: `T00 -> T01, T02, T03, T04, T13 (in parallel) -> T05, T06, T07, T08, T09 (in
 parallel) -> T10 -> stranger's-eyes pass -> T11 -> review round -> repairs -> confirmation -> T12`.
 Version 1.4 (`architecture.md` §14.3): `T00 -> T13, T14 (in parallel) -> T10 -> gate -> stranger's pass ->
 review round -> repairs -> confirmation -> T12`.
+Version 1.6 (`architecture.md` §15.3): `T00 -> T04, T05, T13, T15 (in parallel; T15's last milestone after T04)
+-> T10 -> gate -> stranger's pass -> T11 -> review round -> repairs -> confirmation -> the operator's checkpoint
+-> T12`. Each reopened plan has a "Version 1.6 (DC-07)" milestone.
 
 ## The working loop every task shares
 

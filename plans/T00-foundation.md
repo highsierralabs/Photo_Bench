@@ -27,6 +27,7 @@ owns:
   - feature/save/build.gradle.kts
   - feature/clean/build.gradle.kts
   - feature/gallery/build.gradle.kts
+  - feature/blur/build.gradle.kts
   - scripts/**
 reads:
   - architecture.md
@@ -37,7 +38,7 @@ reads:
   - plans/*.md
   - .gitignore
   - .gitattributes
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # T00: Foundation: the build, the contracts, the tooling
@@ -1131,6 +1132,83 @@ Acceptance (M11): `node scripts/check-task.mjs T00` passes; `--device --on phone
 **M12. Version 1.3 (DC-04, `architecture.md` §13.2 item 1).** Version 1.3.0, versionCode 4, in `app/build.gradle.kts`. No contract, fixture or script change: the four v1.3 changes need none (a mark's affine already holds a rotation; Home is a feature event and a callback, each in its own module). Done by the orchestrator, who owns no other T00 path for this. `tools/release-check.mjs` (T12's) learns 1.3.0 at the release.
 
 Acceptance (M12): `node scripts/check-task.mjs T00` passes.
+
+### Version 1.6 (DC-07), M16: the blur tool's model, module and version
+
+Written by the orchestrator with design 6 (`architecture.md` §15); the executor fills in the detail
+before its first line of code and keeps Progress under it. T00 runs alone; the contracts freeze
+again when it is done, and T04, T05, T13 and T15 then build against them.
+
+**The model (`core/model`, pure Kotlin, value equality, KDoc on each).**
+
+- `Cover.kt`:
+  - `enum class CoverKind { FREEHAND, CIRCLE, OVAL, SQUARE, BAR, STAR }`
+  - `sealed interface CoverEffect` with `Gaussian(strength: Int)`, `Pixelate(strength: Int)`,
+    `Frosted(strength: Int)` (strength required in 1..100) and `Solid(colour: Int)` (ARGB; alpha
+    required to be 255: a Solid is never see-through, A3).
+  - `data class Cover(id: Long, kind: CoverKind, centre: Vec2, halfWidth: Double, halfHeight: Double,
+    angle: Double, outline: List<Vec2>, effect: CoverEffect)`. `centre`, `halfWidth` and `halfHeight`
+    are in upright source px (finite, the half-extents > 0); `angle` is in degrees, clockwise on
+    screen about `centre`, kept in (-180, 180]; `outline` is empty except for FREEHAND, where it is
+    three or more points in the unit frame (the box of the half-extents is -1..1 on both axes). The
+    local frame: unit frame, scaled by the half-extents, turned by `angle`, moved to `centre`.
+    CIRCLE and SQUARE and STAR keep `halfWidth == halfHeight` (required in `init`); OVAL and BAR
+    have `halfWidth >= halfHeight` (the long side along local x).
+- `CoverGeometry.kt` (an object of pure functions):
+  - `unitToSource(cover): Affine`.
+  - `sourceOutline(cover): List<Vec2>`: the one closed outline in source px. An ellipse is sampled
+    so that no chord is more than 0.25 source px from the curve (at least 32 and at most 720
+    points); a star has five points, the first straight up at angle 0, inner radius 0.5 of the
+    outer (a `Limits` constant); a freehand outline is its points. The painter fills it, the tool
+    draws and hit-tests it: nobody builds a second outline.
+  - `contains(cover, p: Vec2): Boolean` by the **non-zero winding** rule (so a freehand outline
+    that crosses itself has no hole; the painter fills with the same rule) and
+    `bounds(cover): RectD`.
+  - `freehand(id, sourcePoints: List<Vec2>, effect): Cover?`: thins the finger's points (drops a
+    point closer than a `Limits` distance to the one kept before it), takes the bounding box's
+    centre and half-extents, normalises; null when fewer than three points are left or the enclosed
+    area is under a `Limits` minimum.
+  - `scale(effect, sourceLongSide: Int): CoverScale`, with `CoverScale(cellPx, sigmaCells,
+    reachCells, drawSmooth)` or the like: the one map from a strength to picture pixels, even by
+    ratio over §5's ranges. T04 may ask for another shape of this type; it is T00's file.
+- `EditDoc`: `val covers: List<Cover> = emptyList()` after `marks` (the order made);
+  `nextCoverId()`; `isUnedited` also needs `covers.isEmpty()`.
+- `Limits`: §5's v1.6 rows as constants (the strength ranges as fractions of the long side, the
+  default strength 50, the default and the range of a size and of a length, the star's inner radius,
+  the freehand thinning distance and minimum area, the tile's most cells a side (512), the tile
+  store's size, the rotate snap of ED-12 if it is not already here).
+- `SessionCodec`: areas written as marks are: every distinct `Cover` once in a top-level `covers`
+  array, every distinct list once in `coverLists`, a document's `covers` an index. All three are
+  optional when reading (a session written before 1.6 has none: an empty list). `VERSION` stays 1
+  (D-45). Doubles round-trip exactly, as the rest does.
+
+**Contracts (`contracts`).** No signature changes. KDoc only: `Imaging.paint` and `renderRegion`
+say that the areas are painted between the picture and the marks (blurred, pixelated and frosted
+ones in list order, then Solid ones, D-43), and that a tile may be built on the call that first
+paints an area or a changed one (the words "no bitmap allocation per call" no longer hold for that
+call).
+
+**Test support (`testing`).** `FakeImaging.paint` fills each area's `sourceOutline` between the
+picture and the marks, in the same order: a Solid in its colour, any other in opaque mid grey. It is
+a stand-in so that T15 can be seen before T04 lands; its KDoc says so.
+
+**The module.** `feature/blur` (`:feature:blur`, namespace
+`com.highsierralabs.photobench.feature.blur`), set up as `feature/markup` is: `settings.gradle.kts`,
+`feature/blur/build.gradle.kts` (add it to this plan's `owns`), a manifest, the debug host wiring the
+other features have, `app/build.gradle.kts` depending on it, `scripts/deps-check.mjs`, the scripts'
+module list and its test (seventeen modules), a weight in `scripts/lib/device-queues.mjs`,
+`check-task T15`. `T15` owns `feature/blur/src/**`: create only what the build needs there to
+configure (an empty source set is enough) and leave the rest to T15.
+
+**The version.** `versionName` 1.6.0, `versionCode` 14.
+
+**Proof.** JVM tests in `core/model`: each kind's outline (a point between two arms of the star is
+outside, an arm's tip inside; an oval's ends; a turned bar), `contains` against a brute-force count
+on a self-crossing outline, `freehand` (three collinear points and a tiny scribble are null), the
+strength map's ends and its evenness, the codec round trip with areas and a pre-1.6 session text
+read back with none, `isUnedited`. `node scripts/check-task.mjs T00` and `node --test
+"scripts/test/*.test.mjs"` pass; `node scripts/gate.mjs --no-device` passes over the tree (the empty
+`feature/blur` module builds; every other module still compiles against the changed `EditDoc`).
 
 ## 6. Validation and acceptance
 

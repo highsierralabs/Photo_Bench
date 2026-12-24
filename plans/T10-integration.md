@@ -29,7 +29,7 @@ reads:
   - plans/T08-save.md
   - plans/T09-clean.md
   - plans/T13-ui-common.md
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # T10: The app: wiring, share targets, restore, release build
@@ -344,6 +344,25 @@ Device role `phone` (`phone2` free as a second). Landed: T08 (b1a685a), T06 (1c5
   checks included.
 
 **Defects found elsewhere.** A case that fails because of another module's code is not worked round here: no copy of its code, no cast, no local patch. The executor records it under Surprises as "Defect in Tnn: <one line>", with the failing case, what it expected and saw, the file and line in that module, and the smallest way to see it (a debug host scene or a single test); tells the orchestrator in its next report; and carries on with the milestones the defect does not block. The orchestrator reopens that plan (`in-progress`) and has its executor fix it; this task reruns the case afterwards. If the defect blocks every remaining milestone, this plan goes `blocked` with the reason in Progress.
+
+### Version 1.6 (DC-07), M17: the blur tool in the app
+
+Written by the orchestrator with design 6 (`architecture.md` §15.2, §15.4); the executor fills in
+the detail before its first line of code. Needs T00 M16, T04 M13, T05 M14, T13 M18 and T15.
+
+- The editor's tool list: Crop & turn, Markup, Blur (`blurTool()` from `feature/blur`), Resize.
+- The help screen: the tool in its list of what the editor does, and BL-7's caution (a blur makes a
+  thing hard to read; only Solid is sure to hide it).
+- End-to-end cases in the app's device suite: BL-1 (Blur is in the tool row on a single picture and
+  on a join, and opens); one pass through the real app that places an area, saves, and reads the
+  saved file (the area is there; OUT-4's read-back passes); BL-8's restore: `recreate()` and a
+  killed process with two areas come back with them and the file saved after is the same (the
+  killed-process half in `checks/`, as the other restore checks are).
+- The planted faults of §15.4 that live here: areas dropped when a session is read back.
+- The release build (R8 still needs no rule, or say which).
+
+Proof: `node scripts/check-task.mjs T10 --device`; the app on the emulator at phone portrait and
+landscape, the tool used once by hand through `device.mjs input`, screenshots opened and described.
 
 ## 6. Validation and acceptance
 

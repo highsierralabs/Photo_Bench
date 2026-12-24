@@ -22,7 +22,7 @@ reads:
   - plans/T08-save.md
   - plans/T09-clean.md
   - .tmp/proto/app/src/androidTest/kotlin/com/highsierralabs/photobench/proto/BenchTest.kt
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 # T04: Imaging: decode, paint, export, save
@@ -138,6 +138,62 @@ Acceptance: `node scripts/check-task.mjs T04` and `--device --on phone` pass (JV
 - **11, a finished region released when its caller is cancelled before receiving it.** `renderRegion` keeps the result it built and releases it if a `CancellationException` (or any failure) reaches it on the way back across its dispatcher boundaries. T00 repairs the contract's default body.
 - Tests (each seen to fail first): JVM `RegionPlannerTest.straightened45AtScale055IsTiledAndBounded` and `.unlockedResizeTo2400x1IsSampledCoarser` (total and per-band decoded px), `.fallbackIsBoundedOrRefused`; device: `RenderRegionTest.largeRegionIsBoundedAndCancellable` extended with a held dispatcher that delays the caller's resumption past a cancel (the built bitmap must be recycled).
 - Acceptance: `node scripts/check-task.mjs T04 --device --on phone` passes; the existing device cases unchanged (pixels equal to the export).
+
+### Version 1.6 (DC-07), M13: painting the blur tool's areas
+
+Written by the orchestrator with design 6 (`architecture.md` §15.2, D-42, D-43); the executor fills
+in the detail before its first line of code. Needs T00's M16 (`Cover`, `CoverGeometry`,
+`EditDoc.covers`, `Limits`). The commitments it carries: BL-5 (the effects), BL-6 (the file, Preview
+and the loupe show what the screen shows), BL-7 (covered means covered; the order), and BL-8's
+50 MP and frame-time parts.
+
+**M13.1, first: the tile, timed.** `paintDoc` draws the picture, then the areas, then the marks. A
+Solid area is `CoverGeometry.sourceOutline` filled (non-zero winding, anti-aliased) with its colour.
+Any other area is its **effect tile**: a small ARGB bitmap on a grid in the area's own frame (cell
+size from `CoverGeometry.scale`, at most `Limits`' cells a side, the cells growing past that), drawn
+under the source-to-canvas matrix, clipped to the outline; Gaussian drawn filtered, Pixelate and
+Frosted unfiltered. The grid's cells are **area averages** of the picture, taken from a reduced copy
+of the whole picture (long side `Limits.PREVIEW_LONG_SIDE` or the preview in hand), through exact
+halvings so that no cell is point-sampled; a cell outside the picture takes the nearest colour
+inside. The effect maths (the Gaussian kernel on the grid, the frost's fixed pseudo-random step from
+the cell's position and the area's id) are pure functions on `IntArray`s in their own file, with JVM
+tests. The prototype (`architecture.md` §15.1; `.tmp/PROTO-blur/proto.mjs` if it is still there) is
+the model. **Time it inside the real painter on the emulator** for the worst case (an area over the
+whole of a 50 MP picture at the weakest strength, and a typical one a quarter of the picture
+across), tile build and draw separately, and write the figures in Progress. If a build cannot be
+afforded on every frame of a drag, build a coarser tile while the area is changing and the full one
+when it has settled; say which in the Decision log. Report this milestone before going on if the
+figures say the design does not hold.
+
+**M13.2: the store, the export and the region renderer.** Tiles live in a small in-memory store in
+`imaging`, keyed by the source and the area's **whole value** (a changed strength, size, turn or
+place is another tile), bounded by `Limits`, safe from the main thread and an export thread at once,
+never on disk. On the screen a missing tile is built from the preview on the call that paints it.
+The export and `renderRegion` make sure of every tile they need **before** their own decode (from
+the store, or from a reduced decode they prepare and release), so the full-size source and the
+output are still the only large bitmaps alive (PF-1), and a region render never builds a tile from
+the part of the picture its band happens to hold. A join source works the same way (D-04).
+`renderRegionByPainting` and the fallback path draw the areas too.
+
+**Proof (device cases in `imaging`'s own test APK, at most three a commitment).**
+
+- BL-5: each effect over a striped card, exported: the stripes' contrast inside the area falls, and
+  falls further at a higher strength; Pixelate gives flat blocks of the expected size; Solid gives
+  the colour. Unit: the grid effects (a Gaussian keeps the mean and spreads more with strength; a
+  pixelate block is its cells' mean; frost only moves values and is the same on every run).
+- BL-6: one document with a crop, a straighten and an area of each effect, painted through `paint`
+  from a preview into a bitmap and exported: the two agree within a margin (block by block for
+  Pixelate and Frosted); a `renderRegion` rectangle against the same rectangle of the export; after
+  a flip and a quarter turn the area is where the geometry puts it.
+- BL-7: a Solid area over a high-contrast patch: in a PNG every pixel more than two in from the
+  edge is exactly the colour, in a JPEG within the encoder's tolerance; a blurred area made later
+  that overlaps it leaves the overlap the colour; a mark over an area shows above it.
+- BL-8: the generated 8160 x 6120 picture with a large blurred area exports without running out of
+  memory; the peak is recorded beside 1.5.0's.
+- Each new case is seen to fail once on a broken copy; the faults of `architecture.md` §15.4 that
+  live here (the export leaving areas out, a see-through Solid, a tile at an offset in the file only,
+  a blur above a Solid, an ignored strength, a store key without the strength) are planted with the
+  orchestrator and tabled in this plan.
 
 ## 6. Validation and acceptance
 
