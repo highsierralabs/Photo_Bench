@@ -1,6 +1,6 @@
 # Photo Bench
 
-**Install version 1.6.0: open [`docs/release/photo-bench-1.6.0.apk`](docs/release/photo-bench-1.6.0.apk) from this repository on an Android phone or tablet (Android 10 or later) and allow the install scan when Android asks.**
+**Install version 1.6.0: download `photo-bench-1.6.0.apk` from the [latest release](https://github.com/highsierralabs/Photo_Bench/releases/latest), open it on an Android phone or tablet (Android 10 or later) and allow the install scan when Android asks.**
 
 A small, private picture editor for Android, with a gallery of the folder you choose. Crop, turn, straighten and resize a photo,
 write on it with text you can turn to any angle, arrows, lines, circles and a pen, blur or cover

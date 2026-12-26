@@ -738,6 +738,12 @@ Never claim a check you did not run. A check proves only what it tested.
   force-push and deletion. The `pre-push`
   hook scans every tracked file, binary ones as bytes, for home paths, machine names and
   credentials: treat every tracked file as if it were published.
+- **Every version has a GitHub release** (since 2026-12-26, at the operator's word), on its tag `photo-bench-vX.Y.Z`,
+  titled `Photo Bench X.Y.Z`: short notes, the APK from `docs/release/` and a `SHA256SUMS.txt`. The APK stays tracked
+  too. A new version gets one after its tag is pushed; it publishes, so it is the operator's to ask for:
+  `gh release create photo-bench-vX.Y.Z <apk> <SHA256SUMS.txt> --verify-tag --title "Photo Bench X.Y.Z" --notes-file <notes> --latest`.
+  Then compare the uploaded file's digest (`gh release view <tag> --json assets`) with `docs/BUILD.md`, and put the new
+  version in the README's install line, which links to the latest release.
 - Hooks: `git config core.hooksPath .githooks` in a fresh clone.
 - Not tracked: `.gradle/`, every `build/`, `.kotlin/`, `local.properties`,
   `local.test.properties`, `.idea/`, `.tmp/`, keystores.

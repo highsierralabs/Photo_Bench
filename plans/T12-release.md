@@ -20,7 +20,7 @@ reads:
   - plans/*.md
   - plans/T00-foundation.md
   - scripts/lib/manifest-check.mjs
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # T12: Release
@@ -700,6 +700,15 @@ the repairs and the confirmation, does the APK copy, the screenshots, the moving
   - `docs-check`: 76 relative links, 29 pictures, all resolve. `notices --check`: current, 110 modules. `plans-check --unowned`: OK.
     Byte scan (`scan.mjs`) over README, BUILD.md, this plan and every picture: CLEAN.
 
+- [x] 2026-12-26, GitHub releases, at the operator's word ("I want to set up the remote Photo_Bench repo with release
+  versions like we have set up the Cyberpunk_Street_Realisim", then "Yes" to the plan put to them): one release on each of
+  the 14 version tags, 1.0.0 to 1.6.0, with 1.6.0 marked latest. Each holds the APK, a `SHA256SUMS.txt` and short notes
+  taken from the README. No tag was made or moved, and no APK was rebuilt.
+  - Before: every APK's SHA-256 was the one in `docs/BUILD.md` and that of the file in its tag (14 of 14). After: the
+    digest GitHub gives for each uploaded APK was the local file's (14 of 14), two files a release, none a draft.
+  - GitHub dates all 14 releases 2026-12-26; each one's notes give the version's own date.
+  - README: the install line links to the latest release. `AGENTS.md` §6 says how the next version gets its release.
+
 Failed repairs: none
 
 ## 9. Surprises and discoveries
@@ -847,6 +856,8 @@ All numbers are starting values the executor may move with an entry here.
 - 2026-12-24 (1.6). The moving picture starts in the editor: clearing the app's data or choosing another gallery folder, as 1.5's
   story did, would have broken the saved sessions on that emulator.
 - 2026-12-24 (1.6). The card number in the effects still is on a generated page that says it is made up.
+- 2026-12-26. The APKs stay in `docs/release/` beside the GitHub releases (the operator's choice). Why: the README, BUILD.md
+  and `release-check` name those paths, and deleting the files would not make the history smaller.
 
 ## 11. Contract change requests
 
